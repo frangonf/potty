@@ -1,0 +1,158 @@
+# Portable Node runtime experiment
+
+## Result
+
+On 2026-11-06, the existing PTY/Ghostty probe and all nine probe tests passed with
+an official Node binary included in a relocated package. The test used macOS
+27.0.1 arm64, the same host and native dependency versions as the
+[first feasibility report](feasibility.md).
+
+The runtime was Node 26.13.0 from `nodejs.org`, not the Nix build. The extracted
+package ran with `PATH=/usr/bin:/bin`, network access denied, and reads under
+`/nix` denied. The process reported its executable inside the relocated package.
+No separate Node installation, package installation, or compilation was used
+during that run. The shell returned 26 bytes as Buffers; Ghostty produced the
+expected `Potty café 界` line and bold first cell.
+
+This establishes a **standalone runtime candidate on this machine**. It does not
+establish Obsidian renderer launch, session persistence, clean-machine installation,
+Gatekeeper acceptance of a downloaded Potty package, or support for another OS.
+The installed Obsidian `RunAsNode` fuse remains disabled and unchanged.
+
+## Provenance and observations
+
+| Item                          | Observed value                                                                                                 |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Runtime archive               | `node-v26.13.0-darwin-arm64.tar.gz`                                                                            |
+| Release URL                   | `https://nodejs.org/dist/v26.13.0/`                                                                            |
+| Archive SHA-256               | `d38bd5e5a2ddce6bbb5ce45e46e208337da4d51fffe611e567fd32073d6439f6`                                             |
+| Extracted `bin/node` SHA-256  | `533bd644c5ae0e0ea3a80e433aad16b817447ccba1e1eea701875eac80cb75d4`                                             |
+| Node LICENSE SHA-256          | `8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c`                                             |
+| Release keyring revision      | `nodejs/release-keys` commit `481637f813e912c4aa3622d7964ab426c97b8e8d`                                        |
+| Checksum signature            | Good signature from Richard Lau, fingerprint `C82FA3AE1CBEDC6BE46B9360C43CEC45C17AB93C`                        |
+| Runtime ABI                   | Node 26.13.0, module ABI 147, Node-API 10                                                                      |
+| macOS code signature          | `codesign --verify --strict` passed; Node.js Foundation, team `HX7739G8FX`                                     |
+| Dynamic library inspection    | Node, both native addons, and `spawn-helper` referenced only system libraries/frameworks on this target        |
+| Isolation check               | Attempts to read the Nix Node binary and connect to loopback both failed with `EPERM` under the sandbox policy |
+| Unpruned experimental package | About 168 MiB extracted, 51 MiB compressed; not a release size target                                          |
+
+The runtime binary and its complete LICENSE were copied unchanged. The dependency
+licenses remained in the deployed `node_modules`. The package did not include
+npm, Node headers, or a runtime downloader. No binary or generated archive was
+added to the repository or published.
+
+The official archive checksum was verified against the signed checksum document
+before extraction. The release keyring was fetched over HTTPS at the recorded
+revision, following [Node's verification procedure](https://github.com/nodejs/node/blob/v26.13.0/README.md#verifying-binaries).
+That keyring retrieval is a trust assumption, not an independent identity check.
+
+## Reproduce
+
+These are **maintainer-run packaging commands**, not product installation code.
+They explicitly download an official runtime and verification material. End-user
+or plugin-side dependency downloads remain out of scope.
+
+Run from the repository root inside `devenv shell`. GnuPG is supplied by the pinned
+Nix environment. The packaging step uses the same locked workspace dependencies
+as development. The runtime version below is an experiment input, not a second
+development toolchain authority.
+
+### Verify and extract the official archive
+
+```sh
+set -eu
+work=$(mktemp -d /tmp/potty-portable.XXXXXX)
+version=v26.13.0
+archive=node-$version-darwin-arm64.tar.gz
+base=https://nodejs.org/dist/$version
+key_revision=481637f813e912c4aa3622d7964ab426c97b8e8d
+
+curl --fail --location --proto '=https' --tlsv1.2 \
+  "$base/$archive" -o "$work/$archive"
+curl --fail --location --proto '=https' --tlsv1.2 \
+  "$base/SHASUMS256.txt.asc" -o "$work/SHASUMS256.txt.asc"
+curl --fail --location --proto '=https' --tlsv1.2 \
+  "https://raw.githubusercontent.com/nodejs/release-keys/$key_revision/gpg/pubring.kbx" \
+  -o "$work/nodejs-keyring.kbx"
+
+gpgv --keyring "$work/nodejs-keyring.kbx" \
+  --output "$work/SHASUMS256.txt" < "$work/SHASUMS256.txt.asc"
+(cd "$work" && grep " $archive\$" SHASUMS256.txt | shasum --algorithm 256 --check)
+tar -xzf "$work/$archive" -C "$work"
+```
+
+Stop if signature verification or checksum verification fails. The `gpgv` command
+reads the clear-signed document from stdin and writes its verified payload. Do not
+replace it with a comparison against an unverified checksum file.
+
+### Package and relocate
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @potty/sidecar deploy --prod "$work/package"
+mkdir "$work/package/runtime"
+cp "$work/node-$version-darwin-arm64/bin/node" "$work/package/runtime/node"
+cp "$work/node-$version-darwin-arm64/LICENSE" "$work/package/runtime/LICENSE"
+cp "$work/SHASUMS256.txt.asc" "$work/package/runtime/SHASUMS256.txt.asc"
+
+tar -czf "$work/potty-probe-darwin-arm64.tar.gz" -C "$work/package" .
+shasum --algorithm 256 "$work/potty-probe-darwin-arm64.tar.gz"
+mkdir "$work/relocated package"
+tar -xzf "$work/potty-probe-darwin-arm64.tar.gz" -C "$work/relocated package"
+```
+
+When dependency contents and supply-chain metadata are cached, `deploy --offline`
+can replace the online deploy above. The measured run used offline deploy. Keep
+optional dependencies and native helper files. Do not replace the official Node
+binary with a copy from `/nix/store`.
+
+### Run with no external Node, network, or Nix reads
+
+These isolation commands are macOS-specific. The directory name includes a space
+to exercise executable and module paths without shell-string interpolation.
+
+```sh
+policy='(version 1)(allow default)(deny network*)(deny file-read* (subpath "/nix"))'
+(
+  cd "$work/relocated package"
+  env -i PATH=/usr/bin:/bin /usr/bin/sandbox-exec -p "$policy" \
+    ./runtime/node probes/native.mjs > "$work/portable-native-report.json"
+  env -i PATH=/usr/bin:/bin /usr/bin/sandbox-exec -p "$policy" \
+    ./runtime/node --test probes/*.test.mjs
+)
+```
+
+Expected results: the native report has `ok: true` and an executable path ending
+in `relocated package/runtime/node`; all nine tests pass. This reuses the existing
+behavioral assertions rather than introducing another smoke test with weaker
+expectations. Retain the report and archive checksum with the experimental package.
+The sandbox is a verification tool here, not Potty's runtime security policy.
+
+Optional inspection commands used for this experiment:
+
+```sh
+codesign --verify --strict --verbose=2 "$work/relocated package/runtime/node"
+otool -L "$work/relocated package/runtime/node"
+```
+
+## Decision and next checks
+
+Use this official standalone runtime as the candidate for the next host-launch
+experiment. It avoids the disabled `RunAsNode` path without changing Obsidian's
+security settings. No alternative engine or development toolchain is needed for
+this step.
+
+Before selecting it for a release:
+
+1. Test launching the packaged binary from an Obsidian host adapter in a disposable
+   vault. Test its actual environment and local connection path.
+2. Test a detached PTY/session across client disconnect and reconnect, then actual
+   Obsidian quit/restart. A successful short-lived probe is not persistence evidence.
+3. Test download quarantine, code-signing/notarization requirements, and offline
+   installation on a clean machine. Record the supported macOS version range.
+4. Review redistribution licenses and select how bundled Node security updates
+   reach users. Keep manual installation explicit; do not add silent downloads.
+5. Investigate the engine input and terminal-reply API gaps from the first report.
+
+The experimental archives remain temporary local files. Nix still controls the
+development tool versions; `pnpm-lock.yaml` still controls JavaScript dependencies.

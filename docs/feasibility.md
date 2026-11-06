@@ -1,6 +1,6 @@
 # Sidecar feasibility
 
-## Status: partial, Obsidian launch blocked
+## Status: partial, bundled Obsidian runtime launch blocked
 
 Tested on 2026-11-06. These are headless probes, not a runnable Potty sidecar or
 Obsidian plugin. Phase 1 of [the PRD](../specs/PRD.md#6-plan) is not complete.
@@ -9,6 +9,12 @@ The native dependencies work together under the development Node runtime on the
 tested machine. The installed Obsidian build disables Electron's `RunAsNode` fuse.
 Its executable cannot use the proposed `ELECTRON_RUN_AS_NODE=1` launch path.
 Do not change the installed application's fuses or weaken its signing protections.
+
+Follow-up: the [portable runtime experiment](portable-runtime.md) passed the same
+probe and all nine tests with an official Node binary packaged alongside the native
+dependencies, with network access and Nix-store reads denied. This is the candidate
+for the next host-launch test. Obsidian renderer launch and session persistence
+remain unverified. The original development-runtime results below are retained.
 
 ## Target and dependencies
 
@@ -139,9 +145,9 @@ On the tested macOS host, enforce the no-network check with:
 
 Retain the JSON result and checksum with any package used for further testing.
 The shell used for the check must exit, and no probe-owned process should remain.
-Keep dependency license files in the package. License review, a portable runtime,
-release checksums, signing, and clean-machine installation are still required
-before distribution.
+Keep dependency license files in the package. The follow-up report tests a portable
+runtime candidate. License review, release checksums, signing, and clean-machine
+installation are still required before distribution.
 
 ## Automated coverage and limits
 
@@ -162,10 +168,10 @@ coding agents, and sustained-output performance remain untested by these probes.
 
 ## Next decision
 
-Resolve the runtime launch path before building the Obsidian adapter. Evaluate a
-portable, separately packaged Node runtime, or another Obsidian-supported launch
-mechanism. Any alternative must be tested for native-module loading and session
-survival; a process owned by Obsidian must not be assumed to survive Obsidian quit.
+Use the separately packaged official Node binary from the follow-up experiment
+as the candidate for an Obsidian host-launch test. Native-module loading passed
+outside Obsidian. Actual host startup and session survival still require evidence;
+a process owned by Obsidian must not be assumed to survive Obsidian quit.
 Do not ship the Nix development runtime as a portable artifact.
 
 Once a path works, add the private local transport and a live-session probe. Test

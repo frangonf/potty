@@ -10,6 +10,10 @@ See [the feasibility report](feasibility.md) for tested behavior and blockers.
 Use devenv 2.4.0. `devenv.lock` pins nixpkgs and the devenv modules.
 `nix/toolchain.nix` selects Node 26 and pnpm 12 from that input.
 `pnpm-lock.yaml` separately locks JavaScript dependencies.
+The Nix environment also supplies GnuPG for verifying official runtime archives
+in the [portable packaging experiment](portable-runtime.md). That experiment uses
+an official Node distribution as an explicit packaging input; it does not change
+the development Node selection.
 
 The workspace includes tooling, checks, and a short-lived PTY/Ghostty probe.
 It deliberately omits release deployment, secrets, service supervision, and hook
