@@ -1,7 +1,7 @@
 # PRD — Potty: a Ghostty-Powered Terminal for Obsidian and the Web
 
 - **Date:** 2026-11-04
-- **Status:** Draft. Workspace scaffold created. Terminal behavior, native integration, and distribution are not yet implemented or proven.
+- **Status:** Draft. Workspace scaffold and headless native probes exist. The 2026-11-06 [feasibility report](../docs/feasibility.md) records a working PTY-to-snapshot check on macOS arm64 and an Obsidian runtime launch blocker. Product terminal behavior and distribution remain unproven.
 - **Author:** Fran (frangonf)
 - **Product:** Potty is a terminal stack. A local Node sidecar owns pseudo-terminals and a Ghostty-based engine. The first client is an Obsidian plugin. A browser client is a future goal.
 - **Writing target:** Plain technical English, guided by ASD-STE100. Formal compliance has not been verified. See Section 1.1.
@@ -524,7 +524,7 @@ These examples do not guarantee approval of Potty's distribution, sidecar lifeti
 
 - The cloned source was inspected, but the reported Obsidian hang was not profiled.
 - Obsidian policy and release documentation were reviewed. Community acceptance has not been confirmed.
-- Electron documents a fuse that can disable `ELECTRON_RUN_AS_NODE`. The user's installed Obsidian runtime was not tested.
+- Electron documents a fuse that can disable `ELECTRON_RUN_AS_NODE`. The 2026-11-06 feasibility probe found `RunAsNode` disabled in the installed Obsidian 1.15.0. Native modules passed under the development Node runtime, not Obsidian's runtime. See `docs/feasibility.md`.
 - No Potty sidecar, engine adapter, recording format, or release package has been implemented or tested.
 
 ## 10. Open questions

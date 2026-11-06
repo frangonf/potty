@@ -2,8 +2,10 @@
 
 A terminal workspace for an Obsidian client and a Node sidecar.
 
-Scaffold only. Terminal behavior is planned in [the PRD](specs/PRD.md).
-The intended design uses Ghostty and keeps a browser client and Rust backend as future options.
+Workspace scaffold with headless PTY and Ghostty feasibility probes. There is no
+runnable terminal plugin yet. See [the feasibility report](docs/feasibility.md) for
+results on macOS arm64 and the current Obsidian launch blocker.
+Terminal features, a browser client, and a Rust backend remain planned in [the PRD](specs/PRD.md).
 
 ## Development
 

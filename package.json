@@ -9,7 +9,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r run typecheck",
-    "check": "pnpm run format:check && pnpm run typecheck"
+    "test": "pnpm -r --if-present run test",
+    "check": "pnpm run format:check && pnpm run typecheck && pnpm test"
   },
   "devDependencies": {
     "prettier": "3.9.10",

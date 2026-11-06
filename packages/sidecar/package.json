@@ -6,9 +6,13 @@
   "license": "UNLICENSED",
   "exports": "./src/index.ts",
   "scripts": {
-    "typecheck": "tsc --project tsconfig.json"
+    "typecheck": "tsc --project tsconfig.json",
+    "test": "node --test probes/*.test.mjs",
+    "probe": "node probes/run.mjs"
   },
   "dependencies": {
+    "@coder/libghostty-vt-node": "0.1.0-beta.7",
+    "@lydell/node-pty": "1.2.0-beta.18",
     "@potty/protocol": "workspace:*"
   }
 }

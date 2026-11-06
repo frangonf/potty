@@ -21,9 +21,11 @@ in
       nixfmt --check devenv.nix nix/*.nix
     '';
     "potty:typecheck" = workspace "pnpm run typecheck";
+    "potty:test" = workspace "pnpm test";
     "potty:check".after = [
       "potty:format-check"
       "potty:typecheck"
+      "potty:test"
     ];
   };
 }
