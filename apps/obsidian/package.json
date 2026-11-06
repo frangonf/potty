@@ -1,0 +1,14 @@
+{
+  "name": "potty-obsidian",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "dependencies": {
+    "@potty/client-core": "workspace:*",
+    "@potty/protocol": "workspace:*"
+  }
+}

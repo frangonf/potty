@@ -1,0 +1,22 @@
+{
+  "name": "potty",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "description": "A terminal workspace for an Obsidian client and a Node sidecar.",
+  "scripts": {
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r run typecheck",
+    "check": "pnpm run format:check && pnpm run typecheck"
+  },
+  "devDependencies": {
+    "prettier": "3.9.10",
+    "typescript": "6.0.3"
+  },
+  "engines": {
+    "node": ">=26 <27",
+    "pnpm": ">=12 <13"
+  }
+}

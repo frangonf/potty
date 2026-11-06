@@ -1,0 +1,17 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+minimumReleaseAge: 1440
+trustPolicy: no-downgrade
+blockExoticSubdeps: true
+strictPeerDependencies: true
+strictDepBuilds: true
+verifyStoreIntegrity: true
+strictStorePkgContentCheck: true
+preferFrozenLockfile: true
+saveExact: true
+engineStrict: true
+allowBuilds: {}
+
+# devenv.lock pins the toolchain. Do not add a second packageManager pin.

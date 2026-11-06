@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+.devenv*/
+.direnv/
+pnpm-lock.yaml
+result
+result-*
