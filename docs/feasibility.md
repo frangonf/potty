@@ -1,9 +1,9 @@
 # Sidecar feasibility
 
-## Status: partial, bundled Obsidian runtime launch blocked
+## Status: native launch passed; interactive prototype under validation
 
-Tested on 2026-11-06. These are headless probes, not a runnable Potty sidecar or
-Obsidian plugin. Phase 1 of [the PRD](../specs/PRD.md#6-plan) is not complete.
+Tested on 2026-11-06. The original headless probes now have a test-only Obsidian
+plugin and interactive sidecar prototype. Phase 1 of [the PRD](../specs/PRD.md#6-plan) is not complete.
 
 The native dependencies work together under the development Node runtime on the
 tested machine. The installed Obsidian build disables Electron's `RunAsNode` fuse.
@@ -13,8 +13,21 @@ Do not change the installed application's fuses or weaken its signing protection
 Follow-up: the [portable runtime experiment](portable-runtime.md) passed the same
 probe and all nine tests with an official Node binary packaged alongside the native
 dependencies, with network access and Nix-store reads denied. This is the candidate
-for the next host-launch test. Obsidian renderer launch and session persistence
-remain unverified. The original development-runtime results below are retained.
+used by the passing host diagnostic below. Session persistence remains unverified. The original development-runtime results below are retained.
+
+## Follow-up: real Obsidian diagnostic passed
+
+The guarded development plugin passed its native smoke check inside Obsidian 1.15.0
+on 2026-11-06 at 22:09 UTC, in the explicitly approved local synthetic vault.
+It launched the packaged official Node 26.13.0 runtime from Electron 43.8.4 and
+verified PTY bytes and the expected styled Ghostty snapshot. See the
+[host-test evidence and exact local workflow](obsidian-local-dev.md).
+The disabled RunAsNode path remains unused. A follow-up test-only pane now connects
+a canvas renderer to a real Bash PTY/Ghostty sidecar through private pipes. Automated
+checks cover input, Unicode, resize, interrupt, wrong-vault rejection, and ordinary
+job cleanup. See the local-development guide for live acceptance status. Persistence,
+mode-aware terminal compatibility, and restart tests remain pending. Earlier unverified-host
+statements below describe the original headless experiments.
 
 ## Target and dependencies
 
@@ -52,7 +65,8 @@ package, including `pty.node` and `spawn-helper`.
 | Client disconnect, Obsidian quit/restart, reconnect | Keep a live shell and reattach                                | Not tested; no session manager or transport exists                              |
 
 The main-executable experiment was treated as an open-file request by the running
-application. Check the fuse **before** repeating an application launch. No plugin
+application. This was not a zero-contact test. Future application launches require the
+[isolated environment](testing-safety.md), even when the fuse is enabled. No plugin
 was installed, no fuse was changed, and the existing Obsidian process was not
 stopped. Startup from inside the Obsidian renderer remains untested.
 
@@ -96,26 +110,18 @@ command with a minimal environment; it does not source the user's interactive
 shell configuration. Reports contain runtime paths and fixed probe output, not
 user terminal history.
 
-For an Electron application, inspect its fuse first. This command is read-only
-but downloads the inspection tool on first use:
+Only inside the approved isolated test environment, inspect the test application's
+fuse first. This command is read-only but downloads the inspection tool on first use:
 
 ```sh
 pnpm dlx @electron/fuses@2.1.2 read --app /absolute/path/to/Obsidian.app
 ```
 
-Only if `RunAsNode` is enabled, test the main executable and, on macOS, the plain
-helper executable separately. For example, with the actual bundle path substituted:
-
-```sh
-pnpm --filter @potty/sidecar probe \
-  '/absolute/path/to/Obsidian.app/Contents/MacOS/Obsidian'
-pnpm --filter @potty/sidecar probe \
-  '/absolute/path/to/Obsidian.app/Contents/Frameworks/Obsidian Helper.app/Contents/MacOS/Obsidian Helper'
-```
-
-These commands can start an application if it ignores Node mode. Do not point the
-probe at an unrelated executable. A command-line launch alone does not prove that
-an Obsidian renderer can launch and retain the same child process.
+If `RunAsNode` is enabled in the isolated test installation, its main and helper
+executables can be evaluated there. Do not use the real installed application:
+the runner can start an application or forward an open-file request if it ignores
+Node mode. A command-line launch alone does not prove that an Obsidian renderer
+can launch and retain the same child process. See [test isolation](testing-safety.md).
 
 ### Relocated offline probe package
 
@@ -151,6 +157,11 @@ installation are still required before distribution.
 
 ## Automated coverage and limits
 
+The [core testbench](testbench.md) now adds fixture/path/environment checks,
+split UTF-8 and alternate-screen checks, and a real shell input/resize round trip.
+Run `pnpm bench` for fresh synthetic state and retained reports. The original
+runtime and packaging observations above remain historical results.
+
 `pnpm test` uses Node's built-in test runner. It covers real native loading,
 PTY bytes, known Unicode/styled snapshot output, dependency-load errors, runtime
 selection, non-JSON output, missing executables, nonzero exits, timeout handling,
@@ -162,9 +173,10 @@ loader or build step. Workspace TypeScript checks do not type-check these script
 
 The binding's published `dist/types.d.ts` exposes feed, resize, snapshots, mouse
 encoding, and disposal. It does not expose a keyboard encoder or a terminal-reply
-callback. This is an API inventory, not an application compatibility test. Input,
-paste modes, terminal replies, resize, mouse behavior, scrollback, `tmux`, Neovim,
-coding agents, and sustained-output performance remain untested by these probes.
+callback. This is an API inventory, not an application compatibility test. Basic shell input and PTY/engine resize now have headless checks. Mode-aware
+keyboard encoding, paste, terminal replies, mouse behavior, scrollback, `tmux`,
+coding agents, and sustained-output performance remain untested. Neovim integration
+is out of scope for the current testbench.
 
 ## Next decision
 
@@ -176,7 +188,8 @@ Do not ship the Nix development runtime as a portable artifact.
 
 Once a path works, add the private local transport and a live-session probe. Test
 client disconnect and reconnect first, then actual Obsidian quit and restart in
-a disposable test vault. Verify socket permissions, cleanup, and that reattachment
+the isolated guest with a synthetic test vault, never the user's running app.
+Verify socket permissions, cleanup, and that reattachment
 receives a current full snapshot. Do not claim Phase 1 complete before these checks
 and the engine API gap investigation pass.
 

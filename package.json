@@ -9,8 +9,11 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r run typecheck",
-    "test": "pnpm -r --if-present run test",
-    "check": "pnpm run format:check && pnpm run typecheck && pnpm test"
+    "test": "node --test testbench/*.test.mjs && pnpm -r --if-present run test",
+    "bench": "node testbench/cli.mjs run",
+    "bench:prepare": "node testbench/cli.mjs prepare",
+    "check": "pnpm run format:check && pnpm run typecheck && pnpm test",
+    "bench:obsidian:prepare": "node testbench/obsidian/prepare.mjs"
   },
   "devDependencies": {
     "prettier": "3.9.10",

@@ -353,6 +353,15 @@ Running a sidecar on another machine can isolate work from a local UI restart. I
 
 ## 6. Plan
 
+Testing must leave the user's real Obsidian app, vault, CLI setup, and Neovim
+Obsidian integration untouched. Follow [test isolation](../docs/testing-safety.md).
+Use an approved isolated guest or separate test machine with synthetic data for
+host integration, reproduction, and restart tests; a disposable vault alone is
+not an adequate boundary. Do not inspect or copy personal configuration as fixtures.
+The current [core testbench](../docs/testbench.md) uses repo-local synthetic vaults
+and headless native tests, without launching Obsidian. Neovim integration is out
+of scope for this testbench; broader application acceptance remains future work.
+
 ### Phase 1 — Feasibility and skeleton
 
 1. Reproduce and profile the reported Obsidian hang if the original test environment is available. Record what was tested. Do not delay the Potty prototype until the cause is known.

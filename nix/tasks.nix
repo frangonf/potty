@@ -22,6 +22,7 @@ in
     '';
     "potty:typecheck" = workspace "pnpm run typecheck";
     "potty:test" = workspace "pnpm test";
+    "potty:bench" = workspace "pnpm bench";
     "potty:check".after = [
       "potty:format-check"
       "potty:typecheck"
