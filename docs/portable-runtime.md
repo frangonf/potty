@@ -118,15 +118,24 @@ policy='(version 1)(allow default)(deny network*)(deny file-read* (subpath "/nix
   env -i PATH=/usr/bin:/bin /usr/bin/sandbox-exec -p "$policy" \
     ./runtime/node probes/native.mjs > "$work/portable-native-report.json"
   env -i PATH=/usr/bin:/bin /usr/bin/sandbox-exec -p "$policy" \
-    ./runtime/node --test probes/*.test.mjs
+    ./runtime/node --test probes/engine.test.mjs probes/native.test.mjs \
+      probes/pty.test.mjs probes/run.test.mjs
 )
 ```
 
 Expected results: the native report has `ok: true` and an executable path ending
-in `relocated package/runtime/node`; all checked-in probe tests pass. The original
-experiment ran nine tests; subsequent testbench work has expanded that suite. This reuses the existing
-behavioral assertions rather than introducing another smoke test with weaker
-expectations. Retain the report and archive checksum with the experimental package.
+in `relocated package/runtime/node`; all tests in the four selected files pass.
+The original experiment ran nine tests; the selected suite now also includes
+engine and PTY input/resize checks. This reuses the existing behavioral assertions
+rather than introducing another smoke test with weaker expectations.
+
+Run `pnpm test` from the source repository separately for the full suite.
+`probes/session.test.mjs` depends on the repository-level `testbench/fixture.mjs`
+and its synthetic fixture data, which are absent from the deployed sidecar package.
+It is intentionally excluded from the relocated command above. Do not use a
+`probes/*.test.mjs` glob in that package.
+
+Retain the report and archive checksum with the experimental package.
 The sandbox is a verification tool here, not Potty's runtime security policy.
 It does not prevent access to the user's home or vault: `allow default` permits
 other filesystem operations. Follow [test isolation](testing-safety.md) for strict

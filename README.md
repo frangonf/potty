@@ -2,10 +2,13 @@
 
 A terminal workspace for an Obsidian client and a Node sidecar.
 
-Workspace scaffold with headless PTY and Ghostty feasibility probes. There is no
-runnable terminal plugin yet. See [the feasibility report](docs/feasibility.md) for
-results on macOS arm64 and the current Obsidian launch blocker.
-Terminal features, a browser client, and a Rust backend remain planned in [the PRD](specs/PRD.md).
+Workspace scaffold with headless PTY/Ghostty feasibility probes and a guarded,
+test-only Obsidian terminal prototype. Native launch passed on macOS arm64 using
+a separately packaged Node runtime. See [the feasibility report](docs/feasibility.md)
+and [local development guide](docs/obsidian-local-dev.md) for measured results and
+validation limits. Production entry points remain empty; persistent sessions and
+full terminal compatibility remain unimplemented. The product plan is in
+[the PRD](specs/PRD.md).
 
 ## Development
 
