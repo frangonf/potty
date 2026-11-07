@@ -55,7 +55,7 @@ function schedule() {
 }
 process.stdout.on('drain', () => {
   blocked = false
-  schedule()
+  if (dirty) schedule()
 })
 process.stdout.on('error', close)
 function dimensions(m) {

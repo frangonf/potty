@@ -41,6 +41,7 @@ function launch(t) {
     return args
   })
   t.after(async () => {
+    child.stdout.resume()
     child.stdin.end()
     if (!ended) {
       child.kill('SIGTERM')
@@ -127,6 +128,46 @@ test('resize reaches the PTY and Ctrl+C interrupts the foreground job without en
       m.snapshot.visibleLines.some(
         (l) => l.text.trimEnd() === 'AFTER_INTERRUPT',
       ),
+  )
+  s.send({ type: 'close' })
+  assert.equal((await s.closed)[0], 0)
+})
+
+test('backpressure delivers pending output without repeating idle snapshots', async (t) => {
+  const s = launch(t)
+  s.send({
+    type: 'hello',
+    version: 1,
+    vault: s.fixture.vault,
+    runId: s.fixture.runId,
+    cols: 240,
+    rows: 100,
+  })
+  await s.wait((m) => m.type === 'ready')
+  // Stop reading so a full-cell snapshot fills the private pipe.
+  s.child.stdout.pause()
+  s.send({
+    type: 'input',
+    text: "stty -echo; printf '%20000s' '' | tr ' ' x; printf '\\nFIRST_FRAME\\n'\r",
+  })
+  await new Promise((r) => setTimeout(r, 200))
+  // PTY output arriving while blocked must still reach the next snapshot.
+  s.send({ type: 'input', text: "printf '\\nPENDING_FRAME\\n'\r" })
+  await new Promise((r) => setTimeout(r, 200))
+  s.child.stdout.resume()
+  await s.wait(
+    (m) =>
+      m.type === 'snapshot' &&
+      m.snapshot.visibleLines.some((l) => l.text.trimEnd() === 'PENDING_FRAME'),
+  )
+  // Allow queued frames to drain, then an idle shell must stay idle.
+  await new Promise((r) => setTimeout(r, 200))
+  const frames = s.messages.filter((m) => m.type === 'snapshot').length
+  await new Promise((r) => setTimeout(r, 250))
+  assert.equal(
+    s.messages.filter((m) => m.type === 'snapshot').length,
+    frames,
+    'draining a snapshot must not manufacture another terminal update',
   )
   s.send({ type: 'close' })
   assert.equal((await s.closed)[0], 0)
