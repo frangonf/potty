@@ -1,4 +1,5 @@
 node_modules/
+/.potty-dev/
 dist/
 coverage/
 *.tsbuildinfo

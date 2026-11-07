@@ -12,6 +12,8 @@ strictStorePkgContentCheck: true
 preferFrozenLockfile: true
 saveExact: true
 engineStrict: true
-allowBuilds: {}
+# The Ghostty install script only prints native-build instructions. Use prebuilds.
+allowBuilds:
+  '@coder/libghostty-vt-node': false
 
 # devenv.lock pins the toolchain. Do not add a second packageManager pin.

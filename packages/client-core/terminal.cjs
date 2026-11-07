@@ -1,0 +1,181 @@
+// Browser-only client: receives screen snapshots, never PTY bytes.
+function keyBytes(event) {
+  if (event.isComposing || event.metaKey || event.altKey) return null
+  if (event.ctrlKey) {
+    const key = event.key.toLowerCase()
+    if (/^[a-z]$/.test(key)) return String.fromCharCode(key.charCodeAt(0) - 96)
+    return key === ' ' ? '\0' : null
+  }
+  return (
+    {
+      Enter: '\r',
+      Backspace: '\x7f',
+      Tab: '\t',
+      Escape: '\x1b',
+      ArrowUp: '\x1b[A',
+      ArrowDown: '\x1b[B',
+      ArrowRight: '\x1b[C',
+      ArrowLeft: '\x1b[D',
+      Home: '\x1b[H',
+      End: '\x1b[F',
+      Delete: '\x1b[3~',
+    }[event.key] ?? null
+  )
+}
+module.exports = { keyBytes }
+
+function mountTerminal(container, send) {
+  const doc = container.ownerDocument,
+    win = doc.defaultView
+  const root = doc.createElement('div')
+  root.className = 'potty-terminal'
+  root.style.cssText =
+    'height:100%;min-height:140px;display:flex;flex-direction:column;background:#111820;color:#d8e4ed;padding:12px;border-radius:8px;box-sizing:border-box;'
+  const status = doc.createElement('div')
+  status.style.cssText = 'font:12px system-ui;color:#8eb3c5;margin-bottom:10px;'
+  status.textContent = 'Starting test shell…'
+  status.setAttribute('role', 'status')
+  const area = doc.createElement('div')
+  area.style.cssText =
+    'position:relative;flex:1;min-height:80px;overflow:hidden;'
+  const canvas = doc.createElement('canvas')
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;'
+  canvas.setAttribute('aria-hidden', 'true')
+  const input = doc.createElement('textarea')
+  input.setAttribute('aria-label', 'Potty terminal input')
+  input.setAttribute('autocapitalize', 'off')
+  input.setAttribute('autocomplete', 'off')
+  input.spellcheck = false
+  input.style.cssText =
+    'position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;padding:0;'
+  const accessible = doc.createElement('pre')
+  accessible.setAttribute('aria-label', 'Terminal screen')
+  accessible.style.cssText =
+    'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);'
+  area.append(canvas, input, accessible)
+  const footer = doc.createElement('div')
+  footer.textContent =
+    'Test shell · closing this pane ends the session · Ctrl+C interrupts'
+  footer.style.cssText = 'font:11px system-ui;color:#8093a2;margin-top:10px;'
+  root.append(status, area, footer)
+  container.replaceChildren(root)
+  const context = canvas.getContext('2d')
+  const font = '16px ui-monospace, SFMono-Regular, Menlo, monospace'
+  context.font = font
+  const cellWidth = context.measureText('M').width,
+    cellHeight = 23
+  let snapshot = null,
+    lastSize = '',
+    alive = true
+  function draw() {
+    if (!alive) return
+    const width = area.clientWidth,
+      height = area.clientHeight,
+      scale = win.devicePixelRatio || 1
+    canvas.width = Math.max(1, Math.floor(width * scale))
+    canvas.height = Math.max(1, Math.floor(height * scale))
+    context.setTransform(scale, 0, 0, scale, 0, 0)
+    context.fillStyle = '#111820'
+    context.fillRect(0, 0, width, height)
+    if (!snapshot) return
+    for (const cell of snapshot.cells || []) {
+      if (
+        !Number.isInteger(cell.row) ||
+        !Number.isInteger(cell.col) ||
+        cell.row < 0 ||
+        cell.col < 0 ||
+        cell.row >= snapshot.rows ||
+        cell.col >= snapshot.cols ||
+        typeof cell.text !== 'string'
+      )
+        continue
+      const x = cell.col * cellWidth,
+        y = cell.row * cellHeight,
+        w = Math.max(1, cell.width || 1) * cellWidth
+      let fg = cell.foreground || '#d8e4ed',
+        bg = cell.background || '#111820'
+      if (cell.inverse) [fg, bg] = [bg, fg]
+      context.fillStyle = bg
+      context.fillRect(x, y, w, cellHeight)
+      if (cell.invisible) continue
+      context.fillStyle = fg
+      context.globalAlpha = cell.faint ? 0.6 : 1
+      context.font =
+        (cell.italic ? 'italic ' : '') + (cell.bold ? 'bold ' : '') + font
+      context.fillText(cell.text, x, y + 18)
+      if (cell.underline) context.fillRect(x, y + 21, w, 1)
+      if (cell.strikethrough) context.fillRect(x, y + 12, w, 1)
+      context.globalAlpha = 1
+    }
+    if (snapshot.cursorVisible) {
+      context.strokeStyle = doc.activeElement === input ? '#80d4b0' : '#536777'
+      context.strokeRect(
+        snapshot.cursorCol * cellWidth,
+        snapshot.cursorRow * cellHeight,
+        cellWidth,
+        cellHeight,
+      )
+    }
+  }
+  function resize() {
+    const cols = Math.max(
+      2,
+      Math.min(240, Math.floor(area.clientWidth / cellWidth)),
+    )
+    const rows = Math.max(
+      2,
+      Math.min(100, Math.floor(area.clientHeight / cellHeight)),
+    )
+    const size = cols + ':' + rows
+    if (size !== lastSize) {
+      lastSize = size
+      send({ type: 'resize', cols, rows })
+    }
+    draw()
+  }
+  input.addEventListener('keydown', (event) => {
+    const bytes = keyBytes(event)
+    if (bytes !== null) {
+      event.preventDefault()
+      event.stopPropagation()
+      send({ type: 'input', text: bytes })
+    } else if (!event.metaKey && !event.altKey) event.stopPropagation()
+  })
+  input.addEventListener('input', (event) => {
+    if (event.isComposing) return
+    const text = input.value
+    input.value = ''
+    if (text) send({ type: 'input', text })
+  })
+  input.addEventListener('paste', (event) => {
+    event.preventDefault()
+    status.textContent = 'Paste is not supported in this first prototype.'
+  })
+  input.addEventListener('focus', draw)
+  input.addEventListener('blur', draw)
+  area.addEventListener('mousedown', () => input.focus())
+  const observer = new win.ResizeObserver(resize)
+  observer.observe(area)
+  return {
+    render(next) {
+      snapshot = next
+      accessible.textContent = next.visibleLines
+        .map((line) => line.text)
+        .join('\n')
+      draw()
+    },
+    status(text) {
+      status.textContent = text
+    },
+    focus() {
+      input.focus()
+    },
+    resize,
+    dispose() {
+      alive = false
+      observer.disconnect()
+      root.remove()
+    },
+  }
+}
+module.exports.mountTerminal = mountTerminal
