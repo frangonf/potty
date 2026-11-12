@@ -158,6 +158,42 @@ The new session manager was not deployed. Obsidian was not restarted.
 This result establishes pane startup, not physical-keyboard or visual acceptance.
 Evidence: `.potty-dev/run-ZcDVaY/reports/reopen-cli-2026-11-12.json`.
 
+## Shell profiles deployment (2026-11-12)
+
+The current source is deployed to the verified fixture `run-ZcDVaY` as two plugins:
+
+| Plugin                                | View                  | Shell                              | State                                         |
+| ------------------------------------- | --------------------- | ---------------------------------- | --------------------------------------------- |
+| Potty Diagnostic (`potty-diagnostic`) | `potty-test-terminal` | Clean Bash only; settings disabled | Fixture directory                             |
+| Potty (`potty`)                       | `potty-terminal`      | User shell by default              | `~/Library/Application Support/potty/vaults/` |
+
+Both use the session manager, so pane closure keeps the shell and reopening reattaches.
+The normal plugin reuses the fixture's verified Node 26.13.0 runtime and native modules.
+The user approved the normal plugin and its use of the real account shell.
+
+Before enabling, a clean-mode smoke test ran from the deployed normal plugin through the host, manager, worker, and PTY.
+It returned the expected shell output, with state outside the vault.
+The diagnostic was reloaded and the normal plugin enabled through the vault-targeted CLI.
+A read-only query confirmed both plugins loaded, with no manager or shell started.
+Replaced files are kept in `.potty-dev/run-ZcDVaY/reports/pre-shell-profiles-2026-11-12/`.
+
+The first enable failed. Obsidian evaluates `main.js` without a file path, so a relative `require` cannot resolve.
+The normal entry now finds its folder from the manifest. A test loads it the same way.
+
+Live acceptance of these items is open:
+
+1. **Potty: Open Potty terminal** starts your account shell. The status line shows "User shell" and its path.
+2. Prompt, aliases, and PATH from your startup files are present.
+3. `env | grep -E '^(ELECTRON_|TERM_PROGRAM|TMUX)'` prints nothing, and `locale` shows a UTF-8 value.
+4. `echo café 界` renders correctly.
+5. Close the tab and reopen it. The same shell returns with its screen.
+6. Switch the setting to **Clean environment**. The open shell stays in user mode. After `exit` and reopen, the status line shows "Clean environment".
+7. An invalid executable override produces an error, not a different shell.
+8. In **Potty Diagnostic**, both settings are disabled and the terminal is clean Bash.
+9. Disabling either plugin ends its shells.
+
+`TERM=vt100` limits color in user prompts and tools. This is expected for now.
+
 ## Reopen the registered local test vault
 
 ```sh

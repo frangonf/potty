@@ -193,3 +193,112 @@ test('a missing or invalid account shell is an error, not a silent Bash fallback
   for (shell of [null, undefined, '', 'bash', '/missing/potty-account-shell'])
     assert.throws(() => resolveShell(), /shell|absolute|executable/i)
 })
+
+test('a user launch drops Electron, foreign-terminal, and stale shell-state variables but keeps the rest', () => {
+  const launch = createShellLaunch(
+    { mode: 'user', executable: '/bin/bash' },
+    {
+      directory: '/synthetic/state',
+      platform: 'darwin',
+      environment: {
+        HOME: '/synthetic/user',
+        PATH: '/custom/bin:/bin',
+        LANG: 'fr_FR.UTF-8',
+        SSH_AUTH_SOCK: '/synthetic/agent',
+        NODE_OPTIONS: '--trace-warnings',
+        ELECTRON_RUN_AS_NODE: '1',
+        ELECTRON_NO_ATTACH_CONSOLE: '1',
+        TERM_PROGRAM: 'OtherTerm',
+        TERM_PROGRAM_VERSION: '9',
+        TERM_SESSION_ID: 'x',
+        COLORTERM: 'truecolor',
+        LC_TERMINAL: 'iTerm2',
+        TMUX: '/tmp/tmux-1/default,1,0',
+        TMUX_PANE: '%1',
+        GHOSTTY_RESOURCES_DIR: '/synthetic/ghostty',
+        ITERM_SESSION_ID: 'w0',
+        VSCODE_INJECTION: '1',
+        KITTY_WINDOW_ID: '1',
+        WEZTERM_PANE: '1',
+        PWD: '/somewhere/else',
+        OLDPWD: '/before',
+        SHLVL: '3',
+        _: '/usr/bin/open',
+        COLUMNS: '80',
+        LINES: '24',
+      },
+    },
+  )
+  for (const key of [
+    'ELECTRON_RUN_AS_NODE',
+    'ELECTRON_NO_ATTACH_CONSOLE',
+    'TERM_PROGRAM',
+    'TERM_PROGRAM_VERSION',
+    'TERM_SESSION_ID',
+    'COLORTERM',
+    'LC_TERMINAL',
+    'TMUX',
+    'TMUX_PANE',
+    'GHOSTTY_RESOURCES_DIR',
+    'ITERM_SESSION_ID',
+    'VSCODE_INJECTION',
+    'KITTY_WINDOW_ID',
+    'WEZTERM_PANE',
+    'PWD',
+    'OLDPWD',
+    'SHLVL',
+    '_',
+    'COLUMNS',
+    'LINES',
+  ])
+    assert.equal(launch.env[key], undefined, key)
+  assert.equal(launch.env.HOME, '/synthetic/user')
+  assert.equal(launch.env.PATH, '/custom/bin:/bin')
+  assert.equal(launch.env.SSH_AUTH_SOCK, '/synthetic/agent')
+  assert.equal(launch.env.NODE_OPTIONS, '--trace-warnings')
+  assert.equal(launch.env.LANG, 'fr_FR.UTF-8')
+  assert.equal(launch.env.TERM, 'vt100')
+})
+
+test('a user launch supplies a UTF-8 locale only when the inherited environment has none', () => {
+  const launch = (environment, platform) =>
+    createShellLaunch(
+      { mode: 'user', executable: '/bin/bash' },
+      {
+        directory: '/synthetic/state',
+        platform,
+        environment: { HOME: '/synthetic/user', ...environment },
+      },
+    ).env
+  assert.equal(launch({}, 'darwin').LANG, 'en_US.UTF-8')
+  assert.equal(launch({ LANG: '' }, 'darwin').LANG, 'en_US.UTF-8')
+  assert.equal(launch({}, 'linux').LANG, 'C.UTF-8')
+  assert.equal(launch({ LANG: 'de_DE.UTF-8' }, 'darwin').LANG, 'de_DE.UTF-8')
+  for (const key of ['LC_ALL', 'LC_CTYPE']) {
+    const env = launch({ [key]: 'ja_JP.UTF-8' }, 'darwin')
+    assert.equal(env.LANG, undefined, key)
+    assert.equal(env[key], 'ja_JP.UTF-8')
+  }
+})
+
+test('the locale fallback makes Bash count a multibyte character as one character', () => {
+  const directory = mkdtempSync(join(os.tmpdir(), 'potty-locale-'))
+  try {
+    const launch = createShellLaunch(
+      { mode: 'user', executable: '/bin/bash' },
+      {
+        directory: '/synthetic/state',
+        environment: { HOME: directory, PATH: '/usr/bin:/bin' },
+      },
+    )
+    const result = spawnSync(
+      launch.executable,
+      ['--noprofile', '--norc', '-c', 'x=é; printf "LEN:%s\\n" "${#x}"'],
+      { cwd: directory, env: launch.env, encoding: 'utf8', timeout: 5000 },
+    )
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(result.stdout, 'LEN:1\n')
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})

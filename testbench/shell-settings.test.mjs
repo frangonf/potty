@@ -6,6 +6,11 @@ import {
   writeFileSync,
   rmSync,
   lstatSync,
+  chmodSync,
+  realpathSync,
+  readdirSync,
+  existsSync,
+  readFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +18,7 @@ import { createRequire } from 'node:module'
 import { prepareObsidian } from './obsidian/prepare.mjs'
 const require = createRequire(import.meta.url)
 const createPlugin = require('../apps/obsidian/plugin.cjs')
+const { createProductBinding } = require('../apps/obsidian/terminal-host.cjs')
 
 function api() {
   const rows = []
@@ -56,7 +62,9 @@ function api() {
       addSettingTab(tab) {
         this.tabs.push(tab)
       }
-      registerView() {}
+      registerView(type) {
+        ;(this.views ||= []).push(type)
+      }
       addCommand(command) {
         this.commands.push(command)
       }
@@ -134,21 +142,41 @@ test('a guarded plugin ignores persisted user settings and cannot enable a perso
   assert.equal(plugin.manager, undefined)
 })
 
-test('the normal plugin binds its actual vault and private state without requiring a diagnostic marker', async (t) => {
+function stateRoot(t) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'potty-st-')))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  return join(root, 'potty')
+}
+const owner = (vault, dir = '.obsidian/plugins/potty-diagnostic') => ({
+  manifest: { dir },
+  app: { vault: { adapter: { getBasePath: () => vault } } },
+})
+
+test('the normal plugin binds its actual vault and keeps private state outside the vault', async (t) => {
   const f = fixture(t)
   rmSync(join(f.vault, '.potty-fixture.json'))
+  const root = stateRoot(t)
   const obsidian = api()
-  const Plugin = createPlugin(obsidian)
+  const Plugin = createPlugin(obsidian, { stateRoot: root })
   const plugin = new Plugin()
   plugin.manifest = { dir: '.obsidian/plugins/potty-diagnostic' }
   plugin.app = { vault: { adapter: { getBasePath: () => f.vault } } }
   await plugin.onload()
   assert.equal(plugin.binding.vault, f.vault)
   assert.equal(plugin.binding.plugin, f.plugin)
-  assert.equal(plugin.binding.directory, join(f.plugin, '.potty-state'))
+  assert.match(plugin.binding.directory, /\/vaults\/[0-9a-f]{16}$/)
+  assert.equal(plugin.binding.directory.startsWith(root + '/'), true)
+  assert.equal(plugin.binding.directory.startsWith(f.vault + '/'), false)
+  assert.equal(existsSync(join(f.plugin, '.potty-state')), false)
   assert.deepEqual(plugin.getShellProfile(), { mode: 'user' })
-  for (const name of ['', 'home', 'tmp', 'config', 'cache', 'state', 'data']) {
-    const stat = lstatSync(join(plugin.binding.directory, name))
+  for (const path of [
+    root,
+    join(root, 'vaults'),
+    ...['', 'home', 'tmp', 'config', 'cache', 'state', 'data'].map((name) =>
+      join(plugin.binding.directory, name),
+    ),
+  ]) {
+    const stat = lstatSync(path)
     assert.equal(stat.isDirectory(), true)
     assert.equal(stat.mode & 0o777, 0o700)
     assert.equal(stat.uid, process.getuid())
@@ -157,6 +185,89 @@ test('the normal plugin binds its actual vault and private state without requiri
   assert.deepEqual(
     plugin.commands.map((c) => c.id),
     ['open-terminal'],
+  )
+})
+
+test('the normal and guarded plugins register distinct views so both can load in one vault', async (t) => {
+  const binding = fixture(t)
+  const views = []
+  for (const options of [
+    { binding, guarded: true },
+    { stateRoot: stateRoot(t) },
+  ]) {
+    const Plugin = createPlugin(api(), options)
+    const plugin = new Plugin()
+    plugin.manifest = { dir: '.obsidian/plugins/potty-diagnostic' }
+    plugin.app = { vault: { adapter: { getBasePath: () => binding.vault } } }
+    await plugin.onload()
+    views.push(plugin.views[0])
+    assert.equal(plugin.viewType, plugin.views[0])
+  }
+  assert.deepEqual(views, ['potty-test-terminal', 'potty-terminal'])
+})
+
+test('product state is stable per vault and plugin, and separate across them', (t) => {
+  const first = fixture(t)
+  const second = fixture(t)
+  const root = stateRoot(t)
+  const a = createProductBinding(owner(first.vault), { stateRoot: root })
+  const again = createProductBinding(owner(first.vault), { stateRoot: root })
+  const other = createProductBinding(owner(second.vault), { stateRoot: root })
+  mkdirSync(join(first.vault, '.obsidian/plugins/potty'))
+  const otherPlugin = createProductBinding(
+    owner(first.vault, '.obsidian/plugins/potty'),
+    { stateRoot: root },
+  )
+  assert.equal(again.directory, a.directory)
+  assert.notEqual(again.runId, a.runId)
+  assert.notEqual(other.directory, a.directory)
+  assert.notEqual(otherPlugin.directory, a.directory)
+  assert.equal(readdirSync(join(root, 'vaults')).length, 3)
+})
+
+test('product state refuses unsafe existing directories and socket paths that exceed the OS limit', (t) => {
+  const f = fixture(t)
+  const root = stateRoot(t)
+  const binding = createProductBinding(owner(f.vault), { stateRoot: root })
+  chmodSync(join(binding.directory, 'home'), 0o755)
+  assert.throws(
+    () => createProductBinding(owner(f.vault), { stateRoot: root }),
+    /Unsafe state directory/,
+  )
+  const long = join(stateRoot(t), 'x'.repeat(80))
+  assert.throws(
+    () => createProductBinding(owner(f.vault), { stateRoot: long }),
+    /socket path/i,
+  )
+  assert.throws(
+    () => createProductBinding(owner(f.vault), { stateRoot: 'relative/potty' }),
+    /state root/i,
+  )
+})
+
+test('the default product state root is per-user application state, never the vault', () => {
+  const { defaultStateRoot } = require('../apps/obsidian/terminal-host.cjs')
+  assert.equal(
+    defaultStateRoot('darwin', { home: '/Users/u', env: {} }),
+    '/Users/u/Library/Application Support/potty',
+  )
+  assert.equal(
+    defaultStateRoot('linux', { home: '/home/u', env: {} }),
+    '/home/u/.local/state/potty',
+  )
+  assert.equal(
+    defaultStateRoot('linux', {
+      home: '/home/u',
+      env: { XDG_STATE_HOME: '/srv/state' },
+    }),
+    '/srv/state/potty',
+  )
+  assert.equal(
+    defaultStateRoot('linux', {
+      home: '/home/u',
+      env: { XDG_STATE_HOME: 'relative' },
+    }),
+    '/home/u/.local/state/potty',
   )
 })
 
@@ -200,4 +311,36 @@ test('Obsidian settings default to user mode, persist overrides and mode changes
     executable: '/custom shell/zsh',
   })
   assert.equal(reloaded.manager, undefined)
+})
+
+test('the normal entry loads the way Obsidian evaluates main.js, without relative requires', async (t) => {
+  const f = fixture(t)
+  rmSync(join(f.vault, '.potty-fixture.json'))
+  const obsidian = api()
+  const source = readFileSync(join(f.plugin, 'product-entry.cjs'), 'utf8')
+  const module = { exports: {} }
+  const obsidianRequire = (id) => {
+    if (id === 'obsidian') return obsidian
+    if (id.startsWith('.')) throw new Error("Cannot find module '" + id + "'")
+    return require(id)
+  }
+  new Function('module', 'exports', 'require', source)(
+    module,
+    module.exports,
+    obsidianRequire,
+  )
+  const app = { vault: { adapter: { getBasePath: () => f.vault } } }
+  const plugin = new module.exports(app, {
+    id: 'potty',
+    dir: '.obsidian/plugins/potty-diagnostic',
+  })
+  assert.equal(plugin instanceof obsidian.Plugin, true)
+  plugin.app = app
+  plugin.manifest = { dir: '.obsidian/plugins/potty-diagnostic' }
+  assert.equal(typeof plugin.onload, 'function')
+  for (const dir of ['../outside', '/abs/path', '.obsidian/plugins/missing'])
+    assert.throws(
+      () => new module.exports(app, { id: 'potty', dir }),
+      /plugin directory|ENOENT/i,
+    )
 })

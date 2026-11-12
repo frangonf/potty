@@ -1,10 +1,51 @@
 const { spawn } = require('node:child_process')
 const { createConnection } = require('node:net')
 const { lstatSync, realpathSync, mkdirSync } = require('node:fs')
-const { randomUUID } = require('node:crypto')
-const { join, relative, isAbsolute, sep } = require('node:path')
+const { randomUUID, createHash } = require('node:crypto')
+const {
+  join,
+  relative,
+  isAbsolute,
+  sep,
+  dirname,
+  basename,
+} = require('node:path')
 
-function createProductBinding(owner) {
+// Per-user application state. Never inside the vault, where sync services would see it.
+function defaultStateRoot(
+  platform = process.platform,
+  { home = require('node:os').userInfo().homedir, env = process.env } = {},
+) {
+  if (platform === 'darwin')
+    return join(home, 'Library', 'Application Support', 'potty')
+  const xdg = env.XDG_STATE_HOME
+  return join(
+    typeof xdg === 'string' && isAbsolute(xdg)
+      ? xdg
+      : join(home, '.local', 'state'),
+    'potty',
+  )
+}
+
+// sun_path limits, excluding the terminating NUL. Obsidian connects by this path.
+const MAX_SOCKET_PATH = process.platform === 'darwin' ? 103 : 107
+
+function ensurePrivateDirectory(path) {
+  try {
+    mkdirSync(path, { mode: 0o700 })
+  } catch (e) {
+    if (e.code !== 'EEXIST') throw e
+  }
+  const stat = lstatSync(path)
+  if (
+    !stat.isDirectory() ||
+    stat.uid !== process.getuid() ||
+    (stat.mode & 0o777) !== 0o700
+  )
+    throw new Error('Unsafe state directory: ' + path)
+}
+
+function createProductBinding(owner, { stateRoot = defaultStateRoot() } = {}) {
   const vault = realpathSync(owner.app.vault.adapter.getBasePath())
   const dir = owner.manifest.dir
   if (typeof dir !== 'string' || isAbsolute(dir))
@@ -16,26 +57,27 @@ function createProductBinding(owner) {
     realpathSync(plugin) !== plugin
   )
     throw new Error('Unsafe plugin directory')
-  const directory = join(plugin, '.potty-state')
+  if (typeof stateRoot !== 'string' || !isAbsolute(stateRoot))
+    throw new Error('Invalid state root')
+  // The parent (for example Application Support) is shared; only Potty's own folders must be private.
+  mkdirSync(dirname(stateRoot), { recursive: true, mode: 0o700 })
+  const root = join(realpathSync(dirname(stateRoot)), basename(stateRoot))
+  const id = createHash('sha256')
+    .update(vault + '\0' + plugin)
+    .digest('hex')
+    .slice(0, 16)
+  const directory = join(root, 'vaults', id)
+  if (Buffer.byteLength(join(directory, 'ipc/sidecar.sock')) > MAX_SOCKET_PATH)
+    throw new Error('State root is too long for a Unix socket path: ' + root)
   for (const path of [
+    root,
+    join(root, 'vaults'),
     directory,
     ...['home', 'tmp', 'config', 'cache', 'state', 'data'].map((name) =>
       join(directory, name),
     ),
-  ]) {
-    try {
-      mkdirSync(path, { mode: 0o700 })
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e
-    }
-    const stat = lstatSync(path)
-    if (
-      !stat.isDirectory() ||
-      stat.uid !== process.getuid() ||
-      (stat.mode & 0o777) !== 0o700
-    )
-      throw new Error('Unsafe state directory')
-  }
+  ])
+    ensurePrivateDirectory(path)
   return { vault, plugin, directory, runId: randomUUID() }
 }
 
@@ -327,4 +369,8 @@ function createSessionManager(
   }
   return { open, close, pid: child.pid, closed }
 }
-module.exports = { createSessionManager, createProductBinding }
+module.exports = {
+  createSessionManager,
+  createProductBinding,
+  defaultStateRoot,
+}

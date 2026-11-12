@@ -39,7 +39,49 @@ export function resolveShell(options = {}) {
   return { executable, mode, source }
 }
 
-export function createShellLaunch(profile, { directory, environment }) {
+// Variables that describe Obsidian's own process or another terminal, not the user's setup.
+const DROPPED_PREFIXES = [
+  'ELECTRON_',
+  'GHOSTTY_',
+  'ITERM_',
+  'KITTY_',
+  'VSCODE_',
+  'WEZTERM_',
+]
+const DROPPED = new Set([
+  'TERM_PROGRAM',
+  'TERM_PROGRAM_VERSION',
+  'TERM_SESSION_ID',
+  'COLORTERM',
+  'LC_TERMINAL',
+  'LC_TERMINAL_VERSION',
+  'TMUX',
+  'TMUX_PANE',
+  'STY',
+  'PWD',
+  'OLDPWD',
+  'SHLVL',
+  '_',
+  'COLUMNS',
+  'LINES',
+])
+const LOCALE_KEYS = ['LC_ALL', 'LC_CTYPE', 'LANG']
+
+export function userEnvironment(environment, platform = process.platform) {
+  const env = {}
+  for (const [key, value] of Object.entries(environment))
+    if (!DROPPED.has(key) && !DROPPED_PREFIXES.some((p) => key.startsWith(p)))
+      env[key] = value
+  // GUI launches often have no locale; without one, shells fall back to the C locale.
+  if (!LOCALE_KEYS.some((key) => env[key]))
+    env.LANG = platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8'
+  return env
+}
+
+export function createShellLaunch(
+  profile,
+  { directory, environment, platform },
+) {
   const shell = resolveShell(profile)
   const clean = shell.mode === 'clean'
   return {
@@ -64,7 +106,7 @@ export function createShellLaunch(profile, { directory, environment }) {
             PS1: 'potty$ ',
             HISTFILE: '/dev/null',
           }
-        : environment),
+        : userEnvironment(environment, platform)),
       SHELL: shell.executable,
       TERM: 'vt100',
     },

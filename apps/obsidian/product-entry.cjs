@@ -1,2 +1,21 @@
-// Prototype entry for a future normal deployment. The diagnostic does not load this file.
-module.exports = require('./plugin.cjs')(require('obsidian'))
+// Prototype entry for normal deployment. The diagnostic does not load this file.
+// Obsidian evaluates main.js without a file path, so relative requires cannot resolve.
+// The constructor finds this plugin's folder from its manifest and returns the real plugin.
+const obsidian = require('obsidian')
+const { join, isAbsolute, sep } = require('path')
+const { realpathSync } = require('fs')
+
+module.exports = class PottyEntry extends obsidian.Plugin {
+  constructor(app, manifest) {
+    super(app, manifest)
+    const vault = realpathSync(app.vault.adapter.getBasePath())
+    const dir = manifest.dir
+    if (typeof dir !== 'string' || isAbsolute(dir))
+      throw new Error('Invalid plugin directory')
+    const plugin = realpathSync(join(vault, dir))
+    if (!plugin.startsWith(vault + sep))
+      throw new Error('Unsafe plugin directory')
+    const PottyPlugin = require(join(plugin, 'plugin.cjs'))(obsidian)
+    return new PottyPlugin(app, manifest)
+  }
+}

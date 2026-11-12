@@ -1,7 +1,7 @@
 // Source prototype adapter. Packaging and live acceptance are separate steps.
 module.exports = function createPlugin(
   api,
-  { binding: providedBinding, guarded = false, environment } = {},
+  { binding: providedBinding, guarded = false, environment, stateRoot } = {},
 ) {
   const { Plugin, Notice, ItemView } = api
   return class PottyPlugin extends Plugin {
@@ -10,7 +10,10 @@ module.exports = function createPlugin(
       try {
         binding = this.binding =
           providedBinding ||
-          require('./terminal-host.cjs').createProductBinding(this)
+          require('./terminal-host.cjs').createProductBinding(
+            this,
+            stateRoot ? { stateRoot } : undefined,
+          )
         if (guarded) {
           const { validateVault } = require(binding.plugin + '/diagnostic.cjs')
           validateVault(binding, this.app.vault.adapter.getBasePath())
@@ -25,6 +28,8 @@ module.exports = function createPlugin(
         new Notice('Potty diagnostic refused this vault: ' + error.message)
         return
       }
+      // Distinct views let the guarded diagnostic and the normal plugin share a vault.
+      this.viewType = guarded ? 'potty-test-terminal' : 'potty-terminal'
       this.unloading = false
       this.terminals = new Set()
       const TerminalView = require(binding.plugin + '/terminal-view.cjs')(
@@ -32,7 +37,7 @@ module.exports = function createPlugin(
         this,
         ItemView,
       )
-      this.registerView('potty-test-terminal', (leaf) => new TerminalView(leaf))
+      this.registerView(this.viewType, (leaf) => new TerminalView(leaf))
       this.addCommand({
         id: 'open-terminal',
         name: 'Open Potty terminal',
@@ -44,12 +49,12 @@ module.exports = function createPlugin(
                 this.app.vault.adapter.getBasePath(),
               )
             const existing = this.app.workspace.getLeavesOfType(
-              'potty-test-terminal',
+              this.viewType,
             )[0]
             const leaf = existing || this.app.workspace.getLeaf('tab')
             if (!existing)
               await leaf.setViewState({
-                type: 'potty-test-terminal',
+                type: this.viewType,
                 active: true,
               })
             await this.app.workspace.revealLeaf(leaf)

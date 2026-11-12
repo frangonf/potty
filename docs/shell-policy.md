@@ -25,6 +25,20 @@ Both run as the current OS user. Clean mode reduces configuration interference.
 It is not a filesystem sandbox.
 
 Settings are saved with the plugin and apply to new sessions only.
+
+The normal plugin keeps its private state outside the vault, where sync services cannot see it:
+
+| Platform | State root                                         |
+| -------- | -------------------------------------------------- |
+| macOS    | `~/Library/Application Support/potty`              |
+| Other    | `$XDG_STATE_HOME/potty`, or `~/.local/state/potty` |
+
+Each vault and plugin folder pair gets `vaults/<id>`, where `<id>` is the first 16 hex digits of a SHA-256 of their real paths.
+That folder holds the IPC socket and the clean-mode HOME, TMP, and XDG directories.
+Potty's own folders must be private (`0700`) and owned by the current user.
+A state path too long for a Unix socket is an error, not a fallback.
+State folders are not yet removed when a vault is deleted.
+The guarded diagnostic keeps using its fixture directory.
 Reattaching to a live session keeps its original shell and profile.
 The pane reports the attached shell's mode and executable.
 The guarded diagnostic entry is locked to clean mode and disables both controls.
@@ -95,6 +109,20 @@ It travels over the private host-to-manager pipe and then to the session worker.
 The bundled Node processes keep their own minimal startup environment.
 A shell variable such as `NODE_OPTIONS` therefore cannot change or break the sidecar.
 
+Before launch, user mode removes variables that describe Obsidian's process or another terminal:
+
+- Prefixes `ELECTRON_`, `GHOSTTY_`, `ITERM_`, `KITTY_`, `VSCODE_`, and `WEZTERM_`.
+- `TERM_PROGRAM`, `TERM_PROGRAM_VERSION`, `TERM_SESSION_ID`, `COLORTERM`, `LC_TERMINAL`, `LC_TERMINAL_VERSION`, `TMUX`, `TMUX_PANE`, and `STY`.
+- Stale shell state: `PWD`, `OLDPWD`, `SHLVL`, `_`, `COLUMNS`, and `LINES`.
+
+For example, an inherited `ELECTRON_RUN_AS_NODE` would break Electron-based CLIs, and an inherited `TMUX` would make tmux refuse to start.
+All other variables pass through unchanged. The list is not based on a live dump of Obsidian's environment.
+
+If none of `LC_ALL`, `LC_CTYPE`, or `LANG` is set, user mode sets `LANG`.
+It uses `en_US.UTF-8` on macOS and `C.UTF-8` elsewhere.
+Apps launched from the Dock often have no locale, and shells then use the C locale.
+An existing locale value is never replaced.
+
 Both modes set `SHELL` to the selected executable and `TERM=vt100`.
 The terminal declaration stays conservative until renderer and engine capabilities are verified.
 Many user prompts and tools will show reduced or no color until then.
@@ -133,10 +161,9 @@ The test also verifies that the child keeps the current UID.
 
 ## Next work
 
-Deploy to the synthetic vault and complete live acceptance of the settings and both modes.
-Decide where normal-plugin state lives. It currently uses `.potty-state/` inside the plugin directory, which sync services can see.
-Review which Electron-specific variables the user environment should drop.
-Decide whether user mode should supply a UTF-8 locale when the inherited environment has none.
+Complete live acceptance of the settings and both modes in the synthetic vault.
+Confirm the removed-variable list against the shell environment seen in live Obsidian.
+Define cleanup for state folders whose vault no longer exists.
 Verify a richer `TERM` value against the engine and renderer.
 Use synthetic configuration for automated tests.
 Do not automatically change or load the user's personal configuration.

@@ -6,10 +6,12 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
   )
   return class PottyTerminalView extends ItemView {
     getViewType() {
-      return 'potty-test-terminal'
+      return owner.viewType
     }
     getDisplayText() {
-      return 'Potty terminal'
+      return owner.viewType === 'potty-terminal'
+        ? 'Potty terminal'
+        : 'Potty diagnostic terminal'
     }
     getIcon() {
       return 'terminal'
