@@ -48,7 +48,13 @@ test('deployment builds only a fresh marked vault and leaves plugins disabled', 
   writeFileSync(join(bundle, 'probes/native.mjs'), 'synthetic probe')
   const prepared = prepareObsidian(f.root, bundle)
   assert.notEqual(prepared.vault, f.vault)
-  assert.ok(existsSync(join(prepared.plugin, 'bundle/session.mjs')))
+  for (const file of [
+    'sidecar/session.mjs',
+    'sidecar/manager.mjs',
+    'sidecar/output.mjs',
+    'protocol/wire.cjs',
+  ])
+    assert.ok(existsSync(join(prepared.plugin, 'bundle', file)))
   assert.ok(existsSync(join(prepared.plugin, 'terminal-client.cjs')))
   const plugin = join(prepared.vault, '.obsidian/plugins/potty-diagnostic')
   assert.match(

@@ -1,55 +1,214 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtempSync, rmSync, mkdirSync, cpSync, writeFileSync } from 'node:fs'
+import {
+  mkdtempSync,
+  rmSync,
+  mkdirSync,
+  cpSync,
+  writeFileSync,
+  readFileSync,
+  existsSync,
+} from 'node:fs'
+import { createConnection } from 'node:net'
+import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
-import { createFixture } from './fixture.mjs'
+import { prepareObsidian } from './obsidian/prepare.mjs'
 const require = createRequire(import.meta.url)
-const { startSession } = require('../apps/obsidian/terminal-host.cjs')
-test('host transport sends handshake and input, reports replies, and closes its child', async (t) => {
+const { createSessionManager } = require('../apps/obsidian/terminal-host.cjs')
+
+function deployment(t) {
   const root = mkdtempSync(join(tmpdir(), 'potty-host-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
-  const fixture = createFixture(root)
-  const plugin = join(fixture.vault, '.obsidian/plugins/potty-diagnostic')
-  mkdirSync(join(plugin, 'bundle/runtime'), { recursive: true })
-  cpSync(process.execPath, join(plugin, 'bundle/runtime/node'))
-  cpSync(
-    new URL('./obsidian/diagnostic.cjs', import.meta.url),
-    join(plugin, 'diagnostic.cjs'),
-  )
+  const bundle = join(root, 'bundle')
+  mkdirSync(join(bundle, 'runtime'), { recursive: true })
+  mkdirSync(join(bundle, 'probes'))
+  cpSync(process.execPath, join(bundle, 'runtime/node'))
+  writeFileSync(join(bundle, 'probes/native.mjs'), '')
+  const binding = prepareObsidian(root, bundle)
   writeFileSync(
-    join(plugin, 'bundle/session.mjs'),
+    join(binding.plugin, 'bundle/sidecar/session.mjs'),
     `
     import readline from 'node:readline'
     for await (const line of readline.createInterface({input:process.stdin})) {
       const m=JSON.parse(line)
-      if(m.type==='hello')console.log(JSON.stringify({type:'ready',version:m.version,pid:process.pid}))
-      if(m.type==='input')console.log(JSON.stringify({type:'snapshot',snapshot:{cols:2,rows:2,visibleLines:[{row:0,text:m.text}],cells:[],cursorRow:0,cursorCol:0}}))
+      if(m.type==='hello')console.log(JSON.stringify({type:'ready',version:1,pid:process.pid}))
+      if(m.type==='input')console.log(JSON.stringify({type:'snapshot',snapshot:{cols:80,rows:24,visibleLines:[{row:0,text:m.text}],cells:[],cursorRow:0,cursorCol:0,cursorVisible:true,isAltScreen:false}}))
       if(m.type==='close')process.exit(0)
     }
   `,
   )
+  return { root, binding }
+}
+
+async function wait(messages, predicate) {
+  const deadline = Date.now() + 5000
+  while (Date.now() < deadline) {
+    const found = messages.find(predicate)
+    if (found) return found
+    await new Promise((r) => setTimeout(r, 20))
+  }
+  throw new Error(
+    'No matching host message: ' + JSON.stringify(messages).slice(-1000),
+  )
+}
+
+test('host detaches and reconnects without replacing its sidecar or shell, then reaps both on stop', async (t) => {
+  const { binding, root } = deployment(t)
+  // A real broker and sockets, with only the native worker boundary doubled.
+  const manager = createSessionManager(binding, binding.vault)
+  t.after(() => manager.close())
   const messages = []
-  const host = startSession({ ...fixture, plugin }, fixture.vault, (m) =>
-    messages.push(m),
-  )
-  t.after(() => host.close())
-  for (let i = 0; i < 100 && !messages.some((m) => m.type === 'ready'); i++)
-    await new Promise((r) => setTimeout(r, 20))
-  assert.equal(messages[0].version, 1)
-  const pid = messages[0].pid
-  host.send({ type: 'input', text: 'real pipe token' })
-  for (let i = 0; i < 100 && !messages.some((m) => m.type === 'snapshot'); i++)
-    await new Promise((r) => setTimeout(r, 20))
+  const first = await manager.open((m) => messages.push(m))
+  assert.ok(first.pid > 0)
+  first.send({ type: 'input', text: 'real socket token' })
   assert.equal(
-    messages.find((m) => m.type === 'snapshot').snapshot.visibleLines[0].text,
-    'real pipe token',
+    (await wait(messages, (m) => m.type === 'snapshot')).snapshot
+      .visibleLines[0].text,
+    'real socket token',
   )
-  await host.close()
+  await first.detach()
+  assert.doesNotThrow(() => process.kill(first.pid, 0))
+  const next = []
+  const second = await manager.open((m) => next.push(m), first.id)
+  assert.equal(second.pid, first.pid)
+  assert.equal(second.id, first.id)
+  await wait(next, (m) => m.type === 'snapshot')
+  await manager.close()
+  assert.throws(() => process.kill(second.pid, 0), { code: 'ESRCH' })
+  assert.throws(() => process.kill(manager.pid, 0), { code: 'ESRCH' })
+  assert.throws(() => createSessionManager(binding, root), /vault/)
+})
+
+test('closing and reopening a view reuses its session and plugin unload stops the manager', async (t) => {
+  const { binding } = deployment(t)
+  writeFileSync(
+    join(binding.plugin, 'terminal-client.cjs'),
+    `module.exports.mountTerminal = () => ({status(){},render(){},resize(){},focus(){},dispose(){this.disposed=true}})`,
+  )
+  const owner = { terminals: new Set() }
+  const ItemView = class {
+    constructor() {
+      this.contentEl = {}
+      this.app = { vault: { adapter: { getBasePath: () => binding.vault } } }
+    }
+  }
+  const View = require('../apps/obsidian/terminal-view.cjs')(
+    binding,
+    owner,
+    ItemView,
+  )
+  const first = new View()
+  t.after(async () => {
+    await owner.manager?.close()
+  })
+  await first.onOpen()
+  assert.ok(first.shellPid > 0, 'the view should attach to a shell')
+  const id = first.session.id,
+    pid = first.shellPid
+  await first.onClose()
+  assert.equal(first.screen.disposed, true)
+  assert.equal(owner.terminals.size, 0)
+  assert.doesNotThrow(() => process.kill(pid, 0))
+  const second = new View()
+  await second.onOpen()
+  assert.equal(second.session.id, id)
+  assert.equal(second.shellPid, pid)
+  const Plugin = { terminals: owner.terminals, manager: owner.manager }
+  const source = await import('node:fs').then(({ readFileSync }) =>
+    readFileSync(join(binding.plugin, 'main.js'), 'utf8'),
+  )
+  const vm = await import('node:vm')
+  const sandbox = {
+    module: { exports: {} },
+    require: (name) =>
+      name === 'obsidian'
+        ? { Plugin: class {}, Notice: class {}, ItemView }
+        : require(name),
+  }
+  vm.runInNewContext(source, sandbox)
+  sandbox.module.exports.prototype.onunload.call(Plugin)
+  await owner.manager.closed
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
-  assert.throws(
-    () => startSession({ ...fixture, plugin }, root, () => {}),
-    /vault/,
+})
+
+test('closing a pane during startup does not create a second shell when it reopens', async (t) => {
+  const { binding } = deployment(t)
+  writeFileSync(
+    join(binding.plugin, 'terminal-client.cjs'),
+    `module.exports.mountTerminal = () => ({status(){},render(){},resize(){},focus(){},dispose(){}})`,
+  )
+  const owner = { terminals: new Set() }
+  const View = require('../apps/obsidian/terminal-view.cjs')(
+    binding,
+    owner,
+    class {
+      constructor() {
+        this.contentEl = {}
+        this.app = { vault: { adapter: { getBasePath: () => binding.vault } } }
+      }
+    },
+  )
+  t.after(() => owner.manager?.close())
+  const first = new View()
+  const opening = first.onOpen()
+  await first.onClose()
+  const second = new View()
+  await Promise.all([opening, second.onOpen()])
+  assert.ok(first.session && second.session)
+  assert.equal(second.session.id, first.session.id)
+  assert.equal(second.session.pid, first.session.pid)
+})
+
+test('shutdown rejects new work on already connected clients while workers are still closing', async (t) => {
+  const { binding } = deployment(t)
+  const worker = join(binding.plugin, 'bundle/sidecar/session.mjs')
+  const stopping = join(binding.directory, 'reports/worker-closing')
+  writeFileSync(
+    worker,
+    readFileSync(worker, 'utf8').replace(
+      "if(m.type==='close')process.exit(0)",
+      `if(m.type==='close'){(await import('node:fs')).writeFileSync(${JSON.stringify(stopping)}, 'closing'); setTimeout(()=>process.exit(0),400)}`,
+    ),
+  )
+  const manager = createSessionManager(binding, binding.vault)
+  t.after(() => manager.close())
+  await manager.open(() => {})
+  const socket = createConnection(join(binding.directory, 'ipc/sidecar.sock'))
+  const messages = []
+  let buffer = ''
+  socket.setEncoding('utf8')
+  socket.on('error', () => {})
+  socket.on('data', (data) => {
+    buffer += data
+    let end
+    while ((end = buffer.indexOf('\n')) >= 0) {
+      messages.push(JSON.parse(buffer.slice(0, end)))
+      buffer = buffer.slice(end + 1)
+    }
+  })
+  t.after(() => socket.destroy())
+  await once(socket, 'connect')
+  socket.write(
+    JSON.stringify({
+      type: 'hello',
+      version: 2,
+      vault: binding.vault,
+      runId: binding.runId,
+    }) + '\n',
+  )
+  await wait(messages, (m) => m.type === 'ready')
+  const closing = manager.close()
+  // Wait for the external worker to observe shutdown, not merely for the host to request it.
+  for (let i = 0; i < 100 && !existsSync(stopping); i++)
+    await new Promise((r) => setTimeout(r, 10))
+  assert.ok(existsSync(stopping), 'the worker should have received shutdown')
+  socket.write(JSON.stringify({ type: 'spawn', cols: 80, rows: 24 }) + '\n')
+  await closing
+  assert.equal(
+    messages.some((m) => m.type === 'attached'),
+    false,
+    'shutdown must not start another session',
   )
 })

@@ -46,12 +46,17 @@ export function prepareObsidian(workspace, bundle) {
     join(plugin, 'diagnostic.cjs'),
   )
   for (const [source, destination] of [
-    ['../../packages/sidecar/session.mjs', 'bundle/session.mjs'],
+    ['../../packages/sidecar/session.mjs', 'bundle/sidecar/session.mjs'],
+    ['../../packages/sidecar/manager.mjs', 'bundle/sidecar/manager.mjs'],
+    ['../../packages/sidecar/output.mjs', 'bundle/sidecar/output.mjs'],
+    ['../../packages/protocol/wire.cjs', 'bundle/protocol/wire.cjs'],
     ['../../packages/client-core/terminal.cjs', 'terminal-client.cjs'],
     ['../../apps/obsidian/terminal-host.cjs', 'terminal-host.cjs'],
     ['../../apps/obsidian/terminal-view.cjs', 'terminal-view.cjs'],
-  ])
+  ]) {
+    mkdirSync(join(plugin, destination, '..'), { recursive: true, mode: 0o700 })
     cpSync(new URL(source, import.meta.url), join(plugin, destination))
+  }
   const binding = { ...fixture, plugin }
   const template = readFileSync(
     new URL('./plugin.cjs', import.meta.url),

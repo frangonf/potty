@@ -55,7 +55,7 @@ function mountTerminal(container, send) {
   area.append(canvas, input, accessible)
   const footer = doc.createElement('div')
   footer.textContent =
-    'Test shell · closing this pane ends the session · Ctrl+C interrupts'
+    'Test shell · pane close detaches · plugin unload stops sessions · Ctrl+C interrupts'
   footer.style.cssText = 'font:11px system-ui;color:#8093a2;margin-top:10px;'
   root.append(status, area, footer)
   container.replaceChildren(root)

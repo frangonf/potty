@@ -1,0 +1,213 @@
+# Session manager prototype
+
+## Status (2026-11-12)
+
+The current source includes a session manager for the guarded development plugin.
+Tests run without Obsidian. These are headless tests.
+This is not a production terminal. The production TypeScript entry points remain empty.
+
+The installed test plugin is the earlier prototype from November 6.
+The Obsidian test results apply to that version.
+The new session manager has not run inside Obsidian.
+
+The engine and its exact dependency versions did not change.
+This work adds no custom Ghostty binding, WASM integration, or background service.
+
+## Process ownership
+
+One plugin instance starts one manager when its first terminal opens.
+The manager uses a Unix socket in the test fixture's `ipc/` directory.
+Each session uses the existing `session.mjs` child worker.
+Each worker owns one Bash PTY and one Ghostty engine.
+These workers are child processes, not worker threads.
+
+This structure uses the tested engine integration.
+It also adds one Node process for each session.
+Measure this cost before you select the production process structure.
+
+## Session lifetime
+
+- Pane closure detaches the client connection. It does not stop the shell.
+- Pane reopening attaches the client to the same session ID and shell PID.
+- If the shell has exited, pane reopening starts a new session.
+- A lost client socket detaches the client. A new connection can list and attach to the session.
+- After attachment, the manager sends a full snapshot. It then sends full updates in sequence.
+- Only one client can control a session. A second attach request fails without disruption to the owner.
+- Plugin unload closes the manager's stdin pipe. The manager then stops its workers and closes its clients.
+- The server removes its socket during normal closure.
+- The manager stays available until plugin unload, even if its last shell exits.
+
+This prototype does not keep sessions after plugin unload or app quit.
+It has no detached service, idle timer, or process recovery.
+The Obsidian view keeps one session ID in plugin memory.
+There is no session-selection UI or manager discovery between Obsidian windows.
+
+A second manager refuses to start if its socket path exists.
+It does not remove that path or restart its possible owner.
+
+## Prototype protocol
+
+`packages/protocol/wire.cjs` contains framing and validation helpers.
+These helpers use no Node or host APIs.
+They are not the production TypeScript wire contract.
+
+Messages use UTF-8 JSON. Each line contains one object.
+A client must first send this handshake:
+
+```json
+{
+  "type": "hello",
+  "version": 2,
+  "vault": "/canonical/synthetic/vault",
+  "runId": "run-..."
+}
+```
+
+The manager checks the exact vault path, fixture identity, and protocol version.
+It accepts session requests only after these checks pass.
+It replies with `ready { version: 2 }`.
+The worker's private version-1 pipe handshake stays inside the manager.
+
+| Request                 | Result                                                       |
+| ----------------------- | ------------------------------------------------------------ |
+| `spawn { cols, rows }`  | `attached { sessionId, pid }`, then full snapshots           |
+| `list`                  | `sessions { sessions: [{ id, pid, cols, rows, attached }] }` |
+| `attach { sessionId }`  | `attached`, then the latest full snapshot and updates        |
+| `detach`                | `detached { sessionId }`; the shell stays active             |
+| `input { text }`        | The worker receives validated basic input                    |
+| `resize { cols, rows }` | The worker changes the PTY and engine dimensions             |
+| `kill`                  | The session stops; `exit` follows worker closure             |
+
+Each snapshot has a `sessionId`, an increasing `sequence`, and the display data.
+Sequence gaps are permitted. A newer full display snapshot can replace an older queued snapshot.
+This replacement does not discard PTY bytes.
+Display snapshots are not engine checkpoints. They cannot restore a running program after process failure.
+
+Invalid requests close only their client connection.
+Error codes include `INCOMPATIBLE`, `WRONG_FIXTURE`, `NO_SESSION`, `BUSY`, `LIMIT`, and `INVALID_REQUEST`.
+An incompatible client does not cause a manager restart.
+
+## Prototype limits
+
+These limits protect the prototype. They are not measured product acceptance targets.
+
+| Item                           | Limit                                  |
+| ------------------------------ | -------------------------------------- |
+| Sessions                       | 4                                      |
+| Client connections             | 8                                      |
+| Connection handshake           | 5 seconds                              |
+| Request frame                  | 64 KiB of UTF-8 data                   |
+| Input text                     | 16 KiB per request                     |
+| Input queue to each worker     | 64 KiB                                 |
+| Terminal dimensions            | 2–240 columns and 2–100 rows           |
+| Scrollback                     | Disabled                               |
+| Worker or client display frame | 4 MiB                                  |
+| Pending client snapshot        | One; a newer full snapshot replaces it |
+| Written client output          | 4 MiB plus 64 KiB of control traffic   |
+| Stderr tail                    | 4 KiB                                  |
+
+An oversized worker frame stops that worker with an error.
+The manager does not truncate the frame.
+A control-message flood disconnects only that client.
+OS socket buffers are separate from these application queue limits.
+
+The worker sends display snapshots at intervals of at least approximately 33 ms.
+Every PTY byte still reaches the engine in sequence.
+The manager does not record terminal screen content in a log.
+
+## Socket protection
+
+The socket directory must be a real directory with mode `0700`.
+The current user must own it.
+The socket has mode `0600`.
+The host checks the socket type and owner before connection.
+
+The manager refuses an existing socket path, including a stale path.
+Before manual removal, stop its known owner and verify that the process has exited.
+Remove files only inside the verified test fixture.
+
+The OS can refuse long Unix socket paths.
+There is no fallback to a public socket or network listener.
+This prototype does not support Windows.
+
+Fixture checks prevent accidental targeting. They do not confine a shell's filesystem access.
+They do not protect against malicious filesystem changes by the same user.
+The runtime, native dependencies, and portable bundle are trusted inputs.
+Refer to [testing safety](testing-safety.md).
+
+## Known runtime observation
+
+During repeated output tests, macOS Bash sometimes printed a child `setpgid` diagnostic: `Operation not permitted`.
+The captured screen still contained all 1,200 expected output characters.
+The diagnostic shared a row with some of those characters.
+The test now counts characters across all rows, instead of counting only rows that contain no other text.
+
+The cause of the job-control diagnostic remains unknown.
+This change does not establish full job-control compatibility.
+Investigate this behavior before terminal-compatibility acceptance.
+
+## Automated verification
+
+Verification on 2026-11-12 passed on macOS arm64 with Node 26.13.0.
+The full suite passed 55 tests. The fresh core testbench passed 27 native/protocol tests.
+The formatting, TypeScript, and tool-version checks also passed.
+After the character-counter correction, 15 consecutive slow-client test runs passed.
+Core test reports are in `.potty-dev/run-rmctUm/reports/`.
+These ignored artifacts are local evidence, not release files.
+
+Run these commands in the Nix environment:
+
+```sh
+devenv tasks run potty:check
+devenv test
+devenv tasks run potty:bench
+```
+
+Tests use a real PTY to verify the same PID and environment after reattachment.
+They also verify full display updates, slow-client behavior, and independent client responses.
+Other tests verify session limits, socket permissions, invalid requests, UTF-8 framing, and shutdown behavior.
+
+A controlled writable stream verifies the pending-snapshot limit.
+It also verifies that the final pending snapshot precedes the session exit message.
+This test separates application queues from OS socket buffers.
+Host tests use a real manager and socket, but substitute a small fake for the native worker.
+Separate native probes use the real PTY and Ghostty engine.
+
+A DOM/canvas fake verifies input messages, resize messages, drawing calls, accessible text, and observer cleanup.
+It does not verify actual pixels or a physical keyboard.
+
+## Live acceptance
+
+Headless tests do not establish live acceptance.
+The [local development guide](obsidian-local-dev.md) records the earlier host and interactive results.
+
+| Check                       | Status and pass criterion                                                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Physical keyboard and focus | Pending. Type text in the verified test pane. Test Enter, Backspace, arrows, and Ctrl+C. Obsidian shortcuts must stay available.             |
+| Visual rendering            | Pending. Check ASCII, `café 界`, bold green cells, cursor position, line wrapping, and clipping at the actual display scale.                 |
+| UI resize                   | The earlier transport-driven test passed. Current source: pending. Drag the pane boundary. Compare `stty size` with the snapshot dimensions. |
+| Pane close/reopen           | Headless test passed. Live test: pending. Under separate approval, verify the same shell PID and variable after reattachment.                |
+| Plugin unload               | Headless cleanup passed. Current live test: pending. Confirm that the recorded owned PIDs disappear.                                         |
+| Obsidian restart/crash      | Deferred. Use an approved isolated guest or test machine. This prototype does not keep sessions after unload.                                |
+
+Do not automatically deploy the session manager into the installed app.
+Do not automatically run persistent-session lifecycle tests there.
+Follow the approval limits in [testing safety](testing-safety.md).
+Never use the active vault as a fallback.
+
+## Engine release policy
+
+Keep `@coder/libghostty-vt-node` at `0.1.0-beta.7`.
+Keep `@lydell/node-pty` at `1.2.0-beta.18`.
+Wait for Coder to adopt a released `libghostty-vt` tag before custom integration work.
+
+At the next engine-compatibility milestone, review [Coder's releases](https://github.com/coder/libghostty-vt-node/releases).
+This is a manual review. No automatic update or polling service is installed.
+
+Check both the dependency version and the exposed Node APIs.
+A stable upstream ABI does not establish Node API coverage.
+Check keyboard encoding, mode-aware paste, terminal replies, source provenance, and native prebuilds.
+
+Consider a local binding extension or official WASM only if an API gap blocks the next acceptance milestone.
+The [libghostty 1.0 release](https://mitchellh.com/writing/libghostty-1-0) does not itself close these binding gaps.
+It does not keep live sessions after process failure.

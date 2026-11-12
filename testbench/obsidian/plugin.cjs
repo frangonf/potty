@@ -9,6 +9,7 @@ module.exports = class PottyDiagnostic extends Plugin {
       new Notice('Potty diagnostic refused this vault: ' + error.message)
       return
     }
+    this.unloading = false
     this.terminals = new Set()
     const TerminalView = require(binding.plugin + '/terminal-view.cjs')(
       binding,
@@ -76,10 +77,12 @@ module.exports = class PottyDiagnostic extends Plugin {
     })
   }
   onunload() {
+    this.unloading = true
     this.controller?.abort()
     for (const view of this.terminals || []) {
-      void view.session?.close()
+      view.closed = true
       view.screen?.dispose()
     }
+    void this.manager?.close()
   }
 }
