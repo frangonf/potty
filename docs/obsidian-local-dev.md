@@ -197,7 +197,8 @@ Live acceptance of these items is open:
 8. In **Potty Diagnostic**, both settings are disabled and the terminal is clean Bash.
 9. Disabling either plugin ends its shells.
 
-`TERM=vt100` limits color in user prompts and tools. This is expected for now.
+New shells use `TERM=xterm-256color`, `COLORTERM=truecolor`, and `TERM_PROGRAM=potty`.
+The first live Neovim test showed literal `$<2>` padding strings under the earlier `TERM=vt100`.
 
 ## Reopen the registered local test vault
 

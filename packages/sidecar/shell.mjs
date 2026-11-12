@@ -108,7 +108,11 @@ export function createShellLaunch(
           }
         : userEnvironment(environment, platform)),
       SHELL: shell.executable,
-      TERM: 'vt100',
+      // A baseline every system has, with no padding in drawing capabilities.
+      // Capabilities are advertised through the environment, not a custom terminfo entry.
+      TERM: 'xterm-256color',
+      COLORTERM: 'truecolor',
+      TERM_PROGRAM: 'potty',
     },
   }
 }

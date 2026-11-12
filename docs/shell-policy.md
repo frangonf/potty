@@ -120,9 +120,24 @@ It uses `en_US.UTF-8` on macOS and `C.UTF-8` elsewhere.
 Apps launched from the Dock often have no locale, and shells then use the C locale.
 An existing locale value is never replaced.
 
-Both modes set `SHELL` to the selected executable and `TERM=vt100`.
-The terminal declaration stays conservative until renderer and engine capabilities are verified.
-Many user prompts and tools will show reduced or no color until then.
+Both modes set `SHELL` to the selected executable and use this terminal declaration:
+
+| Variable       | Value            | Purpose                                         |
+| -------------- | ---------------- | ----------------------------------------------- |
+| `TERM`         | `xterm-256color` | Compatibility baseline present on every system  |
+| `COLORTERM`    | `truecolor`      | 24-bit color, which the renderer draws          |
+| `TERM_PROGRAM` | `potty`          | Identifies the terminal without a terminfo file |
+
+Potty does not ship or depend on a custom terminfo entry.
+Following kitty's position that terminfo is a broken design, capabilities should be advertised through the environment and discovered by querying the terminal.
+`TERM` is only a widely installed baseline.
+
+The earlier `TERM=vt100` broke full-screen programs.
+Its terminfo entry contains padding such as `$<2>`, and Neovim printed those strings as text.
+`xterm-256color` has padding only in the visual bell (`flash`), which a test guards.
+
+Query replies (XTVERSION, DA1, XTGETTCAP, DECRQM, OSC 10/11, DSR) are not yet sent.
+The engine binding exposes no reply callback. Refer to the next-work list.
 
 ## Clean test mode
 
@@ -161,7 +176,8 @@ The test also verifies that the child keeps the current UID.
 Complete live acceptance of the settings and both modes in the synthetic vault.
 Confirm the removed-variable list against the shell environment seen in live Obsidian.
 Define cleanup for state folders whose vault no longer exists.
-Verify a richer `TERM` value against the engine and renderer.
+Answer terminal queries so programs can discover capabilities without terminfo. This needs a reply path from the engine.
+Add mode-aware keyboard encoding, cursor shape, bracketed paste, mouse input, and scrollback for full-screen programs such as Neovim.
 Use synthetic configuration for automated tests.
 Do not automatically change or load the user's personal configuration.
 

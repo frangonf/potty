@@ -158,7 +158,7 @@ test('a user launch keeps the supplied user environment and enables Bash login s
   assert.equal(launch.env.POTTY_TOKEN, 'inherited')
   assert.equal(launch.env.NODE_OPTIONS, '--trace-warnings')
   assert.equal(launch.env.SHELL, '/bin/bash')
-  assert.equal(launch.env.TERM, 'vt100')
+  assert.equal(launch.env.TERM, 'xterm-256color')
   assert.equal(launch.env.HISTFILE, undefined)
   assert.deepEqual(environment, before)
 })
@@ -232,10 +232,8 @@ test('a user launch drops Electron, foreign-terminal, and stale shell-state vari
   for (const key of [
     'ELECTRON_RUN_AS_NODE',
     'ELECTRON_NO_ATTACH_CONSOLE',
-    'TERM_PROGRAM',
     'TERM_PROGRAM_VERSION',
     'TERM_SESSION_ID',
-    'COLORTERM',
     'LC_TERMINAL',
     'TMUX',
     'TMUX_PANE',
@@ -257,7 +255,10 @@ test('a user launch drops Electron, foreign-terminal, and stale shell-state vari
   assert.equal(launch.env.SSH_AUTH_SOCK, '/synthetic/agent')
   assert.equal(launch.env.NODE_OPTIONS, '--trace-warnings')
   assert.equal(launch.env.LANG, 'fr_FR.UTF-8')
-  assert.equal(launch.env.TERM, 'vt100')
+  assert.equal(launch.env.TERM, 'xterm-256color')
+  // Inherited identity is replaced by Potty's own, never passed through.
+  assert.equal(launch.env.TERM_PROGRAM, 'potty')
+  assert.equal(launch.env.COLORTERM, 'truecolor')
 })
 
 test('a user launch supplies a UTF-8 locale only when the inherited environment has none', () => {
@@ -301,4 +302,29 @@ test('the locale fallback makes Bash count a multibyte character as one characte
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
+})
+
+test('both modes declare a padding-free xterm baseline and identify themselves through the environment', (t) => {
+  for (const profile of [
+    { mode: 'clean' },
+    { mode: 'user', executable: '/bin/bash' },
+  ]) {
+    const env = createShellLaunch(profile, {
+      directory: '/synthetic/state',
+      environment: { HOME: '/synthetic/user', TERM: 'vt100', COLORTERM: '' },
+    }).env
+    assert.equal(env.TERM, 'xterm-256color')
+    assert.equal(env.COLORTERM, 'truecolor')
+    assert.equal(env.TERM_PROGRAM, 'potty')
+  }
+  // Programs such as Neovim print terminfo padding like $<2> literally.
+  const info = spawnSync('infocmp', ['-1', 'xterm-256color'], {
+    encoding: 'utf8',
+  })
+  if (info.error?.code === 'ENOENT') return t.skip('infocmp is not installed')
+  assert.equal(info.status, 0, info.stderr)
+  const padded = info.stdout
+    .split('\n')
+    .filter((line) => line.includes('$<') && !line.trim().startsWith('flash='))
+  assert.deepEqual(padded, [])
 })
