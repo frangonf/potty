@@ -11,6 +11,7 @@ import {
 import { join, isAbsolute, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createFixture } from '../fixture.mjs'
+import { PLUGIN_FILES } from '../../apps/obsidian/layout.mjs'
 
 export function prepareObsidian(workspace, bundle) {
   const source = realpathSync(bundle)
@@ -45,20 +46,10 @@ export function prepareObsidian(workspace, bundle) {
     new URL('./diagnostic.cjs', import.meta.url),
     join(plugin, 'diagnostic.cjs'),
   )
+  // Shared with the release packager; the diagnostic also keeps the normal entry for tests.
   for (const [source, destination] of [
-    ['../../packages/sidecar/session.mjs', 'bundle/sidecar/session.mjs'],
-    ['../../packages/sidecar/shell.mjs', 'bundle/sidecar/shell.mjs'],
-    ['../../packages/sidecar/context.cjs', 'bundle/sidecar/context.cjs'],
-    ['../../packages/sidecar/manager.mjs', 'bundle/sidecar/manager.mjs'],
-    ['../../packages/sidecar/output.mjs', 'bundle/sidecar/output.mjs'],
-    ['../../packages/protocol/wire.cjs', 'bundle/protocol/wire.cjs'],
-    ['../../packages/client-core/terminal.cjs', 'terminal-client.cjs'],
-    ['../../apps/obsidian/terminal-host.cjs', 'terminal-host.cjs'],
-    ['../../apps/obsidian/plugin.cjs', 'plugin.cjs'],
-    ['../../apps/obsidian/settings.cjs', 'settings.cjs'],
-    ['../../apps/obsidian/fonts.cjs', 'fonts.cjs'],
+    ...PLUGIN_FILES.map(([from, to]) => ['../../' + from, to]),
     ['../../apps/obsidian/product-entry.cjs', 'product-entry.cjs'],
-    ['../../apps/obsidian/terminal-view.cjs', 'terminal-view.cjs'],
   ]) {
     mkdirSync(join(plugin, destination, '..'), { recursive: true, mode: 0o700 })
     cpSync(new URL(source, import.meta.url), join(plugin, destination))

@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  rmSync,
+  existsSync,
+  symlinkSync,
+  realpathSync,
+  lstatSync,
+  readdirSync,
+} from 'node:fs'
+import { createHash } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createRequire } from 'node:module'
+import { packageObsidian } from '../apps/obsidian/package.mjs'
+import { PLUGIN_FILES } from '../apps/obsidian/layout.mjs'
+const require = createRequire(import.meta.url)
+
+function bundle(t) {
+  const root = mkdtempSync(join(tmpdir(), 'potty-package-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const source = join(root, 'bundle')
+  for (const dir of [
+    'runtime',
+    'probes',
+    'node_modules/.pnpm/pty/node_modules/@lydell/node-pty',
+    'node_modules/@lydell',
+    'node_modules/@coder/libghostty-vt-node',
+  ])
+    mkdirSync(join(source, dir), { recursive: true })
+  writeFileSync(join(source, 'runtime/node'), 'synthetic runtime', {
+    mode: 0o755,
+  })
+  writeFileSync(join(source, 'runtime/LICENSE'), 'Node license')
+  writeFileSync(join(source, 'probes/native.mjs'), 'probe')
+  writeFileSync(
+    join(
+      source,
+      'node_modules/.pnpm/pty/node_modules/@lydell/node-pty/package.json',
+    ),
+    '{}',
+  )
+  symlinkSync(
+    '../.pnpm/pty/node_modules/@lydell/node-pty',
+    join(source, 'node_modules/@lydell/node-pty'),
+  )
+  writeFileSync(
+    join(source, 'node_modules/@coder/libghostty-vt-node/package.json'),
+    '{}',
+  )
+  return { root, source }
+}
+
+test('packages a standalone potty plugin with checksums and no test probes', (t) => {
+  const b = bundle(t)
+  const output = join(b.root, 'release')
+  const result = packageObsidian(b.source, output, { version: '0.1.0-test' })
+  const plugin = join(output, 'potty')
+  assert.equal(result.plugin, join(realpathSync(b.root), 'release/potty'))
+  const manifest = JSON.parse(readFileSync(join(plugin, 'manifest.json')))
+  assert.equal(manifest.id, 'potty')
+  assert.equal(manifest.name, 'Potty Terminal')
+  assert.equal(manifest.version, '0.1.0-test')
+  assert.equal(manifest.isDesktopOnly, true)
+  for (const [, destination] of PLUGIN_FILES)
+    assert.ok(existsSync(join(plugin, destination)), destination)
+  assert.equal(
+    readFileSync(join(plugin, 'main.js'), 'utf8'),
+    readFileSync(
+      new URL('../apps/obsidian/product-entry.cjs', import.meta.url),
+      'utf8',
+    ),
+  )
+  assert.equal(
+    lstatSync(join(plugin, 'bundle/runtime/node')).mode & 0o111,
+    0o111,
+  )
+  assert.equal(
+    readFileSync(join(plugin, 'bundle/runtime/LICENSE'), 'utf8'),
+    'Node license',
+  )
+  assert.equal(
+    lstatSync(
+      join(plugin, 'bundle/node_modules/@lydell/node-pty'),
+    ).isSymbolicLink(),
+    true,
+  )
+  assert.ok(
+    existsSync(
+      join(plugin, 'bundle/node_modules/@lydell/node-pty/package.json'),
+    ),
+  )
+  assert.equal(existsSync(join(plugin, 'bundle/probes')), false)
+  assert.equal(existsSync(join(plugin, 'diagnostic.cjs')), false)
+  assert.equal(existsSync(join(plugin, 'product-entry.cjs')), false)
+  assert.ok(
+    readFileSync(join(output, 'INSTALL.md'), 'utf8').includes(
+      '.obsidian/plugins/potty',
+    ),
+  )
+  // Every listed checksum matches its file, and every plugin file is listed.
+  const lines = readFileSync(join(output, 'SHA256SUMS'), 'utf8')
+    .trim()
+    .split('\n')
+  assert.equal(lines.length, result.files)
+  const packagedFiles = readdirSync(plugin, { recursive: true })
+    // Recursive readdir can include a symlinked directory's children. Count
+    // physical files, not additional aliases through those directory links.
+    .filter(
+      (path) =>
+        lstatSync(join(plugin, path)).isFile() &&
+        realpathSync(join(plugin, path)) === join(realpathSync(plugin), path),
+    )
+    .map((path) => 'potty/' + path)
+    .sort()
+  assert.deepEqual(
+    lines.map((line) => line.split('  ')[1]).sort(),
+    packagedFiles,
+  )
+  for (const line of lines) {
+    const [hash, path] = line.split('  ')
+    const actual = createHash('sha256')
+      .update(readFileSync(join(output, path)))
+      .digest('hex')
+    assert.equal(actual, hash, path)
+  }
+  assert.ok(lines.some((l) => l.endsWith('  potty/main.js')))
+})
+
+test('the packaged entry loads the way Obsidian evaluates main.js', (t) => {
+  const b = bundle(t)
+  const output = join(b.root, 'vault')
+  packageObsidian(b.source, output)
+  const obsidian = { Plugin: class {} }
+  const module = { exports: {} }
+  new Function(
+    'module',
+    'exports',
+    'require',
+    readFileSync(join(output, 'potty/main.js'), 'utf8'),
+  )(module, module.exports, (id) =>
+    id === 'obsidian' ? obsidian : require(id),
+  )
+  const app = { vault: { adapter: { getBasePath: () => output } } }
+  const plugin = new module.exports(app, { id: 'potty', dir: 'potty' })
+  assert.equal(plugin instanceof obsidian.Plugin, true)
+  assert.equal(typeof plugin.onload, 'function')
+})
+
+test('packaging rejects links to files excluded from the standalone plugin', (t) => {
+  const b = bundle(t)
+  symlinkSync('../probes/native.mjs', join(b.source, 'node_modules/omitted'))
+  const output = join(b.root, 'release')
+  assert.throws(() => packageObsidian(b.source, output), /symlink/)
+  assert.equal(existsSync(output), false)
+})
+
+test('packaging refuses existing output, incomplete bundles, and escaping symlinks', (t) => {
+  const b = bundle(t)
+  const output = join(b.root, 'release')
+  mkdirSync(output)
+  assert.throws(() => packageObsidian(b.source, output), /exists/)
+  assert.throws(() => packageObsidian(b.source, 'relative/out'), /absolute/)
+  assert.throws(
+    () => packageObsidian(b.source, join(b.source, 'inside')),
+    /overlap/,
+  )
+  rmSync(join(b.source, 'node_modules/@coder'), { recursive: true })
+  assert.throws(
+    () => packageObsidian(b.source, join(b.root, 'r2')),
+    /libghostty-vt-node/,
+  )
+  const c = bundle(t)
+  symlinkSync('/etc/hosts', join(c.source, 'node_modules/escape'))
+  assert.throws(() => packageObsidian(c.source, join(c.root, 'r3')), /symlink/)
+  assert.equal(existsSync(join(c.root, 'r3')), false)
+})
