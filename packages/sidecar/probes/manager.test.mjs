@@ -208,6 +208,12 @@ test('incompatible, wrong-vault, busy, and malformed clients cannot disrupt anot
     'x'.repeat(65537),
     JSON.stringify({ type: 'input', text: '界'.repeat(6000) }) + '\n',
     JSON.stringify({ type: 'spawn', cols: 241, rows: 24 }) + '\n',
+    JSON.stringify({
+      type: 'spawn',
+      cols: 80,
+      rows: 24,
+      shell: { mode: 'user', executable: '/bin/sh' },
+    }) + '\n',
     JSON.stringify({ type: 'list', extra: true }) + '\n',
   ]) {
     const c = await s.connect()

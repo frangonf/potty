@@ -2,18 +2,27 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createFixture } from '../../../testbench/fixture.mjs'
 
-function launch(t) {
+function launch(t, { forbidAccountLookup = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'potty-session-'))
   const fixture = createFixture(root)
+  const preload = join(fixture.directory, 'forbid-account-lookup.mjs')
+  if (forbidAccountLookup)
+    writeFileSync(
+      preload,
+      `import os from 'node:os'; os.userInfo = () => { throw new Error('Clean worker must not inspect the account') }`,
+    )
   const child = spawn(
     process.execPath,
-    [fileURLToPath(new URL('../session.mjs', import.meta.url))],
+    [
+      ...(forbidAccountLookup ? ['--import', pathToFileURL(preload).href] : []),
+      fileURLToPath(new URL('../session.mjs', import.meta.url)),
+    ],
     { stdio: ['pipe', 'pipe', 'pipe'] },
   )
   let pending = '',
@@ -93,6 +102,40 @@ test('private session runs a real shell, returns Unicode snapshots, and reaps it
   s.send({ type: 'close' })
   assert.equal((await s.closed)[0], 0)
   assert.throws(() => process.kill(ready.pid, 0), { code: 'ESRCH' })
+})
+
+test('the guarded worker uses clean mode, skips fixture startup files, and keeps the current UID', async (t) => {
+  const s = launch(t, { forbidAccountLookup: true })
+  for (const name of ['.bashrc', '.bash_profile', '.profile'])
+    writeFileSync(
+      join(s.fixture.directory, 'home', name),
+      'export POTTY_RC=loaded; exit 77\n',
+    )
+  s.send({
+    type: 'hello',
+    version: 1,
+    vault: s.fixture.vault,
+    runId: s.fixture.runId,
+    cols: 80,
+    rows: 20,
+  })
+  await s.wait((m) => m.type === 'ready')
+  s.send({
+    type: 'input',
+    text: 'printf \'\\nCLEAN_RC:%s\\nCLEAN_USER:%s\\n\' "${POTTY_RC-unset}" "$(id -u)"\r',
+  })
+  await s.wait(
+    (m) =>
+      m.type === 'snapshot' &&
+      m.snapshot.visibleLines.some(
+        (l) => l.text.trimEnd() === 'CLEAN_RC:unset',
+      ) &&
+      m.snapshot.visibleLines.some(
+        (l) => l.text.trimEnd() === 'CLEAN_USER:' + process.getuid(),
+      ),
+  )
+  s.send({ type: 'close' })
+  assert.equal((await s.closed)[0], 0)
 })
 
 test('resize reaches the PTY and Ctrl+C interrupts the foreground job without ending the shell', async (t) => {

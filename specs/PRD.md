@@ -238,6 +238,22 @@ Evaluate a native Ghostty binding in the Node sidecar first. Compare parsing on 
 
 For the first implementation, retain active sessions when the client disconnects, unless the user chooses to stop them. When no clients or sessions remain, the sidecar can exit after an idle period. Specify the final lifetime and cleanup behavior during the feasibility work. Coordinate multiple Obsidian windows so that they do not accidentally create competing sidecars.
 
+### 5.1.1 Shell selection
+
+The approved product default is the effective user's configured shell.
+An explicit executable path takes precedence over that default.
+The selector uses OS account metadata, not an inherited `SHELL` environment variable.
+Invalid paths produce errors. They do not cause a silent fallback to another shell.
+
+Keep a separate clean test mode with fixed Bash, test-owned environment directories, and no personal startup files.
+The guarded development plugin must explicitly use that mode.
+User mode does not change the account's shell setting or process privileges.
+
+The current source implements executable selection and uses it in the clean worker.
+Normal product launch and shell-settings UI remain incomplete.
+Login flags, startup files, and environment inheritance require separate decisions and tests.
+Refer to the [shell selection policy](../docs/shell-policy.md).
+
 ### 5.2 The engine module
 
 Evaluate the options behind a small engine interface. The interface must cover the behavior proven necessary by tests, not just the methods that are convenient to expose.
@@ -384,6 +400,7 @@ Progress as of 2026-11-12:
 - The current source adds a versioned Unix socket manager and session listing.
 - Headless tests verify attach/detach, full-snapshot reattachment, validation, and bounded output.
 - Each session uses one existing PTY/engine child worker. This is not the final production process structure.
+- The shell selector supports the account default and an explicit executable override. The guarded worker explicitly selects clean Bash.
 - Reconnect in Obsidian, release installation, and performance acceptance remain open.
 
 Refer to the [prototype contract and live checklist](../docs/session-prototype.md).

@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { readFileSync, realpathSync, lstatSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createTerminal } from '@coder/libghostty-vt-node'
+import { resolveShell } from './shell.mjs'
 const { spawn } = createRequire(import.meta.url)('@lydell/node-pty')
 let pty,
   terminal,
@@ -93,7 +94,9 @@ function receive(m) {
       rows: m.rows,
       scrollbackLimit: 0,
     })
-    pty = spawn('/bin/bash', ['--noprofile', '--norc', '+H', '-i'], {
+    // Fixture sessions never inherit the product's account-shell default.
+    const shell = resolveShell({ mode: 'clean' })
+    pty = spawn(shell.executable, ['--noprofile', '--norc', '+H', '-i'], {
       cols: m.cols,
       rows: m.rows,
       encoding: null,

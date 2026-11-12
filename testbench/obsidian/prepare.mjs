@@ -47,6 +47,7 @@ export function prepareObsidian(workspace, bundle) {
   )
   for (const [source, destination] of [
     ['../../packages/sidecar/session.mjs', 'bundle/sidecar/session.mjs'],
+    ['../../packages/sidecar/shell.mjs', 'bundle/sidecar/shell.mjs'],
     ['../../packages/sidecar/manager.mjs', 'bundle/sidecar/manager.mjs'],
     ['../../packages/sidecar/output.mjs', 'bundle/sidecar/output.mjs'],
     ['../../packages/protocol/wire.cjs', 'bundle/protocol/wire.cjs'],

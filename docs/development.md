@@ -80,6 +80,10 @@ Internal packages use `workspace:*` links.
 Keep the protocol independent of both implementations. Keep Node and Obsidian APIs
 out of client-core. Automated import-boundary enforcement is future work.
 
+The [shell selection policy](shell-policy.md) defines the account default, explicit override, and clean test mode.
+The source worker explicitly selects clean Bash.
+The selector does not load personal configuration or implement a product settings UI.
+
 The sidecar pins native PTY and Ghostty dependencies and uses their prebuilds.
 Keep optional dependencies enabled for the PTY platform package. The Ghostty
 install script is explicitly denied; native compilation is not part of setup.

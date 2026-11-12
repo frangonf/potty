@@ -25,6 +25,14 @@ This structure uses the tested engine integration.
 It also adds one Node process for each session.
 Measure this cost before you select the production process structure.
 
+## Shell selection
+
+The source worker explicitly uses [clean shell mode](shell-policy.md).
+It keeps fixed Bash, test-owned environment directories, and the existing startup-file restrictions.
+The separate product selector defaults to the account shell and permits an explicit executable override.
+The guarded session protocol does not expose those options to clients.
+A normal product launch path and shell-settings UI remain incomplete.
+
 ## Session lifetime
 
 - Pane closure detaches the client connection. It does not stop the shell.
@@ -149,10 +157,10 @@ Investigate this behavior before terminal-compatibility acceptance.
 ## Automated verification
 
 Verification on 2026-11-12 passed on macOS arm64 with Node 26.13.0.
-The full suite passed 55 tests. The fresh core testbench passed 27 native/protocol tests.
+The full suite passed 64 tests. The fresh core testbench passed 36 native/protocol/shell tests.
 The formatting, TypeScript, and tool-version checks also passed.
 After the character-counter correction, 15 consecutive slow-client test runs passed.
-Core test reports are in `.potty-dev/run-rmctUm/reports/`.
+Core test reports are in `.potty-dev/run-vPUqjT/reports/`.
 These ignored artifacts are local evidence, not release files.
 
 Run these commands in the Nix environment:
