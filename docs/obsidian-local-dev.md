@@ -125,6 +125,17 @@ The new manager was not deployed.
 Evidence: `.potty-dev/run-ZcDVaY/reports/acceptance-readiness-2026-11-12.json`.
 Do not infer the cause from this empty response. Do not fall back to the active vault.
 
+A later query on 2026-11-12 used a temporary PTY and returned the exact test-vault path.
+The non-PTY query still returned no output.
+On this host, use an interactive terminal or PTY for CLI queries.
+Verify the returned path before plugin commands.
+
+After that verification, `potty-diagnostic:open-terminal` opened the installed prototype pane.
+A read-only query confirmed its shell, sidecar, and a 58-column, 37-row snapshot.
+The new session manager was not deployed. Obsidian was not restarted.
+This result establishes pane startup, not physical-keyboard or visual acceptance.
+Evidence: `.potty-dev/run-ZcDVaY/reports/reopen-cli-2026-11-12.json`.
+
 ## Reopen the registered local test vault
 
 ```sh
