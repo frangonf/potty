@@ -1,9 +1,11 @@
 # Sidecar feasibility
 
-## Status: native launch passed; interactive prototype under validation
+## Status: host launch passed; session manager passed headless tests
 
-Tested on 2026-11-06. The original headless probes now have a test-only Obsidian
-plugin and interactive sidecar prototype. Phase 1 of [the PRD](../specs/PRD.md#6-plan) is not complete.
+The native and first interactive results below are from 2026-11-06.
+The current source also has a [session manager](session-prototype.md), tested without Obsidian on 2026-11-12.
+The new manager has not run inside the app.
+Phase 1 of [the PRD](../specs/PRD.md#6-plan) remains incomplete.
 
 The native dependencies work together under the development Node runtime on the
 tested machine. The installed Obsidian build disables Electron's `RunAsNode` fuse.
@@ -52,17 +54,17 @@ package, including `pty.node` and `spawn-helper`.
 
 ## Results
 
-| Check                                               | Expected                                                      | Observed                                                                        |
-| --------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Native modules under development Node               | Both load without compilation                                 | Pass                                                                            |
-| Short-lived `/bin/sh` on a PTY                      | Exit 0 and provide byte output                                | Pass: 26 bytes as Buffers with `encoding: null`                                 |
-| PTY output fed into Ghostty                         | First snapshot row is `Potty café 界`, with a bold first cell | Pass; full cell snapshot returned                                               |
-| Main Obsidian executable in Node mode               | Execute the probe and return JSON                             | Fail: exited 0 with `Opened .../probes/native.mjs`, not a probe report          |
-| Obsidian helper in Node mode                        | Execute the same probe                                        | Fail: `Unable to find helper app`; no JSON report                               |
-| Electron fuse inspection                            | Determine whether Node mode is allowed                        | `RunAsNode is Disabled`, read with `@electron/fuses` 2.1.2                      |
-| Relocated native dependency package                 | Run without workspace links, network access, or installation  | Pass under development Node; all 9 symlinks stayed inside the extracted package |
-| Obsidian-native ABI compatibility                   | Load both modules using Obsidian's runtime                    | Blocked by the launch path; not established                                     |
-| Client disconnect, Obsidian quit/restart, reconnect | Keep a live shell and reattach                                | Not tested; no session manager or transport exists                              |
+| Check                                               | Expected                                                      | Observed                                                                                              |
+| --------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Native modules under development Node               | Both load without compilation                                 | Pass                                                                                                  |
+| Short-lived `/bin/sh` on a PTY                      | Exit 0 and provide byte output                                | Pass: 26 bytes as Buffers with `encoding: null`                                                       |
+| PTY output fed into Ghostty                         | First snapshot row is `Potty café 界`, with a bold first cell | Pass; full cell snapshot returned                                                                     |
+| Main Obsidian executable in Node mode               | Execute the probe and return JSON                             | Fail: exited 0 with `Opened .../probes/native.mjs`, not a probe report                                |
+| Obsidian helper in Node mode                        | Execute the same probe                                        | Fail: `Unable to find helper app`; no JSON report                                                     |
+| Electron fuse inspection                            | Determine whether Node mode is allowed                        | `RunAsNode is Disabled`, read with `@electron/fuses` 2.1.2                                            |
+| Relocated native dependency package                 | Run without workspace links, network access, or installation  | Pass under development Node; all 9 symlinks stayed inside the extracted package                       |
+| Obsidian-native ABI compatibility                   | Load both modules using Obsidian's runtime                    | Blocked by the launch path; not established                                                           |
+| Client disconnect, Obsidian quit/restart, reconnect | Keep a live shell and reattach                                | Not tested in the original probe; current headless reconnect tests pass. App restart remains untested |
 
 The main-executable experiment was treated as an open-file request by the running
 application. This was not a zero-contact test. Future application launches require the
@@ -178,7 +180,25 @@ keyboard encoding, paste, terminal replies, mouse behavior, scrollback, `tmux`,
 coding agents, and sustained-output performance remain untested. Neovim integration
 is out of scope for the current testbench.
 
-## Next decision
+## Current decision (2026-11-12)
+
+Keep the official bundled Node runtime and the exact native dependency versions.
+The first host launch passed. Do not repeat the disabled `RunAsNode` experiment.
+The current source adds session listing, attach/detach, reconnect, and bounded socket output.
+Headless tests verify these functions. They do not establish live Obsidian acceptance.
+
+Finish the approved keyboard, visual, resize, and pane-closure checks.
+Use the required approval and isolation for live persistent-session tests.
+Measure responsiveness, memory, and sustained-output behavior before production decisions.
+
+Wait for Coder to adopt a released `libghostty-vt` tag.
+Check its Node API coverage before an upgrade.
+Defer custom binding and WASM work until an API gap blocks an acceptance milestone.
+Refer to the [engine release policy](session-prototype.md#engine-release-policy).
+
+## Original next decision (before the host test)
+
+The text below records the earlier decision. The host test has since passed.
 
 Use the separately packaged official Node binary from the follow-up experiment
 as the candidate for an Obsidian host-launch test. Native-module loading passed

@@ -1,61 +1,107 @@
 // Obsidian-specific view; renderer and input live in the browser-compatible core.
 module.exports = function createTerminalViewClass(binding, owner, ItemView) {
   const { mountTerminal } = require(binding.plugin + '/terminal-client.cjs')
-  const { startSession } = require(binding.plugin + '/terminal-host.cjs')
+  const { createSessionManager } = require(
+    binding.plugin + '/terminal-host.cjs',
+  )
   return class PottyTerminalView extends ItemView {
     getViewType() {
-      return 'potty-test-terminal'
+      return owner.viewType
     }
     getDisplayText() {
-      return 'Potty terminal'
+      return owner.viewType === 'potty-terminal'
+        ? 'Potty terminal'
+        : 'Potty diagnostic terminal'
     }
     getIcon() {
       return 'terminal'
     }
     async onOpen() {
       owner.terminals.add(this)
-      this.screen = mountTerminal(this.contentEl, (message) =>
-        this.session?.send(message),
+      this.closed = false
+      this.screen = mountTerminal(
+        this.contentEl,
+        (message) => this.session?.send(message),
+        { fontFamily: owner.getFontFamily?.() },
       )
+      const previous = owner.opening
+      owner.opening = this.attachSession(previous)
+      await owner.opening
+    }
+    async attachSession(previous) {
       try {
-        this.session = startSession(
+        await previous
+        if (owner.unloading) return
+        owner.manager ||= createSessionManager(
           binding,
           this.app.vault.adapter.getBasePath(),
-          (message) => {
-            if (message.type === 'ready') {
-              this.shellPid = message.pid
-              this.screen.status('Running · Bash · test vault')
-              this.screen.resize()
-              this.screen.focus()
-            }
-            if (message.type === 'snapshot') {
-              this.latestSnapshot = message.snapshot
-              this.screen.render(message.snapshot)
-            }
-            if (message.type === 'error')
-              this.screen.status('Terminal error: ' + message.message)
-            if (message.type === 'exit')
-              this.screen.status(
-                'Shell exited (' +
-                  message.exitCode +
-                  '). Close and reopen to start another.',
-              )
-            if (message.type === 'closed')
-              this.screen.status(
-                message.message
-                  ? 'Stopped: ' + message.message
-                  : 'Session closed',
-              )
-          },
+          owner.managerOptions,
         )
+        const receive = (message) => {
+          if (this.closed) return
+          if (message.type === 'ready') {
+            this.shellPid = message.pid
+            this.screen.status(
+              'Running · ' +
+                (message.shell.mode === 'user'
+                  ? 'User shell'
+                  : 'Clean environment') +
+                ' · ' +
+                message.shell.executable +
+                ' · pane close detaches',
+            )
+          }
+          if (message.type === 'snapshot') {
+            this.latestSnapshot = message.snapshot
+            this.screen.render(message.snapshot)
+          }
+          if (message.type === 'error')
+            this.screen.status('Terminal error: ' + message.message)
+          if (message.type === 'exit') {
+            owner.sessionId = null
+            this.screen.status(
+              'Shell exited (' +
+                message.exitCode +
+                '). Close and reopen to start another.',
+            )
+          }
+          if (message.type === 'closed')
+            this.screen.status(
+              message.message
+                ? 'Stopped: ' + message.message
+                : 'Session closed',
+            )
+        }
+        try {
+          this.session = await owner.manager.open(
+            receive,
+            owner.sessionId,
+            owner.sessionId ? undefined : owner.getShellProfile?.(),
+          )
+        } catch (error) {
+          if (error.code !== 'NO_SESSION') throw error
+          owner.sessionId = null
+          this.session = await owner.manager.open(
+            receive,
+            undefined,
+            owner.getShellProfile?.(),
+          )
+        }
+        owner.sessionId = this.session.id
+        if (this.closed) await this.session.detach()
+        else {
+          this.screen.resize()
+          this.screen.focus()
+        }
       } catch (error) {
         this.screen.status('Terminal refused: ' + error.message)
       }
     }
     async onClose() {
+      this.closed = true
       owner.terminals.delete(this)
-      await this.session?.close()
       this.screen?.dispose()
+      await this.session?.detach()
     }
   }
 }

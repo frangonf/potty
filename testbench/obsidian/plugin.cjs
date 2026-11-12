@@ -1,85 +1,11 @@
 // prepare.mjs embeds this development fixture's binding above this source.
-const { Plugin, Notice, ItemView } = require('obsidian')
-module.exports = class PottyDiagnostic extends Plugin {
-  onload() {
-    try {
-      const { validateVault } = require(binding.plugin + '/diagnostic.cjs')
-      validateVault(binding, this.app.vault.adapter.getBasePath())
-    } catch (error) {
-      new Notice('Potty diagnostic refused this vault: ' + error.message)
-      return
-    }
-    this.terminals = new Set()
-    const TerminalView = require(binding.plugin + '/terminal-view.cjs')(
-      binding,
-      this,
-      ItemView,
-    )
-    this.registerView('potty-test-terminal', (leaf) => new TerminalView(leaf))
-    this.addCommand({
-      id: 'open-terminal',
-      name: 'Open Potty terminal',
-      callback: async () => {
-        try {
-          require(binding.plugin + '/diagnostic.cjs').validateVault(
-            binding,
-            this.app.vault.adapter.getBasePath(),
-          )
-          const existing = this.app.workspace.getLeavesOfType(
-            'potty-test-terminal',
-          )[0]
-          const leaf = existing || this.app.workspace.getLeaf('tab')
-          if (!existing)
-            await leaf.setViewState({
-              type: 'potty-test-terminal',
-              active: true,
-            })
-          await this.app.workspace.revealLeaf(leaf)
-          leaf.view.screen?.focus()
-        } catch (error) {
-          new Notice('Potty terminal refused: ' + error.message)
-        }
-      },
-    })
-    this.addCommand({
-      id: 'run-diagnostic',
-      name: 'Run Potty diagnostic',
-      callback: async () => {
-        if (this.controller) {
-          new Notice('Potty diagnostic is already running')
-          return
-        }
-        this.controller = new AbortController()
-        try {
-          const { runDiagnostic } = require(binding.plugin + '/diagnostic.cjs')
-          const result = await runDiagnostic(
-            binding,
-            this.app.vault.adapter.getBasePath(),
-            this.controller.signal,
-          )
-          new Notice(
-            'Potty diagnostic ' +
-              result.status +
-              '. Report: ' +
-              result.reportPath,
-            15000,
-          )
-        } catch (error) {
-          new Notice(
-            'Potty diagnostic refused or failed: ' + error.message,
-            15000,
-          )
-        } finally {
-          this.controller = null
-        }
-      },
-    })
-  }
-  onunload() {
-    this.controller?.abort()
-    for (const view of this.terminals || []) {
-      void view.session?.close()
-      view.screen?.dispose()
-    }
-  }
-}
+// Obsidian's reload re-runs main.js, but cached modules would keep the old code.
+// Obsidian's plugin require has no .cache, so use Node's shared module cache.
+const cache = require.cache || require('module')._cache
+for (const key of Object.keys(cache))
+  if (key.startsWith(binding.plugin + '/') && !key.includes('/node_modules/'))
+    delete cache[key]
+module.exports = require(binding.plugin + '/plugin.cjs')(require('obsidian'), {
+  binding,
+  guarded: true,
+})

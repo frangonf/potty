@@ -1,10 +1,11 @@
 # Obsidian local development
 
 Status: the native diagnostic passed inside real Obsidian on 2026-11-06.
-A first interactive terminal prototype is now available in the same guarded plugin.
-It is not a production terminal or persistent-session manager. Nothing here proves absolute
-safety. The vault checks prevent accidental targeting; a verified isolated guest
-provides the filesystem boundary.
+The installed test plugin also provides the first interactive terminal prototype.
+The current source adds a [session manager](session-prototype.md), tested without Obsidian.
+That manager has not run inside the installed app.
+Neither version is a production terminal.
+Vault checks prevent accidental targeting. They do not provide a filesystem boundary.
 
 ## What is ready
 
@@ -19,8 +20,10 @@ The bundled runtime and run directories must resolve to their expected paths.
 The command runs only the fixed native probe, with test-owned HOME/TMP/XDG paths,
 a small environment, a 15-second deadline, and a 1 MiB output bound. Concurrent
 diagnostic runs are refused; unloading the plugin aborts its active probe.
-The separate **Open Potty terminal** command starts the experimental shell described
-below. Persistence and detached services are not implemented.
+The **Open Potty terminal** command starts the experimental shell.
+The installed November 6 version ends its shell on pane closure.
+The current source keeps sessions across pane closure, but stops them on plugin unload.
+App-restart persistence and detached services are not implemented.
 
 Reports contain the fixture identity, host Node/Electron versions, probe runtime
 metadata, native results, errors, and timestamps. A pass requires successful process
@@ -62,7 +65,9 @@ terminal UI, transport, interactive sessions, persistence, or restart behavior b
 itself. The interactive follow-up has separate evidence below.
 No VM was used; the user expressly approved local testing and plugin trust.
 
-## Interactive prototype
+## Recorded first interactive prototype (2026-11-06)
+
+This section describes the installed test plugin, not the new session manager.
 
 Run **Potty Diagnostic: Open Potty terminal** from the command palette in the
 verified test vault. The command opens or focuses one terminal tab. The host starts
@@ -92,12 +97,124 @@ the plugin was re-enabled afterward. Evidence is retained at
 `.potty-dev/run-ZcDVaY/reports/interactive-cli-2026-11-06.json`.
 This establishes the renderer-side transport/native path and plugin-unload cleanup,
 not physical keyboard handling, visual correctness, or pane closure through the UI.
-Those acceptance checks remain pending while the Mac is locked.
+Those acceptance checks remain pending.
+The [live acceptance table](session-prototype.md#live-acceptance) separates these checks from the new headless tests.
 
 Limits: no paste, selection/copy, scrollback, mouse reporting, mode-aware keyboard
 encoding, terminal query replies, reconnect, or persistence. Full-screen programs,
 IME behavior, sustained output, and arbitrary detached descendants are not proven.
-Use this iteration for basic shell testing only.
+Use the installed iteration for basic shell testing only.
+
+## Input-focus repair (2026-11-12)
+
+The user reported that the installed pane did not accept typing.
+The shell and sidecar were active.
+A native Electron mouse event reproduced the focus failure.
+The canvas handler focused the hidden textarea, but the browser's default click action then removed that focus.
+
+The client now prevents the primary mouse-down default action before it focuses the input.
+Secondary clicks keep their native behavior.
+A regression test failed before this change and passed after it.
+
+The installed test plugin received only this client change.
+A scoped plugin reload reopened its pane in the verified vault.
+The earlier shell and sidecar exited. Obsidian stayed running.
+The new session manager remains undeployed.
+
+Native Electron events verified click focus, printable text, Backspace, and Enter.
+The Bash shell returned the fixed marker `POTTY_INPUT_OK`.
+This is an automated native-input test, not a physical-keyboard acceptance result.
+User confirmation and visual acceptance remain open.
+Evidence: `.potty-dev/run-ZcDVaY/reports/input-focus-fix-2026-11-12.json`.
+
+## Current source: session manager (2026-11-12)
+
+The new manager separates pane lifetime from session lifetime.
+Pane closure detaches the connection. Pane reopening attaches to the same live shell.
+Plugin unload stops the manager and its workers.
+A Unix socket, version handshake, message validation, and queue limits protect the transport.
+Refer to the [prototype contract](session-prototype.md) for its limits and test coverage.
+
+These changes passed headless tests. They have not run inside Obsidian.
+The installed fixture still contains the earlier prototype.
+Do not copy the new files there or run persistence tests without the required approval.
+Physical-keyboard and visual acceptance remain open.
+
+On 2026-11-12, the fixture path and identity passed filesystem checks.
+The explicitly targeted CLI query returned no path, although its exit code was 0.
+Runtime targeting could not be verified. No UI commands followed that query.
+The new manager was not deployed.
+Evidence: `.potty-dev/run-ZcDVaY/reports/acceptance-readiness-2026-11-12.json`.
+Do not infer the cause from this empty response. Do not fall back to the active vault.
+
+A later query on 2026-11-12 used a temporary PTY and returned the exact test-vault path.
+The non-PTY query still returned no output.
+On this host, use an interactive terminal or PTY for CLI queries.
+Verify the returned path before plugin commands.
+
+After that verification, `potty-diagnostic:open-terminal` opened the installed prototype pane.
+A read-only query confirmed its shell, sidecar, and a 58-column, 37-row snapshot.
+The new session manager was not deployed. Obsidian was not restarted.
+This result establishes pane startup, not physical-keyboard or visual acceptance.
+Evidence: `.potty-dev/run-ZcDVaY/reports/reopen-cli-2026-11-12.json`.
+
+## Shell profiles deployment (2026-11-12)
+
+The current source is deployed to the verified fixture `run-ZcDVaY` as two plugins:
+
+| Plugin                                | View                  | Shell                              | State                          |
+| ------------------------------------- | --------------------- | ---------------------------------- | ------------------------------ |
+| Potty Diagnostic (`potty-diagnostic`) | `potty-test-terminal` | Clean Bash only; settings disabled | Fixture directory              |
+| Potty (`potty`)                       | `potty-terminal`      | User shell by default              | `~/.local/state/potty/vaults/` |
+
+Both use the session manager, so pane closure keeps the shell and reopening reattaches.
+The normal plugin reuses the fixture's verified Node 26.13.0 runtime and native modules.
+The user approved the normal plugin and its use of the real account shell.
+
+Before enabling, a clean-mode smoke test ran from the deployed normal plugin through the host, manager, worker, and PTY.
+It returned the expected shell output, with state outside the vault.
+The diagnostic was reloaded and the normal plugin enabled through the vault-targeted CLI.
+A read-only query confirmed both plugins loaded, with no manager or shell started.
+Replaced files are kept in `.potty-dev/run-ZcDVaY/reports/pre-shell-profiles-2026-11-12/`.
+
+The first enable failed. Obsidian evaluates `main.js` without a file path, so a relative `require` cannot resolve.
+The normal entry now finds its folder from the manifest. A test loads it the same way.
+
+`plugin:reload` re-runs `main.js`, but Obsidian kept the plugin's other modules cached, so a reload ran stale code.
+Both entries now clear their own plugin folder's modules from Node's module cache before loading.
+Obsidian's plugin `require` has no `.cache`, so they use `require('module')._cache`. Native modules are not reloaded.
+The normal plugin's state root is now `~/.local/state/potty` on every platform.
+
+Live acceptance of these items is open:
+
+1. **Potty: Open Potty terminal** starts your account shell. The status line shows "User shell" and its path.
+2. Prompt, aliases, and PATH from your startup files are present.
+3. `env | grep -E '^(ELECTRON_|TERM_PROGRAM|TMUX)'` prints nothing, and `locale` shows a UTF-8 value.
+4. `echo café 界` renders correctly.
+5. Close the tab and reopen it. The same shell returns with its screen.
+6. Switch the setting to **Clean environment**. The open shell stays in user mode. After `exit` and reopen, the status line shows "Clean environment".
+7. An invalid executable override produces an error, not a different shell.
+8. In **Potty Diagnostic**, both settings are disabled and the terminal is clean Bash.
+9. Disabling either plugin ends its shells.
+
+New shells use `TERM=xterm-256color`, `COLORTERM=truecolor`, and `TERM_PROGRAM=potty`.
+The first live Neovim test showed literal `$<2>` padding strings under the earlier `TERM=vt100`.
+
+## Terminal font and Nerd Font icons (2026-11-12)
+
+The canvas used `ui-monospace, SFMono-Regular, Menlo, monospace`, which has no Nerd Font icons.
+Browsers do not fall back to an installed Nerd Font for these Private Use Area glyphs, so icons drew as identical missing-glyph boxes.
+
+Both plugins now have a **Font family** setting. It applies to open terminals immediately.
+The plugin lists installed fonts with the browser's Local Font Access API (`queryLocalFonts`), which Obsidian allows without a prompt.
+The dropdown shows monospace families only, Nerd Font "Mono" families first.
+**Automatic**, the default, uses the first installed Nerd Font Mono, else Obsidian's monospace font.
+If the system cannot list fonts, a text field replaces the dropdown.
+Every stack ends with `Symbols Nerd Font Mono`, then the earlier system fonts.
+All cell backgrounds are drawn before glyphs, so a wide icon is not covered by the next cell.
+
+Live check in the synthetic vault: 14 monospace families were detected, and Automatic chose `CaskaydiaMono Nerd Font Mono`.
+Drawing five Nerd icons gave one identical pixel pattern with the old stack and five distinct patterns with the new one.
 
 ## Reopen the registered local test vault
 
@@ -186,10 +303,9 @@ and short-lived; this is not a supervisor for arbitrary descendants or services.
 These scripts are tested JavaScript, outside the workspace TypeScript check.
 Same-user malicious filesystem races and malicious bundle contents are outside
 the guard's threat model. A VM is needed if OS-level separation from personal files is required; the
-currently approved local workflow does not provide that separation. Restart,
-reconnect, and persistence remain future implementation and separate acceptance
-tests. Ordinary shell/job cleanup is tested; arbitrary detached processes are not
-covered by that guarantee.
+currently approved local workflow does not provide that separation. The new source has headless reconnect tests.
+Live reconnect and app-restart persistence require separate acceptance tests and approval.
+Tests cover ordinary shell/job cleanup. They do not establish cleanup of arbitrary detached processes.
 
 ## Official references
 

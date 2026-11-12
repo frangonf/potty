@@ -48,13 +48,23 @@ test('deployment builds only a fresh marked vault and leaves plugins disabled', 
   writeFileSync(join(bundle, 'probes/native.mjs'), 'synthetic probe')
   const prepared = prepareObsidian(f.root, bundle)
   assert.notEqual(prepared.vault, f.vault)
-  assert.ok(existsSync(join(prepared.plugin, 'bundle/session.mjs')))
-  assert.ok(existsSync(join(prepared.plugin, 'terminal-client.cjs')))
+  for (const file of [
+    'sidecar/session.mjs',
+    'sidecar/shell.mjs',
+    'sidecar/context.cjs',
+    'sidecar/manager.mjs',
+    'sidecar/output.mjs',
+    'protocol/wire.cjs',
+  ])
+    assert.ok(existsSync(join(prepared.plugin, 'bundle', file)))
+  for (const file of [
+    'terminal-client.cjs',
+    'plugin.cjs',
+    'settings.cjs',
+    'product-entry.cjs',
+  ])
+    assert.ok(existsSync(join(prepared.plugin, file)), file)
   const plugin = join(prepared.vault, '.obsidian/plugins/potty-diagnostic')
-  assert.match(
-    readFileSync(join(plugin, 'main.js'), 'utf8'),
-    /Run Potty diagnostic/,
-  )
   assert.equal(
     JSON.parse(readFileSync(join(plugin, 'manifest.json'))).id,
     'potty-diagnostic',
@@ -185,7 +195,12 @@ test('explicit plugin command records failure evidence and supports unload cance
       name === 'obsidian'
         ? {
             ItemView: class {},
+            PluginSettingTab: class {},
             Plugin: class {
+              async loadData() {
+                return null
+              }
+              addSettingTab() {}
               registerView() {}
               addCommand(value) {
                 command = value

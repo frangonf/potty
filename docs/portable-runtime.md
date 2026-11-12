@@ -2,6 +2,11 @@
 
 ## Result
 
+Follow-up: the [guarded host diagnostic](obsidian-local-dev.md#recorded-real-obsidian-result) passed inside Obsidian on 2026-11-06.
+The current [session manager](session-prototype.md) has separate headless test results.
+It has not run inside Obsidian.
+The experiment below does not establish release installation or app-restart persistence.
+
 On 2026-11-06, the existing PTY/Ghostty probe and all nine probe tests passed with
 an official Node binary included in a relocated package. The test used macOS
 27.0.1 arm64, the same host and native dependency versions as the
@@ -150,10 +155,14 @@ otool -L "$work/relocated package/runtime/node"
 
 ## Decision and next checks
 
-Use this official standalone runtime as the candidate for the next host-launch
-experiment. It avoids the disabled `RunAsNode` path without changing Obsidian's
-security settings. No alternative engine or development toolchain is needed for
-this step.
+Keep this official standalone runtime as the prototype launch path.
+The guarded host-launch test passed.
+This path avoids the disabled `RunAsNode` fuse without changes to Obsidian's security settings.
+No alternative engine or development toolchain is needed.
+
+The checks below remain release requirements.
+The host-launch portion of item 1 has local test evidence.
+It does not establish guest isolation or clean-machine installation.
 
 Before selecting it for a release:
 

@@ -1,7 +1,7 @@
 # PRD — Potty: a Ghostty-Powered Terminal for Obsidian and the Web
 
 - **Date:** 2026-11-04
-- **Status:** Draft. Workspace scaffold and headless native probes exist. The 2026-11-06 [feasibility report](../docs/feasibility.md) records a working PTY-to-snapshot check on macOS arm64 and a disabled Obsidian `RunAsNode` fuse. A separately packaged official Node runtime passes the headless probes. Host startup, persistence, product terminal behavior, and distribution remain unproven.
+- **Status:** Draft; Phase 1 remains incomplete. The 2026-11-06 [host diagnostic](../docs/obsidian-local-dev.md) passed inside Obsidian 1.15.0 on macOS arm64 using a bundled official Node runtime. The first interactive prototype has live transport, resize, interrupt, and unload evidence. The 2026-11-12 [session-manager prototype](../docs/session-prototype.md) adds headless-tested detach/reattach and bounded local transport; it has not been loaded into Obsidian. Physical-keyboard/visual acceptance, app-restart persistence, full terminal compatibility, performance targets, and release distribution remain unproven.
 - **Author:** Fran (frangonf)
 - **Product:** Potty is a terminal stack. A local Node sidecar owns pseudo-terminals and a Ghostty-based engine. The first client is an Obsidian plugin. A browser client is a future goal.
 - **Writing target:** Plain technical English, guided by ASD-STE100. Formal compliance has not been verified. See Section 1.1.
@@ -79,7 +79,13 @@ Reproduce and profile the behavior before attributing the hang to a particular c
 
 ### 2.2 The engine landscape
 
-The following observations come from the review on 2026-11-04. Versions and availability can change.
+The original observations below come from the review on 2026-11-04.
+The 2026-11-11 review confirmed a stable C ABI and official WASM artifacts in `libghostty-vt` 1.0.
+Potty's pinned Node binding predates that release. It lacks required input/reply APIs.
+Keep the exact dependency versions. Wait for Coder to adopt a released library tag.
+A dependency update does not itself establish API coverage.
+Refer to the [engine release policy](../docs/session-prototype.md#engine-release-policy).
+Versions and availability can change.
 
 - The source tag `v0.4.0` of `coder/ghostty-web` points its Ghostty submodule at commit `5714ed0`, dated 2025-12-01. The reviewed `main` branch used the same pin. This comparison does not prove which Ghostty changes affect VT behavior, or establish the build provenance of an installed plugin.
 - `@coder/libghostty-vt-node` is a beta Node-API binding. Its reviewed release pins Ghostty `v1.4.0`. Its public API includes feed, resize, snapshots, and mouse encoding. The reviewed API does not expose a key encoder.
@@ -232,12 +238,28 @@ Evaluate a native Ghostty binding in the Node sidecar first. Compare parsing on 
 
 For the first implementation, retain active sessions when the client disconnects, unless the user chooses to stop them. When no clients or sessions remain, the sidecar can exit after an idle period. Specify the final lifetime and cleanup behavior during the feasibility work. Coordinate multiple Obsidian windows so that they do not accidentally create competing sidecars.
 
+### 5.1.1 Shell selection
+
+The approved product default is the effective user's configured shell.
+An explicit executable path takes precedence over that default.
+The selector uses OS account metadata, not an inherited `SHELL` environment variable.
+Invalid paths produce errors. They do not cause a silent fallback to another shell.
+
+Keep a separate clean test mode with fixed Bash, test-owned environment directories, and no personal startup files.
+The guarded development plugin must explicitly use that mode.
+User mode does not change the account's shell setting or process privileges.
+
+The source plugin offers a user shell (default) and a clean environment in its settings.
+User mode passes login and interactive flags to recognized shells and inherits the user environment.
+Settings apply to new sessions only. Live acceptance in Obsidian remains open.
+Refer to the [shell selection policy](../docs/shell-policy.md).
+
 ### 5.2 The engine module
 
 Evaluate the options behind a small engine interface. The interface must cover the behavior proven necessary by tests, not just the methods that are convenient to expose.
 
-- **E1 — first candidate:** `@coder/libghostty-vt-node`. Test its beta API for mode-aware keyboard input, paste, terminal-generated responses, snapshots, scrollback, and lifecycle. If an API is missing, evaluate a local binding extension or another integration. Do not assume that a JavaScript key encoder is a small task.
-- **E2 — research option:** a current libghostty-vt WASM build. `coder/ghostty-web` provides a useful reference, but its build script applies a version-specific patch. A submodule update and rebuild may require more integration work. Do not treat E2 as a ready fallback until it passes the same tests as E1.
+- **E1 — retained candidate:** `@coder/libghostty-vt-node`, pinned at `0.1.0-beta.7`. Wait for Coder to adopt a released `libghostty-vt` tag. Then inspect and test its Node APIs for mode-aware keyboard input, paste, terminal-generated responses, snapshots, scrollback, and lifecycle. Do not build a custom binding or expand the basic JavaScript key mapper merely because upstream released a new version. Reconsider integration only when an API gap blocks the next acceptance milestone.
+- **E2 — deferred research option:** official `libghostty-vt` 1.0 WASM artifacts now provide a concrete upstream starting point. A JavaScript bridge and the same compatibility/performance tests as E1 are still required. If E1 blocks acceptance, compare a local binding extension with WASM inside the sidecar. Do not move live PTY parsing into the Obsidian renderer. `coder/ghostty-web` remains a reference, not a drop-in replacement.
 
 `frangonf/shitty` is a reference for the required behaviors and test cases. Its Rust engine uses Ghostty's key encoder. A JavaScript implementation is not directly reusable from it. No upstream change or pull request is planned for either engine option.
 
@@ -324,7 +346,13 @@ potty/                        # manually installed plugin directory
 
 The sidecar can use JavaScript. However, `@lydell/node-pty` and the E1 Ghostty binding use compiled native modules. Include and test their loaders, platform packages, and helper files. Do not assume that a JavaScript bundle includes these native files. A package layout tested on one OS is not sufficient evidence for another OS.
 
-Evaluate launching Obsidian's executable, initially via `process.execPath`, with `ELECTRON_RUN_AS_NODE=1`. Electron can disable that behavior through its `runAsNode` fuse. On macOS, also check whether the helper executable is required. Test the actual Obsidian version and platform, including native module compatibility. Installation without a separate Node runtime is not confirmed until these tests pass.
+The tested Obsidian 1.15.0 build disables Electron's `runAsNode` fuse.
+Its executable is not a usable Node sidecar runtime.
+Do not change its fuses. Do not retry the generic runtime probe against the installed app.
+The guarded plugin successfully launched a separately packaged official Node 26.13.0 runtime.
+Keep that launch path for the prototype.
+Release tests must still cover clean-machine offline installation, quarantine/signing, security updates, and packaging for each platform.
+Refer to the [portable runtime results](../docs/portable-runtime.md) and [host evidence](../docs/obsidian-local-dev.md).
 
 Obsidian's documented community installer downloads `main.js`, `manifest.json`, and optional `styles.css`. The reviewed BRAT code also handles those files. Neither establishes that the proposed sidecar directory is installed. The primary release can use a manual offline package with the required native files. Test that package on each supported platform.
 
@@ -353,16 +381,34 @@ Running a sidecar on another machine can isolate work from a local UI restart. I
 
 ## 6. Plan
 
-Testing must leave the user's real Obsidian app, vault, CLI setup, and Neovim
-Obsidian integration untouched. Follow [test isolation](../docs/testing-safety.md).
-Use an approved isolated guest or separate test machine with synthetic data for
-host integration, reproduction, and restart tests; a disposable vault alone is
-not an adequate boundary. Do not inspect or copy personal configuration as fixtures.
-The current [core testbench](../docs/testbench.md) uses repo-local synthetic vaults
-and headless native tests, without launching Obsidian. Neovim integration is out
-of scope for this testbench; broader application acceptance remains future work.
+Protect real notes, personal configuration, CLI registration, and Neovim integration.
+Follow [test isolation](../docs/testing-safety.md).
+The user approved local diagnostic tests in the exact guarded synthetic vault.
+The approval also includes ordinary keyboard, resize, and pane-closure tests for the first prototype.
+A disposable vault is not a filesystem sandbox.
+App-wide restart/crash and persistent-session lifecycle tests require an approved isolated guest or test machine.
+Do not automatically deploy the session manager into the installed app.
+Do not inspect or copy personal configuration.
+The [core testbench](../docs/testbench.md) does not launch Obsidian.
+Neovim is outside its current scope.
 
 ### Phase 1 — Feasibility and skeleton
+
+Progress as of 2026-11-12:
+
+- Native loading, bundled-runtime host launch, and the first interactive shell path have test evidence.
+- The current source adds a versioned Unix socket manager and session listing.
+- Headless tests verify attach/detach, full-snapshot reattachment, validation, and bounded output.
+- Each session uses one existing PTY/engine child worker. This is not the final production process structure.
+- Source settings select a user shell (default) or a clean environment for new sessions. The guarded diagnostic stays locked to clean Bash. Live acceptance remains open.
+- Reconnect in Obsidian, release installation, and performance acceptance remain open.
+
+Refer to the [prototype contract and live checklist](../docs/session-prototype.md).
+Finish the approved live acceptance checks.
+Use the required approval and isolation to test live reconnect.
+Measure latency, memory, and slow-client behavior.
+Keep the exact engine dependency version while you wait for Coder.
+Review binding APIs when the terminal-compatibility milestone requires them.
 
 1. Reproduce and profile the reported Obsidian hang if the original test environment is available. Record what was tested. Do not delay the Potty prototype until the cause is known.
 2. Test Node sidecar startup from the target Obsidian installation. Check the Electron fuse, native module ABI, process lifetime, and reconnect behavior.

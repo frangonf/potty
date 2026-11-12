@@ -15,6 +15,10 @@ plugin, scoped plugin reloads, and testing pane input/resize/closure. Verify the
 fixture identity; never fall back to the active vault. Real notes and personal
 configuration remain out of scope. App-wide restart/crash tests remain deferred.
 This authorization supersedes the earlier guest-only diagnostic guidance.
+On 2026-11-12 the user also approved a normal `potty` plugin in that synthetic vault.
+Its user mode loads the user's real account shell and startup files when the user opens it,
+and it creates `~/.local/state/potty/` (or under `$XDG_STATE_HOME`). Agents must not read or copy those
+startup files, and automated tests still use synthetic configuration only.
 
 The repo-local core testbench is approved; Neovim is out of scope. Use `pnpm bench`
 for fresh synthetic state and reports, or `pnpm bench:prepare` to create an unopened
