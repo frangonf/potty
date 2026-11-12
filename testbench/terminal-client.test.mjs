@@ -20,7 +20,7 @@ test('basic shell keys encode controls and leave text composition and app shortc
   assert.equal(keyBytes({ key: 'Enter', isComposing: true }), null)
 })
 
-test('mounted input, resize, styled drawing, accessible text, and observer cleanup follow the client contract', () => {
+test('mounted input, click focus, resize, drawing, accessible text, and cleanup follow the client contract', () => {
   const nodes = [],
     draws = [],
     observers = [],
@@ -106,6 +106,39 @@ test('mounted input, resize, styled drawing, accessible text, and observer clean
   assert.equal(input.value, '')
   input.listeners.input({ isComposing: true })
   assert.equal(sent.length, 0)
+  const area = nodes.find((n) => n.children.includes(input))
+  let clickPrevented = false
+  doc.activeElement = container
+  area.listeners.mousedown({
+    button: 0,
+    preventDefault() {
+      clickPrevented = true
+    },
+  })
+  // A canvas click otherwise performs the browser's default focus transfer.
+  if (!clickPrevented) doc.activeElement = container
+  assert.equal(
+    doc.activeElement === input,
+    true,
+    'a primary click must keep terminal input focused',
+  )
+  assert.equal(clickPrevented, true)
+  for (const button of [1, 2]) {
+    let prevented = false
+    doc.activeElement = container
+    area.listeners.mousedown({
+      button,
+      preventDefault() {
+        prevented = true
+      },
+    })
+    assert.equal(
+      prevented,
+      false,
+      'secondary clicks must keep their native behavior',
+    )
+    assert.equal(doc.activeElement === container, true)
+  }
   terminal.focus()
   assert.equal(doc.activeElement, input)
   terminal.render({

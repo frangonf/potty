@@ -183,7 +183,7 @@ The [local development guide](obsidian-local-dev.md) records the earlier host an
 
 | Check                       | Status and pass criterion                                                                                                                    |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Physical keyboard and focus | Pending. Type text in the verified test pane. Test Enter, Backspace, arrows, and Ctrl+C. Obsidian shortcuts must stay available.             |
+| Physical keyboard and focus | Installed client: native Electron click, text, Backspace, and Enter passed. Physical keyboard and shortcuts: pending.                        |
 | Visual rendering            | Pending. Check ASCII, `café 界`, bold green cells, cursor position, line wrapping, and clipping at the actual display scale.                 |
 | UI resize                   | The earlier transport-driven test passed. Current source: pending. Drag the pane boundary. Compare `stty size` with the snapshot dimensions. |
 | Pane close/reopen           | Headless test passed. Live test: pending. Under separate approval, verify the same shell PID and variable after reattachment.                |

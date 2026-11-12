@@ -105,6 +105,28 @@ encoding, terminal query replies, reconnect, or persistence. Full-screen program
 IME behavior, sustained output, and arbitrary detached descendants are not proven.
 Use the installed iteration for basic shell testing only.
 
+## Input-focus repair (2026-11-12)
+
+The user reported that the installed pane did not accept typing.
+The shell and sidecar were active.
+A native Electron mouse event reproduced the focus failure.
+The canvas handler focused the hidden textarea, but the browser's default click action then removed that focus.
+
+The client now prevents the primary mouse-down default action before it focuses the input.
+Secondary clicks keep their native behavior.
+A regression test failed before this change and passed after it.
+
+The installed test plugin received only this client change.
+A scoped plugin reload reopened its pane in the verified vault.
+The earlier shell and sidecar exited. Obsidian stayed running.
+The new session manager remains undeployed.
+
+Native Electron events verified click focus, printable text, Backspace, and Enter.
+The Bash shell returned the fixed marker `POTTY_INPUT_OK`.
+This is an automated native-input test, not a physical-keyboard acceptance result.
+User confirmation and visual acceptance remain open.
+Evidence: `.potty-dev/run-ZcDVaY/reports/input-focus-fix-2026-11-12.json`.
+
 ## Current source: session manager (2026-11-12)
 
 The new manager separates pane lifetime from session lifetime.

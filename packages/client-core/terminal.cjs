@@ -153,7 +153,12 @@ function mountTerminal(container, send) {
   })
   input.addEventListener('focus', draw)
   input.addEventListener('blur', draw)
-  area.addEventListener('mousedown', () => input.focus())
+  area.addEventListener('mousedown', (event) => {
+    if (event.button !== 0) return
+    // The canvas click's default action would undo the input focus below.
+    event.preventDefault()
+    input.focus()
+  })
   const observer = new win.ResizeObserver(resize)
   observer.observe(area)
   return {
