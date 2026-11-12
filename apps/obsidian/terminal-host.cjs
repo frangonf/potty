@@ -11,13 +11,12 @@ const {
   basename,
 } = require('node:path')
 
-// Per-user application state. Never inside the vault, where sync services would see it.
-function defaultStateRoot(
-  platform = process.platform,
-  { home = require('node:os').userInfo().homedir, env = process.env } = {},
-) {
-  if (platform === 'darwin')
-    return join(home, 'Library', 'Application Support', 'potty')
+// Per-user state, following XDG on every platform. Never inside the vault, where sync services would see it.
+// A relative XDG_STATE_HOME is invalid per the spec and is ignored.
+function defaultStateRoot({
+  home = require('node:os').userInfo().homedir,
+  env = process.env,
+} = {}) {
   const xdg = env.XDG_STATE_HOME
   return join(
     typeof xdg === 'string' && isAbsolute(xdg)
@@ -59,7 +58,7 @@ function createProductBinding(owner, { stateRoot = defaultStateRoot() } = {}) {
     throw new Error('Unsafe plugin directory')
   if (typeof stateRoot !== 'string' || !isAbsolute(stateRoot))
     throw new Error('Invalid state root')
-  // The parent (for example Application Support) is shared; only Potty's own folders must be private.
+  // The parent (for example ~/.local/state) is shared; only Potty's own folders must be private.
   mkdirSync(dirname(stateRoot), { recursive: true, mode: 0o700 })
   const root = join(realpathSync(dirname(stateRoot)), basename(stateRoot))
   const id = createHash('sha256')

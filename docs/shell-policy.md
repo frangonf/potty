@@ -26,12 +26,9 @@ It is not a filesystem sandbox.
 
 Settings are saved with the plugin and apply to new sessions only.
 
-The normal plugin keeps its private state outside the vault, where sync services cannot see it:
-
-| Platform | State root                                         |
-| -------- | -------------------------------------------------- |
-| macOS    | `~/Library/Application Support/potty`              |
-| Other    | `$XDG_STATE_HOME/potty`, or `~/.local/state/potty` |
+The normal plugin keeps its private state outside the vault, where sync services cannot see it.
+On every platform, the state root is `$XDG_STATE_HOME/potty`, or `~/.local/state/potty` when that variable is unset or relative.
+On macOS the variable comes from Obsidian's environment, so a value set only in shell startup files does not apply.
 
 Each vault and plugin folder pair gets `vaults/<id>`, where `<id>` is the first 16 hex digits of a SHA-256 of their real paths.
 That folder holds the IPC socket and the clean-mode HOME, TMP, and XDG directories.

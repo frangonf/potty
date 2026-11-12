@@ -245,30 +245,22 @@ test('product state refuses unsafe existing directories and socket paths that ex
   )
 })
 
-test('the default product state root is per-user application state, never the vault', () => {
+test('the default product state root follows XDG on every platform, never the vault', () => {
   const { defaultStateRoot } = require('../apps/obsidian/terminal-host.cjs')
-  assert.equal(
-    defaultStateRoot('darwin', { home: '/Users/u', env: {} }),
-    '/Users/u/Library/Application Support/potty',
-  )
-  assert.equal(
-    defaultStateRoot('linux', { home: '/home/u', env: {} }),
-    '/home/u/.local/state/potty',
-  )
-  assert.equal(
-    defaultStateRoot('linux', {
-      home: '/home/u',
-      env: { XDG_STATE_HOME: '/srv/state' },
-    }),
-    '/srv/state/potty',
-  )
-  assert.equal(
-    defaultStateRoot('linux', {
-      home: '/home/u',
-      env: { XDG_STATE_HOME: 'relative' },
-    }),
-    '/home/u/.local/state/potty',
-  )
+  for (const home of ['/Users/u', '/home/u']) {
+    assert.equal(
+      defaultStateRoot({ home, env: {} }),
+      home + '/.local/state/potty',
+    )
+    assert.equal(
+      defaultStateRoot({ home, env: { XDG_STATE_HOME: '/srv/state' } }),
+      '/srv/state/potty',
+    )
+    assert.equal(
+      defaultStateRoot({ home, env: { XDG_STATE_HOME: 'relative' } }),
+      home + '/.local/state/potty',
+    )
+  }
 })
 
 test('Obsidian settings default to user mode, persist overrides and mode changes, and do not start a shell on load', async (t) => {
@@ -343,4 +335,33 @@ test('the normal entry loads the way Obsidian evaluates main.js, without relativ
       () => new module.exports(app, { id: 'potty', dir }),
       /plugin directory|ENOENT/i,
     )
+})
+
+test('reloading the normal entry picks up changed plugin files instead of cached modules', (t) => {
+  const f = fixture(t)
+  const source = readFileSync(join(f.plugin, 'product-entry.cjs'), 'utf8')
+  const app = { vault: { adapter: { getBasePath: () => f.vault } } }
+  const manifest = { id: 'potty', dir: '.obsidian/plugins/potty-diagnostic' }
+  const load = () => {
+    const obsidian = api()
+    const module = { exports: {} }
+    // Like Obsidian's plugin require: a wrapper without a .cache property.
+    const obsidianRequire = (id) => (id === 'obsidian' ? obsidian : require(id))
+    new Function('module', 'exports', 'require', source)(
+      module,
+      module.exports,
+      obsidianRequire,
+    )
+    return new module.exports(app, manifest)
+  }
+  assert.equal(load().marker, undefined)
+  const path = join(f.plugin, 'plugin.cjs')
+  writeFileSync(
+    path,
+    readFileSync(path, 'utf8').replace(
+      'async onload() {',
+      'marker = "reloaded"\n    async onload() {',
+    ),
+  )
+  assert.equal(load().marker, 'reloaded')
 })

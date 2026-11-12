@@ -17,7 +17,7 @@ configuration remain out of scope. App-wide restart/crash tests remain deferred.
 This authorization supersedes the earlier guest-only diagnostic guidance.
 On 2026-11-12 the user also approved a normal `potty` plugin in that synthetic vault.
 Its user mode loads the user's real account shell and startup files when the user opens it,
-and it creates `~/Library/Application Support/potty/`. Agents must not read or copy those
+and it creates `~/.local/state/potty/` (or under `$XDG_STATE_HOME`). Agents must not read or copy those
 startup files, and automated tests still use synthetic configuration only.
 
 The repo-local core testbench is approved; Neovim is out of scope. Use `pnpm bench`

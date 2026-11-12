@@ -162,10 +162,10 @@ Evidence: `.potty-dev/run-ZcDVaY/reports/reopen-cli-2026-11-12.json`.
 
 The current source is deployed to the verified fixture `run-ZcDVaY` as two plugins:
 
-| Plugin                                | View                  | Shell                              | State                                         |
-| ------------------------------------- | --------------------- | ---------------------------------- | --------------------------------------------- |
-| Potty Diagnostic (`potty-diagnostic`) | `potty-test-terminal` | Clean Bash only; settings disabled | Fixture directory                             |
-| Potty (`potty`)                       | `potty-terminal`      | User shell by default              | `~/Library/Application Support/potty/vaults/` |
+| Plugin                                | View                  | Shell                              | State                          |
+| ------------------------------------- | --------------------- | ---------------------------------- | ------------------------------ |
+| Potty Diagnostic (`potty-diagnostic`) | `potty-test-terminal` | Clean Bash only; settings disabled | Fixture directory              |
+| Potty (`potty`)                       | `potty-terminal`      | User shell by default              | `~/.local/state/potty/vaults/` |
 
 Both use the session manager, so pane closure keeps the shell and reopening reattaches.
 The normal plugin reuses the fixture's verified Node 26.13.0 runtime and native modules.
@@ -179,6 +179,11 @@ Replaced files are kept in `.potty-dev/run-ZcDVaY/reports/pre-shell-profiles-202
 
 The first enable failed. Obsidian evaluates `main.js` without a file path, so a relative `require` cannot resolve.
 The normal entry now finds its folder from the manifest. A test loads it the same way.
+
+`plugin:reload` re-runs `main.js`, but Obsidian kept the plugin's other modules cached, so a reload ran stale code.
+Both entries now clear their own plugin folder's modules from Node's module cache before loading.
+Obsidian's plugin `require` has no `.cache`, so they use `require('module')._cache`. Native modules are not reloaded.
+The normal plugin's state root is now `~/.local/state/potty` on every platform.
 
 Live acceptance of these items is open:
 

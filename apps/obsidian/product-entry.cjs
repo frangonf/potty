@@ -15,6 +15,15 @@ module.exports = class PottyEntry extends obsidian.Plugin {
     const plugin = realpathSync(join(vault, dir))
     if (!plugin.startsWith(vault + sep))
       throw new Error('Unsafe plugin directory')
+    // Obsidian's reload re-runs main.js, but cached modules would keep the old code.
+    // Obsidian's plugin require has no .cache, so use Node's shared module cache.
+    const cache = require.cache || require('module')._cache
+    for (const key of Object.keys(cache))
+      if (
+        key.startsWith(plugin + sep) &&
+        !key.includes(sep + 'node_modules' + sep)
+      )
+        delete cache[key]
     const PottyPlugin = require(join(plugin, 'plugin.cjs'))(obsidian)
     return new PottyPlugin(app, manifest)
   }
