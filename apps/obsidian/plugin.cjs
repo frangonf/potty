@@ -1,0 +1,109 @@
+// Source prototype adapter. Packaging and live acceptance are separate steps.
+module.exports = function createPlugin(
+  api,
+  { binding: providedBinding, guarded = false, environment } = {},
+) {
+  const { Plugin, Notice, ItemView } = api
+  return class PottyPlugin extends Plugin {
+    async onload() {
+      let binding
+      try {
+        binding = this.binding =
+          providedBinding ||
+          require('./terminal-host.cjs').createProductBinding(this)
+        if (guarded) {
+          const { validateVault } = require(binding.plugin + '/diagnostic.cjs')
+          validateVault(binding, this.app.vault.adapter.getBasePath())
+        }
+        this.managerOptions = { guarded, environment }
+        await require('./settings.cjs')(this, api, {
+          guarded,
+          validateProfile: require(binding.plugin + '/bundle/protocol/wire.cjs')
+            .validateProfile,
+        })
+      } catch (error) {
+        new Notice('Potty diagnostic refused this vault: ' + error.message)
+        return
+      }
+      this.unloading = false
+      this.terminals = new Set()
+      const TerminalView = require(binding.plugin + '/terminal-view.cjs')(
+        binding,
+        this,
+        ItemView,
+      )
+      this.registerView('potty-test-terminal', (leaf) => new TerminalView(leaf))
+      this.addCommand({
+        id: 'open-terminal',
+        name: 'Open Potty terminal',
+        callback: async () => {
+          try {
+            if (guarded)
+              require(binding.plugin + '/diagnostic.cjs').validateVault(
+                binding,
+                this.app.vault.adapter.getBasePath(),
+              )
+            const existing = this.app.workspace.getLeavesOfType(
+              'potty-test-terminal',
+            )[0]
+            const leaf = existing || this.app.workspace.getLeaf('tab')
+            if (!existing)
+              await leaf.setViewState({
+                type: 'potty-test-terminal',
+                active: true,
+              })
+            await this.app.workspace.revealLeaf(leaf)
+            leaf.view.screen?.focus()
+          } catch (error) {
+            new Notice('Potty terminal refused: ' + error.message)
+          }
+        },
+      })
+      if (guarded)
+        this.addCommand({
+          id: 'run-diagnostic',
+          name: 'Run Potty diagnostic',
+          callback: async () => {
+            if (this.controller) {
+              new Notice('Potty diagnostic is already running')
+              return
+            }
+            this.controller = new AbortController()
+            try {
+              const { runDiagnostic } = require(
+                binding.plugin + '/diagnostic.cjs',
+              )
+              const result = await runDiagnostic(
+                binding,
+                this.app.vault.adapter.getBasePath(),
+                this.controller.signal,
+              )
+              new Notice(
+                'Potty diagnostic ' +
+                  result.status +
+                  '. Report: ' +
+                  result.reportPath,
+                15000,
+              )
+            } catch (error) {
+              new Notice(
+                'Potty diagnostic refused or failed: ' + error.message,
+                15000,
+              )
+            } finally {
+              this.controller = null
+            }
+          },
+        })
+    }
+    onunload() {
+      this.unloading = true
+      this.controller?.abort()
+      for (const view of this.terminals || []) {
+        view.closed = true
+        view.screen?.dispose()
+      }
+      void this.manager?.close()
+    }
+  }
+}

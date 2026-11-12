@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import os from 'node:os'
 import { mkdtempSync, rmSync, writeFileSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { resolveShell } from '../shell.mjs'
+import { resolveShell, createShellLaunch } from '../shell.mjs'
 
 function executable(t, name = 'account shell') {
   const directory = mkdtempSync(join(os.tmpdir(), 'potty-shell-'))
@@ -136,6 +136,55 @@ test('the selected account executable runs literally with spaces and keeps the c
     result.stdout,
     'SELECTED_EXECUTABLE\nUSER:' + process.getuid() + '\n',
   )
+})
+
+test('a user launch keeps the supplied user environment and enables Bash login startup without clean flags', (t) => {
+  const directory = '/synthetic/state'
+  const environment = {
+    HOME: '/synthetic/user',
+    PATH: '/custom/bin:/bin',
+    POTTY_TOKEN: 'inherited',
+    NODE_OPTIONS: '--trace-warnings',
+  }
+  const before = { ...environment }
+  const launch = createShellLaunch(
+    { mode: 'user', executable: '/bin/bash' },
+    { directory, environment },
+  )
+  assert.equal(launch.executable, '/bin/bash')
+  assert.deepEqual(launch.args, ['-l', '-i'])
+  assert.equal(launch.env.HOME, '/synthetic/user')
+  assert.equal(launch.env.PATH, '/custom/bin:/bin')
+  assert.equal(launch.env.POTTY_TOKEN, 'inherited')
+  assert.equal(launch.env.NODE_OPTIONS, '--trace-warnings')
+  assert.equal(launch.env.SHELL, '/bin/bash')
+  assert.equal(launch.env.TERM, 'vt100')
+  assert.equal(launch.env.HISTFILE, undefined)
+  assert.deepEqual(environment, before)
+})
+
+test('a clean launch excludes the supplied user environment and keeps private paths and disabled history', () => {
+  const launch = createShellLaunch(
+    { mode: 'clean' },
+    {
+      directory: '/synthetic/state',
+      environment: {
+        HOME: '/personal',
+        PATH: '/custom',
+        SSH_AUTH_SOCK: '/secret',
+        NODE_OPTIONS: '--bad',
+        HISTFILE: '/personal/history',
+      },
+    },
+  )
+  assert.deepEqual(launch.args, ['--noprofile', '--norc', '+H', '-i'])
+  assert.equal(launch.env.HOME, '/synthetic/state/home')
+  assert.equal(launch.env.TMPDIR, '/synthetic/state/tmp')
+  assert.equal(launch.env.XDG_CONFIG_HOME, '/synthetic/state/config')
+  assert.equal(launch.env.PATH, '/usr/bin:/bin')
+  assert.equal(launch.env.HISTFILE, '/dev/null')
+  assert.equal(launch.env.SSH_AUTH_SOCK, undefined)
+  assert.equal(launch.env.NODE_OPTIONS, undefined)
 })
 
 test('a missing or invalid account shell is an error, not a silent Bash fallback', (t) => {

@@ -33,7 +33,7 @@ function deployment(t) {
     import readline from 'node:readline'
     for await (const line of readline.createInterface({input:process.stdin})) {
       const m=JSON.parse(line)
-      if(m.type==='hello')console.log(JSON.stringify({type:'ready',version:1,pid:process.pid}))
+      if(m.type==='hello')console.log(JSON.stringify({type:'ready',version:1,pid:process.pid,shell:{mode:m.profile.mode,executable:m.profile.executable||'/bin/bash',source:m.profile.executable?'override':'clean'}}))
       if(m.type==='input')console.log(JSON.stringify({type:'snapshot',snapshot:{cols:80,rows:24,visibleLines:[{row:0,text:m.text}],cells:[],cursorRow:0,cursorCol:0,cursorVisible:true,isAltScreen:false}}))
       if(m.type==='close')process.exit(0)
     }
@@ -53,6 +53,71 @@ async function wait(messages, predicate) {
     'No matching host message: ' + JSON.stringify(messages).slice(-1000),
   )
 }
+
+test('host sends user settings and environment through controlled Node processes without leaking them to Node startup', async (t) => {
+  const { binding } = deployment(t)
+  writeFileSync(
+    join(binding.plugin, 'bundle/sidecar/session.mjs'),
+    `
+    import readline from 'node:readline'
+    let launch
+    for await (const line of readline.createInterface({input:process.stdin})) {
+      const m=JSON.parse(line)
+      if(m.type==='hello') {
+        launch=m
+        if(process.env.NODE_OPTIONS || process.env.POTTY_TOKEN)process.exit(88)
+        console.log(JSON.stringify({type:'ready',version:1,pid:process.pid,shell:{mode:m.profile.mode,executable:m.profile.executable||'/bin/bash',source:'override'}}))
+      }
+      if(m.type==='input')console.log(JSON.stringify({type:'snapshot',snapshot:{cols:80,rows:24,visibleLines:[{row:0,text:launch.environment.HOME+'|'+launch.environment.POTTY_TOKEN+'|'+launch.environment.NODE_OPTIONS}],cells:[],cursorRow:0,cursorCol:0,cursorVisible:true,isAltScreen:false}}))
+      if(m.type==='close')process.exit(0)
+    }
+  `,
+  )
+  const manager = createSessionManager(binding, binding.vault, {
+    guarded: false,
+    environment: {
+      HOME: join(binding.directory, 'home'),
+      PATH: '/custom:/bin',
+      POTTY_TOKEN: 'host-value',
+      NODE_OPTIONS: '--potty-invalid-option',
+    },
+  })
+  t.after(() => manager.close())
+  const messages = []
+  const session = await manager.open((m) => messages.push(m), undefined, {
+    mode: 'user',
+    executable: '/bin/bash',
+  })
+  const ready = messages.find((m) => m.type === 'ready')
+  assert.equal(ready.shell.mode, 'user')
+  assert.equal(ready.shell.executable, '/bin/bash')
+  session.send({ type: 'input', text: 'inspect' })
+  const snapshot = await wait(messages, (m) => m.type === 'snapshot')
+  assert.equal(
+    snapshot.snapshot.visibleLines[0].text,
+    join(binding.directory, 'home') + '|host-value|--potty-invalid-option',
+  )
+})
+
+test('a shell launch failure reaches the pane as an actionable error without silently starting another shell', async (t) => {
+  const { binding } = deployment(t)
+  writeFileSync(
+    join(binding.plugin, 'bundle/sidecar/session.mjs'),
+    `process.stdin.once('data',()=>{process.stderr.write('Shell executable is unavailable or not executable\\n');process.exitCode=1;process.stdin.destroy()})`,
+  )
+  const manager = createSessionManager(binding, binding.vault, {
+    guarded: false,
+    environment: { HOME: join(binding.directory, 'home') },
+  })
+  t.after(() => manager.close())
+  await assert.rejects(
+    manager.open(() => {}, undefined, {
+      mode: 'user',
+      executable: '/missing/shell',
+    }),
+    /unavailable or not executable/,
+  )
+})
 
 test('host detaches and reconnects without replacing its sidecar or shell, then reaps both on stop', async (t) => {
   const { binding, root } = deployment(t)
@@ -133,6 +198,54 @@ test('closing and reopening a view reuses its session and plugin unload stops th
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
 })
 
+test('pane uses the selected profile only for new sessions and reports the attached shell after a settings change', async (t) => {
+  const { binding } = deployment(t)
+  writeFileSync(
+    join(binding.plugin, 'terminal-client.cjs'),
+    `module.exports.mountTerminal=()=>({messages:[],status(text){this.messages.push({text})},render(){},resize(){},focus(){},dispose(){}})`,
+  )
+  let profile = { mode: 'user', executable: '/bin/bash' }
+  const owner = {
+    terminals: new Set(),
+    managerOptions: {
+      guarded: false,
+      environment: {
+        HOME: join(binding.directory, 'home'),
+        PATH: '/usr/bin:/bin',
+      },
+    },
+    getShellProfile: () => profile,
+  }
+  const View = require('../apps/obsidian/terminal-view.cjs')(
+    binding,
+    owner,
+    class {
+      constructor() {
+        this.contentEl = {}
+        this.app = { vault: { adapter: { getBasePath: () => binding.vault } } }
+      }
+    },
+  )
+  t.after(() => owner.manager?.close())
+  const first = new View()
+  await first.onOpen()
+  assert.match(first.screen.messages[0].text, /User shell.*\/bin\/bash/)
+  const pid = first.shellPid
+  await first.onClose()
+  profile = { mode: 'clean' }
+  const second = new View()
+  await second.onOpen()
+  assert.equal(second.shellPid, pid)
+  assert.match(second.screen.messages[0].text, /User shell/)
+  second.session.send({ type: 'kill' })
+  await wait(second.screen.messages, (m) => m.text.startsWith('Shell exited'))
+  await second.onClose()
+  const third = new View()
+  await third.onOpen()
+  assert.notEqual(third.shellPid, pid)
+  assert.match(third.screen.messages[0].text, /Clean environment/)
+})
+
 test('closing a pane during startup does not create a second shell when it reopens', async (t) => {
   const { binding } = deployment(t)
   writeFileSync(
@@ -193,7 +306,7 @@ test('shutdown rejects new work on already connected clients while workers are s
   socket.write(
     JSON.stringify({
       type: 'hello',
-      version: 2,
+      version: 3,
       vault: binding.vault,
       runId: binding.runId,
     }) + '\n',

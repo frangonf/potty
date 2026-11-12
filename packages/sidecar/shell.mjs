@@ -1,8 +1,8 @@
 import os from 'node:os'
 import { accessSync, constants, statSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, basename, join } from 'node:path'
 
-// Select an executable only. Startup arguments and environment are separate policy.
+// Selection does not execute a shell or read its startup files.
 export function resolveShell(options = {}) {
   if (!options || typeof options !== 'object' || Array.isArray(options))
     throw new Error('Invalid shell configuration')
@@ -37,4 +37,36 @@ export function resolveShell(options = {}) {
     })
   }
   return { executable, mode, source }
+}
+
+export function createShellLaunch(profile, { directory, environment }) {
+  const shell = resolveShell(profile)
+  const clean = shell.mode === 'clean'
+  return {
+    ...shell,
+    // Unknown executables receive no guessed shell flags. The PTY supplies a TTY.
+    args: clean
+      ? ['--noprofile', '--norc', '+H', '-i']
+      : ['bash', 'zsh', 'fish', 'ksh'].includes(basename(shell.executable))
+        ? ['-l', '-i']
+        : [],
+    env: {
+      ...(clean
+        ? {
+            PATH: '/usr/bin:/bin',
+            HOME: join(directory, 'home'),
+            TMPDIR: join(directory, 'tmp'),
+            XDG_CONFIG_HOME: join(directory, 'config'),
+            XDG_CACHE_HOME: join(directory, 'cache'),
+            XDG_STATE_HOME: join(directory, 'state'),
+            XDG_DATA_HOME: join(directory, 'data'),
+            LANG: 'en_US.UTF-8',
+            PS1: 'potty$ ',
+            HISTFILE: '/dev/null',
+          }
+        : environment),
+      SHELL: shell.executable,
+      TERM: 'vt100',
+    },
+  }
 }

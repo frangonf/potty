@@ -5,6 +5,51 @@ const { validateSnapshot, validateRequest, lineReader } = createRequire(
   import.meta.url,
 )('../packages/protocol/wire.cjs')
 
+test('spawn accepts a bounded shell profile but never client-supplied environment or arguments', () => {
+  assert.doesNotThrow(() =>
+    validateRequest({
+      type: 'spawn',
+      cols: 80,
+      rows: 24,
+      profile: { mode: 'user', executable: '/path with spaces/bash' },
+    }),
+  )
+  assert.doesNotThrow(() =>
+    validateRequest({
+      type: 'spawn',
+      cols: 80,
+      rows: 24,
+      profile: { mode: 'clean' },
+    }),
+  )
+  for (const profile of [
+    null,
+    [],
+    {},
+    { mode: 'typo' },
+    { mode: 'clean', executable: '/bin/sh' },
+    { mode: 'user', executable: 'bash' },
+    { mode: 'user', executable: '/bin/sh\u0000' },
+    { mode: 'user', executable: '/' + 'x'.repeat(4096) },
+    { mode: 'user', args: ['-c', 'bad'] },
+    { mode: 'user', env: { HOME: '/private' } },
+  ])
+    assert.throws(
+      () => validateRequest({ type: 'spawn', cols: 80, rows: 24, profile }),
+      /profile|shell/i,
+    )
+  assert.throws(
+    () =>
+      validateRequest({
+        type: 'spawn',
+        cols: 80,
+        rows: 24,
+        env: { HOME: '/private' },
+      }),
+    /request/i,
+  )
+})
+
 test('untrusted snapshots reject malformed render fields before reaching the canvas', () => {
   const valid = {
     cols: 2,

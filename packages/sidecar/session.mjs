@@ -3,7 +3,10 @@ import { createRequire } from 'node:module'
 import { readFileSync, realpathSync, lstatSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createTerminal } from '@coder/libghostty-vt-node'
-import { resolveShell } from './shell.mjs'
+import { createShellLaunch } from './shell.mjs'
+import context from './context.cjs'
+import wire from '../protocol/wire.cjs'
+const { validateContext, validateEnvironment } = context
 const { spawn } = createRequire(import.meta.url)('@lydell/node-pty')
 let pty,
   terminal,
@@ -74,46 +77,27 @@ function receive(m) {
   if (!pty) {
     if (m?.type !== 'hello' || m.version !== 1 || !dimensions(m))
       throw new Error('Incompatible handshake')
-    if (typeof m.vault !== 'string' || realpathSync(m.vault) !== m.vault)
-      throw new Error('Wrong vault path')
-    const marker = join(m.vault, '.potty-fixture.json')
-    if (!lstatSync(marker).isFile()) throw new Error('Invalid fixture marker')
-    const fixture = JSON.parse(readFileSync(marker, 'utf8'))
-    if (
-      fixture.schemaVersion !== 1 ||
-      fixture.runId !== m.runId ||
-      typeof m.runId !== 'string'
-    )
-      throw new Error('Wrong fixture identity')
-    const root = dirname(m.vault)
-    for (const name of ['home', 'tmp', 'config', 'cache', 'state', 'data'])
-      if (realpathSync(join(root, name)) !== join(root, name))
-        throw new Error('Unsafe environment path')
+    const { guarded, directory } = validateContext(m.vault, m.runId, m)
+    const profile = m.profile || { mode: guarded ? 'clean' : 'user' }
+    wire.validateProfile(profile)
+    if (guarded && profile.mode !== 'clean')
+      throw new Error('User shell is disabled in the guarded diagnostic')
+    if (profile.mode === 'user') validateEnvironment(m.environment)
+    const shell = createShellLaunch(profile, {
+      directory,
+      environment: m.environment,
+    })
     terminal = createTerminal({
       cols: m.cols,
       rows: m.rows,
       scrollbackLimit: 0,
     })
-    // Fixture sessions never inherit the product's account-shell default.
-    const shell = resolveShell({ mode: 'clean' })
-    pty = spawn(shell.executable, ['--noprofile', '--norc', '+H', '-i'], {
+    pty = spawn(shell.executable, shell.args, {
       cols: m.cols,
       rows: m.rows,
       encoding: null,
       cwd: m.vault,
-      env: {
-        PATH: '/usr/bin:/bin',
-        HOME: join(root, 'home'),
-        TMPDIR: join(root, 'tmp'),
-        XDG_CONFIG_HOME: join(root, 'config'),
-        XDG_CACHE_HOME: join(root, 'cache'),
-        XDG_STATE_HOME: join(root, 'state'),
-        XDG_DATA_HOME: join(root, 'data'),
-        TERM: 'vt100',
-        LANG: 'en_US.UTF-8',
-        PS1: 'potty$ ',
-        HISTFILE: '/dev/null',
-      },
+      env: shell.env,
     })
     clearTimeout(handshakeTimer)
     pty.onData((bytes) => {
@@ -128,7 +112,16 @@ function receive(m) {
       send({ type: 'exit', exitCode: event.exitCode })
       finish(process.exitCode || 0)
     })
-    send({ type: 'ready', version: 1, pid: pty.pid })
+    send({
+      type: 'ready',
+      version: 1,
+      pid: pty.pid,
+      shell: {
+        mode: shell.mode,
+        executable: shell.executable,
+        source: shell.source,
+      },
+    })
     schedule()
     return
   }
@@ -148,7 +141,7 @@ function receive(m) {
 process.stdin.setEncoding('utf8')
 process.stdin.on('data', (chunk) => {
   buffer += chunk
-  if (buffer.length > 65536) {
+  if (Buffer.byteLength(buffer) > wire.MAX_STARTUP_BYTES) {
     fail('Input frame limit exceeded')
     return
   }

@@ -65,26 +65,33 @@ A client must first send this handshake:
 ```json
 {
   "type": "hello",
-  "version": 2,
-  "vault": "/canonical/synthetic/vault",
+  "version": 3,
+  "vault": "/canonical/vault",
   "runId": "run-..."
 }
 ```
 
-The manager checks the exact vault path, fixture identity, and protocol version.
+The manager checks the exact vault path, run identity, and protocol version.
+The guarded diagnostic also checks the synthetic fixture marker.
 It accepts session requests only after these checks pass.
-It replies with `ready { version: 2 }`.
+It replies with `ready { version: 3 }`.
 The worker's private version-1 pipe handshake stays inside the manager.
 
-| Request                 | Result                                                       |
-| ----------------------- | ------------------------------------------------------------ |
-| `spawn { cols, rows }`  | `attached { sessionId, pid }`, then full snapshots           |
-| `list`                  | `sessions { sessions: [{ id, pid, cols, rows, attached }] }` |
-| `attach { sessionId }`  | `attached`, then the latest full snapshot and updates        |
-| `detach`                | `detached { sessionId }`; the shell stays active             |
-| `input { text }`        | The worker receives validated basic input                    |
-| `resize { cols, rows }` | The worker changes the PTY and engine dimensions             |
-| `kill`                  | The session stops; `exit` follows worker closure             |
+Version 3 adds an optional shell `profile` to `spawn` and a `shell` field to session results.
+A profile contains only `mode` (`user` or `clean`) and, in user mode, an absolute `executable`.
+Socket clients cannot supply environment variables or startup arguments.
+The host passes the launch policy and user environment to the manager over its private stdin pipe.
+The guarded diagnostic rejects user profiles.
+
+| Request                          | Result                                                              |
+| -------------------------------- | ------------------------------------------------------------------- |
+| `spawn { cols, rows, profile? }` | `attached { sessionId, pid, shell }`, then full snapshots           |
+| `list`                           | `sessions { sessions: [{ id, pid, cols, rows, attached, shell }] }` |
+| `attach { sessionId }`           | `attached`, then the latest full snapshot and updates               |
+| `detach`                         | `detached { sessionId }`; the shell stays active                    |
+| `input { text }`                 | The worker receives validated basic input                           |
+| `resize { cols, rows }`          | The worker changes the PTY and engine dimensions                    |
+| `kill`                           | The session stops; `exit` follows worker closure                    |
 
 Each snapshot has a `sessionId`, an increasing `sequence`, and the display data.
 Sequence gaps are permitted. A newer full display snapshot can replace an older queued snapshot.
@@ -92,7 +99,8 @@ This replacement does not discard PTY bytes.
 Display snapshots are not engine checkpoints. They cannot restore a running program after process failure.
 
 Invalid requests close only their client connection.
-Error codes include `INCOMPATIBLE`, `WRONG_FIXTURE`, `NO_SESSION`, `BUSY`, `LIMIT`, and `INVALID_REQUEST`.
+Error codes include `INCOMPATIBLE`, `WRONG_FIXTURE`, `NO_SESSION`, `BUSY`, `LIMIT`, `INVALID_REQUEST`, and `SPAWN_FAILED`.
+`SPAWN_FAILED` reports a shell that could not start. The manager does not try another shell.
 An incompatible client does not cause a manager restart.
 
 ## Prototype limits

@@ -14,19 +14,22 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { createConnection } from 'node:net'
 import { once } from 'node:events'
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { createFixture } from '../../../testbench/fixture.mjs'
 import { startManager } from '../manager.mjs'
 
-async function setup(t) {
+async function setup(t, configure = () => ({})) {
   const root = mkdtempSync(join(tmpdir(), 'potty-manager-'))
   const fixture = createFixture(root)
-  const manager = await startManager(fixture.vault, fixture.runId)
   const clients = []
+  let manager
   t.after(async () => {
     for (const c of clients) c.socket.destroy()
-    await manager.close()
+    await manager?.close()
     rmSync(root, { recursive: true, force: true })
   })
+  manager = await startManager(fixture.vault, fixture.runId, configure(fixture))
   async function connect() {
     const path = relative(process.cwd(), manager.socketPath)
     const socket = createConnection({ path, allowHalfOpen: true })
@@ -64,7 +67,7 @@ async function setup(t) {
   async function hello(c) {
     c.send({
       type: 'hello',
-      version: 2,
+      version: 3,
       vault: fixture.vault,
       runId: fixture.runId,
     })
@@ -75,6 +78,98 @@ async function setup(t) {
 const hasLine = (m, text) =>
   m.type === 'snapshot' &&
   m.snapshot.visibleLines.some((l) => l.text.trimEnd() === text)
+
+test('user profiles reach a real PTY with startup files and inherited environment while clean sessions stay separate', async (t) => {
+  const s = await setup(t, (f) => {
+    rmSync(join(f.vault, '.potty-fixture.json'))
+    return {
+      guarded: false,
+      directory: f.directory,
+      environment: {
+        HOME: join(f.directory, 'home'),
+        PATH: '/usr/bin:/bin',
+        LANG: 'en_US.UTF-8',
+        POTTY_INHERITED: 'from-host',
+        NODE_OPTIONS: '--potty-invalid-option',
+      },
+    }
+  })
+  writeFileSync(
+    join(s.fixture.directory, 'home/.bash_profile'),
+    "export POTTY_PROFILE=login; PS1='user$ '\n",
+  )
+  writeFileSync(join(s.fixture.directory, 'home/.bashrc'), 'exit 77\n')
+  const user = await s.connect()
+  await s.hello(user)
+  user.send({
+    type: 'spawn',
+    cols: 100,
+    rows: 24,
+    profile: { mode: 'user', executable: '/bin/bash' },
+  })
+  const first = await user.wait((m) => m.type === 'attached')
+  assert.equal(first.shell.mode, 'user')
+  assert.equal(first.shell.executable, '/bin/bash')
+  user.send({
+    type: 'input',
+    text: 'printf \'\\nUSER_PROFILE:%s\\nINHERITED:%s\\nUID:%s\\n\' "$POTTY_PROFILE" "$POTTY_INHERITED" "$(id -u)"\r',
+  })
+  await user.wait(
+    (m) =>
+      hasLine(m, 'USER_PROFILE:login') &&
+      hasLine(m, 'INHERITED:from-host') &&
+      hasLine(m, 'UID:' + process.getuid()),
+  )
+  const clean = await s.connect()
+  await s.hello(clean)
+  clean.send({ type: 'spawn', cols: 100, rows: 24, profile: { mode: 'clean' } })
+  const second = await clean.wait((m) => m.type === 'attached')
+  assert.equal(second.shell.mode, 'clean')
+  clean.send({
+    type: 'input',
+    text: 'printf \'\\nCLEAN:%s:%s\\n\' "${POTTY_PROFILE-unset}" "${POTTY_INHERITED-unset}"\r',
+  })
+  await clean.wait((m) => hasLine(m, 'CLEAN:unset:unset'))
+  assert.doesNotThrow(() => process.kill(first.pid, 0))
+  user.send({ type: 'input', text: "printf '\\nORIGINAL_STILL_RUNNING\\n'\r" })
+  await user.wait((m) => hasLine(m, 'ORIGINAL_STILL_RUNNING'))
+})
+
+test('malformed private startup input exits promptly without waiting for the host pipe to close', async (t) => {
+  const s = await setup(t)
+  const child = spawn(
+    process.execPath,
+    [
+      fileURLToPath(new URL('../manager.mjs', import.meta.url)),
+      s.fixture.vault,
+      s.fixture.runId,
+      '--configured',
+    ],
+    { stdio: ['pipe', 'pipe', 'pipe'] },
+  )
+  const closed = once(child, 'close')
+  t.after(async () => {
+    if (child.exitCode === null) child.kill('SIGKILL')
+    await closed
+  })
+  child.stdin.on('error', () => {})
+  child.stdin.write('{invalid}\n')
+  let timer
+  try {
+    const result = await Promise.race([
+      closed,
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Malformed startup did not exit')),
+          1500,
+        )
+      }),
+    ])
+    assert.notEqual(result[0], 0)
+  } finally {
+    clearTimeout(timer)
+  }
+})
 
 test('disconnect and reattach preserve the same live shell and its current screen', async (t) => {
   const s = await setup(t)
@@ -188,10 +283,10 @@ test('incompatible, wrong-vault, busy, and malformed clients cannot disrupt anot
       'INCOMPATIBLE',
     ],
     [
-      { version: 2, vault: '/not-the-test-vault', runId: s.fixture.runId },
+      { version: 3, vault: '/not-the-test-vault', runId: s.fixture.runId },
       'WRONG_FIXTURE',
     ],
-    [{ version: 2, vault: s.fixture.vault, runId: 'wrong' }, 'WRONG_FIXTURE'],
+    [{ version: 3, vault: s.fixture.vault, runId: 'wrong' }, 'WRONG_FIXTURE'],
   ]) {
     const c = await s.connect()
     c.send({ type: 'hello', ...hello })

@@ -1,23 +1,80 @@
 const { spawn } = require('node:child_process')
 const { createConnection } = require('node:net')
-const { lstatSync, realpathSync } = require('node:fs')
-const { join, relative } = require('node:path')
+const { lstatSync, realpathSync, mkdirSync } = require('node:fs')
+const { randomUUID } = require('node:crypto')
+const { join, relative, isAbsolute, sep } = require('node:path')
+
+function createProductBinding(owner) {
+  const vault = realpathSync(owner.app.vault.adapter.getBasePath())
+  const dir = owner.manifest.dir
+  if (typeof dir !== 'string' || isAbsolute(dir))
+    throw new Error('Invalid plugin directory')
+  const plugin = join(vault, dir)
+  if (
+    plugin === vault ||
+    !plugin.startsWith(vault + sep) ||
+    realpathSync(plugin) !== plugin
+  )
+    throw new Error('Unsafe plugin directory')
+  const directory = join(plugin, '.potty-state')
+  for (const path of [
+    directory,
+    ...['home', 'tmp', 'config', 'cache', 'state', 'data'].map((name) =>
+      join(directory, name),
+    ),
+  ]) {
+    try {
+      mkdirSync(path, { mode: 0o700 })
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e
+    }
+    const stat = lstatSync(path)
+    if (
+      !stat.isDirectory() ||
+      stat.uid !== process.getuid() ||
+      (stat.mode & 0o777) !== 0o700
+    )
+      throw new Error('Unsafe state directory')
+  }
+  return { vault, plugin, directory, runId: randomUUID() }
+}
 
 // One plugin-owned manager, independent of pane lifetime. Not an app-persistent service.
-function createSessionManager(binding, actualVault) {
-  const validate = () =>
-    require(binding.plugin + '/diagnostic.cjs').validateVault(
-      binding,
-      actualVault,
-    )
+function createSessionManager(
+  binding,
+  actualVault,
+  { guarded = true, environment } = {},
+) {
+  const contextPath = join(binding.plugin, 'bundle/sidecar/context.cjs')
+  const { validateContext, validateEnvironment } = require(contextPath)
+  const validate = () => {
+    if (guarded)
+      require(binding.plugin + '/diagnostic.cjs').validateVault(
+        binding,
+        actualVault,
+      )
+    else if (actualVault !== binding.vault) throw new Error('Wrong vault')
+    validateContext(actualVault, binding.runId, {
+      guarded,
+      directory: binding.directory,
+    })
+  }
   validate()
   const executable = join(binding.plugin, 'bundle/runtime/node')
   const script = join(binding.plugin, 'bundle/sidecar/manager.mjs')
   const protocol = join(binding.plugin, 'bundle/protocol/wire.cjs')
-  for (const path of [binding.plugin, executable, script, protocol])
+  for (const path of [
+    binding.plugin,
+    executable,
+    script,
+    protocol,
+    contextPath,
+  ])
     if (realpathSync(path) !== path) throw new Error('Unsafe terminal path')
   const {
     VERSION,
+    MAX_STARTUP_BYTES,
+    validateProfile,
     MAX_FRAME_BYTES,
     MAX_REQUEST_BYTES,
     bytes,
@@ -25,16 +82,36 @@ function createSessionManager(binding, actualVault) {
     validateSnapshot,
     lineReader,
   } = require(protocol)
+  if (!guarded) {
+    environment ||= {
+      ...process.env,
+      HOME: require('node:os').userInfo().homedir,
+    }
+    validateEnvironment(environment)
+  }
+  const configuration =
+    JSON.stringify({
+      guarded,
+      directory: binding.directory,
+      ...(!guarded ? { environment } : {}),
+    }) + '\n'
+  if (bytes(configuration) > MAX_STARTUP_BYTES)
+    throw new Error('Launch configuration limit exceeded')
   const socketPath = join(binding.directory, 'ipc/sidecar.sock')
-  const child = spawn(executable, [script, actualVault, binding.runId], {
-    cwd: binding.directory,
-    env: {
-      PATH: '/usr/bin:/bin',
-      HOME: join(binding.directory, 'home'),
-      TMPDIR: join(binding.directory, 'tmp'),
+  const child = spawn(
+    executable,
+    [script, actualVault, binding.runId, '--configured'],
+    {
+      cwd: binding.directory,
+      env: {
+        PATH: '/usr/bin:/bin',
+        HOME: join(binding.directory, 'home'),
+        TMPDIR: join(binding.directory, 'tmp'),
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
     },
-    stdio: ['pipe', 'pipe', 'pipe'],
-  })
+  )
+  child.stdin.write(configuration)
   let stopping = false,
     ended = false,
     stderr = '',
@@ -97,8 +174,17 @@ function createSessionManager(binding, actualVault) {
     killTimer = setTimeout(() => child.kill('SIGKILL'), 6500)
     return closed
   }
-  async function open(onMessage, sessionId) {
+  async function open(
+    onMessage,
+    sessionId,
+    profile = { mode: guarded ? 'clean' : 'user' },
+  ) {
     validate()
+    if (!sessionId) {
+      validateProfile(profile)
+      if (guarded && profile.mode !== 'clean')
+        throw new Error('User shell is disabled in the guarded diagnostic')
+    }
     await ready
     if (stopping || ended) throw new Error('Sidecar stopped')
     for (const [path, mode, kind] of [
@@ -188,7 +274,7 @@ function createSessionManager(binding, actualVault) {
         send(
           sessionId
             ? { type: 'attach', sessionId }
-            : { type: 'spawn', cols: 80, rows: 24 },
+            : { type: 'spawn', cols: 80, rows: 24, profile },
         )
       } else if (
         !attached &&
@@ -200,7 +286,13 @@ function createSessionManager(binding, actualVault) {
         id = m.sessionId
         pid = m.pid
         clearTimeout(timeout)
-        onMessage({ type: 'ready', version: VERSION, sessionId: id, pid })
+        onMessage({
+          type: 'ready',
+          version: VERSION,
+          sessionId: id,
+          pid,
+          shell: m.shell,
+        })
         resolveOpen(connection)
       } else if (
         attached &&
@@ -235,4 +327,4 @@ function createSessionManager(binding, actualVault) {
   }
   return { open, close, pid: child.pid, closed }
 }
-module.exports = { createSessionManager }
+module.exports = { createSessionManager, createProductBinding }

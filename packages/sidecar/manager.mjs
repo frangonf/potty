@@ -1,4 +1,4 @@
-// Development-only Unix broker. Each session owns the existing PTY/engine worker.
+// Prototype Unix broker. Each session owns one PTY/engine worker.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:net'
@@ -13,8 +13,11 @@ import { dirname, join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import wire from '../protocol/wire.cjs'
 import { createOutput } from './output.mjs'
+import context from './context.cjs'
+const { validateContext, validateEnvironment } = context
 const {
   VERSION,
+  MAX_STARTUP_BYTES,
   MAX_REQUEST_BYTES,
   MAX_FRAME_BYTES,
   bytes,
@@ -23,21 +26,11 @@ const {
   lineReader,
 } = wire
 
-export async function startManager(vault, runId) {
-  const directory = dirname(vault)
-  function validateFixture() {
-    if (realpathSync(vault) !== vault || realpathSync(directory) !== directory)
-      throw new Error('Wrong vault path')
-    const marker = join(vault, '.potty-fixture.json')
-    if (!lstatSync(marker).isFile()) throw new Error('Invalid fixture marker')
-    const fixture = JSON.parse(readFileSync(marker, 'utf8'))
-    if (fixture.schemaVersion !== 1 || fixture.runId !== runId)
-      throw new Error('Wrong fixture identity')
-    for (const name of ['home', 'tmp', 'config', 'cache', 'state', 'data'])
-      if (realpathSync(join(directory, name)) !== join(directory, name))
-        throw new Error('Unsafe environment path')
-  }
-  validateFixture()
+export async function startManager(vault, runId, configuration = {}) {
+  const { guarded, directory } = validateContext(vault, runId, configuration)
+  if (!guarded) validateEnvironment(configuration.environment)
+  const validateFixture = () =>
+    validateContext(vault, runId, { guarded, directory })
   const ipc = join(directory, 'ipc')
   try {
     mkdirSync(ipc, { mode: 0o700 })
@@ -79,7 +72,12 @@ export async function startManager(vault, runId) {
   function attach(peer, s) {
     peer.session = s
     s.peer = peer
-    send(peer, { type: 'attached', sessionId: s.id, pid: s.pid })
+    send(peer, {
+      type: 'attached',
+      sessionId: s.id,
+      pid: s.pid,
+      shell: s.shell,
+    })
     snapshot(peer)
   }
   function stopSession(s) {
@@ -93,6 +91,9 @@ export async function startManager(vault, runId) {
   }
   function spawnSession(peer, m) {
     validateFixture()
+    const profile = m.profile || { mode: guarded ? 'clean' : 'user' }
+    if (guarded && profile.mode !== 'clean')
+      throw new Error('User shell is disabled in the guarded diagnostic')
     const id = randomUUID()
     const child = spawn(
       process.execPath,
@@ -137,12 +138,20 @@ export async function startManager(vault, runId) {
         if (s.peer) {
           const peer = s.peer
           s.stopping = true
-          await peer.output.finish({
-            type: 'exit',
-            sessionId: id,
-            exitCode: code ?? 1,
-            message: s.stderr.trim(),
-          })
+          await peer.output.finish(
+            s.pid
+              ? {
+                  type: 'exit',
+                  sessionId: id,
+                  exitCode: code ?? 1,
+                  message: s.stderr.trim(),
+                }
+              : {
+                  type: 'error',
+                  code: 'SPAWN_FAILED',
+                  message: s.stderr.trim() || 'Shell failed to start',
+                },
+          )
           if (peer.session === s) detach(peer)
         }
         resolve()
@@ -156,6 +165,7 @@ export async function startManager(vault, runId) {
         Number.isInteger(message.pid)
       ) {
         s.pid = message.pid
+        s.shell = message.shell
         clearTimeout(startup)
         if (s.peer) attach(s.peer, s)
       } else if (message.type === 'snapshot' && s.pid) {
@@ -182,6 +192,12 @@ export async function startManager(vault, runId) {
         runId,
         cols: m.cols,
         rows: m.rows,
+        guarded,
+        directory,
+        profile,
+        ...(profile.mode === 'user'
+          ? { environment: configuration.environment }
+          : {}),
       }) + '\n',
     )
   }
@@ -230,6 +246,7 @@ export async function startManager(vault, runId) {
             cols: s.cols,
             rows: s.rows,
             attached: !!s.peer,
+            shell: s.shell,
           })),
         })
       } else if (m.type === 'detach') {
@@ -306,9 +323,54 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   try {
-    if (process.argv.length !== 4)
-      throw new Error('Usage: manager.mjs <synthetic-vault> <fixture-id>')
-    const manager = await startManager(process.argv[2], process.argv[3])
+    if (
+      ![4, 5].includes(process.argv.length) ||
+      (process.argv.length === 5 && process.argv[4] !== '--configured')
+    )
+      throw new Error('Usage: manager.mjs <vault> <run-id> [--configured]')
+    let configuration = {}
+    if (process.argv[4] === '--configured') {
+      configuration = await new Promise((resolve, reject) => {
+        // Every outcome detaches the reader so a failed launch cannot keep the process alive.
+        const settle = (error, message) => {
+          clearTimeout(timer)
+          process.stdin.off('data', onData)
+          process.stdin.off('end', onEnd)
+          process.stdin.pause()
+          if (error) reject(error)
+          else if (
+            !message ||
+            typeof message !== 'object' ||
+            Array.isArray(message)
+          )
+            reject(new Error('Invalid launch configuration'))
+          else resolve(message)
+        }
+        const timer = setTimeout(
+          () => settle(new Error('Launch configuration timed out')),
+          5000,
+        )
+        const onEnd = () => settle(new Error('Missing launch configuration'))
+        const reader = lineReader(MAX_STARTUP_BYTES, (message) => {
+          settle(null, message)
+          return false
+        })
+        function onData(chunk) {
+          try {
+            reader.write(chunk)
+          } catch (e) {
+            settle(e)
+          }
+        }
+        process.stdin.on('data', onData)
+        process.stdin.once('end', onEnd)
+      })
+    }
+    const manager = await startManager(
+      process.argv[2],
+      process.argv[3],
+      configuration,
+    )
     const stop = () => {
       void manager.close().then(() => process.exit(0))
     }
@@ -325,6 +387,7 @@ if (
     )
   } catch (e) {
     console.error(e.message)
-    process.exitCode = 1
+    process.stdin.destroy()
+    process.exit(1)
   }
 }

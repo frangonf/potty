@@ -48,11 +48,15 @@ export function prepareObsidian(workspace, bundle) {
   for (const [source, destination] of [
     ['../../packages/sidecar/session.mjs', 'bundle/sidecar/session.mjs'],
     ['../../packages/sidecar/shell.mjs', 'bundle/sidecar/shell.mjs'],
+    ['../../packages/sidecar/context.cjs', 'bundle/sidecar/context.cjs'],
     ['../../packages/sidecar/manager.mjs', 'bundle/sidecar/manager.mjs'],
     ['../../packages/sidecar/output.mjs', 'bundle/sidecar/output.mjs'],
     ['../../packages/protocol/wire.cjs', 'bundle/protocol/wire.cjs'],
     ['../../packages/client-core/terminal.cjs', 'terminal-client.cjs'],
     ['../../apps/obsidian/terminal-host.cjs', 'terminal-host.cjs'],
+    ['../../apps/obsidian/plugin.cjs', 'plugin.cjs'],
+    ['../../apps/obsidian/settings.cjs', 'settings.cjs'],
+    ['../../apps/obsidian/product-entry.cjs', 'product-entry.cjs'],
     ['../../apps/obsidian/terminal-view.cjs', 'terminal-view.cjs'],
   ]) {
     mkdirSync(join(plugin, destination, '..'), { recursive: true, mode: 0o700 })

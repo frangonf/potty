@@ -31,13 +31,20 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
         owner.manager ||= createSessionManager(
           binding,
           this.app.vault.adapter.getBasePath(),
+          owner.managerOptions,
         )
         const receive = (message) => {
           if (this.closed) return
           if (message.type === 'ready') {
             this.shellPid = message.pid
             this.screen.status(
-              'Running · Bash · test vault · pane close detaches',
+              'Running · ' +
+                (message.shell.mode === 'user'
+                  ? 'User shell'
+                  : 'Clean environment') +
+                ' · ' +
+                message.shell.executable +
+                ' · pane close detaches',
             )
           }
           if (message.type === 'snapshot') {
@@ -62,11 +69,19 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
             )
         }
         try {
-          this.session = await owner.manager.open(receive, owner.sessionId)
+          this.session = await owner.manager.open(
+            receive,
+            owner.sessionId,
+            owner.sessionId ? undefined : owner.getShellProfile?.(),
+          )
         } catch (error) {
           if (error.code !== 'NO_SESSION') throw error
           owner.sessionId = null
-          this.session = await owner.manager.open(receive)
+          this.session = await owner.manager.open(
+            receive,
+            undefined,
+            owner.getShellProfile?.(),
+          )
         }
         owner.sessionId = this.session.id
         if (this.closed) await this.session.detach()

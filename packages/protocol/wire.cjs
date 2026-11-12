@@ -1,5 +1,6 @@
 // Prototype wire helpers. No Node or host APIs.
-const VERSION = 2
+const VERSION = 3
+const MAX_STARTUP_BYTES = 256 * 1024
 const MAX_REQUEST_BYTES = 65536
 const MAX_FRAME_BYTES = 4 * 1024 * 1024
 const encoder = new TextEncoder()
@@ -12,12 +13,32 @@ const dimensions = (m) =>
   m.rows >= 2 &&
   m.rows <= 100
 
+function validateProfile(p) {
+  if (
+    !p ||
+    typeof p !== 'object' ||
+    Array.isArray(p) ||
+    !['user', 'clean'].includes(p.mode) ||
+    Object.keys(p).some((key) => !['mode', 'executable'].includes(key))
+  )
+    throw new Error('Invalid shell profile')
+  if (
+    p.executable !== undefined &&
+    (p.mode === 'clean' ||
+      typeof p.executable !== 'string' ||
+      !p.executable.startsWith('/') ||
+      p.executable.includes('\0') ||
+      bytes(p.executable) > 4096)
+  )
+    throw new Error('Invalid shell profile executable')
+}
+
 function validateRequest(m) {
   if (!m || typeof m !== 'object' || Array.isArray(m))
     throw new Error('Invalid request')
   const fields = {
     hello: ['type', 'version', 'vault', 'runId'],
-    spawn: ['type', 'cols', 'rows'],
+    spawn: ['type', 'cols', 'rows', 'profile'],
     attach: ['type', 'sessionId'],
     list: ['type'],
     detach: ['type'],
@@ -36,6 +57,7 @@ function validateRequest(m) {
     throw new Error('Invalid handshake')
   if (['spawn', 'resize'].includes(m.type) && !dimensions(m))
     throw new Error('Invalid dimensions')
+  if (m.type === 'spawn' && m.profile !== undefined) validateProfile(m.profile)
   if (
     m.type === 'attach' &&
     (typeof m.sessionId !== 'string' || !/^[a-f0-9-]{36}$/.test(m.sessionId))
@@ -124,6 +146,8 @@ function lineReader(limit, receive) {
 }
 module.exports = {
   VERSION,
+  MAX_STARTUP_BYTES,
+  validateProfile,
   MAX_REQUEST_BYTES,
   MAX_FRAME_BYTES,
   bytes,

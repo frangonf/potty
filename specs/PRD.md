@@ -249,9 +249,9 @@ Keep a separate clean test mode with fixed Bash, test-owned environment director
 The guarded development plugin must explicitly use that mode.
 User mode does not change the account's shell setting or process privileges.
 
-The current source implements executable selection and uses it in the clean worker.
-Normal product launch and shell-settings UI remain incomplete.
-Login flags, startup files, and environment inheritance require separate decisions and tests.
+The source plugin offers a user shell (default) and a clean environment in its settings.
+User mode passes login and interactive flags to recognized shells and inherits the user environment.
+Settings apply to new sessions only. Live acceptance in Obsidian remains open.
 Refer to the [shell selection policy](../docs/shell-policy.md).
 
 ### 5.2 The engine module
@@ -400,7 +400,7 @@ Progress as of 2026-11-12:
 - The current source adds a versioned Unix socket manager and session listing.
 - Headless tests verify attach/detach, full-snapshot reattachment, validation, and bounded output.
 - Each session uses one existing PTY/engine child worker. This is not the final production process structure.
-- The shell selector supports the account default and an explicit executable override. The guarded worker explicitly selects clean Bash.
+- Source settings select a user shell (default) or a clean environment for new sessions. The guarded diagnostic stays locked to clean Bash. Live acceptance remains open.
 - Reconnect in Obsidian, release installation, and performance acceptance remain open.
 
 Refer to the [prototype contract and live checklist](../docs/session-prototype.md).

@@ -11,13 +11,26 @@ They do not create a test user or change process privileges.
 
 ## Current implementation
 
-`packages/sidecar/shell.mjs` implements executable selection.
-The guarded session worker uses this selector in clean mode.
-The selector does not start a process or read shell configuration files.
+`packages/sidecar/shell.mjs` selects the executable and builds the launch policy.
+The selector itself does not start a process or read shell configuration files.
 
-Normal product launch and a shell-settings UI remain unimplemented.
-The installed test pane still uses clean Bash.
-This change does not load personal configuration into that pane.
+The source Obsidian plugin has two shell environments:
+
+| Setting           | Behavior                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------ |
+| User shell        | Default. Account shell or override, real HOME, inherited environment, normal startup files |
+| Clean environment | Fixed Bash, private HOME/TMP/XDG directories, PATH `/usr/bin:/bin`, no startup files       |
+
+Both run as the current OS user. Clean mode reduces configuration interference.
+It is not a filesystem sandbox.
+
+Settings are saved with the plugin and apply to new sessions only.
+Reattaching to a live session keeps its original shell and profile.
+The pane reports the attached shell's mode and executable.
+The guarded diagnostic entry is locked to clean mode and disables both controls.
+
+Nothing in this change has been deployed to the installed test pane.
+The settings tests use an Obsidian API test double, not live Obsidian.
 
 ## Selection order
 
@@ -65,19 +78,33 @@ Clean mode rejects executable overrides.
 The OS can still refuse execution after validation.
 Future launch code must report that failure without switching shells.
 
+## Launch policy
+
+| Shell                                                | Arguments                     |
+| ---------------------------------------------------- | ----------------------------- |
+| Clean Bash                                           | `--noprofile --norc +H -i`    |
+| User mode, file name `bash`, `zsh`, `fish`, or `ksh` | `-l -i`                       |
+| User mode, any other file name                       | None. The PTY supplies a TTY. |
+
+User mode loads normal login and interactive startup files, and it can save history.
+Recognition uses the exact file name. A versioned or wrapped name receives no flags.
+
+The user environment is a copy of the Obsidian process environment, with HOME from OS account metadata.
+The host captures it once, when the plugin starts its manager.
+It travels over the private host-to-manager pipe and then to the session worker.
+The bundled Node processes keep their own minimal startup environment.
+A shell variable such as `NODE_OPTIONS` therefore cannot change or break the sidecar.
+
+Both modes set `SHELL` to the selected executable and `TERM=vt100`.
+The terminal declaration stays conservative until renderer and engine capabilities are verified.
+Many user prompts and tools will show reduced or no color until then.
+
 ## Clean test mode
 
 The guarded worker explicitly selects `clean` mode.
-A client request cannot select user mode or supply a different executable.
-The worker keeps its existing launch arguments:
-
-```sh
-/bin/bash --noprofile --norc +H -i
-```
-
-It starts in the synthetic vault and keeps the test-owned HOME, TMP, and XDG directories.
+A socket client cannot select user mode or supply a different executable there.
+Clean Bash starts in the vault with test-owned HOME, TMP, and XDG directories.
 Its PATH remains `/usr/bin:/bin`. It keeps history disabled.
-The worker does not inherit the product's account-shell default.
 
 The shell runs as the same OS user as the sidecar.
 A synthetic HOME is not a filesystem sandbox.
@@ -85,11 +112,15 @@ Refer to [testing safety](testing-safety.md).
 
 ## Verification
 
-On 2026-11-12, the full suite passed 64 tests on macOS arm64.
-The fresh core testbench passed 36 tests.
+On 2026-11-12, after the shell-profile change, the full suite passed 75 tests on macOS arm64.
+The fresh core testbench passed 40 tests.
 Formatting, TypeScript, and tool-version checks also passed.
-Reports are in `.potty-dev/run-vPUqjT/reports/`.
+Reports are in `.potty-dev/run-D33Pfv/reports/`.
 These ignored artifacts are local test evidence.
+
+Profile tests use a real PTY with synthetic Bash startup files.
+They verify user-environment delivery, login-profile loading, clean-mode exclusion of those files and variables, and UID preservation.
+They verify that Node startup stays separate from the shell environment, that reattachment keeps the original profile, and that a malformed private launch configuration exits promptly.
 
 Selection tests substitute synthetic account metadata.
 They create executable fixtures instead of copying personal configuration.
@@ -102,10 +133,11 @@ The test also verifies that the child keeps the current UID.
 
 ## Next work
 
-Add the shell choice to product settings and the normal launch path.
-Keep the guarded development path in clean mode.
-Treat login flags, startup-file behavior, and environment inheritance as separate choices.
-Document and test those choices before enabling a personal shell environment.
+Deploy to the synthetic vault and complete live acceptance of the settings and both modes.
+Decide where normal-plugin state lives. It currently uses `.potty-state/` inside the plugin directory, which sync services can see.
+Review which Electron-specific variables the user environment should drop.
+Decide whether user mode should supply a UTF-8 locale when the inherited environment has none.
+Verify a richer `TERM` value against the engine and renderer.
 Use synthetic configuration for automated tests.
 Do not automatically change or load the user's personal configuration.
 
