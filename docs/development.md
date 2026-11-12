@@ -1,12 +1,13 @@
 # Development
 
-This repository contains a workspace scaffold and headless native feasibility
-probes and a test-only interactive terminal prototype. Production TypeScript entry
-points remain empty. The [development plugin](obsidian-local-dev.md) provides the
-native diagnostic and an experimental shell pane in a dedicated synthetic vault.
-Its native smoke check passed inside local Obsidian 1.15.0. Production packaging,
-persistent sessions, and full terminal compatibility remain unimplemented.
-See [the feasibility report](feasibility.md) for tested behavior and blockers.
+This repository contains a workspace scaffold, native probes, and a test-only terminal prototype.
+Production TypeScript entry points remain empty.
+The [development plugin](obsidian-local-dev.md) provides a diagnostic and a shell pane in a synthetic vault.
+Its native smoke check passed inside local Obsidian 1.15.0.
+The current source adds a [session manager](session-prototype.md) with headless detach/reattach tests.
+This manager has not run inside Obsidian.
+Production packaging, app-restart persistence, and full terminal compatibility remain incomplete.
+Refer to [the feasibility report](feasibility.md) for test results and limits.
 
 ## Toolchain
 
@@ -62,10 +63,10 @@ Use `devenv update` only for an intentional environment update.
 
 ## Layout
 
-- `packages/protocol`: private package reserved for the wire contract.
-- `packages/sidecar`: Node-side prototype session and PTY/Ghostty probes.
+- `packages/protocol`: private package with prototype framing and validation helpers.
+- `packages/sidecar`: Unix session manager, PTY/engine child worker, and native probes.
 - `packages/client-core`: browser-compatible canvas renderer and basic keyboard input.
-- `apps/obsidian`: prototype view and child-process transport adapter.
+- `apps/obsidian`: prototype view and plugin-owned manager/socket adapter.
   The guarded development plugin loader lives under `testbench/obsidian`.
 - `apps/web`: reserved directory; not an application or workspace package yet.
 - `testbench`: Node-only fixture generator, headless suite runner, and harness tests.

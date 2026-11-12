@@ -2,13 +2,15 @@
 
 A terminal workspace for an Obsidian client and a Node sidecar.
 
-Workspace scaffold with headless PTY/Ghostty feasibility probes and a guarded,
-test-only Obsidian terminal prototype. Native launch passed on macOS arm64 using
-a separately packaged Node runtime. See [the feasibility report](docs/feasibility.md)
-and [local development guide](docs/obsidian-local-dev.md) for measured results and
-validation limits. Production entry points remain empty; persistent sessions and
-full terminal compatibility remain unimplemented. The product plan is in
-[the PRD](specs/PRD.md).
+This repository contains native PTY/Ghostty probes and a guarded Obsidian terminal prototype.
+Native launch passed on macOS arm64 with a separately packaged Node runtime.
+The current source adds a [session manager](docs/session-prototype.md) with headless detach/reattach tests.
+The manager has not run inside Obsidian.
+
+Production entry points remain empty.
+App-restart persistence and full terminal compatibility remain incomplete.
+Refer to the [feasibility report](docs/feasibility.md) and [local development guide](docs/obsidian-local-dev.md) for test results and limits.
+The product plan is in [the PRD](specs/PRD.md).
 
 ## Development
 

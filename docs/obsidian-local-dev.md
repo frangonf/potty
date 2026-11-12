@@ -1,10 +1,11 @@
 # Obsidian local development
 
 Status: the native diagnostic passed inside real Obsidian on 2026-11-06.
-A first interactive terminal prototype is now available in the same guarded plugin.
-It is not a production terminal or persistent-session manager. Nothing here proves absolute
-safety. The vault checks prevent accidental targeting; a verified isolated guest
-provides the filesystem boundary.
+The installed test plugin also provides the first interactive terminal prototype.
+The current source adds a [session manager](session-prototype.md), tested without Obsidian.
+That manager has not run inside the installed app.
+Neither version is a production terminal.
+Vault checks prevent accidental targeting. They do not provide a filesystem boundary.
 
 ## What is ready
 
@@ -19,8 +20,10 @@ The bundled runtime and run directories must resolve to their expected paths.
 The command runs only the fixed native probe, with test-owned HOME/TMP/XDG paths,
 a small environment, a 15-second deadline, and a 1 MiB output bound. Concurrent
 diagnostic runs are refused; unloading the plugin aborts its active probe.
-The separate **Open Potty terminal** command starts the experimental shell described
-below. Persistence and detached services are not implemented.
+The **Open Potty terminal** command starts the experimental shell.
+The installed November 6 version ends its shell on pane closure.
+The current source keeps sessions across pane closure, but stops them on plugin unload.
+App-restart persistence and detached services are not implemented.
 
 Reports contain the fixture identity, host Node/Electron versions, probe runtime
 metadata, native results, errors, and timestamps. A pass requires successful process
@@ -62,7 +65,9 @@ terminal UI, transport, interactive sessions, persistence, or restart behavior b
 itself. The interactive follow-up has separate evidence below.
 No VM was used; the user expressly approved local testing and plugin trust.
 
-## Interactive prototype
+## Recorded first interactive prototype (2026-11-06)
+
+This section describes the installed test plugin, not the new session manager.
 
 Run **Potty Diagnostic: Open Potty terminal** from the command palette in the
 verified test vault. The command opens or focuses one terminal tab. The host starts
@@ -92,12 +97,33 @@ the plugin was re-enabled afterward. Evidence is retained at
 `.potty-dev/run-ZcDVaY/reports/interactive-cli-2026-11-06.json`.
 This establishes the renderer-side transport/native path and plugin-unload cleanup,
 not physical keyboard handling, visual correctness, or pane closure through the UI.
-Those acceptance checks remain pending while the Mac is locked.
+Those acceptance checks remain pending.
+The [live acceptance table](session-prototype.md#live-acceptance) separates these checks from the new headless tests.
 
 Limits: no paste, selection/copy, scrollback, mouse reporting, mode-aware keyboard
 encoding, terminal query replies, reconnect, or persistence. Full-screen programs,
 IME behavior, sustained output, and arbitrary detached descendants are not proven.
-Use this iteration for basic shell testing only.
+Use the installed iteration for basic shell testing only.
+
+## Current source: session manager (2026-11-12)
+
+The new manager separates pane lifetime from session lifetime.
+Pane closure detaches the connection. Pane reopening attaches to the same live shell.
+Plugin unload stops the manager and its workers.
+A Unix socket, version handshake, message validation, and queue limits protect the transport.
+Refer to the [prototype contract](session-prototype.md) for its limits and test coverage.
+
+These changes passed headless tests. They have not run inside Obsidian.
+The installed fixture still contains the earlier prototype.
+Do not copy the new files there or run persistence tests without the required approval.
+Physical-keyboard and visual acceptance remain open.
+
+On 2026-11-12, the fixture path and identity passed filesystem checks.
+The explicitly targeted CLI query returned no path, although its exit code was 0.
+Runtime targeting could not be verified. No UI commands followed that query.
+The new manager was not deployed.
+Evidence: `.potty-dev/run-ZcDVaY/reports/acceptance-readiness-2026-11-12.json`.
+Do not infer the cause from this empty response. Do not fall back to the active vault.
 
 ## Reopen the registered local test vault
 
@@ -186,10 +212,9 @@ and short-lived; this is not a supervisor for arbitrary descendants or services.
 These scripts are tested JavaScript, outside the workspace TypeScript check.
 Same-user malicious filesystem races and malicious bundle contents are outside
 the guard's threat model. A VM is needed if OS-level separation from personal files is required; the
-currently approved local workflow does not provide that separation. Restart,
-reconnect, and persistence remain future implementation and separate acceptance
-tests. Ordinary shell/job cleanup is tested; arbitrary detached processes are not
-covered by that guarantee.
+currently approved local workflow does not provide that separation. The new source has headless reconnect tests.
+Live reconnect and app-restart persistence require separate acceptance tests and approval.
+Tests cover ordinary shell/job cleanup. They do not establish cleanup of arbitrary detached processes.
 
 ## Official references
 

@@ -86,8 +86,11 @@ command does not install a hypervisor or create OS accounts.
 ## Host-test evidence and remaining coverage
 
 The native diagnostic has passed in real Obsidian; see [recorded evidence](obsidian-local-dev.md).
-The first terminal prototype uses private child-process pipes and deliberately ends
-its session when the pane closes. Persistence is a separate future acceptance test.
+The installed first prototype uses private pipes and ends its session on pane closure.
+The current source adds a [session manager](session-prototype.md), tested without Obsidian.
+It keeps sessions across pane closure, but stops them on plugin unload.
+Do not automatically deploy it into the installed app.
+Its live persistence tests require the separate approval and isolation described above.
 For future lifecycle tests, record OS, architecture, installer/Electron and app versions,
 Node/native versions, fixture identity, and procedure. Verify launch from the renderer, private local
 transport, and known snapshots. Then verify the same live PTY/program across pane
