@@ -1,7 +1,13 @@
 // Source prototype adapter. Packaging and live acceptance are separate steps.
 module.exports = function createPlugin(
   api,
-  { binding: providedBinding, guarded = false, environment, stateRoot } = {},
+  {
+    binding: providedBinding,
+    guarded = false,
+    environment,
+    stateRoot,
+    listFonts,
+  } = {},
 ) {
   const { Plugin, Notice, ItemView } = api
   return class PottyPlugin extends Plugin {
@@ -21,6 +27,7 @@ module.exports = function createPlugin(
         this.managerOptions = { guarded, environment }
         await require('./settings.cjs')(this, api, {
           guarded,
+          listFonts,
           validateProfile: require(binding.plugin + '/bundle/protocol/wire.cjs')
             .validateProfile,
         })

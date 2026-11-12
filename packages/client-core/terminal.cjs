@@ -22,9 +22,43 @@ function keyBytes(event) {
     }[event.key] ?? null
   )
 }
-module.exports = { keyBytes }
+module.exports = { keyBytes, fontStack }
 
-function mountTerminal(container, send) {
+// Nerd Font icons are Private Use Area glyphs. Browsers do not fall back to an
+// installed Nerd Font for them, so the stack names the symbols font explicitly.
+const FALLBACK_FONTS =
+  '"Symbols Nerd Font Mono", "Symbols Nerd Font", ui-monospace, SFMono-Regular, Menlo, monospace'
+const GENERIC_FONTS = new Set([
+  'serif',
+  'sans-serif',
+  'monospace',
+  'cursive',
+  'fantasy',
+  'system-ui',
+  'emoji',
+  'math',
+  'fangsong',
+  'ui-monospace',
+  'ui-serif',
+  'ui-sans-serif',
+  'ui-rounded',
+])
+function fontStack(family) {
+  if (typeof family !== 'string' || /[;{}<>\\\n\r]/.test(family)) family = ''
+  const names = family
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean)
+    .map((name) =>
+      /^(["']).*\1$/.test(name) || GENERIC_FONTS.has(name.toLowerCase())
+        ? name
+        : '"' + name.replace(/["']/g, '') + '"',
+    )
+  return [...names, FALLBACK_FONTS].join(', ')
+}
+const FONT_PROBE = 'M\ue0b0\uf015'
+
+function mountTerminal(container, send, options = {}) {
   const doc = container.ownerDocument,
     win = doc.defaultView
   const root = doc.createElement('div')
@@ -60,10 +94,24 @@ function mountTerminal(container, send) {
   root.append(status, area, footer)
   container.replaceChildren(root)
   const context = canvas.getContext('2d')
-  const font = '16px ui-monospace, SFMono-Regular, Menlo, monospace'
-  context.font = font
-  const cellWidth = context.measureText('M').width,
-    cellHeight = 23
+  const cellHeight = 23
+  let font, cellWidth
+  function setFont(family) {
+    font = '16px ' + fontStack(family)
+    context.font = font
+    cellWidth = context.measureText('M').width
+    // Installed fonts can finish loading after the first measurement.
+    doc.fonts
+      ?.load(font, FONT_PROBE)
+      .then(() => {
+        if (!alive) return
+        context.font = font
+        cellWidth = context.measureText('M').width
+        resize()
+      })
+      .catch(() => {})
+  }
+  setFont(options.fontFamily)
   let snapshot = null,
     lastSize = '',
     alive = true
@@ -78,27 +126,37 @@ function mountTerminal(container, send) {
     context.fillStyle = '#111820'
     context.fillRect(0, 0, width, height)
     if (!snapshot) return
-    for (const cell of snapshot.cells || []) {
-      if (
-        !Number.isInteger(cell.row) ||
-        !Number.isInteger(cell.col) ||
-        cell.row < 0 ||
-        cell.col < 0 ||
-        cell.row >= snapshot.rows ||
-        cell.col >= snapshot.cols ||
-        typeof cell.text !== 'string'
+    const cells = (snapshot.cells || []).filter(
+      (cell) =>
+        Number.isInteger(cell.row) &&
+        Number.isInteger(cell.col) &&
+        cell.row >= 0 &&
+        cell.col >= 0 &&
+        cell.row < snapshot.rows &&
+        cell.col < snapshot.cols &&
+        typeof cell.text === 'string',
+    )
+    const colors = (cell) => {
+      let fg = cell.foreground || '#d8e4ed',
+        bg = cell.background || '#111820'
+      return cell.inverse ? [bg, fg] : [fg, bg]
+    }
+    // Backgrounds first, so a wide icon is not covered by the next cell's background.
+    for (const cell of cells) {
+      context.fillStyle = colors(cell)[1]
+      context.fillRect(
+        cell.col * cellWidth,
+        cell.row * cellHeight,
+        Math.max(1, cell.width || 1) * cellWidth,
+        cellHeight,
       )
-        continue
+    }
+    for (const cell of cells) {
+      if (cell.invisible) continue
       const x = cell.col * cellWidth,
         y = cell.row * cellHeight,
         w = Math.max(1, cell.width || 1) * cellWidth
-      let fg = cell.foreground || '#d8e4ed',
-        bg = cell.background || '#111820'
-      if (cell.inverse) [fg, bg] = [bg, fg]
-      context.fillStyle = bg
-      context.fillRect(x, y, w, cellHeight)
-      if (cell.invisible) continue
-      context.fillStyle = fg
+      context.fillStyle = colors(cell)[0]
       context.globalAlpha = cell.faint ? 0.6 : 1
       context.font =
         (cell.italic ? 'italic ' : '') + (cell.bold ? 'bold ' : '') + font
@@ -174,6 +232,10 @@ function mountTerminal(container, send) {
     },
     focus() {
       input.focus()
+    },
+    setFont(family) {
+      setFont(family)
+      resize()
     },
     resize,
     dispose() {

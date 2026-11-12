@@ -200,6 +200,22 @@ Live acceptance of these items is open:
 New shells use `TERM=xterm-256color`, `COLORTERM=truecolor`, and `TERM_PROGRAM=potty`.
 The first live Neovim test showed literal `$<2>` padding strings under the earlier `TERM=vt100`.
 
+## Terminal font and Nerd Font icons (2026-11-12)
+
+The canvas used `ui-monospace, SFMono-Regular, Menlo, monospace`, which has no Nerd Font icons.
+Browsers do not fall back to an installed Nerd Font for these Private Use Area glyphs, so icons drew as identical missing-glyph boxes.
+
+Both plugins now have a **Font family** setting. It applies to open terminals immediately.
+The plugin lists installed fonts with the browser's Local Font Access API (`queryLocalFonts`), which Obsidian allows without a prompt.
+The dropdown shows monospace families only, Nerd Font "Mono" families first.
+**Automatic**, the default, uses the first installed Nerd Font Mono, else Obsidian's monospace font.
+If the system cannot list fonts, a text field replaces the dropdown.
+Every stack ends with `Symbols Nerd Font Mono`, then the earlier system fonts.
+All cell backgrounds are drawn before glyphs, so a wide icon is not covered by the next cell.
+
+Live check in the synthetic vault: 14 monospace families were detected, and Automatic chose `CaskaydiaMono Nerd Font Mono`.
+Drawing five Nerd icons gave one identical pixel pattern with the old stack and five distinct patterns with the new one.
+
 ## Reopen the registered local test vault
 
 ```sh

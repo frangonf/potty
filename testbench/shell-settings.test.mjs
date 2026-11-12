@@ -290,6 +290,7 @@ test('Obsidian settings default to user mode, persist overrides and mode changes
   assert.deepEqual(plugin.saved, {
     shellMode: 'clean',
     shellExecutable: '/custom shell/zsh',
+    fontFamily: '',
   })
   const reloaded = new Plugin()
   reloaded.app = plugin.app
@@ -364,4 +365,78 @@ test('reloading the normal entry picks up changed plugin files instead of cached
     ),
   )
   assert.equal(load().marker, 'reloaded')
+})
+
+test('without font detection, font family is a live text setting in both plugins and reaches open terminals', async (t) => {
+  for (const guarded of [false, true]) {
+    const binding = fixture(t)
+    const obsidian = api()
+    const Plugin = createPlugin(obsidian, { binding, guarded })
+    const plugin = new Plugin()
+    plugin.app = { vault: { adapter: { getBasePath: () => binding.vault } } }
+    await plugin.onload()
+    // Empty means Obsidian's own monospace font, which the test host does not have.
+    await plugin.fontsReady
+    assert.equal(plugin.fonts, null)
+    assert.equal(plugin.settings.fontFamily, '')
+    assert.equal(plugin.getFontFamily(), '')
+    const applied = []
+    plugin.terminals.add({ screen: { setFont: (f) => applied.push(f) } })
+    plugin.terminals.add({ screen: null })
+    plugin.tabs[0].display()
+    const row = obsidian.rows.find((r) => r.name === 'Font family')
+    assert.ok(row, 'font family setting is shown')
+    assert.notEqual(row.control.disabled, true)
+    await row.control.change('FiraCode Nerd Font Mono')
+    assert.deepEqual(applied, ['FiraCode Nerd Font Mono'])
+    assert.equal(plugin.saved.fontFamily, 'FiraCode Nerd Font Mono')
+    assert.equal(plugin.getFontFamily(), 'FiraCode Nerd Font Mono')
+    if (guarded) assert.deepEqual(plugin.getShellProfile(), { mode: 'clean' })
+    const Again = createPlugin(api(), { binding, guarded })
+    const reloaded = new Again()
+    reloaded.saved = plugin.saved
+    reloaded.app = plugin.app
+    await reloaded.onload()
+    assert.equal(reloaded.getFontFamily(), 'FiraCode Nerd Font Mono')
+  }
+})
+
+test('detected fonts become a dropdown with an automatic Nerd Font default applied to open terminals', async (t) => {
+  const binding = fixture(t)
+  const obsidian = api()
+  let release
+  const detected = new Promise((resolve) => (release = resolve))
+  const Plugin = createPlugin(obsidian, { binding, listFonts: () => detected })
+  const plugin = new Plugin()
+  plugin.app = { vault: { adapter: { getBasePath: () => binding.vault } } }
+  await plugin.onload()
+  const applied = []
+  plugin.terminals.add({ screen: { setFont: (f) => applied.push(f) } })
+  release([
+    { family: 'FiraCode Nerd Font Mono', nerd: true },
+    { family: 'Menlo', nerd: false },
+  ])
+  await plugin.fontsReady
+  assert.deepEqual(applied, ['FiraCode Nerd Font Mono'])
+  assert.equal(plugin.getFontFamily(), 'FiraCode Nerd Font Mono')
+  plugin.tabs[0].display()
+  const row = obsidian.rows.find((r) => r.name === 'Font family')
+  assert.deepEqual(row.control.options, {
+    '': 'Automatic (FiraCode Nerd Font Mono)',
+    'FiraCode Nerd Font Mono': 'FiraCode Nerd Font Mono · Nerd Font',
+    Menlo: 'Menlo',
+  })
+  assert.equal(row.control.value, '')
+  await row.control.change('Menlo')
+  assert.deepEqual(applied, ['FiraCode Nerd Font Mono', 'Menlo'])
+  assert.equal(plugin.saved.fontFamily, 'Menlo')
+  // A saved font that is no longer installed stays selectable and visible.
+  plugin.settings.fontFamily = 'Removed Font'
+  plugin.tabs[0].display()
+  const again = obsidian.rows.find((r) => r.name === 'Font family')
+  assert.equal(
+    again.control.options['Removed Font'],
+    'Removed Font (not found)',
+  )
+  assert.equal(again.control.value, 'Removed Font')
 })

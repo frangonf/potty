@@ -56,6 +56,7 @@ export function prepareObsidian(workspace, bundle) {
     ['../../apps/obsidian/terminal-host.cjs', 'terminal-host.cjs'],
     ['../../apps/obsidian/plugin.cjs', 'plugin.cjs'],
     ['../../apps/obsidian/settings.cjs', 'settings.cjs'],
+    ['../../apps/obsidian/fonts.cjs', 'fonts.cjs'],
     ['../../apps/obsidian/product-entry.cjs', 'product-entry.cjs'],
     ['../../apps/obsidian/terminal-view.cjs', 'terminal-view.cjs'],
   ]) {

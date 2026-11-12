@@ -19,8 +19,10 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
     async onOpen() {
       owner.terminals.add(this)
       this.closed = false
-      this.screen = mountTerminal(this.contentEl, (message) =>
-        this.session?.send(message),
+      this.screen = mountTerminal(
+        this.contentEl,
+        (message) => this.session?.send(message),
+        { fontFamily: owner.getFontFamily?.() },
       )
       const previous = owner.opening
       owner.opening = this.attachSession(previous)
