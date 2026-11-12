@@ -4,8 +4,8 @@ This repository contains a workspace scaffold, native probes, and a test-only te
 Production TypeScript entry points remain empty.
 The [development plugin](obsidian-local-dev.md) provides a diagnostic and a shell pane in a synthetic vault.
 Its native smoke check passed inside local Obsidian 1.15.0.
-The current source adds a [session manager](session-prototype.md) with headless detach/reattach tests.
-This manager has not run inside Obsidian.
+The [session manager](session-prototype.md) has headless detach/reattach tests and was deployed to the approved synthetic vault on 2026-11-12.
+Live reconnect acceptance remains open. A [standalone test package](phase-1-testing.md) is ready for manual testing.
 Production packaging, app-restart persistence, and full terminal compatibility remain incomplete.
 Refer to [the feasibility report](feasibility.md) for test results and limits.
 
@@ -39,8 +39,9 @@ devenv test
 `potty:check` checks formatting, Nix formatting, TypeScript configuration, harness
 tests, and native probe tests. `devenv test` checks the configured tool versions.
 `pnpm test` runs the harness and probe tests independently. They require Unix and
-available native prebuilds; only macOS arm64 has been tested. There are no build,
-dev-server, or full-application tests yet.
+available native prebuilds; only macOS arm64 has been tested. There are no production TypeScript build,
+dev-server, or full-application tests yet. `pnpm package:obsidian` assembles the
+prototype JavaScript and trusted portable dependencies; it is not a production build.
 
 Use `pnpm bench` or `devenv tasks run potty:bench` for the core native suite with
 fresh synthetic vault/HOME/TMP/XDG directories and retained JSON/JUnit reports.
@@ -81,11 +82,19 @@ Keep the protocol independent of both implementations. Keep Node and Obsidian AP
 out of client-core. Automated import-boundary enforcement is future work.
 
 The [shell selection policy](shell-policy.md) defines the account default, explicit override, and clean test mode.
-The source worker explicitly selects clean Bash.
-The selector does not load personal configuration or implement a product settings UI.
+The guarded development worker explicitly selects clean Bash.
+The normal prototype plugin has settings for user shell (default), clean environment,
+an executable override, and font family. User mode loads normal startup files;
+automated tests use synthetic configuration. See [local deployment history](obsidian-local-dev.md#shell-profiles-deployment-2026-11-12).
 
 The sidecar pins native PTY and Ghostty dependencies and uses their prebuilds.
 Keep optional dependencies enabled for the PTY platform package. The Ghostty
 install script is explicitly denied; native compilation is not part of setup.
-Zig, Rust, release packaging, and CI remain future work. Development Nix packages
+`pnpm package:obsidian <trusted-portable-bundle> <absolute-new-output-dir> [version]`
+creates a standalone `potty/` folder, installation notes, and plugin-file SHA-256 checksums.
+The output parent must exist. It refuses existing output, overlapping paths, missing
+inputs, and escaping symlinks. The bundle is a trusted maintainer input; the command
+does not verify its provenance or download dependencies. See [test packaging and acceptance](phase-1-testing.md).
+
+Zig, Rust, public release packaging, and CI remain future work. Development Nix packages
 are not portable release artifacts.

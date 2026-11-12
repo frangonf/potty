@@ -2,8 +2,9 @@
 
 Status: the native diagnostic passed inside real Obsidian on 2026-11-06.
 The installed test plugin also provides the first interactive terminal prototype.
-The current source adds a [session manager](session-prototype.md), tested without Obsidian.
-That manager has not run inside the installed app.
+The [session manager](session-prototype.md) has headless tests and was deployed to the approved synthetic vault on 2026-11-12.
+The November 6 sections below describe an earlier version. Live reconnect acceptance remains open.
+A [standalone test package and user checklist](phase-1-testing.md) are now available.
 Neither version is a production terminal.
 Vault checks prevent accidental targeting. They do not provide a filesystem boundary.
 
@@ -35,8 +36,8 @@ has `host.electron: null`; it must not be presented as real Obsidian evidence.
 The user has explicitly selected normal local Obsidian testing without a VM.
 The guest instructions below are an optional future isolation workflow, not a
 prerequisite for the current diagnostic. Prepare the vault at its final local path,
-open that exact folder through Obsidian's vault picker once, and enable only Potty
-Diagnostic there. CLI commands must name the registered test vault explicitly and
+open that exact folder through Obsidian's vault picker once, and enable only the
+approved Potty plugins there. The normal `potty` plugin was separately approved on November 12; see its deployment section below. CLI commands must name the registered test vault explicitly and
 verify its returned canonical path before any action. Never use active-vault defaults.
 No app-wide restart, crash, or persistence test is approved by this workflow.
 
@@ -127,7 +128,10 @@ This is an automated native-input test, not a physical-keyboard acceptance resul
 User confirmation and visual acceptance remain open.
 Evidence: `.potty-dev/run-ZcDVaY/reports/input-focus-fix-2026-11-12.json`.
 
-## Current source: session manager (2026-11-12)
+## Session manager readiness before deployment (2026-11-12)
+
+This section records the earlier readiness attempts. Deployment followed later that day,
+as recorded in [Shell profiles deployment](#shell-profiles-deployment-2026-11-12).
 
 The new manager separates pane lifetime from session lifetime.
 Pane closure detaches the connection. Pane reopening attaches to the same live shell.
@@ -187,9 +191,9 @@ The normal plugin's state root is now `~/.local/state/potty` on every platform.
 
 Live acceptance of these items is open:
 
-1. **Potty: Open Potty terminal** starts your account shell. The status line shows "User shell" and its path.
+1. **Potty Terminal: Open Potty terminal** starts your account shell. The status line shows "User shell" and its path.
 2. Prompt, aliases, and PATH from your startup files are present.
-3. `env | grep -E '^(ELECTRON_|TERM_PROGRAM|TMUX)'` prints nothing, and `locale` shows a UTF-8 value.
+3. `env | grep -E '^(ELECTRON_|TMUX)'` prints nothing; `printf '%s\n' "$TERM_PROGRAM"` prints `potty`; `locale` shows a UTF-8 value.
 4. `echo café 界` renders correctly.
 5. Close the tab and reopen it. The same shell returns with its screen.
 6. Switch the setting to **Clean environment**. The open shell stays in user mode. After `exit` and reopen, the status line shows "Clean environment".

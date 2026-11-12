@@ -4,7 +4,8 @@
 
 The native and first interactive results below are from 2026-11-06.
 The current source also has a [session manager](session-prototype.md), tested without Obsidian on 2026-11-12.
-The new manager has not run inside the app.
+The manager was deployed to the approved synthetic vault later that day.
+Deployment is not live reconnect acceptance. A [standalone test package](phase-1-testing.md) now passes relocated headless checks.
 Phase 1 of [the PRD](../specs/PRD.md#6-plan) remains incomplete.
 
 The native dependencies work together under the development Node runtime on the

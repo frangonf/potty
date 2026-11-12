@@ -40,8 +40,8 @@ Reattaching to a live session keeps its original shell and profile.
 The pane reports the attached shell's mode and executable.
 The guarded diagnostic entry is locked to clean mode and disables both controls.
 
-Nothing in this change has been deployed to the installed test pane.
-The settings tests use an Obsidian API test double, not live Obsidian.
+These profiles were [deployed to the approved synthetic vault](obsidian-local-dev.md#shell-profiles-deployment-2026-11-12) on 2026-11-12.
+Live profile acceptance remains open. The automated settings tests use an Obsidian API test double, not live Obsidian.
 
 ## Selection order
 

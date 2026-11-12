@@ -2,13 +2,15 @@
 
 ## Status (2026-11-12)
 
-The current source includes a session manager for the guarded development plugin.
-Tests run without Obsidian. These are headless tests.
+The current source includes a session manager for the guarded diagnostic and normal `potty` plugin.
+Automated session tests run without Obsidian. These are headless tests.
 This is not a production terminal. The production TypeScript entry points remain empty.
 
-The installed test plugin is the earlier prototype from November 6.
-The Obsidian test results apply to that version.
-The new session manager has not run inside Obsidian.
+On November 12, the manager and shell profiles were deployed to both plugins in the approved synthetic vault.
+See the [deployment history](obsidian-local-dev.md#shell-profiles-deployment-2026-11-12).
+Earlier November 6 interactive evidence applies to the pipe-based version, not this manager.
+Enabling the new plugin and verifying font rendering do not establish live reconnect acceptance.
+The [Phase 1 handoff](phase-1-testing.md) records the standalone package checks and remaining acceptance work.
 
 The engine and its exact dependency versions did not change.
 This work adds no custom Ghostty binding, WASM integration, or background service.
@@ -16,9 +18,10 @@ This work adds no custom Ghostty binding, WASM integration, or background servic
 ## Process ownership
 
 One plugin instance starts one manager when its first terminal opens.
-The manager uses a Unix socket in the test fixture's `ipc/` directory.
+The manager uses a Unix socket under the guarded fixture's `ipc/` directory,
+or in the normal plugin's private outside-vault state directory.
 Each session uses the existing `session.mjs` child worker.
-Each worker owns one Bash PTY and one Ghostty engine.
+Each worker owns one shell PTY and one Ghostty engine.
 These workers are child processes, not worker threads.
 
 This structure uses the tested engine integration.
@@ -27,11 +30,11 @@ Measure this cost before you select the production process structure.
 
 ## Shell selection
 
-The source worker explicitly uses [clean shell mode](shell-policy.md).
-It keeps fixed Bash, test-owned environment directories, and the existing startup-file restrictions.
-The separate product selector defaults to the account shell and permits an explicit executable override.
-The guarded session protocol does not expose those options to clients.
-A normal product launch path and shell-settings UI remain incomplete.
+The guarded worker explicitly uses [clean shell mode](shell-policy.md).
+It keeps fixed Bash, test-owned environment directories, and startup-file restrictions.
+The normal plugin defaults to the account shell and permits an explicit executable override.
+Its settings also offer clean mode; changes apply to new sessions, not reattachments.
+The guarded session protocol rejects user profiles. Live shell-profile acceptance remains open.
 
 ## Session lifetime
 
@@ -164,8 +167,9 @@ Investigate this behavior before terminal-compatibility acceptance.
 
 ## Automated verification
 
-Verification on 2026-11-12 passed on macOS arm64 with Node 26.13.0.
-The full suite passed 64 tests. The fresh core testbench passed 36 native/protocol/shell tests.
+The earlier manager iteration's verification on 2026-11-12 passed on macOS arm64 with Node 26.13.0.
+For the latest 96-test suite and standalone package verification, see the [Phase 1 handoff](phase-1-testing.md#rebuild-and-checks).
+That earlier full suite passed 64 tests. The fresh core testbench passed 36 native/protocol/shell tests.
 The formatting, TypeScript, and tool-version checks also passed.
 After the character-counter correction, 15 consecutive slow-client test runs passed.
 Core test reports are in `.potty-dev/run-vPUqjT/reports/`.
@@ -206,8 +210,8 @@ The [local development guide](obsidian-local-dev.md) records the earlier host an
 | Plugin unload               | Headless cleanup passed. Current live test: pending. Confirm that the recorded owned PIDs disappear.                                         |
 | Obsidian restart/crash      | Deferred. Use an approved isolated guest or test machine. This prototype does not keep sessions after unload.                                |
 
-Do not automatically deploy the session manager into the installed app.
-Do not automatically run persistent-session lifecycle tests there.
+Do not automatically update the installed plugins or open Obsidian during packaging.
+Do not automatically run persistent-session lifecycle tests in the installed app.
 Follow the approval limits in [testing safety](testing-safety.md).
 Never use the active vault as a fallback.
 

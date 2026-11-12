@@ -21,6 +21,13 @@ The user also approved the first interactive pane, its keyboard/resize checks, a
 closing its owned shell. Plugin reloads must stay scoped to this exact test vault.
 This is protection against accidental targeting, not filesystem confinement.
 
+On 2026-11-12, the user also approved the normal `potty` plugin in that exact synthetic
+vault. Its user mode loads the real account shell and startup files when the user
+opens it; private state is outside the vault under `$XDG_STATE_HOME/potty` or
+`~/.local/state/potty`. Agents must not inspect or copy those startup files.
+Automated tests continue to use synthetic configuration only. Packaging does not
+imply permission to open the app, register another vault, or run live lifecycle tests.
+
 ## Three separate levels
 
 ### 1. Core development: available now
@@ -87,9 +94,11 @@ command does not install a hypervisor or create OS accounts.
 
 The native diagnostic has passed in real Obsidian; see [recorded evidence](obsidian-local-dev.md).
 The installed first prototype uses private pipes and ends its session on pane closure.
-The current source adds a [session manager](session-prototype.md), tested without Obsidian.
-It keeps sessions across pane closure, but stops them on plugin unload.
-Do not automatically deploy it into the installed app.
+The [session manager](session-prototype.md) has headless tests and was deployed to
+both approved test-vault plugins on November 12. Earlier installed-version descriptions
+above refer to the November 6 pipe-based prototype.
+The manager keeps sessions across pane closure, but stops them on plugin unload.
+Do not automatically update those plugins or open the app during artifact preparation.
 Its live persistence tests require the separate approval and isolation described above.
 For future lifecycle tests, record OS, architecture, installer/Electron and app versions,
 Node/native versions, fixture identity, and procedure. Verify launch from the renderer, private local

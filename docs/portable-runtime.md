@@ -4,8 +4,9 @@
 
 Follow-up: the [guarded host diagnostic](obsidian-local-dev.md#recorded-real-obsidian-result) passed inside Obsidian on 2026-11-06.
 The current [session manager](session-prototype.md) has separate headless test results.
-It has not run inside Obsidian.
-The experiment below does not establish release installation or app-restart persistence.
+It was later deployed to the approved synthetic vault; live reconnect acceptance remains open.
+The [standalone plugin handoff](phase-1-testing.md) adds relocated headless package verification.
+Neither experiment establishes clean-machine release installation or app-restart persistence.
 
 On 2026-11-06, the existing PTY/Ghostty probe and all nine probe tests passed with
 an official Node binary included in a relocated package. The test used macOS

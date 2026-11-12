@@ -1,7 +1,7 @@
 # PRD — Potty: a Ghostty-Powered Terminal for Obsidian and the Web
 
 - **Date:** 2026-11-04
-- **Status:** Draft; Phase 1 remains incomplete. The 2026-11-06 [host diagnostic](../docs/obsidian-local-dev.md) passed inside Obsidian 1.15.0 on macOS arm64 using a bundled official Node runtime. The first interactive prototype has live transport, resize, interrupt, and unload evidence. The 2026-11-12 [session-manager prototype](../docs/session-prototype.md) adds headless-tested detach/reattach and bounded local transport; it has not been loaded into Obsidian. Physical-keyboard/visual acceptance, app-restart persistence, full terminal compatibility, performance targets, and release distribution remain unproven.
+- **Status:** Draft; Phase 1 is ready for further user testing, not complete. The [host diagnostic](../docs/obsidian-local-dev.md) passed inside Obsidian 1.15.0 on macOS arm64 using a bundled official Node runtime. The [session-manager prototype](../docs/session-prototype.md) has headless detach/reattach coverage and was deployed to the approved synthetic vault on 2026-11-12. A standalone offline test package now has relocated headless verification. Physical-keyboard/visual acceptance, live reconnect acceptance, clean-machine installation, and performance evaluation remain open. App-restart persistence and full terminal compatibility are not implemented. See the [Phase 1 handoff](../docs/phase-1-testing.md) and [decisions](../docs/decisions.md).
 - **Author:** Fran (frangonf)
 - **Product:** Potty is a terminal stack. A local Node sidecar owns pseudo-terminals and a Ghostty-based engine. The first client is an Obsidian plugin. A browser client is a future goal.
 - **Writing target:** Plain technical English, guided by ASD-STE100. Formal compliance has not been verified. See Section 1.1.
@@ -249,7 +249,7 @@ Keep a separate clean test mode with fixed Bash, test-owned environment director
 The guarded development plugin must explicitly use that mode.
 User mode does not change the account's shell setting or process privileges.
 
-The source plugin offers a user shell (default) and a clean environment in its settings.
+The prototype plugin offers a user shell (default) and a clean environment in its settings.
 User mode passes login and interactive flags to recognized shells and inherits the user environment.
 Settings apply to new sessions only. Live acceptance in Obsidian remains open.
 Refer to the [shell selection policy](../docs/shell-policy.md).
@@ -332,7 +332,7 @@ Use devenv and Nix for the development toolchain and tasks. Keep the initial set
 
 ### 5.6.1 Release pipeline
 
-The Obsidian app package should build the client and sidecar separately. An initial **manual** installation might have this shape:
+The Obsidian app package should build the client and sidecar separately. The current prototype has a [standalone manual test package](../docs/phase-1-testing.md) with source JavaScript, a bundled official runtime, and native dependencies. It is not a public release pipeline. An eventual **manual** installation might have this shape:
 
 ```text
 potty/                        # manually installed plugin directory
@@ -387,7 +387,8 @@ The user approved local diagnostic tests in the exact guarded synthetic vault.
 The approval also includes ordinary keyboard, resize, and pane-closure tests for the first prototype.
 A disposable vault is not a filesystem sandbox.
 App-wide restart/crash and persistent-session lifecycle tests require an approved isolated guest or test machine.
-Do not automatically deploy the session manager into the installed app.
+The user also approved the normal `potty` plugin in that synthetic vault, including user-shell startup files and outside-vault state. Automated tests still use synthetic configuration only.
+Prepare artifacts without automatically opening Obsidian, reloading plugins, or running live persistent-session lifecycle tests.
 Do not inspect or copy personal configuration.
 The [core testbench](../docs/testbench.md) does not launch Obsidian.
 Neovim is outside its current scope.
@@ -401,9 +402,12 @@ Progress as of 2026-11-12:
 - Headless tests verify attach/detach, full-snapshot reattachment, validation, and bounded output.
 - Each session uses one existing PTY/engine child worker. This is not the final production process structure.
 - Source settings select a user shell (default) or a clean environment for new sessions. The guarded diagnostic stays locked to clean Bash. Live acceptance remains open.
-- Reconnect in Obsidian, release installation, and performance acceptance remain open.
+- The session-manager source was deployed to the approved synthetic vault. This is not live reconnect acceptance.
+- A standalone offline plugin package passes relocated headless shell, resize, detach/reattach, and cleanup checks with the official runtime.
+- Live reconnect, physical-keyboard/visual acceptance, clean-machine installation, and performance acceptance remain open.
 
-Refer to the [prototype contract and live checklist](../docs/session-prototype.md).
+Refer to the [prototype contract](../docs/session-prototype.md), [decisions](../docs/decisions.md), and [Phase 1 testing handoff](../docs/phase-1-testing.md).
+The handoff maps the remaining Phase 1 work without treating later-phase features as completed.
 Finish the approved live acceptance checks.
 Use the required approval and isolation to test live reconnect.
 Measure latency, memory, and slow-client behavior.
@@ -580,11 +584,11 @@ These examples do not guarantee approval of Potty's distribution, sidecar lifeti
 - The cloned source was inspected, but the reported Obsidian hang was not profiled.
 - Obsidian policy and release documentation were reviewed. Community acceptance has not been confirmed.
 - Electron documents a fuse that can disable `ELECTRON_RUN_AS_NODE`. The 2026-11-06 feasibility probe found `RunAsNode` disabled in the installed Obsidian 1.15.0. Native modules passed under the development Node runtime and a separately packaged official Node runtime, not Obsidian's runtime. See `docs/feasibility.md` and `docs/portable-runtime.md`.
-- No Potty sidecar, engine adapter, recording format, or release package has been implemented or tested.
+- A prototype sidecar, engine worker, browser-compatible canvas client, and Obsidian adapter now have behavioral tests. A private standalone plugin package has relocated headless verification. Production TypeScript entry points remain empty; no recording format or public release is implemented.
 
 ## 10. Open questions
 
-1. Can the target Obsidian installation run the Node sidecar with its bundled runtime and load both native dependencies?
+1. Host launch with a separately bundled official Node runtime passed. Will the complete package pass live reconnect acceptance and offline installation on a clean target machine?
 2. Does E1 provide the required modes, input encoding, terminal responses, scrollback, and events? If not, what is the smallest maintainable integration?
 3. If community distribution is pursued later, how can its installer deliver the sidecar and native dependencies? Is an approved path available?
 4. What are the measured responsiveness, latency, and memory budgets on the first supported platform?
