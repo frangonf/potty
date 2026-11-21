@@ -81,6 +81,14 @@ export function packageObsidian(bundle, output, { version = '0.0.0' } = {}) {
       recursive: true,
       verbatimSymlinks: true,
     })
+  // A link can resolve in the source through a directory that is not copied.
+  try {
+    inspect(join(plugin, 'bundle'))
+  } catch (error) {
+    throw new Error('Bundle symlink is invalid after packaging', {
+      cause: error,
+    })
+  }
   for (const [from, to] of PLUGIN_FILES) {
     mkdirSync(join(plugin, to, '..'), { recursive: true })
     cpSync(join(repo, from), join(plugin, to))

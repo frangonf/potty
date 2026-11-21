@@ -159,6 +159,15 @@ test('packaging rejects links to files excluded from the standalone plugin', (t)
   assert.equal(existsSync(output), false)
 })
 
+test('packaging rejects links that depend on an omitted intermediate link', (t) => {
+  const b = bundle(t)
+  symlinkSync('../runtime/node', join(b.source, 'probes/alias'))
+  symlinkSync('../probes/alias', join(b.source, 'node_modules/indirect'))
+  const output = join(b.root, 'release')
+  assert.throws(() => packageObsidian(b.source, output), /symlink/)
+  assert.equal(existsSync(join(output, 'SHA256SUMS')), false)
+})
+
 test('packaging refuses existing output, incomplete bundles, and escaping symlinks', (t) => {
   const b = bundle(t)
   const output = join(b.root, 'release')
