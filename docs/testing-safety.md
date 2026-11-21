@@ -26,7 +26,9 @@ vault. Its user mode loads the real account shell and startup files when the use
 opens it; private state is outside the vault under `$XDG_STATE_HOME/potty` or
 `~/.local/state/potty`. Agents must not inspect or copy those startup files.
 Automated tests continue to use synthetic configuration only. Packaging does not
-imply permission to open the app, register another vault, or run live lifecycle tests.
+imply permission to open the app or register another vault. Ordinary pane closure
+and reopening are approved in that exact vault. App-wide restart, crash, and
+persistent-session lifecycle tests remain subject to the isolated-environment rules below.
 
 ## Three separate levels
 
@@ -99,8 +101,9 @@ both approved test-vault plugins on November 12. Earlier installed-version descr
 above refer to the November 6 pipe-based prototype.
 The manager keeps sessions across pane closure, but stops them on plugin unload.
 Do not automatically update those plugins or open the app during artifact preparation.
-Its live persistence tests require the separate approval and isolation described above.
-For future lifecycle tests, record OS, architecture, installer/Electron and app versions,
+Ordinary pane close/reopen checks are approved in the exact synthetic vault.
+App-wide restart, crash, and persistent-session lifecycle tests require the separate
+approval and isolation described above. For future lifecycle tests, record OS, architecture, installer/Electron and app versions,
 Node/native versions, fixture identity, and procedure. Verify launch from the renderer, private local
 transport, and known snapshots. Then verify the same live PTY/program across pane
 closure, disconnect/reconnect, and guest Obsidian quit/restart. Test incompatible

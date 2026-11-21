@@ -81,7 +81,8 @@ Reproduce and profile the behavior before attributing the hang to a particular c
 
 The original observations below come from the review on 2026-11-04.
 The 2026-11-11 review confirmed a stable C ABI and official WASM artifacts in `libghostty-vt` 1.0.
-Potty's pinned Node binding predates that release. It lacks required input/reply APIs.
+As of 2026-11-21, upstream `libghostty-vt` 1.0.1 is available.
+Potty's pinned Node binding still bundles the older Ghostty v1.4.0 engine and lacks required input/reply APIs.
 Keep the exact dependency versions. Wait for Coder to adopt a released library tag.
 A dependency update does not itself establish API coverage.
 Refer to the [engine release policy](../docs/session-prototype.md#engine-release-policy).

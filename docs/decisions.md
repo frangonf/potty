@@ -14,6 +14,9 @@ product requirements and [the testing handoff](phase-1-testing.md) for open gate
   The separately bundled runtime already passed the host diagnostic.
 - Keep `@coder/libghostty-vt-node` at `0.1.0-beta.7` and `@lydell/node-pty` at
   `1.2.0-beta.18`. Keep native prebuilds, spawn helpers, loaders, and license files.
+- As of 2026-11-21, upstream [libghostty-vt 1.0.1](https://lib.ghostty.org/vt/)
+  is available, but Coder beta.7 still bundles the older Ghostty v1.4.0 engine.
+  Potty does not automatically receive the newer engine's changes.
 - Wait for Coder to adopt a released `libghostty-vt` tag. Review actual Node APIs
   at the next compatibility milestone. A stable upstream ABI alone does not
   supply keyboard encoding, mode-aware paste, or terminal replies in this binding.

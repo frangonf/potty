@@ -206,7 +206,7 @@ The [local development guide](obsidian-local-dev.md) records the earlier host an
 | Physical keyboard and focus | Installed client: native Electron click, text, Backspace, and Enter passed. Physical keyboard and shortcuts: pending.                        |
 | Visual rendering            | Pending. Check ASCII, `café 界`, bold green cells, cursor position, line wrapping, and clipping at the actual display scale.                 |
 | UI resize                   | The earlier transport-driven test passed. Current source: pending. Drag the pane boundary. Compare `stty size` with the snapshot dimensions. |
-| Pane close/reopen           | Headless test passed. Live test: pending. Under separate approval, verify the same shell PID and variable after reattachment.                |
+| Pane close/reopen           | Headless test passed. Live test: pending in the approved synthetic vault. Verify the same shell PID and variable after reattachment.         |
 | Plugin unload               | Headless cleanup passed. Current live test: pending. Confirm that the recorded owned PIDs disappear.                                         |
 | Obsidian restart/crash      | Deferred. Use an approved isolated guest or test machine. This prototype does not keep sessions after unload.                                |
 
@@ -219,6 +219,8 @@ Never use the active vault as a fallback.
 
 Keep `@coder/libghostty-vt-node` at `0.1.0-beta.7`.
 Keep `@lydell/node-pty` at `1.2.0-beta.18`.
+As of 2026-11-21, upstream [libghostty-vt 1.0.1](https://lib.ghostty.org/vt/) is available.
+Coder's latest binding remains beta.7, built against Ghostty v1.4.0, not libghostty-vt 1.0.1.
 Wait for Coder to adopt a released `libghostty-vt` tag before custom integration work.
 
 At the next engine-compatibility milestone, review [Coder's releases](https://github.com/coder/libghostty-vt-node/releases).
