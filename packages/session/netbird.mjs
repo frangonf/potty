@@ -24,8 +24,12 @@ export async function joinNetbird(assets, { managementURL, setupKey }) {
   try {
     const { join } = await import(new URL('netbird.mjs', assets).href)
     return netbirdBackend(await join(managementURL, setupKey))
-  } catch {
+  } catch (error) {
     // Do not surface Go logs, enrollment responses or the credential.
+    if (error === 'NB_REJECTED')
+      throw Error(
+        'Management rejected the NetBird login. Verify the management URL, key usage and expiry in the same account.',
+      )
     throw Error(
       'NetBird could not start. Check the browser assets, management URL and setup key.',
     )
@@ -34,6 +38,7 @@ export async function joinNetbird(assets, { managementURL, setupKey }) {
 
 export function netbirdBackend(peer) {
   const active = new Set()
+  let lastPing = null
   let stopped = false,
     inFlight = 0
   function flow({ host, port }, events, udp) {
@@ -163,13 +168,45 @@ export function netbirdBackend(peer) {
         })
       return [ip]
     },
+    async status() {
+      if (stopped) throw Error('NetBird closed')
+      const ping = lastPing
+      const {
+        ip,
+        name,
+        management,
+        signal,
+        synced,
+        peers,
+        connected,
+        targetState,
+      } = await peer.status(ping?.ip || '')
+      return {
+        ip,
+        name,
+        management,
+        signal,
+        synced,
+        peers,
+        connected,
+        ping: ping
+          ? { ip: ping.ip, result: ping.result, state: targetState }
+          : null,
+      }
+    },
     async ping(ip, timeoutMs) {
       if (stopped || !privateIP(ip) || active.size + inFlight >= 128)
         return false
+      // Keep the most recent outcome visible during continuous ping.
+      if (lastPing?.ip !== ip) lastPing = { ip, result: 'waiting' }
+      const attempt = lastPing
       inFlight++
       try {
-        return (await peer.ping(ip, Math.min(10000, timeoutMs))) && !stopped
+        const answered = await peer.ping(ip, Math.min(10000, timeoutMs))
+        attempt.result = answered ? 'reply' : 'unanswered'
+        return answered && !stopped
       } catch {
+        attempt.result = 'failed'
         return false
       } finally {
         inFlight--

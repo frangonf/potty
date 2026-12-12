@@ -103,3 +103,37 @@ dialog p {
 .enrollment [role='status']:empty {
   margin: 0;
 }
+.peer-card {
+  margin: 14px 3px 4px;
+  padding: 10px 6px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.peer-card summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--green);
+}
+.peer-card strong {
+  display: block;
+  margin: 8px 0 5px;
+  color: var(--light);
+}
+.peer-card small {
+  font-size: 11px;
+}
+.ping-result {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+}
+@media (max-width: 720px) {
+  .peer-card {
+    margin: 3px 0;
+    padding: 4px 8px;
+    max-height: 28vh;
+    overflow: auto;
+  }
+}

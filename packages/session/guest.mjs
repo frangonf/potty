@@ -4,6 +4,7 @@ import { guestOptions } from './options.mjs'
 // A dedicated module worker owns the guest, PTYs, VT parsing and all screen state.
 export async function createGuest(options) {
   const config = guestOptions(options, location.origin)
+  const hasNetbird = !!config.netbird
   const signal = options?.signal
   signal?.throwIfAborted()
   const worker = new Worker(new URL('worker.mjs', config.assets), {
@@ -76,7 +77,7 @@ export async function createGuest(options) {
     clearTimeout(timer)
     signal?.removeEventListener('abort', cancel)
   }
-  return sessions({
+  const workspace = sessions({
     list: () => rpc('list'),
     async open(options, receive) {
       const key = ++next
@@ -122,4 +123,6 @@ export async function createGuest(options) {
       stop(Error('Guest closed'))
     },
   })
+  if (hasNetbird) workspace.netbirdStatus = () => rpc('netbirdStatus')
+  return workspace
 }

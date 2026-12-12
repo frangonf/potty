@@ -205,6 +205,9 @@ try {
     await page.reload()
     await join()
     await display('potty$')
+    const panel = page.getByRole('region', { name: 'NetBird status' })
+    await panel.getByText(/100\.99\.0\.1/).waitFor()
+    await panel.getByText('guest.potty.test').waitFor()
     await page.locator('textarea').focus()
     await page.keyboard.type(
       'busybox wget -q -O - http://shell.potty.test:8080/',
@@ -225,6 +228,7 @@ try {
     const offset = requests.length
     await button('Start offline').click()
     await display('potty$')
+    assert.equal(await panel.count(), 0)
     assert.ok(
       !requests.slice(offset).some(([, url]) => url.includes('netbird')),
     )

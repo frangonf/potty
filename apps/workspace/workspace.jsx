@@ -3,11 +3,18 @@ import { createRoot } from 'react-dom/client'
 import { PottyPanel, useSessions } from '@potty/react'
 import { createGuest } from '@potty/session/guest'
 import { hostWorkspace } from '@potty/session'
-import { NetbirdWorkspace } from './netbird.jsx'
+import { NetbirdWorkspace, NetbirdStatus, networkLabel } from './netbird.jsx'
 import * as config from './config.mjs'
 const { guestOptions, tools, pairing = false } = config
 
-function Dashboard({ workspace, host, initial, leave, privateNetwork }) {
+function Dashboard({
+  workspace,
+  host,
+  initial,
+  leave,
+  privateNetwork,
+  netbirdStatus,
+}) {
   const { sessions, error, history = [], project } = useSessions(workspace, 800)
   const [selected, select] = useState(initial)
   const [message, status] = useState('')
@@ -62,7 +69,7 @@ function Dashboard({ workspace, host, initial, leave, privateNetwork }) {
         <span className="spacer" />
         <span id="mode">
           {privateNetwork
-            ? 'Linux · NetBird'
+            ? networkLabel(netbirdStatus)
             : host
               ? 'Connected host'
               : guestOptions.internet
@@ -109,6 +116,7 @@ function Dashboard({ workspace, host, initial, leave, privateNetwork }) {
               </button>
             ))}
           </nav>
+          {privateNetwork && <NetbirdStatus status={netbirdStatus} />}
           {!!history.length && (
             <div id="recent">
               <div className="label">Recent tasks</div>
@@ -126,15 +134,7 @@ function Dashboard({ workspace, host, initial, leave, privateNetwork }) {
               </div>
             </div>
           )}
-          {privateNetwork && (
-            <div className="hint">
-              <strong>NetBird · Private IPv4</strong>
-              <p>
-                Use a peer’s full DNS name or private address. Try{' '}
-                <code>ping -c 2 peer.example</code> with your peer name.
-              </p>
-            </div>
-          )}
+
           {!host && guestOptions.internet && (
             <div className="hint">
               <strong>Via host · HTTPS and ping</strong>

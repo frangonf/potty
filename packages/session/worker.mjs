@@ -111,6 +111,7 @@ async function boot({
             connectByName: true,
           })
         : undefined
+  if (netbird) networkStatus = net.status
   const vm = await createKernel({
     kernel: new URL('unkernel.wasm', assets).href,
     // Already inside Potty’s worker. A policy callback cannot cross a second worker boundary.
@@ -141,13 +142,14 @@ async function boot({
   })
 }
 
-let provider
+let provider, networkStatus
 const peers = new Map()
 async function handle({ method, key, payload }) {
   if (method === 'boot') {
     provider = await boot(payload)
     return
   }
+  if (method === 'netbirdStatus' && networkStatus) return networkStatus()
   if (method === 'list') return provider.list()
   if (method === 'open') {
     const peer = { busy: false, latest: null }

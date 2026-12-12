@@ -13,9 +13,12 @@ import (
 	"time"
 )
 
+var errRejected = errors.New("enrollment rejected")
+
 type peer interface {
 	Dial(context.Context, string, string) (net.Conn, error)
 	lookup(string) string
+	status(string) (map[string]any, error)
 	Stop(context.Context) error
 }
 
@@ -27,7 +30,11 @@ func async(call func([]js.Value) (any, error)) js.Func {
 			go func() {
 				value, err := call(args)
 				if err != nil {
-					callbacks[1].Invoke("NetBird operation failed")
+					if errors.Is(err, errRejected) {
+						callbacks[1].Invoke("NB_REJECTED")
+					} else {
+						callbacks[1].Invoke("NetBird operation failed")
+					}
 					return
 				}
 				callbacks[0].Invoke(value)
@@ -132,6 +139,7 @@ func join(a []js.Value) (any, error) {
 			}
 			return stream(conn), nil
 		}),
+		"status": async(func(a []js.Value) (any, error) { return p.status(a[0].String()) }),
 		"lookup": async(func(a []js.Value) (any, error) { return p.lookup(a[0].String()), nil }),
 		"ping": async(func(a []js.Value) (any, error) {
 			return ping(p, a[0].String(), time.Duration(a[1].Int())*time.Millisecond), nil

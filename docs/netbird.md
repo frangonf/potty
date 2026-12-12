@@ -64,9 +64,15 @@ The page hides key entry on plain LAN HTTP and inside frames.
    Potty clears the field on submit. Every program in that guest can use
    the peer's network access. The key stays out of Linux and the static files.
    Never put a setup key in source, shell commands, links or chat.
-5. Look for a new `potty-` device in NetBird. Try the commands below
-   with a permitted peer name or private IPv4 address and an existing
-   HTTP health endpoint. ICMP and TCP need their own policy permissions.
+5. Expand **NetBird** in the sidebar. Check the assigned IP, DNS name,
+   management, signal and peer counts. In [NetBird Cloud](https://app.netbird.io/peers),
+   clear the User Devices and Servers filters, refresh the list and click
+   the monitor-with-a-dot button next to Refresh. The [dashboard separates
+   browser peers](https://github.com/netbirdio/dashboard/blob/d369fe7f4725d7b093d7fa0308020d538557d1ad/src/modules/peers/PeersTable.tsx#L379-L402).
+   The button appears only when the current view includes a browser peer.
+6. Try the commands below with a permitted peer name or private IPv4
+   address and an existing HTTP health endpoint. ICMP and TCP need their
+   own policy permissions.
 
 ```sh
 ping -c 2 peer.example
@@ -79,6 +85,29 @@ closing the page destroys all guest sessions and the in-memory identity.
 NetBird removes an ephemeral peer after its offline grace period. A
 failed or cancelled join can consume a key. Check the dashboard before
 retrying and remove any unwanted peer there.
+
+## Diagnose a missing peer or unanswered ping
+
+`ip addr` shows Linux's virtual Ethernet address, usually `10.0.2.15`.
+The NetBird interface belongs to the browser worker. Use the sidebar
+for its address. No `wt0` interface is created in Linux.
+
+Keep the tab open. Enter a ping command in the terminal, then wait a few
+seconds for the status panel to update. The panel reads NetBird status
+and the last guest ping. It does not send extra pings.
+
+| Observation                                           | Next check                                                                                                                                                                                                                                                                                |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Management rejected                                   | Confirm the management origin and the key's validity and usage in the same account.                                                                                                                                                                                                       |
+| No setup-key use recorded                             | Refresh Setup Keys and check the account and key. NetBird [increments usage during registration](https://github.com/netbirdio/netbird/blob/6dc02fd5dc4a5d092b94c35e94ccb9aeed4e17e6/management/server/peer.go#L951-L972). A shell alone cannot confirm which account registered the peer. |
+| Management offline or map pending                     | Check the browser's connection to management, signal and peer approval. An old map can be stale.                                                                                                                                                                                          |
+| Map synced, no peers or no direct peer for the target | Check both devices belong to the same network, the setup key's groups and the applicable policy. A routed LAN destination can be absent from the direct peer list.                                                                                                                        |
+| Idle or Connecting                                    | Verify the target is online and both peers can reach their NetBird relays.                                                                                                                                                                                                                |
+| Connected, no echo reply                              | Verify the group policy permits [ICMP](https://docs.netbird.io/manage/dns/troubleshooting) to the target and the target accepts it. Check an existing permitted application separately.                                                                                                   |
+
+Do not send keys, full management responses or network inventories to
+diagnose connection issues. The sidebar counts include peers visible to
+this browser client, which can differ from the account-wide peer count.
 
 ## Limits
 
@@ -102,7 +131,9 @@ Set `CHROME` to a JSPI-capable Chromium executable in the development shell.
   an upstream relay with a short-lived HMAC token. The production Potty
   guest uses its actual join form. The other worker listens on its
   userspace network. The test checks ping, HTTP by peer name and UDP
-  through WireGuard. No credentials or installed NetBird client are used.
+  through WireGuard. It tests a rejected key, a synced empty map, explicit
+  TCP and UDP access with ICMP withheld, and a policy permitting all three
+  protocols. No account credentials or installed NetBird client are used.
 
 Both tests build from pinned sources and need internet access at build
 time. The relay test loads a test certificate in a disposable browser

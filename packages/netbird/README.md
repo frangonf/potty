@@ -25,6 +25,11 @@ export async function connect(setupKey, managementURL) {
 ```
 
 Pass the returned workspace to the usual session API or React panel.
+Use `await workspace.netbirdStatus()` on NetBird guests for the overlay
+IP and name, management and signal state, map availability, peer counts
+and last ping result. This invokes the embedded client's management
+health check and reports the latest destination's peer state. It does
+not send a new echo request or return the peer inventory or setup key.
 Call `workspace.dispose()` to terminate the worker and all its sessions.
 Use a fresh one-off [ephemeral setup key](https://docs.netbird.io/manage/peers/register-machines-using-setup-keys)
 with a dedicated group and minimal policies. An omitted management URL

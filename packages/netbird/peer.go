@@ -9,6 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/netbirdio/netbird/client/embed"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type browserPeer struct{ *embed.Client }
@@ -23,6 +25,10 @@ func start(ctx context.Context, managementURL, setupKey string) (peer, error) {
 		return nil, err
 	}
 	if err := client.Start(ctx); err != nil {
+		switch status.Code(err) {
+		case codes.PermissionDenied, codes.Unauthenticated:
+			return nil, errRejected
+		}
 		return nil, err
 	}
 	return browserPeer{client}, nil
@@ -44,4 +50,36 @@ func (p browserPeer) lookup(name string) string {
 		}
 	}
 	return ""
+}
+
+// Expose only this identity, aggregate counts and the last guest ping's
+// destination state. The sync response and peer inventory stay in Go.
+func (p browserPeer) status(target string) (map[string]any, error) {
+	s, err := p.Status()
+	if err != nil {
+		return nil, err
+	}
+	addr, _, _ := strings.Cut(s.LocalPeerState.IP, "/")
+	connected := 0
+	state := "Absent"
+	for _, remote := range s.Peers {
+		if remote.ConnStatus == embed.PeerStatusConnected {
+			connected++
+		}
+		if target != "" && remote.IP == target {
+			state = remote.ConnStatus.String()
+		}
+	}
+	// Startup can succeed before the first network map arrives.
+	synced := len(s.Peers) > 0
+	if !synced {
+		update, err := p.GetLatestSyncResponse()
+		synced = err == nil && update != nil
+	}
+	return map[string]any{
+		"ip": addr, "name": s.LocalPeerState.FQDN,
+		"management": s.ManagementState.Connected, "signal": s.SignalState.Connected,
+		"synced": synced, "peers": len(s.Peers), "connected": connected,
+		"targetState": state,
+	}, nil
 }

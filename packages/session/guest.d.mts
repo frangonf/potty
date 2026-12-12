@@ -14,4 +14,22 @@ export interface GuestOptions {
   internet?: { hosts: string[] }
   proxy?: { url: string; hosts: string[] }
 }
-export function createGuest(options?: GuestOptions): Promise<Workspace>
+export interface NetbirdStatus {
+  ip: string
+  name: string
+  management: boolean
+  signal: boolean
+  synced: boolean
+  peers: number
+  connected: number
+  ping: null | {
+    ip: string
+    result: 'waiting' | 'unanswered' | 'reply' | 'failed'
+    state: 'Connected' | 'Connecting' | 'Idle' | 'Absent'
+  }
+}
+export interface GuestWorkspace extends Workspace {
+  /** Present for NetBird guests. Reports the latest guest ping without sending another. */
+  netbirdStatus?(): Promise<NetbirdStatus>
+}
+export function createGuest(options?: GuestOptions): Promise<GuestWorkspace>

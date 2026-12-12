@@ -1,8 +1,128 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createGuest } from '@potty/session/guest'
 
+function guidance({ management, signal, synced, peers, ping }) {
+  if (!management)
+    return 'Management is disconnected. The displayed map may be stale.'
+  if (!synced)
+    return 'Waiting for the first network map. Check peer approval if this persists.'
+  if (!signal)
+    return 'The signal service is disconnected. Check the NetBird connection.'
+  if (ping?.result === 'reply') return 'The destination answered the last ping.'
+  if (ping?.state === 'Absent')
+    return 'This address is not in the peer map. For a NetBird peer, check the account, approval, groups and access policy. For a LAN address, check the route.'
+  if (!peers)
+    return 'Check the account, approval and the setup key’s group. A policy must link this peer to the destination.'
+  if (!ping)
+    return 'Ping a peer from the shell to see its connection state here.'
+  if (ping.result === 'failed')
+    return 'The browser could not send or complete this ping.'
+  if (ping.result === 'waiting') return 'Waiting for an echo reply…'
+  if (ping.state === 'Connected')
+    return 'The peer is connected. Check ICMP permission and the destination firewall. TCP may still work.'
+  return 'The peer is visible. Check that it is online and both peers can reach a relay.'
+}
+
+function usePeerStatus(workspace) {
+  const [status, setStatus] = useState()
+  useEffect(() => {
+    if (!workspace) {
+      setStatus(undefined)
+      return
+    }
+    let closed = false,
+      timer
+    async function refresh() {
+      if (document.hidden) {
+        timer = setTimeout(refresh, 5000)
+        return
+      }
+      let next
+      try {
+        next = await workspace.netbirdStatus()
+      } catch {
+        next = null
+      }
+      if (closed) return
+      setStatus(next)
+      timer = setTimeout(refresh, 5000)
+    }
+    void refresh()
+    return () => {
+      closed = true
+      clearTimeout(timer)
+    }
+  }, [workspace])
+  return status
+}
+
+export function networkLabel(status) {
+  if (status === undefined) return 'NetBird · Checking…'
+  if (!status) return 'NetBird · Status unavailable'
+  if (!status.management || !status.signal) return 'NetBird · Disconnected'
+  if (!status.ip || !status.synced) return 'NetBird · Waiting for map'
+  return 'NetBird · ' + status.ip
+}
+
+export function NetbirdStatus({ status }) {
+  const ping = status?.ping
+  return (
+    <div role="region" aria-label="NetBird status" className="peer-card">
+      <details open={window.innerWidth > 720}>
+        <summary>
+          NetBird ·{' '}
+          {status?.ip || (status === null ? 'Unavailable' : 'Checking…')}
+        </summary>
+        {status ? (
+          <>
+            <strong>{status.name || 'Waiting for peer name'}</strong>
+            <div>Management {status.management ? 'online' : 'offline'}</div>
+            <div>Signal {status.signal ? 'online' : 'offline'}</div>
+            <div>{status.synced ? 'Map synced' : 'Map pending'}</div>
+            <div>
+              {status.peers} {status.peers === 1 ? 'peer' : 'peers'} visible ·{' '}
+              {status.connected} connected
+            </div>
+            {ping && (
+              <div className="ping-result">
+                <strong>{ping.ip}</strong>
+                <div>
+                  {ping.state === 'Absent' ? 'No direct peer' : ping.state}
+                </div>
+                <div>
+                  {
+                    {
+                      reply: 'Echo reply',
+                      unanswered: 'No echo reply',
+                      waiting: 'Ping pending',
+                      failed: 'Ping failed',
+                    }[ping.result]
+                  }
+                </div>
+              </div>
+            )}
+            <p>{guidance(status)}</p>
+            <small>
+              Linux uses a separate virtual Ethernet address. In NetBird’s Peers
+              list, clear filters and use the monitor icon to show browser
+              peers.
+            </small>
+          </>
+        ) : (
+          <p>
+            {status === null
+              ? 'Cannot read the browser peer status.'
+              : 'Reading the NetBird client…'}
+          </p>
+        )}
+      </details>
+    </div>
+  )
+}
+
 export function NetbirdWorkspace({ Dashboard }) {
   const [active, setActive] = useState(null)
+  const status = usePeerStatus(active?.privateNetwork ? active.workspace : null)
   const [loading, setLoading] = useState('')
   const [error, report] = useState('')
   const current = useRef(null)
@@ -70,6 +190,7 @@ export function NetbirdWorkspace({ Dashboard }) {
     return (
       <Dashboard
         {...active}
+        netbirdStatus={status}
         leave={() => {
           if (
             window.confirm(
@@ -88,8 +209,8 @@ export function NetbirdWorkspace({ Dashboard }) {
         </div>
         <h1>Linux in this tab</h1>
         <p>
-          Connect a temporary browser peer to your private network. All shells
-          in this tab share its access.
+          Join your private network. After enrollment, check your NetBird IP and
+          peer count in the sidebar. All shells share this access.
         </p>
         {secure ? (
           <form autoComplete="off" onSubmit={submit}>

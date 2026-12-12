@@ -81,3 +81,11 @@ func start(_ context.Context, _, _ string) (peer, error) {
 	}()
 	return fixture{local, left, right}, nil
 }
+
+func (f fixture) status(target string) (map[string]any, error) {
+	state := "Absent"
+	if target == "100.99.0.2" {
+		state = "Connected"
+	}
+	return map[string]any{"name": "guest.potty.test", "ip": "100.99.0.1", "management": true, "signal": true, "synced": true, "peers": 1, "connected": 1, "targetState": state}, nil
+}

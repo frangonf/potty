@@ -40,16 +40,22 @@ import (
 type lab struct {
 	pb.UnimplementedManagementServiceServer
 	sync.Mutex
-	key   wgtypes.Key
-	addr  string
-	token *hmac.Token
-	peers [2]string
+	key      wgtypes.Key
+	addr     string
+	token    *hmac.Token
+	peers    [2]string
+	scenario string
 }
 
 func must(e error) {
 	if e != nil {
 		panic(e)
 	}
+}
+
+// The embedded client's Status call checks management health via this RPC.
+func (l *lab) IsHealthy(context.Context, *pb.Empty) (*pb.Empty, error) {
+	return &pb.Empty{}, nil
 }
 
 func (l *lab) GetServerKey(context.Context, *pb.Empty) (*pb.ServerKeyResponse, error) {
@@ -105,6 +111,30 @@ func (l *lab) Login(_ context.Context, m *pb.EncryptedMessage) (*pb.EncryptedMes
 	return nil, status.Error(codes.PermissionDenied, "registration required")
 }
 
+// Supplying no rules and no empty flag selects NetBird's legacy allow-all
+// compatibility mode. Send the actual map and policies for each scenario.
+func (l *lab) network(i int, peers [2]string) *pb.NetworkMap {
+	m := &pb.NetworkMap{Serial: 1, PeerConfig: peerConfig(i), RoutesFirewallRulesIsEmpty: true}
+	if l.scenario == "empty" {
+		m.RemotePeersIsEmpty = true
+		m.FirewallRulesIsEmpty = true
+		return m
+	}
+	remote := ip(1 - i)
+	m.RemotePeers = []*pb.RemotePeerConfig{{WgPubKey: peers[1-i], Fqdn: peerConfig(1 - i).Fqdn, AllowedIps: []string{remote + "/32"}}}
+	direction := pb.RuleDirection_OUT
+	if i == 1 {
+		direction = pb.RuleDirection_IN
+	}
+	for _, proto := range []pb.RuleProtocol{pb.RuleProtocol_ICMP, pb.RuleProtocol_TCP, pb.RuleProtocol_UDP} {
+		if proto == pb.RuleProtocol_ICMP && l.scenario == "no-icmp" {
+			continue
+		}
+		m.FirewallRules = append(m.FirewallRules, &pb.FirewallRule{PeerIP: remote, Direction: direction, Action: pb.RuleAction_ACCEPT, Protocol: proto})
+	}
+	return m
+}
+
 func (l *lab) Sync(m *pb.EncryptedMessage, stream pb.ManagementService_SyncServer) error {
 	for {
 		l.Lock()
@@ -117,14 +147,9 @@ func (l *lab) Sync(m *pb.EncryptedMessage, stream pb.ManagementService_SyncServe
 			} else if m.WgPubKey != peers[0] {
 				return status.Error(codes.PermissionDenied, "unknown")
 			}
-			rem := &pb.RemotePeerConfig{WgPubKey: peers[1-i], Fqdn: peerConfig(1 - i).Fqdn, AllowedIps: []string{ip(1-i) + "/32"}}
 			msg, err := l.enc(m.WgPubKey, &pb.SyncResponse{
 				NetbirdConfig: l.cfg(),
-				NetworkMap: &pb.NetworkMap{
-					Serial:      1,
-					PeerConfig:  peerConfig(i),
-					RemotePeers: []*pb.RemotePeerConfig{rem},
-				},
+				NetworkMap:    l.network(i, peers),
 			})
 			if err != nil {
 				return err
@@ -157,7 +182,7 @@ func main() {
 	token, err := hmac.NewTimedHMAC(string(secret[:]), 2*time.Minute).GenerateToken(sha256.New)
 	must(err)
 	grpcServer := grpc.NewServer()
-	pb.RegisterManagementServiceServer(grpcServer, &lab{key: key, addr: addr, token: token})
+	pb.RegisterManagementServiceServer(grpcServer, &lab{key: key, addr: addr, token: token, scenario: os.Args[3]})
 	meter := otel.Meter("potty")
 	sig, err := signal.NewServer(context.Background(), meter)
 	must(err)

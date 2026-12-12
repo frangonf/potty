@@ -209,3 +209,67 @@ test('UDP retains datagram boundaries and hides transport errors', async () => {
   await tick()
   assert.equal(log.at(-1), 'NetBird connection failed')
 })
+
+test('NetBird reports the overlay identity and last ping without exporting peer secrets', async () => {
+  const sample = {
+    name: 'potty-test',
+    ip: '100.99.0.1',
+    management: true,
+    signal: true,
+    synced: true,
+    peers: 1,
+    connected: 1,
+  }
+  const calls = []
+  const net = netbirdBackend({
+    async status(target) {
+      calls.push(target)
+      return {
+        ...sample,
+        targetState: target === addr.host ? 'Connected' : 'Absent',
+        setupKey,
+        peerList: [setupKey],
+      }
+    },
+    async ping(ip) {
+      return ip === addr.host
+    },
+    stop() {},
+  })
+  assert.deepEqual(await net.status(), { ...sample, ping: null })
+  assert.equal(await net.ping(addr.host, 3000), true)
+  assert.deepEqual((await net.status()).ping, {
+    ip: addr.host,
+    result: 'reply',
+    state: 'Connected',
+  })
+  assert.equal(await net.ping('100.99.0.3', 3000), false)
+  assert.deepEqual((await net.status()).ping, {
+    ip: '100.99.0.3',
+    result: 'unanswered',
+    state: 'Absent',
+  })
+  assert.deepEqual(calls, ['', addr.host, '100.99.0.3'])
+  net.close()
+  await assert.rejects(net.status())
+})
+
+test('Out of order ping results never replace the more recent peer', async () => {
+  const first = Promise.withResolvers()
+  const net = netbirdBackend({
+    async status() {
+      return { targetState: 'Idle' }
+    },
+    ping: (ip) => (ip === addr.host ? first.promise : Promise.resolve(false)),
+  })
+  const old = net.ping(addr.host, 3000)
+  assert.equal((await net.status()).ping.result, 'waiting')
+  await net.ping('100.99.0.4', 3000)
+  first.resolve(true)
+  await old
+  assert.deepEqual((await net.status()).ping, {
+    ip: '100.99.0.4',
+    result: 'unanswered',
+    state: 'Idle',
+  })
+})
