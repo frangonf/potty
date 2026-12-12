@@ -4,6 +4,22 @@ This optional private build adds a browser NetBird peer. The static origin serve
 connects to NetBird management, signal and relays over secure WebSockets.
 No Potty gateway, host network agent or Wisp server is required.
 
+## Private package archives
+
+Run `pnpm build:sdk` and `pnpm build:netbird-assets` in the development
+environment before packing. From the repository root:
+
+```sh
+mkdir -p dist/packages
+pnpm --filter @potty/netbird --filter @potty/unkernel-netbird pack --pack-destination "$PWD/dist/packages"
+```
+
+Install both local archives together for Unkernel, matching the pinned
+`unkernel` peer dependency. For sockets alone install only the NetBird
+archive. Keep the WASM, worker and notices together. Run
+`CHROME=/path/to/chromium pnpm bench:netbird-packages` to check imports,
+TypeScript declarations and the browser fixture outside this monorepo.
+
 ## Standalone browser sockets
 
 The private `@potty/netbird` entry has no terminal, React or Linux

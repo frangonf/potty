@@ -11,7 +11,12 @@
     }
   },
   "files": [
-    "*.mjs",
+    "index.mjs",
+    "options.mjs",
+    "network.mjs",
+    "driver.mjs",
+    "errors.mjs",
+    "identity.mjs",
     "*.d.mts",
     "dist"
   ]

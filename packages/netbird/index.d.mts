@@ -1,20 +1,14 @@
+import type { Enrollment, NetbirdStatus, DeviceChallenge } from './types.mjs'
+export type { Enrollment, NetbirdStatus, DeviceChallenge } from './types.mjs'
 export function forgetIdentity(options: {
   name: string
   managementURL?: string
 }): Promise<void>
-export interface Enrollment {
-  setupKey?: string
-  deviceLogin?: true
-  identity?: { name: string; passphrase: string }
-  managementURL?: string
-  privateDNS?: { suffix: string; dns: string }[]
-  exitNode?: { dns: string }
-}
 export interface NetbirdOptions extends Enrollment {
   assets: string
   listenPorts?: number[]
   signal?: AbortSignal
-  onAuth?: (request: { url: string; code: string; expiresIn: number }) => void
+  onAuth?: (request: DeviceChallenge) => void
 }
 export class NetbirdError extends Error {
   readonly code:
@@ -59,30 +53,3 @@ export interface NetbirdClient {
   close(): Promise<void>
 }
 export function createNetbird(options: NetbirdOptions): NetbirdClient
-export interface NetbirdStatus {
-  ip: string
-  name: string
-  management: boolean
-  signal: boolean
-  synced: boolean
-  peers: number
-  connected: number
-  /** Present on opt-in. The IP is null until a connected peer owns the default route. */
-  exitNode?: {
-    ip: string | null
-    dns: string
-    available: string[]
-    active: string | null
-    choice?: string | null
-  }
-  listening?: number[]
-  /** Current peer WASM linear memory size in bytes. */
-  wasmBytes: number
-  subnets: string[]
-  ping: null | {
-    ip: string
-    result: 'waiting' | 'unanswered' | 'reply' | 'failed'
-    state:
-      'Connected' | 'Connecting' | 'Idle' | 'Absent' | 'Routed' | 'No route'
-  }
-}

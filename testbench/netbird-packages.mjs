@@ -1,0 +1,111 @@
+// Import the tarballs from a consumer outside the monorepo. Only Unkernel
+// itself comes from the pinned install. No registry or live tenant is used.
+import { execFileSync } from 'node:child_process'
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { buildSync } from 'esbuild'
+import { repo } from '../packaging/portable.mjs'
+import assert from 'node:assert/strict'
+
+const root = mkdtempSync(join(tmpdir(), 'potty-netbird-consumer-'))
+try {
+  const modules = join(root, 'node_modules')
+  const packages = ['netbird', 'unkernel-netbird', 'session']
+  execFileSync(
+    'pnpm',
+    [
+      ...packages.flatMap((name) => ['--filter', '@potty/' + name]),
+      'pack',
+      '--pack-destination',
+      root,
+    ],
+    { cwd: repo },
+  )
+  for (const name of packages) {
+    const pkg = join(modules, '@potty', name)
+    const { version } = JSON.parse(
+      readFileSync(join(repo, 'packages', name, 'package.json'), 'utf8'),
+    )
+    mkdirSync(pkg, { recursive: true })
+    execFileSync('tar', [
+      '-xzf',
+      join(root, 'potty-' + name + '-' + version + '.tgz'),
+      '--strip-components=1',
+      '-C',
+      pkg,
+    ])
+    const manifest = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8'))
+    assert.equal(manifest.private, true)
+    assert.ok(
+      !JSON.stringify(manifest.dependencies ?? {}).includes('workspace:'),
+    )
+  }
+  symlinkSync(
+    join(repo, 'node_modules/unkernel'),
+    join(modules, 'unkernel'),
+    'dir',
+  )
+  const example = join(root, 'consumer.mts')
+  writeFileSync(
+    example,
+    `
+ import {createNetbird, type NetbirdStatus} from '@potty/netbird'
+ import {netbirdBackend,publishGuest} from '@potty/unkernel-netbird'
+ import {createGuest} from '@potty/session/guest'
+ import type {createKernel,NetBackend} from 'unkernel/web'
+ export async function standalone(assets:string,setupKey:string,vm:Awaited<ReturnType<typeof createKernel>>) {
+   const peer=createNetbird({assets,setupKey,listenPorts:[8081]})
+   await peer.connect()
+   const net:NetBackend=netbirdBackend(peer)
+   const listener=await publishGuest(peer,vm,{port:8081,guestPort:3000})
+   await listener.close()
+   await peer.close()
+   return net
+ }
+ export async function guest(assets:string,setupKey:string,update:(s:NetbirdStatus|null)=>void){
+   const g=await createGuest({assets,netbird:{setupKey}})
+   const off=g.onNetbirdStatus?.(update)
+   off?.()
+   await g.dispose()
+ }
+ export {createNetbird,netbirdBackend}
+ export {forgetIdentity} from '@potty/netbird'
+ `,
+  )
+  execFileSync(
+    join(repo, 'node_modules/.bin/tsc'),
+    [
+      '--strict',
+      '--noEmit',
+      '--module',
+      'nodenext',
+      '--target',
+      'es2022',
+      example,
+    ],
+    { cwd: root, stdio: 'inherit' },
+  )
+  buildSync({
+    entryPoints: [example],
+    bundle: true,
+    format: 'esm',
+    platform: 'browser',
+    outfile: join(root, 'consumer.mjs'),
+  })
+  execFileSync(
+    process.execPath,
+    [join(repo, 'testbench/netbird-smoke.mjs'), '--consumer', root],
+    { cwd: root, stdio: 'inherit' },
+  )
+  console.log('NetBird packed SDK, adapter and session consumer passed')
+} finally {
+  rmSync(root, { recursive: true, force: true })
+}

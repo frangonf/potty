@@ -36,6 +36,11 @@ import { createHash } from 'node:crypto'
 import { verifyModule } from '../packages/sidecar/vt.mjs'
 const sidecar = createRequire(join(repo, 'packages/sidecar/package.json'))
 const pkg = join(repo, 'packages/session')
+// Keep optional browser-only types self-contained for packed session consumers.
+cpSync(
+  join(repo, 'packages/netbird/types.d.mts'),
+  join(pkg, 'dist/netbird.d.mts'),
+)
 const assets = join(pkg, 'dist/guest')
 mkdirSync(assets, { recursive: true })
 const ghost = dirname(sidecar.resolve('@gkoreli/ghostty-vt-js/package.json'))

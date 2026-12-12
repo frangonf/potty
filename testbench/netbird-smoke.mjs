@@ -8,7 +8,11 @@ import { repo } from '../packaging/portable.mjs'
 import assert from 'node:assert/strict'
 const profile = mkdtempSync('/tmp/potty-nb-test-')
 const files = new Map([['/', '<!doctype html><title>NetBird test</title>']])
-const sdk = join(repo, 'packages/session/dist')
+const consumer = process.argv[2] === '--consumer' ? process.argv[3] : null
+const packages = consumer
+  ? join(consumer, 'node_modules/@potty')
+  : join(repo, 'packages')
+const sdk = join(packages, 'session/dist')
 for (const name of ['guest.mjs', 'index.mjs'])
   files.set('/' + name, readFileSync(join(sdk, name)))
 for (const name of [
@@ -21,8 +25,10 @@ for (const name of [
 ])
   files.set(
     '/sdk/' + name + '.mjs',
-    readFileSync(join(repo, 'packages/netbird', name + '.mjs')),
+    readFileSync(join(packages, 'netbird', name + '.mjs')),
   )
+if (consumer)
+  files.set('/sdk/index.mjs', readFileSync(join(consumer, 'consumer.mjs')))
 for (const kind of ['assets', 'fixture']) {
   const path = '/' + kind + '/'
   for (const name of [
@@ -33,7 +39,11 @@ for (const kind of ['assets', 'fixture']) {
   ])
     files.set(
       path + name,
-      readFileSync(join(repo, 'dist/netbird-' + kind, name)),
+      readFileSync(
+        kind === 'assets'
+          ? join(packages, 'netbird/dist', name)
+          : join(repo, 'dist/netbird-fixture', name),
+      ),
     )
   for (const name of ['worker.mjs', 'ghostty.wasm', 'unkernel.wasm'])
     files.set(path + name, readFileSync(join(sdk, 'guest', name)))
@@ -127,7 +137,7 @@ try {
   }
   await page.goto(origin)
   await page.evaluate(async (netbird) => {
-    const { createNetbird } = await import('/sdk/index.mjs')
+    const { createNetbird, netbirdBackend } = await import('/sdk/index.mjs')
     const peer = createNetbird({
       assets: '/fixture/',
       ...netbird,
@@ -140,6 +150,12 @@ try {
       if ((await first.promise).ip !== '100.99.0.1')
         throw Error('Missing SDK status')
       off()
+      if (netbirdBackend) {
+        const backend = netbirdBackend(peer)
+        if ((await backend.lookup('shell.potty.test'))[0] !== '100.99.0.2')
+          throw Error('Packed DNS failed')
+        await backend.close()
+      }
       const socket = await peer.dial({ host: 'shell.potty.test', port: 8080 })
       await socket.write(
         new TextEncoder().encode(
