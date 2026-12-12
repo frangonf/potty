@@ -1,6 +1,6 @@
 # Candidate decisions
 
-See the [1.0 acceptance matrix](1.0-acceptance.md) for platform evidence
+See the [platform acceptance matrix](platform.md#acceptance) for current evidence
 and outstanding gates as of 2026-12-12.
 
 ## Runtime and engine
@@ -32,13 +32,13 @@ and outstanding gates as of 2026-12-12.
 
 ## Ownership and transport
 
-- One compatible manager serves a vault and plugin path. Each session has one child worker
+- One compatible manager serves a canonical project directory or a vault and plugin path. Each session has one child worker
   that owns its PTY and Ghostty engine. The client receives display snapshots,
   not raw PTY bytes. This is not a measured final process/thread choice.
-- Use protocol version 5 over a private Unix socket. Require the exact canonical
-  vault, launch identity, and version before session control. Restrict the socket
+- Use protocol version 6 over a private Unix socket. Require the exact canonical
+  project, launch identity, and version before session control. Restrict the socket
   directory to `0700` and the socket to `0600`; validate owner, type, and messages.
-- Allow one controlling client per session. Bound sessions, connections, frames,
+- Allow one controlling client and read-only observers per session. Bound sessions, connections, frames,
   input queues, and pending display output as specified in [the prototype contract](session-prototype.md).
   Coalesce obsolete full snapshots, never PTY bytes before parsing.
 - Discover compatible managers and refuse stale or unrecognized endpoints. Do not delete an unknown
@@ -52,8 +52,9 @@ and outstanding gates as of 2026-12-12.
 
 - Pane closure detaches. Reopening attaches to the same session while its manager
   and shell remain alive. An exited shell is replaced on the next open.
-- Foreground managers stop with the launcher. Persistence is opt-in and
-  still needs isolated acceptance. The session switcher can reveal an existing
+- Foreground managers stop with the launcher. Obsidian persistence is opt-in.
+  Standalone shells, jobs and desktop windows request a persistent manager
+  by default. Existing managers keep their lifetime. Isolated acceptance is open. The session switcher can reveal an existing
   pane or attach to a detached session. Limit each session to one controller.
 - Confirm all explicit manager stops and restarts. Never infer consent from
   a failed handshake or a stale file.

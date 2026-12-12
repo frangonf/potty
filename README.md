@@ -1,14 +1,27 @@
 # potty
 
-Potty runs local shell sessions in Obsidian Desktop tabs and splits.
-The [private 1.0.0-rc.1 candidate](docs/1.0-acceptance.md) is ready for manual
-evaluation in a synthetic vault. It includes a Node sidecar, Ghostty WASM
-workers, a canvas terminal, a session switcher and an opt-in lifetime setting.
+Potty is a standalone terminal workspace. Open a shell in a project,
+detach, then pick it up in a Linux desktop window, browser or terminal.
+The same Node sidecar and Ghostty engine also power an Obsidian Desktop plugin.
+Browser apps can embed the [terminal component](packaging/SDK.md).
 
-Linux x64 headless tests and a simulated host smoke passed with real PTYs and
-tmux. Desktop acceptance, isolated restart testing and license review are open.
-See [performance results](docs/performance.md), [testing safety](docs/testing-safety.md)
-and [the product plan](specs/PRD.md).
+**[Platform 1.0.0-rc.1](docs/platform.md)** is a private Linux x64 candidate.
+For a first run with the extracted `bin` directory on your PATH, open two
+terminals in the same disposable directory. Keep `potty serve --clean` running
+in the first. In the second, run the following commands.
+
+```sh
+potty new --name demo
+potty attach demo
+```
+
+Press Ctrl+] to detach. Run `potty desktop` or `potty web` to continue.
+Save your work before `potty stop --yes` ends all sessions in that project.
+The default profile can load your shell startup files. Clean mode still
+runs with your account permissions.
+
+See [platform acceptance](docs/platform.md#acceptance), [performance results](docs/performance.md),
+[testing safety](docs/testing-safety.md) and [the product plan](specs/PRD.md).
 
 ## Development
 

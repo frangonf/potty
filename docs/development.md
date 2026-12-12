@@ -1,6 +1,7 @@
 # Development
 
-Start with the [1.0 candidate, build instructions and acceptance matrix](1.0-acceptance.md).
+Start with the [platform guide and acceptance matrix](platform.md).
+The [original plugin candidate](1.0-acceptance.md) records the earlier v5 build.
 The [earlier diagnostic](obsidian-local-dev.md) passed inside local Obsidian 1.15.0.
 Current desktop acceptance and isolated persistence tests remain open.
 Refer to [feasibility results](feasibility.md) for historical measurements.
@@ -35,9 +36,9 @@ devenv test
 `potty:check` checks formatting, Nix formatting, TypeScript configuration, harness
 tests, and native probe tests. `devenv test` checks the configured tool versions.
 `pnpm test` runs the harness and probe tests independently. They require Unix and
-available native prebuilds; headless checks have passed on macOS arm64 and Linux x64. There are no production TypeScript build,
-dev-server, or full-application tests yet. `pnpm package:obsidian` assembles the
-prototype JavaScript and trusted portable dependencies; it is not a production build.
+available native prebuilds. The current platform tests ran on Linux x64.
+The WebKit window and relocated package checks run separately from CI.
+See [platform packaging](platform.md#build-and-check) for the commands.
 
 For performance runs, see [headless measurements](performance.md).
 For the separate `pnpm bench:package` smoke check with an official runtime,
@@ -64,12 +65,15 @@ Use `devenv update` only for an intentional environment update.
 
 ## Layout
 
-- `packages/protocol`: private package with v5 framing and validation helpers.
+- `packages/protocol`: private package with v6 framing and validation helpers.
 - `packages/sidecar`: Unix session manager, PTY/engine child worker, and native probes.
 - `packages/client-core`: browser-compatible canvas renderer and semantic input.
 - `apps/obsidian`: workspace views, commands, settings and local transport.
   The guarded development plugin loader lives under `testbench/obsidian`.
-- `apps/web`: reserved directory; not an application or workspace package yet.
+- `apps/cli`: project commands, terminal input and replay.
+- `apps/web`: loopback gateway, browser workspace and custom element.
+- `apps/desktop`: Linux GTK 3 window and WebKitGTK launcher.
+- `packaging`: portable platform and browser SDK assembly.
 - `testbench`: Node-only fixture generator, headless suite runner, and harness tests.
 - `.potty-dev`: ignored run artifacts; never a source of production configuration.
 - `nix`: development tool selection and tasks.

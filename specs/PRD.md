@@ -1,9 +1,9 @@
-# PRD — Potty: a Ghostty-Powered Terminal for Obsidian and the Web
+# Potty terminal platform
 
-- **Date:** 2026-11-04
-- **Status:** Draft; Phase 1 is ready for further user testing, not complete. The [host diagnostic](../docs/obsidian-local-dev.md) passed inside Obsidian 1.15.0 on macOS arm64 using a bundled official Node runtime. The [session-manager prototype](../docs/session-prototype.md) has headless detach/reattach coverage and was deployed to the approved synthetic vault on 2026-11-12. A standalone offline test package now has relocated headless verification. Physical-keyboard/visual acceptance, live reconnect acceptance, clean-machine installation, and performance evaluation remain open. App-restart persistence and full terminal compatibility are not implemented. See the [Phase 1 handoff](../docs/phase-1-testing.md) and [decisions](../docs/decisions.md).
+- **Original plan:** 2026-11-04
+- **Status:** Private [Platform 1.0 candidate](../docs/platform.md) as of 2026-12-12. The CLI, local browser client, Linux desktop window and embeddable browser component now join the Obsidian plugin. Physical input, isolated lifecycle, clean-machine installation and redistribution review remain open. The phases below preserve the original sequencing and assumptions. Use the [current acceptance matrix](../docs/platform.md#acceptance) for release scope.
 - **Author:** Fran (frangonf)
-- **Product:** Potty is a terminal stack. A local Node sidecar owns pseudo-terminals and a Ghostty-based engine. The first client is an Obsidian plugin. A browser client is a future goal.
+- **Product:** Potty is a terminal stack. A local Node sidecar owns pseudo-terminals and a Ghostty-based engine. Standalone clients share sessions by project. The Obsidian plugin keeps a separate vault scope.
 - **Writing target:** Plain technical English, guided by ASD-STE100. Formal compliance has not been verified. See Section 1.1.
 
 ### Name and naming rules
