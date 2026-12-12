@@ -391,7 +391,7 @@ function connectProject(
         send(
           command ||
             (sessionId
-              ? { type: 'attach', sessionId }
+              ? { type: options.observe ? 'observe' : 'attach', sessionId }
               : {
                   type: 'spawn',
                   cols: 80,
@@ -437,6 +437,7 @@ function connectProject(
           pid,
           shell: m.shell,
           name: m.name,
+          readOnly: m.readOnly === true,
         })
         resolveOpen(connection)
       } else if (

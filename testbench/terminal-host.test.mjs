@@ -306,7 +306,7 @@ test('shutdown rejects new work on already connected clients while workers are s
   socket.write(
     JSON.stringify({
       type: 'hello',
-      version: 5,
+      version: 6,
       vault: binding.vault,
       runId: binding.runId,
     }) + '\n',
@@ -382,7 +382,7 @@ test('incompatible and stale discovery metadata never trigger a new launch or cl
   }
   for (const [version, error] of [
     [-1, /Incompatible/],
-    [5, /Stale/],
+    [6, /Stale/],
   ]) {
     writeFileSync(
       file,

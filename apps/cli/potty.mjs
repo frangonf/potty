@@ -13,6 +13,7 @@ const help =
   '  potty new [--name NAME]      Start a detached session\n' +
   '  potty list [--json]          Show project sessions\n' +
   '  potty attach NAME|ID         Control a detached shell\n' +
+  '  potty watch NAME|ID          Follow a session read-only\n' +
   '  potty kill NAME|ID --yes     End a detached session\n' +
   '  potty stop --yes             Stop the manager and all its sessions\n\n' +
   'Options: --project DIR, --clean, --shell /absolute/path, --obsidian\n' +
@@ -47,7 +48,16 @@ async function main() {
   let [cmd = 'shell', target] = args,
     project = v.project || process.cwd()
   if (
-    !['shell', 'serve', 'new', 'list', 'attach', 'kill', 'stop'].includes(cmd)
+    ![
+      'shell',
+      'serve',
+      'new',
+      'list',
+      'attach',
+      'watch',
+      'kill',
+      'stop',
+    ].includes(cmd)
   ) {
     if (v.project || !statSync(cmd, { throwIfNoEntry: false })?.isDirectory())
       throw new Error('Unknown command. Run potty --help.')
@@ -56,7 +66,7 @@ async function main() {
   }
   if (
     args.length > 2 ||
-    ['attach', 'kill'].includes(cmd) !== (target !== undefined)
+    ['attach', 'watch', 'kill'].includes(cmd) !== (target !== undefined)
   )
     throw new Error('Unexpected or missing argument. Run potty --help.')
   if (['kill', 'stop'].includes(cmd) && !v.yes)
@@ -119,7 +129,10 @@ async function main() {
       return console.log(s.id)
     }
     const session = select(sessions, target)
-    if (cmd === 'attach') return await interactive(manager, session.id, profile)
+    if (cmd === 'attach' || cmd === 'watch')
+      return await interactive(manager, session.id, profile, {
+        observe: cmd === 'watch',
+      })
     const connection = await manager.open(() => {}, session.id)
     connection.send({ type: 'kill' })
     await connection.closed

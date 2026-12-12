@@ -73,7 +73,7 @@ async function setup(t, configure = () => ({}), workerArgs) {
   async function hello(c) {
     c.send({
       type: 'hello',
-      version: 5,
+      version: 6,
       vault: fixture.vault,
       runId: fixture.runId,
     })
@@ -289,10 +289,10 @@ test('incompatible, wrong-vault, busy, and malformed clients cannot disrupt anot
       'INCOMPATIBLE',
     ],
     [
-      { version: 5, vault: '/not-the-test-vault', runId: s.fixture.runId },
+      { version: 6, vault: '/not-the-test-vault', runId: s.fixture.runId },
       'WRONG_FIXTURE',
     ],
-    [{ version: 5, vault: s.fixture.vault, runId: 'wrong' }, 'WRONG_FIXTURE'],
+    [{ version: 6, vault: s.fixture.vault, runId: 'wrong' }, 'WRONG_FIXTURE'],
   ]) {
     const c = await s.connect()
     c.send({ type: 'hello', ...hello })
@@ -475,4 +475,49 @@ test('Open here binds the shell to a real vault folder and rejects an escaping l
   symlinkSync('..', join(s.fixture.vault, 'outside'))
   c.send({ type: 'spawn', cols: 80, rows: 24, folder: 'outside' })
   assert.match((await c.wait((m) => m.type === 'error')).message, /folder/)
+})
+
+test('observers follow the same screen across handoff and cannot write, resize or kill', async (t) => {
+  const s = await setup(t)
+  async function client() {
+    const c = await s.connect()
+    await s.hello(c)
+    return c
+  }
+  const first = await client()
+  first.send({ type: 'spawn', cols: 70, rows: 18 })
+  const { sessionId, pid } = await first.wait((m) => m.type === 'attached')
+  const observer = await client()
+  observer.send({ type: 'observe', sessionId })
+  assert.equal(
+    (await observer.wait((m) => m.type === 'attached')).readOnly,
+    true,
+  )
+  for (const denied of [
+    { type: 'resize', cols: 10, rows: 4 },
+    { type: 'input', text: 'exit\r' },
+    { type: 'kill' },
+    { type: 'rename', name: 'other' },
+  ]) {
+    const c = await client()
+    c.send({ type: 'observe', sessionId })
+    await c.wait((m) => m.type === 'attached')
+    c.send(denied)
+    assert.equal((await c.wait((m) => m.type === 'error')).code, 'READ_ONLY')
+    c.socket.destroy()
+  }
+  first.send({ type: 'input', text: "printf '\\nBEFORE\\n'\r" })
+  const before = await observer.wait((m) => hasLine(m, 'BEFORE'))
+  first.send({ type: 'detach' })
+  await first.wait((m) => m.type === 'detached')
+  const next = await client()
+  next.send({ type: 'attach', sessionId })
+  assert.equal((await next.wait((m) => m.type === 'attached')).pid, pid)
+  next.send({ type: 'input', text: "printf '\\nAFTER\\n'\r" })
+  const after = await observer.wait((m) => hasLine(m, 'AFTER'))
+  assert.ok(after.sequence > before.sequence)
+  assert.equal(after.snapshot.cols, 70)
+  next.send({ type: 'input', text: 'exit 7\r' })
+  assert.equal((await observer.wait((m) => m.type === 'exit')).exitCode, 7)
+  assert.equal((await next.wait((m) => m.type === 'exit')).exitCode, 7)
 })

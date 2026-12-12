@@ -84,14 +84,20 @@ export async function startManager(
       })
   }
   function detach(peer) {
-    if (peer.session) peer.session.peer = null
+    if (peer.session?.peer === peer) peer.session.peer = null
+    peer.session?.observers.delete(peer)
     peer.session = null
     peer.output.clear()
   }
-  function attach(peer, s) {
+  function viewers(s) {
+    return s.peer ? [s.peer, ...s.observers] : [...s.observers]
+  }
+  function attach(peer, s, readOnly = false) {
     peer.session = s
-    s.peer = peer
+    if (readOnly) s.observers.add(peer)
+    else s.peer = peer
     send(peer, {
+      readOnly,
       type: 'attached',
       sessionId: s.id,
       pid: s.pid,
@@ -141,6 +147,7 @@ export async function startManager(
       sequence: 0,
       latest: null,
       peer,
+      observers: new Set(),
       pid: null,
       stderr: '',
     }
@@ -161,29 +168,30 @@ export async function startManager(
         clearTimeout(s.killTimer)
         sessions.delete(id)
         checkIdle()
-        if (s.peer) {
-          const peer = s.peer
-          s.stopping = true
-          const shellExited = code === 0 && s.result
-          await peer.output.finish(
-            s.pid
-              ? {
-                  type: 'exit',
-                  sessionId: id,
-                  exitCode: shellExited ? s.result.exitCode : code || 1,
-                  signal: shellExited ? s.result.signal : undefined,
-                  message:
-                    s.stderr.trim() ||
-                    (shellExited ? '' : 'Session worker failed'),
-                }
-              : {
-                  type: 'error',
-                  code: 'SPAWN_FAILED',
-                  message: s.stderr.trim() || 'Shell failed to start',
-                },
-          )
-          if (peer.session === s) detach(peer)
-        }
+        await Promise.all(
+          viewers(s).map(async (peer) => {
+            s.stopping = true
+            const shellExited = code === 0 && s.result
+            await peer.output.finish(
+              s.pid
+                ? {
+                    type: 'exit',
+                    sessionId: id,
+                    exitCode: shellExited ? s.result.exitCode : code || 1,
+                    signal: shellExited ? s.result.signal : undefined,
+                    message:
+                      s.stderr.trim() ||
+                      (shellExited ? '' : 'Session worker failed'),
+                  }
+                : {
+                    type: 'error',
+                    code: 'SPAWN_FAILED',
+                    message: s.stderr.trim() || 'Shell failed to start',
+                  },
+            )
+            if (peer.session === s) detach(peer)
+          }),
+        )
         resolve()
       }),
     )
@@ -213,7 +221,7 @@ export async function startManager(
         validateSnapshot(message.snapshot)
         s.latest = message.snapshot
         s.sequence++
-        if (s.peer) snapshot(s.peer)
+        for (const peer of viewers(s)) snapshot(peer)
       } else if (
         message.type === 'exit' &&
         s.pid &&
@@ -306,6 +314,7 @@ export async function startManager(
             cols: s.cols,
             rows: s.rows,
             attached: !!s.peer,
+            observers: s.observers.size,
             shell: s.shell,
             name: s.name,
           })),
@@ -315,7 +324,7 @@ export async function startManager(
         const sessionId = peer.session.id
         detach(peer)
         send(peer, { type: 'detached', sessionId })
-      } else if (m.type === 'spawn' || m.type === 'attach') {
+      } else if (['spawn', 'attach', 'observe'].includes(m.type)) {
         if (peer.session) return fail('Already attached', 'BUSY')
         if (m.type === 'spawn') {
           if (sessions.size >= 4) return fail('Session limit reached', 'LIMIT')
@@ -324,13 +333,15 @@ export async function startManager(
           const s = sessions.get(m.sessionId)
           if (!s || !s.pid || s.stopping)
             return fail('Session unavailable', 'NO_SESSION')
-          if (s.peer) return fail('Session already controlled', 'BUSY')
-          attach(peer, s)
+          if (s.peer && m.type !== 'observe')
+            return fail('Session already controlled', 'BUSY')
+          attach(peer, s, m.type === 'observe')
         }
       } else {
         const s = peer.session
         if (!s || !s.pid || s.stopping)
           return fail('No attached session', 'NO_SESSION')
+        if (s.peer !== peer) return fail('Observer is read-only', 'READ_ONLY')
         if (m.type === 'rename') s.name = m.name.trim()
         else if (m.type === 'kill') void stopSession(s)
         else if (

@@ -34,7 +34,7 @@ export type Request =
       folder?: string
       scrollback?: number
     } & Grid)
-  | { type: 'attach'; sessionId: string }
+  | { type: 'attach' | 'observe'; sessionId: string }
   | { type: 'rename'; name: string }
   | { type: 'list' | 'detach' | 'kill' | 'shutdown' }
 export type Cell = {

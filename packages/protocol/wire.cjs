@@ -1,5 +1,5 @@
 // Prototype wire helpers. No Node or host APIs.
-const VERSION = 5
+const VERSION = 6
 const MAX_STARTUP_BYTES = 256 * 1024
 const MAX_REQUEST_BYTES = 65536
 // A 240×100 grid with every style enabled takes ~4.75 MB before graphemes.
@@ -45,6 +45,7 @@ function validateRequest(m) {
     spawn: ['type', 'cols', 'rows', 'profile', 'folder', 'scrollback'],
     rename: ['type', 'name'],
     attach: ['type', 'sessionId'],
+    observe: ['type', 'sessionId'],
     list: ['type'],
     shutdown: ['type'],
     detach: ['type'],
@@ -95,7 +96,7 @@ function validateRequest(m) {
     throw new Error('Invalid name')
   if (m.type === 'spawn' && m.profile !== undefined) validateProfile(m.profile)
   if (
-    m.type === 'attach' &&
+    ['attach', 'observe'].includes(m.type) &&
     (typeof m.sessionId !== 'string' || !/^[a-f0-9-]{36}$/.test(m.sessionId))
   )
     throw new Error('Invalid session ID')
