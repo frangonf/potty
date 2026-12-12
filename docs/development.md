@@ -1,6 +1,7 @@
 # Development
 
-Start with the [platform guide and acceptance matrix](platform.md).
+For the 14–20 December 2026 test week start with the [review plan](review.md).
+For the earlier platform baseline see the [platform guide and acceptance matrix](platform.md).
 The [original plugin candidate](1.0-acceptance.md) records the earlier v5 build.
 The [earlier diagnostic](obsidian-local-dev.md) passed inside local Obsidian 1.15.0.
 Current desktop acceptance and isolated persistence tests remain open.

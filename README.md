@@ -1,5 +1,9 @@
 # potty
 
+**Private test candidate.** See the [December review plan](docs/review.md)
+for the combined NetBird and job result build, the matching Shitty and
+bsnotes checkouts, and the remaining acceptance tests.
+
 Potty is a standalone terminal workspace. Open a shell in a project,
 detach, then pick it up in a Linux desktop window, browser or terminal.
 The same Node sidecar and Ghostty engine also power an Obsidian Desktop plugin.

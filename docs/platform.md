@@ -140,6 +140,11 @@ of private ES modules.
 
 ## Acceptance
 
+Use the [cross-project review plan](review.md) for the current source
+candidate, including opt-in [job transcripts](specs/job-transcripts.md).
+This table records the earlier platform checks. Packaged artifacts require
+a fresh build and checksum before testing the combined source.
+
 | Area                | Evidence on Linux x64                                                                                                                | Still required                                                                                                     |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
 | Runtime             | 148 tests passed with 1.1.0 selected for adapter probes. The separate synthetic bench passed 70 tests.                               | Soak, resource budgets and broader terminal compatibility                                                          |
