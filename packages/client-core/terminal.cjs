@@ -125,10 +125,48 @@ function mountTerminal(container, send, options = {}) {
   root.append(status, area, footer)
   container.replaceChildren(root)
   const context = canvas.getContext('2d')
-  const cellHeight = 23
+  let cellHeight, fontSize, background, foreground, cursor
+  function appearance(config) {
+    fontSize = config.fontSize || 16
+    cellHeight = fontSize + 7
+    cursor = config.cursor
+    background = '#111820'
+    foreground = '#d8e4ed'
+    if (config.palette === 'paper') {
+      background = '#faf8f2'
+      foreground = '#212934'
+    }
+    if (config.palette === 'obsidian') {
+      const css = win.getComputedStyle?.(container)
+      foreground = css?.getPropertyValue('--text-normal').trim() || foreground
+      background =
+        css?.getPropertyValue('--background-primary').trim() || background
+    }
+    root.style.background = background
+    root.style.color = foreground
+    status.style.color = footer.style.color = foreground
+  }
+  appearance(options)
+  const search = doc.createElement('input')
+  search.type = 'search'
+  search.hidden = true
+  search.placeholder = 'Find on screen · Esc to close'
+  search.setAttribute('aria-label', 'Find on terminal screen')
+  root.append(search)
+  search.addEventListener('input', () => paint())
+  search.addEventListener('keydown', (e) => {
+    e.stopPropagation()
+    if (e.key === 'Escape') {
+      search.hidden = true
+      search.value = ''
+      input.focus()
+      paint()
+    }
+  })
   let font, cellWidth
   function setFont(family) {
-    font = '16px ' + fontStack(family)
+    options.fontFamily = family
+    font = fontSize + 'px ' + fontStack(family)
     context.font = font
     cellWidth = context.measureText('M').width
     // Installed fonts can finish loading after the first measurement.
@@ -195,7 +233,7 @@ function mountTerminal(container, send, options = {}) {
     canvas.width = Math.max(1, Math.floor(width * scale))
     canvas.height = Math.max(1, Math.floor(height * scale))
     context.setTransform(scale, 0, 0, scale, 0, 0)
-    context.fillStyle = '#111820'
+    context.fillStyle = background
     context.fillRect(0, 0, width, height)
     if (!snapshot) return
     const cells = (snapshot.cells || []).filter(
@@ -209,8 +247,8 @@ function mountTerminal(container, send, options = {}) {
         typeof cell.text === 'string',
     )
     const colors = (cell) => {
-      let fg = cell.foreground || '#d8e4ed',
-        bg = cell.background || '#111820'
+      let fg = cell.foreground || foreground,
+        bg = cell.background || background
       return cell.inverse ? [bg, fg] : [fg, bg]
     }
     // Backgrounds first, so a wide icon is not covered by the next cell's background.
@@ -232,9 +270,10 @@ function mountTerminal(container, send, options = {}) {
       context.globalAlpha = cell.faint ? 0.6 : 1
       context.font =
         (cell.italic ? 'italic ' : '') + (cell.bold ? 'bold ' : '') + font
-      context.fillText(cell.text, x, y + 18)
-      if (cell.underline) context.fillRect(x, y + 21, w, 1)
-      if (cell.strikethrough) context.fillRect(x, y + 12, w, 1)
+      context.fillText(cell.text, x, y + fontSize + 2)
+      if (cell.underline) context.fillRect(x, y + cellHeight - 2, w, 1)
+      if (cell.strikethrough)
+        context.fillRect(x, y + Math.ceil(cellHeight / 2), w, 1)
       context.globalAlpha = 1
     }
     if (start !== null) {
@@ -250,15 +289,24 @@ function mountTerminal(container, send, options = {}) {
           )
       }
     }
+    if (search.value) {
+      const query = search.value.toLowerCase()
+      context.fillStyle = 'rgba(254,182,32,0.28)'
+      accessible.textContent.split('\n').forEach((line, i) => {
+        if (line.toLowerCase().includes(query))
+          context.fillRect(0, i * cellHeight, width, cellHeight)
+      })
+    }
     if (snapshot.cursorVisible) {
       input.style.left = snapshot.cursorCol * cellWidth + 'px'
       input.style.top = snapshot.cursorRow * cellHeight + 'px'
       context.strokeStyle = doc.activeElement === input ? '#80d4b0' : '#536777'
       context.strokeRect(
         snapshot.cursorCol * cellWidth,
-        snapshot.cursorRow * cellHeight,
-        cellWidth,
-        cellHeight,
+        snapshot.cursorRow * cellHeight +
+          (cursor === 'underline' ? cellHeight - 2 : 0),
+        cursor === 'beam' ? 1 : cellWidth,
+        cursor === 'underline' ? 1 : cellHeight,
       )
     }
   }
@@ -453,6 +501,15 @@ function mountTerminal(container, send, options = {}) {
   return {
     selection,
     copy,
+    find() {
+      search.hidden = false
+      search.focus()
+    },
+    setAppearance(config) {
+      appearance(config)
+      setFont(options.fontFamily)
+      resize()
+    },
     render(next) {
       if (!drag) start = null
       snapshot = next

@@ -84,6 +84,7 @@ export async function startManager(
       sessionId: s.id,
       pid: s.pid,
       shell: s.shell,
+      name: s.name,
     })
     snapshot(peer)
   }
@@ -101,6 +102,7 @@ export async function startManager(
     const profile = m.profile || { mode: guarded ? 'clean' : 'user' }
     if (guarded && profile.mode !== 'clean')
       throw new Error('User shell is disabled in the guarded diagnostic')
+    context.shellFolder(vault, m.folder)
     const id = randomUUID()
     const child = spawn(process.execPath, workerArgs, {
       cwd: vault,
@@ -113,6 +115,12 @@ export async function startManager(
     })
     const s = {
       id,
+      name:
+        m.folder
+          ?.split('/')
+          .at(-1)
+          ?.replace(/[\x00-\x1f\x7f]/g, '')
+          .slice(0, 64) || 'Shell ' + id.slice(0, 5),
       child,
       cols: m.cols,
       rows: m.rows,
@@ -223,6 +231,8 @@ export async function startManager(
         guarded,
         directory,
         profile,
+        folder: m.folder,
+        scrollback: m.scrollback,
         ...(profile.mode === 'user'
           ? { environment: configuration.environment }
           : {}),
@@ -275,6 +285,7 @@ export async function startManager(
             rows: s.rows,
             attached: !!s.peer,
             shell: s.shell,
+            name: s.name,
           })),
         })
       } else if (m.type === 'detach') {
@@ -298,7 +309,8 @@ export async function startManager(
         const s = peer.session
         if (!s || !s.pid || s.stopping)
           return fail('No attached session', 'NO_SESSION')
-        if (m.type === 'kill') void stopSession(s)
+        if (m.type === 'rename') s.name = m.name.trim()
+        else if (m.type === 'kill') void stopSession(s)
         else if (
           [
             'input',

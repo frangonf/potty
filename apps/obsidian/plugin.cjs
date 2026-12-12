@@ -45,6 +45,7 @@ module.exports = function createPlugin(
         ItemView,
       )
       this.registerView(this.viewType, (leaf) => new TerminalView(leaf))
+      if (!guarded) require('./workspace.cjs').install(this, api, TerminalView)
       this.addCommand({
         id: 'open-terminal',
         name: 'Open Potty terminal',

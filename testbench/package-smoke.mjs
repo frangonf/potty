@@ -61,6 +61,7 @@ try {
       initial: [72, 18],
       resized: [91, 23],
       reattached: true,
+      independentTabs: true,
       cleanup: true,
     }),
   )
@@ -71,6 +72,7 @@ try {
 async function exercise(vault, dir, directory) {
   const require = createRequire(import.meta.url)
   const app = { vault: { adapter: { getBasePath: () => vault } } }
+  const commands = new Map()
   const api = {
     Plugin: class {
       constructor(app, manifest) {
@@ -85,6 +87,7 @@ async function exercise(vault, dir, directory) {
       }
       addSettingTab() {}
       addCommand(command) {
+        commands.set(command.id, command)
         this.command = command
       }
     },
@@ -128,6 +131,7 @@ async function exercise(vault, dir, directory) {
     getLeaf: () => ({
       async setViewState() {
         view = this.view = plugin.create(this)
+        view.leaf = this
         const opening = view.onOpen()
         area = view.contentEl.children[0].children[1]
         size(72, 18)
@@ -193,6 +197,19 @@ async function exercise(vault, dir, directory) {
     await waitFor('prior screen', hasLine('23 91'))
     enter('printf \'\\nRESTORED:%s\\n\' "$POTTY_SMOKE"')
     await waitFor('shell state', hasLine('RESTORED:preserved'))
+    const original = view
+    await commands.get('new-terminal').callback()
+    assert.ok(view.shellPid > 0)
+    assert.notEqual(view.shellPid, shell)
+    assert.equal((await plugin.manager.list()).length, 2)
+    enter('printf "\\nSECOND:%s\\n" "$POTTY_SMOKE"')
+    await waitFor('isolated shell', hasLine('SECOND:'))
+    await view.onClose()
+    assert.equal(
+      (await plugin.manager.list()).filter((s) => !s.attached).length,
+      1,
+    )
+    await original.onClose()
   } finally {
     plugin.onunload()
     await plugin.manager?.closed

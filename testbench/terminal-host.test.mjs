@@ -325,3 +325,19 @@ test('shutdown rejects new work on already connected clients while workers are s
     'shutdown must not start another session',
   )
 })
+
+test('a session list distinguishes independent live and detached tabs', async (t) => {
+  const { binding } = deployment(t)
+  const manager = createSessionManager(binding, binding.vault)
+  t.after(() => manager.close())
+  const one = await manager.open(() => {})
+  const two = await manager.open(() => {})
+  assert.notEqual(one.id, two.id)
+  one.send({ type: 'rename', name: 'Build' })
+  await one.detach()
+  const sessions = await manager.list()
+  assert.equal(sessions.find((s) => s.id === one.id).name, 'Build')
+  assert.equal(sessions.find((s) => s.id === one.id).attached, false)
+  assert.equal(sessions.find((s) => s.id === two.id).attached, true)
+  assert.equal((await manager.open(() => {}, one.id)).pid, one.pid)
+})

@@ -456,3 +456,20 @@ test('semantic input reaches a real clean shell and refused paste leaves it usab
   c.send({ type: 'key', code: 'ArrowUp', action: 'press', mods: 0 })
   await c.wait((m) => hasLine(m, 'MODE_OK'))
 })
+
+test('Open here binds the shell to a real vault folder and rejects an escaping link', async (t) => {
+  const s = await setup(t)
+  const c = await s.connect()
+  await s.hello(c)
+  const dir = 'one two'
+  mkdirSync(join(s.fixture.vault, dir))
+  c.send({ type: 'spawn', cols: 120, rows: 24, folder: dir, scrollback: 200 })
+  await c.wait((m) => m.type === 'attached')
+  c.send({ type: 'input', text: 'printf \'\\nHERE:%s\\n\' "\$PWD"\r' })
+  await c.wait((m) => hasLine(m, 'HERE:' + join(s.fixture.vault, dir)))
+  c.send({ type: 'detach' })
+  await c.wait((m) => m.type === 'detached')
+  symlinkSync('..', join(s.fixture.vault, 'outside'))
+  c.send({ type: 'spawn', cols: 80, rows: 24, folder: 'outside' })
+  assert.match((await c.wait((m) => m.type === 'error')).message, /folder/)
+})

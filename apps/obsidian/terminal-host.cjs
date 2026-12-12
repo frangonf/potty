@@ -231,9 +231,11 @@ function createSessionManager(
     onMessage,
     sessionId,
     profile = { mode: guarded ? 'clean' : 'user' },
+    options = {},
+    command,
   ) {
     validate()
-    if (!sessionId) {
+    if (!sessionId && !command) {
       validateProfile(profile)
       if (guarded && profile.mode !== 'clean')
         throw new Error('User shell is disabled in the guarded diagnostic')
@@ -326,10 +328,33 @@ function createSessionManager(
       }
       if (!attached && m?.type === 'ready' && m.version === VERSION) {
         send(
-          sessionId
-            ? { type: 'attach', sessionId }
-            : { type: 'spawn', cols: 80, rows: 24, profile },
+          command ||
+            (sessionId
+              ? { type: 'attach', sessionId }
+              : {
+                  type: 'spawn',
+                  cols: 80,
+                  rows: 24,
+                  profile,
+                  folder: options.folder,
+                  scrollback: options.scrollback,
+                }),
         )
+      } else if (command?.type === 'list' && m?.type === 'sessions') {
+        if (!Array.isArray(m.sessions) || m.sessions.length > 4)
+          throw new Error('Invalid session list')
+        for (const s of m.sessions) {
+          validateRequest({ type: 'attach', sessionId: s.id })
+          validateRequest({ type: 'rename', name: s.name })
+          if (
+            typeof s.attached !== 'boolean' ||
+            (s.pid !== null && !Number.isInteger(s.pid))
+          )
+            throw new Error('Invalid session')
+        }
+        resolveOpen(m.sessions)
+        socket.destroy()
+        return false
       } else if (
         !attached &&
         m?.type === 'attached' &&
@@ -346,6 +371,7 @@ function createSessionManager(
           sessionId: id,
           pid,
           shell: m.shell,
+          name: m.name,
         })
         resolveOpen(connection)
       } else if (
@@ -380,7 +406,8 @@ function createSessionManager(
     socket.on('error', fail)
     return opened
   }
-  return { open, close, pid: child.pid, closed }
+  const list = () => open(() => {}, undefined, undefined, {}, { type: 'list' })
+  return { open, list, close, pid: child.pid, closed }
 }
 module.exports = {
   createSessionManager,

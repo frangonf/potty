@@ -185,7 +185,17 @@ test('the normal plugin binds its actual vault and keeps private state outside t
   assert.equal(plugin.manager, undefined)
   assert.deepEqual(
     plugin.commands.map((c) => c.id),
-    ['open-terminal'],
+    [
+      'new-terminal',
+      'split-terminal',
+      'switch-session',
+      'rename-session',
+      'end-session',
+      'copy-selection',
+      'find-text',
+      'open-selection',
+      'open-terminal',
+    ],
   )
 })
 
@@ -457,4 +467,33 @@ test('product state cannot enter the vault through direct or aliased parents', (
     )
     assert.equal(existsSync(join(vault, 'new-state')), false)
   }
+})
+
+test('appearance, scrollback and selected links stay within the supported subset', async (t) => {
+  const binding = fixture(t),
+    obsidian = api()
+  const Plugin = createPlugin(obsidian, { binding })
+  const plugin = new Plugin()
+  plugin.app = { vault: { adapter: { getBasePath: () => binding.vault } } }
+  plugin.saved = { fontSize: '900', scrollback: -5, cursor: 'beam' }
+  await plugin.onload()
+  plugin.tabs[0].display()
+  assert.equal(plugin.appearance().fontSize, 16)
+  assert.equal(plugin.appearance().cursor, 'beam')
+  await obsidian.rows.find((r) => r.name === 'Font size').control.change('20')
+  assert.equal(plugin.appearance().fontSize, 20)
+  assert.equal(plugin.settings.scrollback, undefined)
+  const { target } = require('../apps/obsidian/workspace.cjs')
+  assert.equal(target('https://example.org/a').url, 'https://example.org/a')
+  assert.equal(target('Folder/My note.md').path, 'Folder/My note.md')
+  for (const text of [
+    'javascript:evil',
+    'file:///etc/hosts',
+    'https://user@evil.example',
+    '../secret.md',
+    '/outside.md',
+    'obsidian://open',
+    'https://bad host',
+  ])
+    assert.equal(target(text), undefined)
 })

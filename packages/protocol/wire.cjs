@@ -42,7 +42,8 @@ function validateRequest(m) {
   if (typeof m.type !== 'string') throw new Error('Invalid request')
   const fields = {
     hello: ['type', 'version', 'vault', 'runId'],
-    spawn: ['type', 'cols', 'rows', 'profile'],
+    spawn: ['type', 'cols', 'rows', 'profile', 'folder', 'scrollback'],
+    rename: ['type', 'name'],
     attach: ['type', 'sessionId'],
     list: ['type'],
     detach: ['type'],
@@ -66,6 +67,31 @@ function validateRequest(m) {
     throw new Error('Invalid handshake')
   if (['spawn', 'resize'].includes(m.type) && !dimensions(m))
     throw new Error('Invalid dimensions')
+  if (
+    m.type === 'spawn' &&
+    m.folder !== undefined &&
+    (typeof m.folder !== 'string' ||
+      bytes(m.folder) > 4096 ||
+      m.folder.includes('\0') ||
+      m.folder.split('/').some((v) => !v || v === '..' || v === '.'))
+  )
+    throw new Error('Invalid folder')
+  if (
+    m.type === 'spawn' &&
+    m.scrollback !== undefined &&
+    (!Number.isInteger(m.scrollback) ||
+      m.scrollback < 0 ||
+      m.scrollback > 20000)
+  )
+    throw new Error('Invalid scrollback')
+  if (
+    m.type === 'rename' &&
+    (typeof m.name !== 'string' ||
+      !m.name.trim() ||
+      m.name.length > 64 ||
+      /[\x00-\x1f\x7f]/.test(m.name))
+  )
+    throw new Error('Invalid name')
   if (m.type === 'spawn' && m.profile !== undefined) validateProfile(m.profile)
   if (
     m.type === 'attach' &&

@@ -102,13 +102,13 @@ export function runSession(createTerminal) {
       terminal = createTerminal({
         cols: m.cols,
         rows: m.rows,
-        scrollbackLimit: 5000,
+        scrollbackLimit: m.scrollback ?? 5000,
       })
       pty = spawn(shell.executable, shell.args, {
         cols: m.cols,
         rows: m.rows,
         encoding: null,
-        cwd: m.vault,
+        cwd: context.shellFolder(m.vault, m.folder),
         env: shell.env,
       })
       clearTimeout(handshakeTimer)

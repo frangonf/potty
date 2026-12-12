@@ -16,6 +16,23 @@ module.exports = async function installShellSettings(
         shellExecutable: data?.shellExecutable ?? '',
         fontFamily,
       }
+  const choices = [
+    ['fontSize', 'Font size', ['16', '12', '14', '18', '20', '24']],
+    ['cursor', 'Cursor shape', ['outline', 'beam', 'underline']],
+    ['palette', 'Colors', ['midnight', 'paper', 'obsidian']],
+    [
+      'scrollback',
+      'Scrollback rows for new sessions',
+      ['5000', '0', '1000', '10000', '20000'],
+    ],
+  ]
+  for (const [key, , values] of choices)
+    if (values.includes(data?.[key])) plugin.settings[key] = data[key]
+  plugin.appearance = () => ({
+    fontSize: Number(plugin.settings.fontSize || 16),
+    cursor: plugin.settings.cursor,
+    palette: plugin.settings.palette,
+  })
   // Empty means automatic: the first installed Nerd Font Mono, else Obsidian's
   // monospace font (Settings → Appearance → Font).
   plugin.getFontFamily = () => {
@@ -134,6 +151,23 @@ module.exports = async function installShellSettings(
           )
           if (plugin.fonts === undefined)
             void plugin.fontsReady.then(() => this.display())
+        }
+        for (const [key, label, values] of choices) {
+          new Setting(this.containerEl)
+            .setName(label)
+            .addDropdown((control) => {
+              for (const value of values) control.addOption(value, value)
+              control
+                .setValue(plugin.settings[key] || values[0])
+                .onChange(async (value) => {
+                  if (!values.includes(value)) return
+                  plugin.settings[key] = value
+                  await plugin.saveData({ ...plugin.settings })
+                  if (key !== 'scrollback')
+                    for (const view of plugin.terminals)
+                      view.screen?.setAppearance?.(plugin.appearance())
+                })
+            })
         }
       }
     })(plugin.app, plugin),

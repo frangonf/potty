@@ -9,9 +9,12 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
       return owner.viewType
     }
     getDisplayText() {
-      return owner.viewType === 'potty-terminal'
-        ? 'Potty terminal'
-        : 'Potty diagnostic terminal'
+      return (
+        this.sessionName ||
+        (owner.viewType === 'potty-terminal'
+          ? 'Potty terminal'
+          : 'Potty diagnostic terminal')
+      )
     }
     getIcon() {
       return 'terminal'
@@ -22,7 +25,7 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
       this.screen = mountTerminal(
         this.contentEl,
         (message) => this.session?.send(message) ?? false,
-        { fontFamily: owner.getFontFamily?.() },
+        { fontFamily: owner.getFontFamily?.(), ...owner.appearance?.() },
       )
       const previous = owner.opening
       owner.opening = this.attachSession(previous)
@@ -37,10 +40,22 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
           this.app.vault.adapter.getBasePath(),
           owner.managerOptions,
         )
+        const request = owner.requests?.get(this.leaf) || {}
+        owner.requests?.delete(this.leaf)
+        const detached =
+          request.fresh || request.id
+            ? null
+            : (await owner.manager.list()).find((s) => !s.attached && s.pid)
+        const id = request.id || detached?.id
+        const options = {
+          folder: request.folder,
+          scrollback: Number(owner.settings?.scrollback ?? 5000),
+        }
         const receive = (message) => {
           if (this.closed) return
           if (message.type === 'ready') {
             this.shellPid = message.pid
+            this.sessionName = message.name
             this.screen.status(
               'Running · ' +
                 (message.shell.mode === 'user'
@@ -59,7 +74,7 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
           if (message.type === 'error')
             this.screen.status('Terminal error: ' + message.message)
           if (message.type === 'exit') {
-            owner.sessionId = null
+            this.exited = true
             const reason =
               message.message ||
               (message.signal ? 'signal ' + message.signal : message.exitCode)
@@ -69,7 +84,7 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
                 '). Close and reopen to start another.',
             )
           }
-          if (message.type === 'closed')
+          if (message.type === 'closed' && !this.exited)
             this.screen.status(
               message.message
                 ? 'Stopped: ' + message.message
@@ -79,19 +94,20 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
         try {
           this.session = await owner.manager.open(
             receive,
-            owner.sessionId,
-            owner.sessionId ? undefined : owner.getShellProfile?.(),
+            id,
+            id ? undefined : owner.getShellProfile?.(),
+            options,
           )
         } catch (error) {
-          if (error.code !== 'NO_SESSION') throw error
-          owner.sessionId = null
+          if (request.id || error.code !== 'NO_SESSION') throw error
           this.session = await owner.manager.open(
             receive,
             undefined,
             owner.getShellProfile?.(),
+            options,
           )
         }
-        owner.sessionId = this.session.id
+        this.leaf?.updateHeader?.()
         if (this.closed) await this.session.detach()
         else {
           this.screen.resize()
