@@ -5,7 +5,8 @@ const $ = (id) => document.getElementById(id)
 const client = projectClient(location.hash.slice(1))
 history.replaceState(null, '', '/')
 const term = document.querySelector('potty-terminal')
-let current,
+let lastJob,
+  current,
   loading = false,
   refreshing = false
 const status = (text) => ($('message').textContent = text)
@@ -40,7 +41,34 @@ async function refresh() {
   if (refreshing) return
   refreshing = true
   try {
-    const { project, mode, sessions } = await client.list()
+    const { project, mode, sessions, history } = await client.list()
+    const result = (job) =>
+      job.signal
+        ? 'Signal ' + job.signal
+        : job.exitCode
+          ? 'Exit ' + job.exitCode
+          : 'Done'
+    $('recent').hidden = !history.length
+    $('jobs').replaceChildren(
+      ...history.slice(0, 5).map((job) => {
+        const row = document.createElement('div')
+        row.textContent = job.name
+        const info = document.createElement('small')
+        info.textContent =
+          result(job) +
+          ' · ' +
+          ((job.ended - job.started) / 1000).toFixed(1) +
+          's'
+        row.append(info)
+        return row
+      }),
+    )
+    if (lastJob !== undefined && history.length && lastJob !== history[0].id) {
+      const text = history[0].name + ' · ' + result(history[0])
+      status(text)
+      if (document.hidden) document.title = text + ' · Potty'
+    }
+    lastJob = history[0]?.id || null
     $('project').textContent = project
     $('mode').textContent =
       mode === 'clean' ? 'Clean environment' : 'User shell'
@@ -53,7 +81,7 @@ async function refresh() {
         item.textContent = (s.attached ? '●  ' : '○  ') + s.name
         const info = document.createElement('small')
         info.textContent =
-          (s.attached ? 'Active' : 'Detached') +
+          (s.task ? 'Job' : s.attached ? 'Active' : 'Detached') +
           ' · ' +
           s.pid +
           (s.observers ? ' · ' + s.observers + ' watching' : '')
@@ -175,7 +203,7 @@ try {
     status('Ready')
   }
   setInterval(() => {
-    if (!document.hidden && !loading) void refresh().catch(report)
+    if (!loading) void refresh().catch(report)
   }, 3000)
 } catch {
   $('intro').textContent = 'Use the private link from potty web to reconnect.'

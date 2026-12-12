@@ -111,3 +111,16 @@ test('framing handles split UTF-8 and coalesced frames while enforcing a per-fra
   partial.write(new TextEncoder().encode('{"x":'))
   assert.throws(() => partial.end(), /Truncated/)
 })
+
+test('tasks require an absolute executable and bounded literal arguments', () => {
+  const spawn = { type: 'spawn', cols: 80, rows: 24 }
+  validateRequest({ ...spawn, argv: ['/usr/bin/printf', '%s', 'hello world'] })
+  for (const argv of [
+    [],
+    ['relative'],
+    ['/bin/sh', 2],
+    ['/bin/sh', '\0'],
+    ['/bin/sh', 'a'.repeat(17000)],
+  ])
+    assert.throws(() => validateRequest({ ...spawn, argv }))
+})

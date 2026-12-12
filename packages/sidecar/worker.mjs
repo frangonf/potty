@@ -100,6 +100,13 @@ export function runSession(createTerminal) {
         environment: m.environment,
       })
       size = m
+      if (m.argv) {
+        if (guarded) throw new Error('Task launches disabled')
+        wire.validateArgv(m.argv)
+        shell.executable = m.argv[0]
+        shell.args = m.argv.slice(1)
+        shell.source = 'task'
+      }
       terminal = createTerminal({
         cols: m.cols,
         rows: m.rows,

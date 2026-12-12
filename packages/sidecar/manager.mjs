@@ -67,6 +67,7 @@ export async function startManager(
     if (orphaned && !sessions.size && !peers.size && !stopping && !idleTimer)
       idleTimer = setTimeout(() => void manager.close(), 30000)
   }
+  const history = []
   const sessions = new Map(),
     peers = new Set()
   let stopping = false,
@@ -122,6 +123,8 @@ export async function startManager(
       throw new Error('User shell is disabled in the guarded diagnostic')
     if (configuration.cleanOnly && profile.mode !== 'clean')
       throw new Error('Only clean shells allowed')
+    if (m.argv && (guarded || configuration.tasks !== true))
+      throw new Error('Task launches unavailable in this manager')
     context.shellFolder(vault, m.folder)
     const id = randomUUID()
     const child = spawn(process.execPath, workerArgs, {
@@ -135,12 +138,16 @@ export async function startManager(
     })
     const s = {
       id,
+      started: Date.now(),
+      task: !!m.argv,
       name:
+        m.name?.trim() ||
         m.folder
           ?.split('/')
           .at(-1)
           ?.replace(/[\x00-\x1f\x7f]/g, '')
-          .slice(0, 64) || 'Shell ' + id.slice(0, 5),
+          .slice(0, 64) ||
+        'Shell ' + id.slice(0, 5),
       child,
       cols: m.cols,
       rows: m.rows,
@@ -167,6 +174,18 @@ export async function startManager(
         clearTimeout(s.termTimer)
         clearTimeout(s.killTimer)
         sessions.delete(id)
+        if (s.pid && s.task) {
+          const result = code === 0 && s.result
+          history.unshift({
+            id,
+            name: s.name,
+            started: s.started,
+            ended: Date.now(),
+            exitCode: result ? result.exitCode : code || 1,
+            signal: result ? result.signal : undefined,
+          })
+          if (history.length > 32) history.pop()
+        }
         checkIdle()
         await Promise.all(
           viewers(s).map(async (peer) => {
@@ -255,6 +274,7 @@ export async function startManager(
         directory,
         profile,
         folder: m.folder,
+        argv: m.argv,
         scrollback: m.scrollback,
         ...(profile.mode === 'user'
           ? { environment: configuration.environment }
@@ -308,12 +328,15 @@ export async function startManager(
       } else if (m.type === 'list') {
         send(peer, {
           type: 'sessions',
+          history,
           sessions: [...sessions.values()].map((s) => ({
             id: s.id,
             pid: s.pid,
             cols: s.cols,
             rows: s.rows,
             attached: !!s.peer,
+            task: s.task,
+            started: s.started,
             observers: s.observers.size,
             shell: s.shell,
             name: s.name,

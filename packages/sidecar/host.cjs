@@ -134,6 +134,7 @@ function connectProject(
   {
     guarded = false,
     cleanOnly = false,
+    tasks = false,
     environment,
     persistent = false,
     existingOnly = false,
@@ -186,7 +187,7 @@ function connectProject(
     JSON.stringify({
       guarded,
       directory: binding.directory,
-      ...(!guarded ? { environment, persistent, cleanOnly } : {}),
+      ...(!guarded ? { environment, persistent, cleanOnly, tasks } : {}),
     }) + '\n'
   if (bytes(configuration) > MAX_STARTUP_BYTES)
     throw new Error('Launch configuration limit exceeded')
@@ -398,6 +399,8 @@ function connectProject(
                   rows: 24,
                   profile,
                   folder: options.folder,
+                  name: options.name,
+                  argv: options.argv,
                   scrollback: options.scrollback,
                 }),
         )
@@ -417,7 +420,23 @@ function connectProject(
           )
             throw new Error('Invalid session')
         }
-        resolveOpen(m.sessions)
+        m.history ??= []
+        if (!Array.isArray(m.history) || m.history.length > 32)
+          throw new Error('Invalid job history')
+        for (const job of m.history) {
+          validateRequest({ type: 'attach', sessionId: job.id })
+          validateRequest({ type: 'rename', name: job.name })
+          if (
+            !Number.isInteger(job.exitCode) ||
+            !Number.isSafeInteger(job.ended)
+          )
+            throw new Error('Invalid job result')
+        }
+        resolveOpen(
+          options.overview
+            ? { sessions: m.sessions, history: m.history }
+            : m.sessions,
+        )
         socket.destroy()
         return false
       } else if (
@@ -494,6 +513,14 @@ function connectProject(
     list,
     close,
     stop,
+    overview: () =>
+      open(
+        () => {},
+        undefined,
+        undefined,
+        { overview: true },
+        { type: 'list' },
+      ),
     owned: !existing,
     cleanOnly: existing?.cleanOnly ?? cleanOnly,
     persistent: lifetime,

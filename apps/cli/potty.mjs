@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
-import { join, resolve } from 'node:path'
+import { join, resolve, basename, delimiter } from 'node:path'
 import { realpathSync, statSync } from 'node:fs'
 import host from '../../packages/sidecar/host.cjs'
 import wire from '../../packages/protocol/wire.cjs'
@@ -12,6 +12,10 @@ const help =
   '  potty desktop                Open the Linux desktop window\n' +
   '  potty web                    Open a private local browser gateway\n' +
   '  potty serve                  Start the foreground project manager\n' +
+  '  potty run --name TASK -- CMD [ARGS]  Launch a background job\n' +
+  '  potty jobs [--json]          Running jobs and latest outcomes\n' +
+  '  potty wait NAME|ID           Wait for a job and return its exit code\n' +
+  '  potty ssh [user@]host        Start interactive OpenSSH\n' +
   '  potty new [--name NAME]      Start a detached session\n' +
   '  potty list [--json]          Show project sessions\n' +
   '  potty attach NAME|ID         Control a detached shell\n' +
@@ -30,8 +34,31 @@ function select(list, query) {
     )
   return matches[0]
 }
+function taskArgs(command, root) {
+  const [exe, ...args] = command
+  if (!exe) throw new Error('Expected run -- command [args]')
+  const paths = exe.includes('/')
+    ? [resolve(root, exe)]
+    : (process.env.PATH || '')
+        .split(delimiter)
+        .filter((d) => d.startsWith('/'))
+        .map((d) => join(d, exe))
+  const path = paths.find((p) =>
+    statSync(p, { throwIfNoEntry: false })?.isFile(),
+  )
+  if (!path) throw new Error('Executable not found')
+  const argv = [path, ...args]
+  wire.validateArgv(argv)
+  return argv
+}
+function jobs({ sessions, history }) {
+  return [...sessions.filter((s) => s.task), ...history]
+}
 async function main() {
+  const tokens = process.argv.slice(2)
+  const split = tokens.indexOf('--')
   const { values: v, positionals: args } = parseArgs({
+    args: split < 0 ? tokens : tokens.slice(0, split),
     allowPositionals: true,
     options: {
       project: { type: 'string', short: 'p' },
@@ -52,6 +79,10 @@ async function main() {
   if (
     ![
       'shell',
+      'run',
+      'jobs',
+      'wait',
+      'ssh',
       'desktop',
       'web',
       'serve',
@@ -70,29 +101,58 @@ async function main() {
   }
   if (
     args.length > 2 ||
-    ['attach', 'watch', 'kill'].includes(cmd) !== (target !== undefined)
+    ['attach', 'watch', 'kill', 'ssh', 'wait'].includes(cmd) !==
+      (target !== undefined)
   )
     throw new Error('Unexpected or missing argument. Run potty --help.')
   if (['kill', 'stop'].includes(cmd) && !v.yes)
     throw new Error('Ending sessions requires --yes')
   if (v.name !== undefined) {
-    if (cmd !== 'new') throw new Error('--name requires new')
+    if (!['new', 'run'].includes(cmd))
+      throw new Error('--name requires new or run')
     wire.validateRequest({ type: 'rename', name: v.name })
   }
   if (v.shell && v.clean) throw new Error('Choose --clean or --shell')
   const root = realpathSync(resolve(project))
+  if ((split !== -1) !== (cmd === 'run'))
+    throw new Error('Use run -- command [args]')
+  if (
+    cmd === 'ssh' &&
+    (!/^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9_][a-zA-Z0-9_.:-]*$/.test(
+      target,
+    ) ||
+      v.clean)
+  )
+    throw new Error('Expected a valid OpenSSH destination in user mode')
+  if (['ssh', 'run'].includes(cmd) && (v.obsidian || v.shell))
+    throw new Error('Tasks require a standalone project and no shell override')
+  const argv =
+    cmd === 'run'
+      ? taskArgs(tokens.slice(split + 1), root)
+      : cmd === 'ssh'
+        ? ['/usr/bin/ssh', '--', target]
+        : undefined
   const scope = v.obsidian ? join(root, '.obsidian/plugins/potty') : undefined
   if (scope && cmd === 'serve')
     throw new Error('Start the Obsidian manager from its plugin')
   const binding = host.projectBinding(root, { scope })
-  const create = ['desktop', 'web', 'serve', 'new', 'shell'].includes(cmd)
+  const create = [
+    'run',
+    'ssh',
+    'desktop',
+    'web',
+    'serve',
+    'new',
+    'shell',
+  ].includes(cmd)
   const manager = host.connectProject(binding, {
     cleanOnly: v.clean,
-    persistent: ['new', 'shell', 'desktop'].includes(cmd),
+    tasks: !scope,
+    persistent: ['run', 'ssh', 'new', 'shell', 'desktop'].includes(cmd),
     existingOnly: !!scope || !create,
   })
   if (!manager) {
-    if (cmd === 'list')
+    if (cmd === 'list' || cmd === 'jobs')
       return console.log(v.json ? '[]' : 'No running sessions.')
     throw new Error('No running manager for this project')
   }
@@ -101,7 +161,41 @@ async function main() {
       ? { mode: 'clean' }
       : { mode: 'user', ...(v.shell ? { executable: v.shell } : {}) }
   try {
-    const sessions = await manager.list()
+    const info = await manager.overview()
+    const sessions = info.sessions
+    if (cmd === 'jobs') {
+      const items = jobs(info)
+      if (v.json) return console.log(JSON.stringify(items))
+      for (const row of items)
+        console.log(
+          row.id +
+            '  ' +
+            (row.ended
+              ? row.signal
+                ? 'signal ' + row.signal
+                : 'exit ' + row.exitCode
+              : 'running') +
+            '  ' +
+            safe(row.name),
+        )
+      return
+    }
+    if (cmd === 'wait') {
+      let job = select(jobs(info), target)
+      while (!job.ended) {
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        job = select(jobs(await manager.overview()), job.id)
+      }
+      process.exitCode = job.signal ? 128 + job.signal : job.exitCode
+      return
+    }
+    if (cmd === 'ssh') {
+      if (manager.cleanOnly) throw new Error('SSH requires a user manager')
+      return await interactive(manager, undefined, profile, {
+        argv,
+        name: 'SSH ' + target.slice(0, 58),
+      })
+    }
     if (cmd === 'web' || cmd === 'desktop') {
       const { serveWeb } = await import('../web/server.mjs')
       const gateway = await serveWeb(manager, { root, profile })
@@ -153,9 +247,11 @@ async function main() {
     }
     if (cmd === 'stop') return await manager.stop()
     if (cmd === 'shell') return await interactive(manager, undefined, profile)
-    if (cmd === 'new') {
-      const s = await manager.open(() => {}, undefined, profile)
-      if (v.name) s.send({ type: 'rename', name: v.name })
+    if (cmd === 'new' || cmd === 'run') {
+      const s = await manager.open(() => {}, undefined, profile, {
+        argv,
+        name: v.name || (argv ? basename(argv[0]).slice(0, 64) : undefined),
+      })
       await s.detach()
       return console.log(s.id)
     }

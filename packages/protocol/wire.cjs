@@ -36,13 +36,33 @@ function validateProfile(p) {
     throw new Error('Invalid shell profile executable')
 }
 
+function validateArgv(argv) {
+  if (
+    !Array.isArray(argv) ||
+    !argv.length ||
+    argv.length > 128 ||
+    argv.some((v) => typeof v !== 'string' || v.includes('\0')) ||
+    !argv[0].startsWith('/') ||
+    bytes(JSON.stringify(argv)) > 16384
+  )
+    throw new Error('Invalid task arguments')
+}
 function validateRequest(m) {
   if (!m || typeof m !== 'object' || Array.isArray(m))
     throw new Error('Invalid request')
   if (typeof m.type !== 'string') throw new Error('Invalid request')
   const fields = {
     hello: ['type', 'version', 'vault', 'runId'],
-    spawn: ['type', 'cols', 'rows', 'profile', 'folder', 'scrollback'],
+    spawn: [
+      'type',
+      'cols',
+      'rows',
+      'profile',
+      'folder',
+      'scrollback',
+      'name',
+      'argv',
+    ],
     rename: ['type', 'name'],
     attach: ['type', 'sessionId'],
     observe: ['type', 'sessionId'],
@@ -94,6 +114,10 @@ function validateRequest(m) {
       /[\x00-\x1f\x7f]/.test(m.name))
   )
     throw new Error('Invalid name')
+  if (m.type === 'spawn') {
+    if (m.name !== undefined) validateRequest({ type: 'rename', name: m.name })
+    if (m.argv !== undefined) validateArgv(m.argv)
+  }
   if (m.type === 'spawn' && m.profile !== undefined) validateProfile(m.profile)
   if (
     ['attach', 'observe'].includes(m.type) &&
@@ -212,6 +236,7 @@ module.exports = {
   VERSION,
   MAX_STARTUP_BYTES,
   validateProfile,
+  validateArgv,
   MAX_REQUEST_BYTES,
   MAX_WORKER_FRAME_BYTES,
   MAX_FRAME_BYTES,

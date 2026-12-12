@@ -31,6 +31,8 @@ export type Request =
   | ({
       type: 'spawn'
       profile?: ShellProfile
+      name?: string
+      argv?: string[]
       folder?: string
       scrollback?: number
     } & Grid)

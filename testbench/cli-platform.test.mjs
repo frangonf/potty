@@ -103,6 +103,27 @@ test('independent CLI processes create, discover, attach in a PTY and stop a for
     0,
   )
   assert.equal(JSON.parse(call('list', '--json').stdout)[0].attached, false)
+  const job = call(
+    'run',
+    '--name',
+    'check',
+    '--',
+    '/bin/bash',
+    '--noprofile',
+    '--norc',
+    '-c',
+    '[ "$1" = "a b;test" ] && exit 9',
+    'test',
+    'a b;test',
+  )
+  assert.equal(job.status, 0, job.stderr)
+  const id = job.stdout.trim()
+  assert.equal(call('wait', id).status, 9)
+  const history = call('jobs', '--json')
+  assert.equal(history.status, 0, history.stderr)
+  assert.ok(!history.stdout.includes('a b;test'))
+  assert.equal(JSON.parse(history.stdout).find((j) => j.id === id).exitCode, 9)
+  assert.notEqual(call('ssh', '-oProxyCommand=test').status, 0)
   assert.equal(call('stop', '--yes').status, 0)
   assert.equal((await done)[0], 0)
 })

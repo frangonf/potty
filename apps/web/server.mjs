@@ -94,9 +94,22 @@ export async function serveWeb(manager, { root, profile }) {
         const data = await body(req)
         if (req.url === '/list') {
           validate(data, [])
-          const sessions = (await manager.list()).map(
-            ({ id, name, pid, attached, observers, cols, rows }) => ({
+          const info = await manager.overview()
+          const sessions = info.sessions.map(
+            ({
               id,
+              name,
+              pid,
+              attached,
+              observers,
+              cols,
+              rows,
+              task,
+              started,
+            }) => ({
+              id,
+              task,
+              started,
               name,
               pid,
               attached,
@@ -107,6 +120,7 @@ export async function serveWeb(manager, { root, profile }) {
           )
           return json(200, {
             sessions,
+            history: info.history,
             project: basename(root) || '/',
             mode: profile.mode,
           })
