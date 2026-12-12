@@ -25,7 +25,7 @@
     "package:linux": "sh packaging/linux.sh",
     "package:obsidian": "node apps/obsidian/package.mjs",
     "build:sdk": "node packaging/libraries.mjs",
-    "check:sdk": "pnpm build:sdk && tsc --strict --noEmit --module nodenext --target es2022 packages/react/index.d.mts packages/session/index.d.mts packages/session/guest.d.mts packages/network/index.d.mts",
+    "check:sdk": "pnpm build:sdk && tsc --strict --noEmit --module nodenext --target es2022 packages/react/index.d.mts packages/session/index.d.mts packages/session/guest.d.mts packages/network/index.d.mts packages/network/server.d.mts",
     "bench:sdk": "pnpm build:sdk && node testbench/sdk-smoke.mjs",
     "bench:agent": "node testbench/agent-smoke.mjs",
     "build:workspace": "pnpm build:sdk && node packaging/workspace.mjs",
@@ -35,6 +35,7 @@
   "devDependencies": {
     "prettier": "3.9.10",
     "typescript": "6.0.3",
+    "@types/node": "26.6.12",
     "@types/react": "19.3.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

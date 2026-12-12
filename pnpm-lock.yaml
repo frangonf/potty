@@ -11,6 +11,9 @@ importers:
       '@noble/hashes':
         specifier: 2.5.0
         version: 2.5.0
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
       '@types/react':
         specifier: 19.3.1
         version: 19.3.1
@@ -304,6 +307,9 @@ packages:
     resolution: {integrity: sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==}
     engines: {node: '>= 20.19.0'}
 
+  '@types/node@26.6.12':
+    resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
+
   '@types/react@19.3.1':
     resolution: {integrity: sha512-HNTkBIm8zmHX8LUXX2vtZ/ONzehrV1J3abl2fUIiZ5qxTYRCj/z+rDeFwOltqCLl9lRdUTKWT41OLtYuFV/Arg==}
 
@@ -349,6 +355,9 @@ packages:
     resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}
     engines: {node: '>=14.17'}
     hasBin: true
+
+  undici-types@8.9.0:
+    resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
   unkernel@0.3.0-261211-8c60aa6:
     resolution: {integrity: sha512-jT9F0JIsmmdXmi2217tgIWDaE5HtquEUkrlj8mhFLBdKhTqlXebkZUqVgoavG6YUThvKMOQB9dnZreEOrpn+8g==}
@@ -473,6 +482,10 @@ snapshots:
 
   '@noble/hashes@2.5.0': {}
 
+  '@types/node@26.6.12':
+    dependencies:
+      undici-types: 8.9.0
+
   '@types/react@19.3.1':
     dependencies:
       csstype: 3.2.4
@@ -526,5 +539,7 @@ snapshots:
   scheduler@0.28.0: {}
 
   typescript@6.0.3: {}
+
+  undici-types@8.9.0: {}
 
   unkernel@0.3.0-261211-8c60aa6: {}

@@ -5,6 +5,10 @@
   "type": "module",
   "license": "UNLICENSED",
   "exports": {
+    "./server": {
+      "types": "./server.d.mts",
+      "import": "./server.mjs"
+    },
     ".": {
       "types": "./index.d.mts",
       "import": "./index.mjs"
@@ -13,6 +17,8 @@
   "files": [
     "index.mjs",
     "fetch.mjs",
+    "server.mjs",
+    "server.d.mts",
     "index.d.mts"
   ]
 }
