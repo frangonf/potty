@@ -1,5 +1,7 @@
 import type { Workspace } from './index.mjs'
 export interface GuestOptions {
+  /** Cancel a pending startup. Dispose the workspace once it has started. */
+  signal?: AbortSignal
   assets?: string
   distro?: string
   tools?: Array<{ name: string; url: string; sha256: string }>

@@ -3,9 +3,26 @@ import { mkdirSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { repo } from './portable.mjs'
 const app = join(repo, 'apps/workspace')
-const out = join(repo, 'dist/workspace')
+const netbird = process.argv.includes('--netbird')
+const out = join(repo, netbird ? 'dist/netbird' : 'dist/workspace')
 mkdirSync(out, { recursive: true })
-cpSync(join(app, 'index.html'), join(out, 'index.html'))
+cpSync(
+  join(app, netbird ? 'netbird.html' : 'index.html'),
+  join(out, 'index.html'),
+)
+// Copy the specific files individually so a rebuild can replace the
+// read-only Go runtime from the Nix store.
+if (netbird) {
+  for (const name of [
+    'netbird.mjs',
+    'wasm_exec.mjs',
+    'netbird.wasm',
+    'go-LICENSE',
+    'netbird-LICENSE',
+    'netbird-modules.txt',
+  ])
+    cpSync(join(repo, 'dist/netbird-assets', name), join(out, 'potty', name))
+}
 cpSync(join(repo, 'packages/session/dist/guest'), join(out, 'potty'), {
   recursive: true,
 })
@@ -26,6 +43,7 @@ await build({
   external: ['./config.mjs'],
   bundle: true,
   minify: true,
+  define: { NETBIRD_BUILD: JSON.stringify(netbird) },
   outfile: join(out, 'workspace.mjs'),
 })
 cpSync(join(app, 'config.mjs'), join(out, 'config.mjs'))

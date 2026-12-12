@@ -11,6 +11,10 @@ try the React app with Linux running inside the browser. Use a JSPI-capable
 browser. Reloading discards this guest. Use a host manager for access from
 multiple devices.
 
+For a static Linux terminal on your private network, build the
+[NetBird workspace](docs/netbird.md) with `pnpm build:netbird`. The tab
+runs the peer. Your existing NetBird services handle connectivity.
+
 For browser coding agents, use the [host gateway](docs/react-workspace.md#use-the-host-connection-for-codex)
 to send model requests through the machine running Potty. The
 [network SDK](packages/network/README.md) also supports direct browser

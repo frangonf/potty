@@ -28,6 +28,39 @@ files.set(
   'self.WebSocket=class {constructor(url){console.info("control "+url)} close(){}};\n' +
     files.get('/assets/worker.mjs'),
 )
+const workspace = process.argv.includes('--workspace')
+if (workspace) {
+  for (const name of [
+    'index.html',
+    'workspace.mjs',
+    'config.mjs',
+    'workspace.css',
+    'potty/worker.mjs',
+    'potty/unkernel.wasm',
+    'potty/ghostty.wasm',
+    'potty/netbird.mjs',
+    'potty/netbird.wasm',
+    'potty/wasm_exec.mjs',
+  ]) {
+    const content = readFileSync(join(repo, 'dist/netbird', name))
+    files.set('/demo/' + name, content)
+    if (name.startsWith('potty/'))
+      assert.deepEqual(
+        content,
+        readFileSync(
+          join(
+            repo,
+            'dist',
+            name.startsWith('potty/netbird') || name.endsWith('wasm_exec.mjs')
+              ? 'netbird-assets'
+              : '../packages/session/dist/guest',
+            name.slice(6),
+          ),
+        ),
+      )
+  }
+  files.set('/demo/potty/worker.mjs', files.get('/assets/worker.mjs'))
+}
 const requests = []
 const server = createServer((req, res) => {
   requests.push([req.method, req.url])
@@ -37,7 +70,9 @@ const server = createServer((req, res) => {
     ? 'text/javascript'
     : req.url.endsWith('.wasm')
       ? 'application/wasm'
-      : 'text/html'
+      : req.url.endsWith('.css')
+        ? 'text/css'
+        : 'text/html'
   res.writeHead(200, {
     'Content-Type': type,
     'Content-Security-Policy': "connect-src 'self'",
@@ -120,6 +155,83 @@ try {
     }
   }, netbird)
   assert.deepEqual(results, { http: 0, ping: 0, udp: 0, denied: 0 })
+  if (workspace) {
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const key = page.getByLabel('One-off setup key')
+    const join = async () => {
+      await page.getByLabel('Management URL').fill(netbird.managementURL)
+      await key.fill(netbird.setupKey)
+      await button('Join network').click()
+    }
+    const display = (text) =>
+      page
+        .locator('pre')
+        .filter({ hasText: text })
+        .waitFor({ state: 'attached' })
+    await page.route('http://insecure.invalid/**', (route) => {
+      const path = new URL(route.request().url()).pathname
+      const body = files.get(path)
+      return body
+        ? route.fulfill({
+            body,
+            contentType: path.endsWith('mjs')
+              ? 'text/javascript'
+              : path.endsWith('.css')
+                ? 'text/css'
+                : 'text/html',
+          })
+        : route.abort()
+    })
+    await page.goto('http://insecure.invalid/demo/index.html')
+    await page.getByText(/HTTPS or localhost/).waitFor()
+    assert.equal(await key.count(), 0)
+    await page.goto(origin + '/demo/index.html')
+    await key.waitFor()
+    assert.equal(await key.getAttribute('type'), 'password')
+    assert.ok(!requests.some(([, path]) => path.startsWith('/demo/potty/')))
+    const control = page.waitForEvent('console', {
+      predicate: (m) => m.text().startsWith('control '),
+    })
+    await join()
+    assert.match(
+      (await control).text(),
+      /^control wss:\/\/control\.invalid(:443)?\/ws-proxy\/management$/,
+    )
+    assert.equal(await key.inputValue(), '')
+    await button('Cancel').click()
+    await button('Join network').waitFor()
+    for (const name of ['netbird.mjs', 'netbird.wasm', 'wasm_exec.mjs'])
+      files.set('/demo/potty/' + name, files.get('/fixture/' + name))
+    await page.reload()
+    await join()
+    await display('potty$')
+    await page.locator('textarea').focus()
+    await page.keyboard.type(
+      'busybox wget -q -O - http://shell.potty.test:8080/',
+      { delay: 10 },
+    )
+    await page.keyboard.press('Enter')
+    await display('private-net-ok')
+    await button('＋ New shell').click()
+    await page.locator('nav button').nth(1).waitFor()
+    page.once('dialog', (d) => d.accept())
+    await button('Disconnect').click()
+    await key.waitFor()
+    assert.equal(await key.inputValue(), '')
+    assert.deepEqual(
+      await page.evaluate(() => [localStorage.length, sessionStorage.length]),
+      [0, 0],
+    )
+    const offset = requests.length
+    await button('Start offline').click()
+    await display('potty$')
+    assert.ok(
+      !requests.slice(offset).some(([, url]) => url.includes('netbird')),
+    )
+    console.log(
+      'NetBird static subpath, secure entry, cancellation, private HTTP, two shells, disconnect and offline boot passed',
+    )
+  }
   assert.ok(!JSON.stringify([requests, logs]).includes(netbird.setupKey))
   assert.ok(
     requests.every(([method, path]) => method === 'GET' && files.has(path)),

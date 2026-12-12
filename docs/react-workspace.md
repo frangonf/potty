@@ -35,6 +35,10 @@ Changing the backend selects a different session list. A browser-owned
 guest cannot migrate its running processes into an Obsidian sidecar.
 To move between devices, start the work on a shared execution host.
 
+The [static NetBird build](netbird.md) can join a private network from a browser
+guest. It uses the same workspace and session API. A peer can reach remote
+services during the tab's lifetime. The remote service owns any persistent work.
+
 ## Use the private packages
 
 Build the matching pair of archives from the repo. Use an absolute output

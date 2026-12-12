@@ -67,3 +67,39 @@ dialog p {
     padding: 7px;
   }
 }
+.enrollment {
+  overflow: auto;
+  background: radial-gradient(ellipse at top, #172b30, var(--base) 65%);
+}
+.enrollment > div {
+  padding: clamp(18px, 5vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+}
+.brand {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-weight: 600;
+}
+.brand > span:nth-child(2),
+.enrollment small {
+  color: var(--dim);
+}
+.enrollment h1 {
+  margin-bottom: 0;
+  letter-spacing: -0.02em;
+}
+.enrollment input {
+  background: var(--base);
+  padding: 11px;
+}
+.enrollment button {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px;
+}
+.enrollment [role='status']:empty {
+  margin: 0;
+}

@@ -3,10 +3,11 @@ import { createRoot } from 'react-dom/client'
 import { PottyPanel, useSessions } from '@potty/react'
 import { createGuest } from '@potty/session/guest'
 import { hostWorkspace } from '@potty/session'
+import { NetbirdWorkspace } from './netbird.jsx'
 import * as config from './config.mjs'
 const { guestOptions, tools, pairing = false } = config
 
-function Dashboard({ workspace, host, initial, leave }) {
+function Dashboard({ workspace, host, initial, leave, privateNetwork }) {
   const { sessions, error, history = [], project } = useSessions(workspace, 800)
   const [selected, select] = useState(initial)
   const [message, status] = useState('')
@@ -60,15 +61,21 @@ function Dashboard({ workspace, host, initial, leave }) {
         <span id="project">{project || 'Loading'}</span>
         <span className="spacer" />
         <span id="mode">
-          {host
-            ? 'Connected host'
-            : guestOptions.internet
-              ? 'Alpine · host network'
-              : 'Browser guest'}
+          {privateNetwork
+            ? 'Linux · NetBird'
+            : host
+              ? 'Connected host'
+              : guestOptions.internet
+                ? 'Alpine · host network'
+                : 'Browser guest'}
         </span>
-        {isSecureContext && (
+        {(isSecureContext || NETBIRD_BUILD) && (
           <button onClick={leave}>
-            {host ? 'Disconnect' : 'Change backend'}
+            {host || privateNetwork
+              ? 'Disconnect'
+              : NETBIRD_BUILD
+                ? 'Close guest'
+                : 'Change backend'}
           </button>
         )}
         <button disabled={full} onClick={() => launch.current.showModal()}>
@@ -117,6 +124,15 @@ function Dashboard({ workspace, host, initial, leave }) {
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+          {privateNetwork && (
+            <div className="hint">
+              <strong>NetBird · Private IPv4</strong>
+              <p>
+                Use a peer’s full DNS name or private address. Try{' '}
+                <code>ping -c 2 peer.example</code> with your peer name.
+              </p>
             </div>
           )}
           {!host && guestOptions.internet && (
@@ -352,4 +368,6 @@ function App() {
     </div>
   )
 }
-createRoot(document.getElementById('root')).render(<App />)
+createRoot(document.getElementById('root')).render(
+  NETBIRD_BUILD ? <NetbirdWorkspace Dashboard={Dashboard} /> : <App />,
+)

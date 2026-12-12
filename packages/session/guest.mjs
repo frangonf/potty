@@ -4,6 +4,8 @@ import { guestOptions } from './options.mjs'
 // A dedicated module worker owns the guest, PTYs, VT parsing and all screen state.
 export async function createGuest(options) {
   const config = guestOptions(options, location.origin)
+  const signal = options?.signal
+  signal?.throwIfAborted()
   const worker = new Worker(new URL('worker.mjs', config.assets), {
     type: 'module',
   })
@@ -56,6 +58,8 @@ export async function createGuest(options) {
       }
     })
   }
+  const cancel = () => stop(Error('Guest startup cancelled'))
+  signal?.addEventListener('abort', cancel, { once: true })
   const timer = setTimeout(
     () => stop(Error('Guest startup timed out')),
     config.tools.length || config.netbird ? 180000 : 60000,
@@ -70,6 +74,7 @@ export async function createGuest(options) {
     throw e
   } finally {
     clearTimeout(timer)
+    signal?.removeEventListener('abort', cancel)
   }
   return sessions({
     list: () => rpc('list'),
