@@ -34,9 +34,9 @@ for (const kind of ['assets', 'fixture']) {
 // Capture the first control-plane dial from the real Go client. Stub the
 // WebSocket constructor before importing anything and forbid external I/O.
 files.set(
-  '/assets/worker.mjs',
+  '/assets/netbird-worker.mjs',
   'self.WebSocket=class {constructor(url){console.info("control "+url)} close(){}};\n' +
-    files.get('/assets/worker.mjs'),
+    files.get('/assets/netbird-worker.mjs'),
 )
 const workspace = process.argv.includes('--workspace')
 if (workspace) {
@@ -70,7 +70,10 @@ if (workspace) {
         ),
       )
   }
-  files.set('/demo/potty/worker.mjs', files.get('/assets/worker.mjs'))
+  files.set(
+    '/demo/potty/netbird-worker.mjs',
+    files.get('/assets/netbird-worker.mjs'),
+  )
 }
 const requests = []
 const server = createServer((req, res) => {
@@ -266,7 +269,12 @@ try {
     assert.equal(await key.inputValue(), '')
     await button('Cancel').click()
     await button('Join network').waitFor()
-    for (const name of ['netbird.mjs', 'netbird.wasm', 'wasm_exec.mjs'])
+    for (const name of [
+      'netbird.mjs',
+      'netbird-worker.mjs',
+      'netbird.wasm',
+      'wasm_exec.mjs',
+    ])
       files.set('/demo/potty/' + name, files.get('/fixture/' + name))
     await page.reload()
     await joinNetwork()

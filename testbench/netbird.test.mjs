@@ -1,7 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { guestOptions } from '../packages/session/options.mjs'
-import { netbirdBackend } from '../packages/session/netbird.mjs'
+import { netbirdBackend as adapt } from '../packages/unkernel-netbird/index.mjs'
+import { bindPeer } from '../packages/netbird/network.mjs'
+function netbirdBackend(raw, exitNode) {
+  return adapt(bindPeer(raw, exitNode), { owned: true })
+}
 
 const origin = 'https://potty.test'
 const setupKey = '00000000-0000-4000-8000-000000000000'
@@ -89,6 +93,36 @@ test('NetBird only sends private IPv4 to its peer and resolves exact peer names'
   net.close()
   assert.throws(() => net.connect(addr, {}))
   assert.equal(await net.ping(addr.host, 500), false)
+})
+
+test('closing a borrowed backend releases only that guest', async () => {
+  const counts = { dial: 0, close: 0, stop: 0 }
+  const peer = bindPeer({
+    async dial() {
+      counts.dial++
+      return {
+        read: async () => null,
+        close() {
+          counts.close++
+        },
+      }
+    },
+    async stop() {
+      counts.stop++
+    },
+  })
+  const a = adapt(peer),
+    b = adapt(peer)
+  a.udp(addr, { onClose() {} })
+  await tick()
+  await a.close()
+  assert.throws(() => a.udp(addr, {}))
+  b.udp(addr, { onClose() {} })
+  await tick()
+  await b.close()
+  assert.deepEqual(counts, { dial: 2, close: 2, stop: 0 })
+  await peer.close()
+  assert.equal(counts.stop, 1)
 })
 
 test('NetBird TCP preserves write order, drain, pause, FIN and final data', async () => {
@@ -343,7 +377,7 @@ test('Only an active NetBird default route can carry public traffic and DNS', as
   const dest = { host: '203.0.113.42', port: 443 }
   assert.equal((await net.status()).exitNode.ip, null)
   assert.equal(await net.ping(dest.host, 500), false)
-  await assert.rejects(net.lookup('public.example'), { code: 'ENOTFOUND' })
+  await assert.rejects(net.lookup('public.example'), { code: 'NO_ROUTE' })
   const errors = []
   const events = { onClose: (error) => errors.push(error.message) }
   net.connect(dest, events)
@@ -401,7 +435,7 @@ test('Only an active NetBird default route can carry public traffic and DNS', as
   exitIP = ''
   assert.equal((await net.status()).exitNode.ip, null)
   assert.equal(await net.ping(dest.host, 500), false)
-  await assert.rejects(net.lookup('public.example'), { code: 'ENOTFOUND' })
+  await assert.rejects(net.lookup('public.example'), { code: 'NO_ROUTE' })
   assert.equal(calls.length, 5)
   net.close()
 })

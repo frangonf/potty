@@ -40,5 +40,6 @@ export interface NetbirdStatus {
 export interface GuestWorkspace extends Workspace {
   /** Present for NetBird guests. Reports the latest guest ping without sending another. */
   netbirdStatus?(): Promise<NetbirdStatus>
+  onNetbirdStatus?(listener: (status: NetbirdStatus) => void): () => void
 }
 export function createGuest(options?: GuestOptions): Promise<GuestWorkspace>

@@ -35,31 +35,18 @@ function guidance({ management, signal, synced, peers, ping, exitNode }) {
 function usePeerStatus(workspace) {
   const [status, setStatus] = useState()
   useEffect(() => {
-    if (!workspace) {
-      setStatus(undefined)
-      return
+    setStatus(undefined)
+    if (!workspace) return
+    let unsubscribe
+    function update() {
+      unsubscribe?.()
+      if (!document.hidden) unsubscribe = workspace.onNetbirdStatus(setStatus)
     }
-    let closed = false,
-      timer
-    async function refresh() {
-      if (document.hidden) {
-        timer = setTimeout(refresh, 5000)
-        return
-      }
-      let next
-      try {
-        next = await workspace.netbirdStatus()
-      } catch {
-        next = null
-      }
-      if (closed) return
-      setStatus(next)
-      timer = setTimeout(refresh, 5000)
-    }
-    void refresh()
+    document.addEventListener('visibilitychange', update)
+    update()
     return () => {
-      closed = true
-      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', update)
+      unsubscribe?.()
     }
   }, [workspace])
   return status

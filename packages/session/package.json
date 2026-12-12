@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "license": "UNLICENSED",
+  "devDependencies": {
+    "@potty/netbird": "workspace:*",
+    "@potty/unkernel-netbird": "workspace:*"
+  },
   "exports": {
     ".": {
       "types": "./index.d.mts",

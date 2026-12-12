@@ -119,8 +119,9 @@ async function boot({
     pasteText,
   })
   if (typeof distro === 'object') distro = await verifiedImage(distro)
+  if (netbird) vpn = await joinNetbird(assets, netbird)
   const net = netbird
-    ? await joinNetbird(assets, netbird)
+    ? vpn.backend
     : internet
       ? policyBackend(
           internetBackend(internet.hosts),
@@ -134,7 +135,6 @@ async function boot({
             connectByName: true,
           })
         : undefined
-  if (netbird) networkStatus = net.status
   const vm = await createKernel({
     kernel: new URL('unkernel.wasm', assets).href,
     // Already inside Potty’s worker. A policy callback cannot cross a second worker boundary.
@@ -165,14 +165,26 @@ async function boot({
   })
 }
 
-let provider, networkStatus
+let provider, vpn, unsubscribe
 const peers = new Map()
 async function handle({ method, key, payload }) {
   if (method === 'boot') {
     provider = await boot(payload)
     return
   }
-  if (method === 'netbirdStatus' && networkStatus) return networkStatus()
+  if (method === 'dispose') {
+    unsubscribe?.()
+    await Promise.allSettled([provider?.dispose(), vpn?.backend.close()])
+    return
+  }
+  if (method === 'netbirdStatus' && vpn) return vpn.peer.status()
+  if (method === 'observeNetbird' && vpn) {
+    unsubscribe?.()
+    unsubscribe = payload
+      ? vpn.peer.onStatus((networkStatus) => postMessage({ networkStatus }))
+      : undefined
+    return
+  }
   if (method === 'list') return provider.list()
   if (method === 'open') {
     const peer = { busy: false, latest: null }

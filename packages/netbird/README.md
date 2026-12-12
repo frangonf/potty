@@ -40,6 +40,8 @@ datagram. A failed operation exposes a stable `NetbirdError.code`.
 Calls use the private overlay by default. Exit access requires explicit
 configuration. Never run untrusted scripts on the client origin.
 
+See [the Unkernel adapter](../unkernel-netbird/README.md) for standalone guest networking.
+
 ## Embed
 
 In the repo's devenv shell, run `pnpm build:sdk` and
@@ -101,8 +103,8 @@ The built-in base image's BusyBox wget cannot validate TLS certificates.
 `exitNode` is absent in private mode. In exit mode, `exitNode.ip` is the
 selected peer's overlay address or `null` while waiting for the default
 route. This describes route availability. Verify actual egress separately.
-The adapter shares status probes for up to two seconds between new public
-operations. NetBird enforces its current WireGuard routes on each packet,
+The client rechecks status on each new public operation.
+NetBird enforces its current WireGuard routes on each packet,
 including more specific routes. The resolver uses the embedded peer's
 UDP and TCP sockets. Only IPv4 answers are used. Public DNS requests
 can disclose queried names to the resolver and exit.

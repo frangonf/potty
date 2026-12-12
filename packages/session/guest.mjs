@@ -14,9 +14,11 @@ export async function createGuest(options) {
     failure
   const pending = new Map(),
     listeners = new Map()
+  const subscriptions = new Set()
   function stop(error) {
     if (failure) return
     failure = error
+    subscriptions.clear()
     worker.terminate()
     for (const p of pending.values()) p.reject(error)
     pending.clear()
@@ -27,7 +29,17 @@ export async function createGuest(options) {
   worker.onerror = (e) =>
     stop(Error(e.message || 'Could not load Potty worker'))
   worker.onmessageerror = () => stop(Error('Invalid worker message'))
-  worker.onmessage = ({ data: { request, value, error, key, event } }) => {
+  worker.onmessage = ({
+    data: { request, value, error, key, event, networkStatus },
+  }) => {
+    if (networkStatus !== undefined) {
+      for (const listener of subscriptions) {
+        try {
+          listener(networkStatus)
+        } catch {}
+      }
+      return
+    }
     if (event) {
       const receive = listeners.get(key)
       if (event.type === 'error' || event.type === 'exit') listeners.delete(key)
@@ -119,10 +131,30 @@ export async function createGuest(options) {
         },
       }
     },
-    dispose() {
-      stop(Error('Guest closed'))
+    async dispose() {
+      const error = Error('Guest closed')
+      const timer = setTimeout(() => stop(error), 4500)
+      try {
+        await rpc('dispose')
+      } catch {
+      } finally {
+        clearTimeout(timer)
+        stop(error)
+      }
     },
   })
-  if (hasNetbird) workspace.netbirdStatus = () => rpc('netbirdStatus')
+  if (hasNetbird) {
+    workspace.netbirdStatus = () => rpc('netbirdStatus')
+    workspace.onNetbirdStatus = (listener) => {
+      if (failure) throw failure
+      subscriptions.add(listener)
+      if (subscriptions.size === 1)
+        void rpc('observeNetbird', 0, true).catch(() => {})
+      return () => {
+        if (subscriptions.delete(listener) && subscriptions.size === 0)
+          void rpc('observeNetbird', 0, false).catch(() => {})
+      }
+    }
+  }
   return workspace
 }
