@@ -27,7 +27,6 @@ const REQUIRED = [
   'runtime/LICENSE',
   'node_modules/@lydell/node-pty',
   'node_modules/@gkoreli/ghostty-vt-js',
-  'node_modules/@coder/libghostty-vt-node',
 ]
 
 function inspect(source, path = source) {
@@ -38,7 +37,11 @@ function inspect(source, path = source) {
       isAbsolute(readlinkSync(path)) ||
       !['runtime', 'node_modules'].some((name) => {
         const root = join(source, name)
-        return destination === root || destination.startsWith(root + sep)
+        const immediate = join(dirname(path), readlinkSync(path))
+        return (
+          (immediate === root || immediate.startsWith(root + sep)) &&
+          (destination === root || destination.startsWith(root + sep))
+        )
       })
     )
       throw new Error(
@@ -93,6 +96,29 @@ export function packageObsidian(
     }
   }
 
+  const dependencies = JSON.parse(
+    readFileSync(join(repo, 'packages/sidecar/package.json'), 'utf8'),
+  ).dependencies
+  const pty = '@lydell/node-pty'
+  const native = pty + '-' + process.platform + '-' + process.arch
+  const wrapper = '@gkoreli/ghostty-vt-js'
+  const modules = join(source, 'node_modules')
+  const sources = [
+    [pty, realpathSync(join(modules, pty))],
+    [wrapper, realpathSync(join(modules, wrapper))],
+  ]
+  sources.push([
+    native,
+    realpathSync(sources[0][1] + '-' + process.platform + '-' + process.arch),
+  ])
+  for (const [name, dir] of sources) {
+    const info = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+    if (
+      info.name !== name ||
+      info.version !== dependencies[name === native ? pty : name]
+    )
+      throw new Error('Unexpected package version for ' + name)
+  }
   const bytes = wasm && readFileSync(wasm)
   if (
     bytes &&
@@ -103,22 +129,26 @@ export function packageObsidian(
   mkdirSync(target, { mode: 0o755 })
   const plugin = join(target, 'potty')
   mkdirSync(join(plugin, 'bundle'), { recursive: true, mode: 0o755 })
-  for (const name of ['runtime', 'node_modules'])
-    cpSync(join(source, name), join(plugin, 'bundle', name), {
+  // The trusted deploy also contains probe-only dependencies and pnpm's
+  // machine-specific paths. Copy only the exact, self-contained runtime packages.
+  mkdirSync(join(plugin, 'bundle/runtime'))
+  for (const name of ['runtime/node', 'runtime/LICENSE'])
+    cpSync(join(source, name), join(plugin, 'bundle', name))
+  for (const [name, dir] of sources) {
+    const dest = join(plugin, 'bundle/node_modules', name)
+    mkdirSync(dirname(dest), { recursive: true })
+    cpSync(dir, dest, {
       recursive: true,
-      verbatimSymlinks: true,
+      filter: (file) => {
+        if (lstatSync(file).isSymbolicLink())
+          throw new Error('Unexpected nested dependency symlink')
+        return true
+      },
     })
+  }
   if (bytes) {
     mkdirSync(join(plugin, 'bundle/sidecar'))
     writeFileSync(join(plugin, 'bundle/sidecar/ghostty-vt.wasm'), bytes)
-  }
-  // A link can resolve in the source through a directory that is not copied.
-  try {
-    inspect(join(plugin, 'bundle'))
-  } catch (error) {
-    throw new Error('Bundle symlink is invalid after packaging', {
-      cause: error,
-    })
   }
   for (const [from, to] of PLUGIN_FILES) {
     mkdirSync(join(plugin, to, '..'), { recursive: true })
@@ -134,7 +164,7 @@ export function packageObsidian(
         version,
         minAppVersion: '1.15.0',
         description:
-          'Prototype local terminal with a Ghostty-based engine. Not a finished product.',
+          'Local terminal tabs with a Ghostty engine and detachable shell sessions. Private evaluation build.',
         author: 'Fran',
         isDesktopOnly: true,
       },
@@ -144,31 +174,20 @@ export function packageObsidian(
   )
   writeFileSync(
     join(target, 'INSTALL.md'),
-    `# Potty Terminal ${version} (prototype)
+    `# Potty Terminal ${version} (private candidate)
 
-The native stack has been tested only on macOS arm64 with Obsidian 1.15.0.
-This package still needs live installation and visual acceptance. Not a finished product.
-Use a synthetic test vault, not your real notes.
+Built for ${process.platform} ${process.arch}. Desktop acceptance is pending.
+Use only the approved synthetic vault. The previous macOS arm64 diagnostic ran on Obsidian 1.15.0.
 
-1. Verify the files with \`shasum -a 256 -c SHA256SUMS\` from this folder.
-2. Copy the entire \`potty\` folder to \`<synthetic-vault>/.obsidian/plugins/potty\`.
-   Preserve relative symlinks and executable permissions. Do not copy only main.js.
-   If replacing an installed version, disable only that test-vault plugin first;
-   its existing shells will end. Keep a backup outside the plugins directory.
-3. In Obsidian: Settings → Community plugins → reload the list, then enable **Potty Terminal**.
-4. Select **Clean environment** in Potty Terminal settings before opening a terminal
-   if you do not want your normal startup files loaded.
-5. Run **Potty Terminal: Open Potty terminal** from the command palette.
+1. Verify the archive checksum before extraction and run \`shasum -a 256 -c SHA256SUMS\` from this folder.
+2. Before replacing a build, exit all test shells and stop the sidecar with the matching plugin. Disable that plugin and back up the old folder outside the plugins directory.
+3. Copy the complete \`potty\` folder into \`<synthetic-vault>/.obsidian/plugins/potty\`, preserving executable permissions.
+4. Reload the community plugin list and enable Potty Terminal. Select **Clean environment** before opening a shell for synthetic tests. Leave session lifetime on **foreground**.
+5. Run **Open Potty terminal**. Try a second tab, Shift-drag to select and the copy command. Closing a pane detaches. Use **Switch terminal session** to return or **Stop sidecar** to end all shells.
 
-The default **User shell** loads your normal shell startup files and can save history.
-State is kept in \`$XDG_STATE_HOME/potty\` or \`~/.local/state/potty\`, outside the vault.
-Neither shell mode is a filesystem sandbox. Both have your account's permissions.
-
-Closing a pane detaches; reopening it should attach to the same shell.
-Run \`exit\` to end that shell. Disabling the plugin stops its manager and sessions.
-App-restart persistence is not implemented. Do not use valuable long-running jobs.
-Scrollback, selection/copy, paste, mouse reporting, terminal replies, and mode-aware
-input remain incomplete. Full-screen apps and coding agents are not accepted yet.
+The default user shell loads startup files and may save history. Both modes have your account permissions.
+State lives under \`$XDG_STATE_HOME/potty\` or \`~/.local/state/potty\`. The experimental persistent option keeps the launch environment and shells alive after quitting. Only test it on an isolated guest or test machine.
+Do not use valuable long-running jobs. Manual compatibility and redistribution review remain open.
 
 Node's complete LICENSE is in \`potty/bundle/runtime/LICENSE\`.
 Dependency license files remain in \`potty/bundle/node_modules\`.

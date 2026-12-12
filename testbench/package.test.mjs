@@ -30,6 +30,10 @@ function bundle(t) {
     'probes',
     'node_modules/.pnpm/pty/node_modules/@lydell/node-pty',
     'node_modules/@lydell',
+    'node_modules/.pnpm/pty/node_modules/@lydell/node-pty-' +
+      process.platform +
+      '-' +
+      process.arch,
     'node_modules/@gkoreli/ghostty-vt-js',
     'node_modules/@coder/libghostty-vt-node',
   ])
@@ -44,7 +48,21 @@ function bundle(t) {
       source,
       'node_modules/.pnpm/pty/node_modules/@lydell/node-pty/package.json',
     ),
-    '{}',
+    JSON.stringify({ name: '@lydell/node-pty', version: '1.2.0-beta.18' }),
+  )
+  const platform = '@lydell/node-pty-' + process.platform + '-' + process.arch
+  writeFileSync(
+    join(
+      source,
+      'node_modules/.pnpm/pty/node_modules',
+      platform,
+      'package.json',
+    ),
+    JSON.stringify({ name: platform, version: '1.2.0-beta.18' }),
+  )
+  writeFileSync(
+    join(source, 'node_modules/@gkoreli/ghostty-vt-js/package.json'),
+    JSON.stringify({ name: '@gkoreli/ghostty-vt-js', version: '1.8.1' }),
   )
   symlinkSync(
     '../.pnpm/pty/node_modules/@lydell/node-pty',
@@ -89,13 +107,15 @@ test('packages a standalone potty plugin with checksums and no test probes', (t)
     lstatSync(
       join(plugin, 'bundle/node_modules/@lydell/node-pty'),
     ).isSymbolicLink(),
-    true,
+    false,
   )
   assert.ok(
     existsSync(
       join(plugin, 'bundle/node_modules/@lydell/node-pty/package.json'),
     ),
   )
+  for (const name of ['@coder', '@potty', '.pnpm'])
+    assert.equal(existsSync(join(plugin, 'bundle/node_modules', name)), false)
   assert.equal(existsSync(join(plugin, 'bundle/probes')), false)
   assert.equal(existsSync(join(plugin, 'diagnostic.cjs')), false)
   assert.equal(existsSync(join(plugin, 'product-entry.cjs')), false)
@@ -180,10 +200,10 @@ test('packaging refuses existing output, incomplete bundles, and escaping symlin
     () => packageObsidian(b.source, join(b.source, 'inside')),
     /overlap/,
   )
-  rmSync(join(b.source, 'node_modules/@coder'), { recursive: true })
+  rmSync(join(b.source, 'node_modules/@gkoreli'), { recursive: true })
   assert.throws(
     () => packageObsidian(b.source, join(b.root, 'r2')),
-    /libghostty-vt-node/,
+    /ghostty-vt-js/,
   )
   const c = bundle(t)
   symlinkSync('/etc/hosts', join(c.source, 'node_modules/escape'))
@@ -222,4 +242,20 @@ test('preflight rejects unusable runtimes, licenses and package roots before cre
     assert.throws(() => packageObsidian(source, output), /runtime|node_modules/)
     assert.equal(existsSync(output), false)
   }
+})
+
+test('release preflight refuses a substituted engine or mismatched runtime dependency', (t) => {
+  const b = bundle(t)
+  const out = join(b.root, 'release')
+  assert.throws(
+    () =>
+      packageObsidian(b.source, out, { wasm: join(b.source, 'runtime/node') }),
+    /checksum/,
+  )
+  writeFileSync(
+    join(b.source, 'node_modules/@gkoreli/ghostty-vt-js/package.json'),
+    '{}',
+  )
+  assert.throws(() => packageObsidian(b.source, out), /version/)
+  assert.equal(existsSync(out), false)
 })

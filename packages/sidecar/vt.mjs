@@ -80,7 +80,7 @@ function snapshot(term) {
     rows,
     cursorRow: cursor.y,
     cursorCol: cursor.x,
-    cursorVisible: cursor.visible,
+    cursorVisible: cursor.hasValue && cursor.visible,
     mouseTracking: term.hasMouseTracking(),
     isAltScreen: term.isAlternateScreen(),
     visibleLines,

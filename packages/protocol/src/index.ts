@@ -1,2 +1,74 @@
-// Reserved entry point. Terminal behavior has not been implemented.
-export {}
+import wire from '../wire.cjs'
+
+export const { VERSION, MAX_FRAME_BYTES, MAX_REQUEST_BYTES, lineReader } = wire
+
+export type Grid = { cols: number; rows: number }
+export type ShellProfile =
+  { mode: 'clean' } | { mode: 'user'; executable?: string }
+export type TerminalInput =
+  | {
+      type: 'key'
+      code: string
+      action: 'press' | 'repeat' | 'release'
+      mods: number
+      text?: string
+    }
+  | {
+      type: 'mouse'
+      action: 'press' | 'release' | 'motion'
+      button: 'left' | 'middle' | 'right' | 'none' | 'up' | 'down'
+      x: number
+      y: number
+      mods: number
+    }
+  | { type: 'input' | 'paste'; text: string }
+  | { type: 'scroll'; delta: number }
+  | { type: 'focus'; focused: boolean }
+  | ({ type: 'resize' } & Grid)
+export type Request =
+  | TerminalInput
+  | { type: 'hello'; version: number; vault: string; runId: string }
+  | ({
+      type: 'spawn'
+      profile?: ShellProfile
+      folder?: string
+      scrollback?: number
+    } & Grid)
+  | { type: 'attach'; sessionId: string }
+  | { type: 'rename'; name: string }
+  | { type: 'list' | 'detach' | 'kill' | 'shutdown' }
+export type Cell = {
+  row: number
+  col: number
+  width: 0 | 1 | 2
+  text: string
+  foreground?: string
+  background?: string
+} & Partial<
+  Record<
+    | 'bold'
+    | 'italic'
+    | 'underline'
+    | 'strikethrough'
+    | 'inverse'
+    | 'invisible'
+    | 'faint',
+    boolean
+  >
+>
+export type Snapshot = Grid & {
+  cursorVisible: boolean
+  cursorRow: number
+  cursorCol: number
+  isAltScreen: boolean
+  mouseTracking?: boolean
+  cells: Cell[]
+  visibleLines: { row: number; text: string }[]
+}
+
+export function validateRequest(value: unknown): asserts value is Request {
+  wire.validateRequest(value)
+}
+export function validateSnapshot(value: unknown): asserts value is Snapshot {
+  wire.validateSnapshot(value)
+}

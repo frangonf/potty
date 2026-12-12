@@ -1,4 +1,4 @@
-// Development session: one private pipe pair owns one shell. No persistence.
+// The manager owns this private pipe pair for the lifetime of one shell.
 import { createRequire } from 'node:module'
 import { createShellLaunch } from './shell.mjs'
 import context from './context.cjs'
@@ -16,6 +16,7 @@ export function runSession(createTerminal) {
     frameTimer,
     killTimer,
     stopped = false,
+    scrolled = false,
     lastFrame = 0,
     dirty = false,
     blocked = false
@@ -148,13 +149,21 @@ export function runSession(createTerminal) {
     }
     if (m?.type === 'close') return close()
     wire.validateRequest(m)
-    if (['input', 'paste', 'key'].includes(m.type)) terminal.bottom?.()
+    if (
+      ['input', 'paste', 'key'].includes(m.type) &&
+      m.action !== 'release' &&
+      scrolled
+    ) {
+      terminal.bottom?.()
+      scrolled = false
+      schedule()
+    }
     if (m.type === 'input') pty.write(m.text)
     else if (m.type === 'key') {
       const bytes = terminal.encodeKey(m.code, m.mods, m.text, m.action)
       if (bytes.length) pty.write(bytes)
     } else if (m.type === 'paste') {
-      if (terminal.paste(m.text) === 'refused')
+      if (terminal.paste(m.text) === 'refused' && !blocked)
         send({
           type: 'notice',
           message:
@@ -176,6 +185,7 @@ export function runSession(createTerminal) {
       })
       if (bytes.length) pty.write(bytes)
     } else if (m.type === 'scroll') {
+      scrolled = true
       terminal.scroll(m.delta)
       schedule()
     } else if (m.type === 'resize') {

@@ -53,3 +53,37 @@ test('semantic keys, focus and scroll use the live terminal modes', (t) => {
   term.bottom()
   assert.equal(term.snapshot().visibleLines[3].text, 'last')
 })
+
+test('scrolling off the cursor hides it and returning restores it', (t) => {
+  const term = createTerminal({ cols: 40, rows: 4, scrollbackLimit: 100 })
+  t.after(() => term.dispose())
+  term.feed('line\r\n'.repeat(20) + 'ready')
+  term.scroll(-12)
+  assert.equal(term.snapshot().cursorVisible, false)
+  term.bottom()
+  assert.equal(term.snapshot().cursorVisible, true)
+})
+
+test('full-screen redraw, synchronized progress and mouse drag preserve the prompt', (t) => {
+  const term = createTerminal({ cols: 80, rows: 24, scrollbackLimit: 100 })
+  t.after(() => term.dispose())
+  term.feed('prompt> \x1b[?1049h\x1b[?1002h\x1b[?1006h\x1b[?2026h\x1b[2J\x1b[H')
+  for (let n = 0; n < 100; n++)
+    term.feed(Buffer.from('\r\x1b[Ktask ' + n + ' · 界'))
+  term.feed('\x1b[?2026l')
+  assert.equal(term.snapshot().visibleLines[0].text, 'task 99 · 界')
+  const geometry = {
+    screenWidth: 80,
+    screenHeight: 24,
+    cellWidth: 1,
+    cellHeight: 1,
+  }
+  const move = (button) =>
+    term
+      .encodeMouse({ x: 4, y: 2, action: 'motion', button }, { geometry })
+      .toString()
+  assert.equal(move('none'), '')
+  assert.equal(move('left'), '\x1b[<32;5;3M')
+  term.feed('\x1b[?1002l\x1b[?1006l\x1b[?1049l')
+  assert.equal(term.snapshot().visibleLines[0].text, 'prompt>')
+})

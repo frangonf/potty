@@ -458,6 +458,10 @@ function createSessionManager(
           validateSnapshot(m.snapshot)
         }
         onMessage(m)
+        if (m.type === 'exit') {
+          finishing = true
+          socket.end()
+        }
       } else throw new Error('Invalid sidecar message')
     })
     socket.on('connect', () =>

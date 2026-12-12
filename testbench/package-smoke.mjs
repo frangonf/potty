@@ -17,6 +17,9 @@ import { packageObsidian } from '../apps/obsidian/package.mjs'
 import { createFixture } from './fixture.mjs'
 import { canvasHarness } from './canvas.mjs'
 
+const tmux = process.env.POTTY_TMUX
+if (tmux && !/^\/[a-zA-Z0-9._+/-]+\/tmux$/.test(tmux))
+  throw new Error('Expected an absolute tmux path')
 const bundle = process.argv[2]
 if (process.argv.length !== 3 || !isAbsolute(bundle))
   throw new Error('Usage: pnpm bench:package /absolute/trusted-bundle')
@@ -62,6 +65,7 @@ try {
       resized: [91, 23],
       reattached: true,
       independentTabs: true,
+      tmux: !!tmux,
       cleanup: true,
     }),
   )
@@ -191,6 +195,28 @@ async function exercise(vault, dir, directory) {
     await waitFor('resize', (f) => f.cols === 91 && f.rows === 23)
     enter('stty size')
     await waitFor('resized PTY', hasLine('23 91'))
+    if (tmux) {
+      // A single foreground session with a private socket, no config, and a
+      // deadline inside the pane so failed assertions cannot leave it alive.
+      enter(
+        tmux +
+          ' -S "$TMPDIR/smoke.sock" -f /dev/null new-session /bin/bash --noprofile --norc -c ' +
+          '\'printf "\\\\nTMUX_READY\\\\n"; read -t 10 value; printf "\\\\nGOT:%s\\\\n" "$value"; sleep 1\'' +
+          '; printf "\\nTMUX_DONE\\n"',
+      )
+      await waitFor(
+        'tmux screen',
+        (f) => f.isAltScreen && hasLine('TMUX_READY')(f),
+      )
+      enter('potty')
+      await waitFor('tmux input', hasLine('GOT:potty'))
+      await waitFor(
+        'tmux exit',
+        (f) => !f.isAltScreen && hasLine('TMUX_DONE')(f),
+      )
+      enter('stty size')
+      await waitFor('restored grid', hasLine('23 91'))
+    }
     await view.onClose()
     await plugin.command.callback()
     assert.equal(view.shellPid, shell)

@@ -75,8 +75,10 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
             this.screen.render(message.snapshot)
           }
           if (message.type === 'notice') this.screen.status(message.message)
-          if (message.type === 'error')
+          if (message.type === 'error') {
+            this.failed = true
             this.screen.status('Terminal error: ' + message.message)
+          }
           if (message.type === 'exit') {
             this.exited = true
             const reason =
@@ -88,7 +90,7 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
                 '). Close and reopen to start another.',
             )
           }
-          if (message.type === 'closed' && !this.exited)
+          if (message.type === 'closed' && !this.exited && !this.failed)
             this.screen.status(
               message.message
                 ? 'Stopped: ' + message.message
