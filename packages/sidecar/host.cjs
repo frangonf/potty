@@ -135,6 +135,7 @@ function connectProject(
     guarded = false,
     cleanOnly = false,
     tasks = false,
+    journal = false,
     environment,
     persistent = false,
     existingOnly = false,
@@ -187,7 +188,9 @@ function connectProject(
     JSON.stringify({
       guarded,
       directory: binding.directory,
-      ...(!guarded ? { environment, persistent, cleanOnly, tasks } : {}),
+      ...(!guarded
+        ? { environment, persistent, cleanOnly, tasks, journal }
+        : {}),
     }) + '\n'
   if (bytes(configuration) > MAX_STARTUP_BYTES)
     throw new Error('Launch configuration limit exceeded')

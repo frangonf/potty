@@ -14,6 +14,7 @@ import {
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import wire from '../protocol/wire.cjs'
+import { createJournal } from './journal.mjs'
 import { createOutput } from './output.mjs'
 import context from './context.cjs'
 const { validateContext, validateEnvironment } = context
@@ -38,6 +39,18 @@ export async function startManager(
 ) {
   const { guarded, directory } = validateContext(vault, runId, configuration)
   if (!guarded) validateEnvironment(configuration.environment)
+  if (guarded && configuration.journal)
+    throw new Error('Journal disabled for guarded sessions')
+  const journal = configuration.journal ? createJournal(directory) : null
+  function commit(session, result) {
+    if (journal && !journal(session, result))
+      for (const peer of viewers(session))
+        send(peer, {
+          type: 'notice',
+          sessionId: session.id,
+          message: 'Could not save project history',
+        })
+  }
   const persistent = configuration.persistent === true
   if (guarded && persistent)
     throw new Error('Persistence disabled for guarded sessions')
@@ -174,6 +187,14 @@ export async function startManager(
         clearTimeout(s.termTimer)
         clearTimeout(s.killTimer)
         sessions.delete(id)
+        if (s.pid) {
+          const exit = code === 0 && s.result
+          commit(s, {
+            ended: Date.now(),
+            exitCode: exit ? exit.exitCode : code || 1,
+            signal: exit ? exit.signal : undefined,
+          })
+        }
         if (s.pid && s.task) {
           const result = code === 0 && s.result
           history.unshift({
@@ -225,6 +246,7 @@ export async function startManager(
         s.shell = message.shell
         clearTimeout(startup)
         if (s.peer) attach(s.peer, s)
+        commit(s)
       } else if (
         message.type === 'notice' &&
         s.pid &&

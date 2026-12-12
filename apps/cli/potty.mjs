@@ -11,7 +11,10 @@ const help =
   '  potty [directory]            Open a terminal here\n' +
   '  potty desktop                Open the Linux desktop window\n' +
   '  potty web                    Open a private local browser gateway\n' +
-  '  potty serve                  Start the foreground project manager\n' +
+  '  potty record NAME|ID --output FILE   Record visible screens until Ctrl+C\n' +
+  '  potty replay FILE [--html FILE]      Replay locally or export an offline viewer\n' +
+  '  potty history                Show opt-in session metadata\n' +
+  '  potty serve                  Foreground manager, optional --journal\n' +
   '  potty run --name TASK -- CMD [ARGS]  Launch a background job\n' +
   '  potty jobs [--json]          Running jobs and latest outcomes\n' +
   '  potty wait NAME|ID           Wait for a job and return its exit code\n' +
@@ -64,6 +67,9 @@ async function main() {
       project: { type: 'string', short: 'p' },
       name: { type: 'string', short: 'n' },
       shell: { type: 'string' },
+      output: { type: 'string' },
+      html: { type: 'string' },
+      journal: { type: 'boolean' },
       clean: { type: 'boolean' },
       json: { type: 'boolean' },
       yes: { type: 'boolean' },
@@ -81,6 +87,9 @@ async function main() {
       'shell',
       'run',
       'jobs',
+      'record',
+      'replay',
+      'history',
       'wait',
       'ssh',
       'desktop',
@@ -101,10 +110,21 @@ async function main() {
   }
   if (
     args.length > 2 ||
-    ['attach', 'watch', 'kill', 'ssh', 'wait'].includes(cmd) !==
+    ['attach', 'watch', 'kill', 'ssh', 'wait', 'record', 'replay'].includes(
+      cmd,
+    ) !==
       (target !== undefined)
   )
     throw new Error('Unexpected or missing argument. Run potty --help.')
+  if (v.journal && cmd !== 'serve') throw new Error('--journal requires serve')
+  if ((cmd === 'record') !== !!v.output)
+    throw new Error('Use record NAME --output FILE')
+  if (v.html && cmd !== 'replay') throw new Error('--html requires replay')
+  if (cmd === 'replay') {
+    const { readRecording, replay, htmlReplay } = await import('./replay.mjs')
+    const frames = readRecording(target)
+    return v.html ? htmlReplay(frames, v.html) : await replay(frames)
+  }
   if (['kill', 'stop'].includes(cmd) && !v.yes)
     throw new Error('Ending sessions requires --yes')
   if (v.name !== undefined) {
@@ -136,6 +156,20 @@ async function main() {
   if (scope && cmd === 'serve')
     throw new Error('Start the Obsidian manager from its plugin')
   const binding = host.projectBinding(root, { scope })
+  if (cmd === 'history') {
+    const { readHistory } = await import('../../packages/sidecar/journal.mjs')
+    const items = readHistory(binding.directory)
+    if (v.json) return console.log(JSON.stringify(items))
+    for (const entry of items)
+      console.log(
+        new Date(entry.started).toISOString() +
+          '  ' +
+          safe(entry.name) +
+          '  ' +
+          (entry.ended ? 'exit ' + entry.exitCode : 'no recorded exit'),
+      )
+    return
+  }
   const create = [
     'run',
     'ssh',
@@ -148,6 +182,7 @@ async function main() {
   const manager = host.connectProject(binding, {
     cleanOnly: v.clean,
     tasks: !scope,
+    journal: v.journal,
     persistent: ['run', 'ssh', 'new', 'shell', 'desktop'].includes(cmd),
     existingOnly: !!scope || !create,
   })
@@ -256,6 +291,13 @@ async function main() {
       return console.log(s.id)
     }
     const session = select(sessions, target)
+    if (cmd === 'record') {
+      const { record } = await import('./replay.mjs')
+      console.error(
+        'Recording visible output. It may contain secrets. Ctrl+C stops the recording.',
+      )
+      return await record(manager, session.id, v.output)
+    }
     if (cmd === 'attach' || cmd === 'watch')
       return await interactive(manager, session.id, profile, {
         observe: cmd === 'watch',
