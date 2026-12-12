@@ -43,6 +43,10 @@ available native prebuilds; headless checks have passed on macOS arm64 and Linux
 dev-server, or full-application tests yet. `pnpm package:obsidian` assembles the
 prototype JavaScript and trusted portable dependencies; it is not a production build.
 
+For performance runs, see [headless measurements](performance.md).
+For the separate `pnpm bench:package` smoke check with an official runtime,
+see [relocated package testing](phase-1-testing.md#relocated-package-check).
+
 Use `pnpm bench` or `devenv tasks run potty:bench` for the core native suite with
 fresh synthetic vault/HOME/TMP/XDG directories and retained JSON/JUnit reports.
 `pnpm bench:prepare` creates an unopened development vault without running tests.

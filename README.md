@@ -5,7 +5,9 @@ A terminal workspace for an Obsidian client and a Node sidecar.
 This repository contains native PTY/Ghostty probes and a guarded Obsidian terminal prototype.
 Native launch passed on macOS arm64 with a separately packaged Node runtime.
 The current source adds a [session manager](docs/session-prototype.md) with headless detach/reattach tests.
-Both plugins were deployed to a synthetic vault. Live reconnect acceptance remains open.
+The November prototypes were deployed to a synthetic vault. The updated package
+passed a Linux x64 smoke test with a simulated host. Live reconnect acceptance remains open.
+See [headless engine and PTY measurements](docs/performance.md) for the WASM comparison.
 See the [offline package and acceptance checklist](docs/phase-1-testing.md).
 
 Production entry points remain empty.

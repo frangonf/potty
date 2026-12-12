@@ -402,7 +402,7 @@ Neovim is outside its current scope.
 
 ### Phase 1 — Feasibility and skeleton
 
-Progress as of 2026-11-12:
+Progress as of 2026-12-12:
 
 - Native loading, bundled-runtime host launch, and the first interactive shell path have test evidence.
 - The current source adds a versioned Unix socket manager and session listing.
@@ -418,8 +418,9 @@ The handoff maps the remaining Phase 1 work without treating later-phase feature
 Finish the approved live acceptance checks.
 Use the required approval and isolation to test live reconnect.
 Measure latency, memory, and slow-client behavior.
-Keep the exact engine dependency version while you wait for Coder.
-Review binding APIs when the terminal-compatibility milestone requires them.
+Keep the native pin while comparing the experimental sidecar adapter.
+The [Linux baseline](../docs/performance.md) covers engine placement and input-to-snapshot
+timing. It excludes visible echo and target-host responsiveness.
 
 1. Reproduce and profile the reported Obsidian hang if the original test environment is available. Record what was tested. Do not delay the Potty prototype until the cause is known.
 2. Test Node sidecar startup from the target Obsidian installation. Check the Electron fuse, native module ABI, process lifetime, and reconnect behavior.

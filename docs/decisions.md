@@ -44,9 +44,10 @@ product requirements and [the testing handoff](phase-1-testing.md) for open gate
   Coalesce obsolete full snapshots, never PTY bytes before parsing.
 - Refuse an existing endpoint, including a stale socket. Do not delete an unknown
   owner's endpoint or restart a manager because a client is incompatible.
-- Keep the tested child-process structure for now. The PRD's event-loop/worker
-  comparison, latency distributions, CPU/memory measurements, and production
-  queue budgets remain open. No faster architecture is claimed.
+- Keep the child-process structure while testing. The [Linux measurements](performance.md)
+  show similar throughput across thread placements. The WASM experiment
+  handled more styled bytes per second with higher peak memory. Target UI,
+  process-tree memory and production queue budgets remain open.
 
 ## Session lifetime
 
@@ -89,7 +90,7 @@ product requirements and [the testing handoff](phase-1-testing.md) for open gate
 - Plugin-file hashes provide integrity, not publisher authentication. Relative
   symlinks are not regular-file checksum entries; a tarball checksum covers the
   complete archive, including link metadata and installation notes.
-- This is a private macOS arm64 test artifact. Repository packages remain private
+- macOS arm64 and Linux x64 package checks are private. Repository packages remain private
   and `UNLICENSED`. Public redistribution/license review, clean-machine offline
   installation, quarantine/signing, runtime security updates, and other platforms
   are unresolved. BRAT and community-directory distribution remain optional.

@@ -169,7 +169,7 @@ runtime and packaging observations above remain historical results.
 PTY bytes, known Unicode/styled snapshot output, dependency-load errors, runtime
 selection, non-JSON output, missing executables, nonzero exits, timeout handling,
 and CLI exit status. The tests require Unix and native prebuilds for the host;
-only macOS arm64 has been exercised here. They do not launch Obsidian.
+macOS arm64 and Linux x64 have headless coverage. They do not launch Obsidian.
 
 The probes use `.mjs` so the chosen runtime can execute them without a TypeScript
 loader or build step. Workspace TypeScript checks do not type-check these scripts.

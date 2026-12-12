@@ -2,31 +2,55 @@
 
 ## Status
 
-2026-11-12: ready for user testing, **not Phase 1 complete**.
-The production TypeScript entry points remain empty. The executable JavaScript
-prototype has behavioral tests; it is not a finished terminal product.
+Phase 1 remains open as of 2026-12-12. The shipped prototype uses Coder
+beta.7 and the PTY child process. The production TypeScript entries remain
+empty. [Headless measurements](performance.md) and a [WASM experiment](testbench.md#sidecar-wasm-experiment)
+now cover Linux x64. Keep the native baseline pending a supported reply and
+paste interface, broader compatibility tests, and live target measurements.
 
-Branch: `chore/finish-phase-1`, based on merged main `d7c9ac4`.
-Worktree: `.claude/worktrees/finish-phase-1` in the main repository.
+The last recorded deployment to the approved macOS synthetic vault was
+November 12. It predates the new worker file, exit handling, frame limits
+and initial resize fix. Rebuild the full package to test current source.
+Do not mix files from different builds or update that vault automatically.
+See [deployment history](obsidian-local-dev.md).
 
-This work adds standalone offline packaging and a shared plugin source-file list.
-It does not change the installed plugin, open/register Obsidian, read personal
-startup files, or run app-wide lifecycle tests.
-The existing fixture already received the session manager, shell profiles, and
-font changes before this branch. All 13 runtime source/entry files were byte-compared
-with the installed normal plugin and match. See [deployment history](obsidian-local-dev.md).
+## Relocated package check
 
-## December 12 follow-up
+Run this separate maintainer check with a trusted, platform-matched portable
+bundle from [portable runtime preparation](portable-runtime.md). It executes
+that runtime and its native code. It accepts no destination or vault argument.
 
-The existing PR head at `33d3578` passed 97 headless tests on Linux x64 with
-Nix Node 26.13.0. The macOS evidence below predates the additional symlink test.
-Rebuild before testing the updated preflight. It checks the runtime executable,
-regular license file and dependency directories before creating output.
-See [engine decisions](decisions.md#runtime-and-engine) for the updated comparison.
+```sh
+pnpm bench:package /absolute/trusted/portable-bundle
+```
 
-## Local artifacts
+The check packages the plugin and relocates it to a new marked synthetic
+vault under a private temporary directory. It verifies regular file hashes
+and evaluates the normal entry using simulated Obsidian and canvas APIs.
+A clean Bash PTY runs through the actual packaged manager, worker and engine.
+The test exercises the early resize callback, keyboard event handlers,
+styled wide text, resize, pane closure and reopening, and plugin unload.
+It removes the temporary package and synthetic state at the end. No app is
+opened or registered. Use dedicated inputs with no personal state.
 
-From this worktree:
+December 12 result on Linux x64 with official Node 26.13.0 and the pinned
+production dependencies from `pnpm deploy --prod`:
+
+- Verified the signed checksum list using the keyring in the portable runtime
+  guide. The Linux x64 archive SHA-256 was
+  `5848553868b402d3fabb5b09270649977780a390f832155721025a08b5104455`.
+- All 110 regular file hashes matched. The initial 72×18 and resized 91×23
+  dimensions matched both the snapshot and `stty size`. The trigger for the
+  first measurement ran before the connection was ready.
+- The prior screen, PID and shell variable survived pane reopening. The
+  manager and shell PIDs disappeared after simulated plugin unload.
+
+Physical input, actual pixels, real Obsidian APIs, offline confinement and
+clean-machine installation remain unverified in this run.
+
+## Historical macOS artifacts
+
+In the original packaging checkout on November 12:
 
 - `dist/phase-1-darwin-arm64/potty/`: complete normal plugin folder.
 - `dist/phase-1-darwin-arm64/INSTALL.md`: installation and cleanup notes.
@@ -83,7 +107,7 @@ Use only this existing synthetic vault for the local UI test:
 Its marker must contain `schemaVersion: 1` and `runId: "run-ZcDVaY"`.
 Do not substitute the active vault or your real notes.
 The installed normal plugin is `potty`; the guarded one is `potty-diagnostic`.
-No update is needed just to test their previously deployed runtime behavior.
+Record the package revision before comparing live results.
 The command palette label follows the installed manifest name:
 **Open Potty terminal** under **Potty** or **Potty Terminal**, not Potty Diagnostic.
 
@@ -132,6 +156,10 @@ Do not send shell environment dumps, startup files, or secrets as test evidence.
 - [ ] Try **Font family → Automatic** and an installed monospace font.
       Confirm the open pane changes immediately. Nerd Font icons need an installed
       Nerd Font; no font is bundled or downloaded.
+- [ ] Before dragging, check that `stty size` matches the initial visible grid.
+      Reopen in a different-sized pane and check the first grid again.
+- [ ] In a disposable clean shell, run `exit 7`. Check that the view reports
+      status 7 and keeps the final screen. Close and reopen for a new shell.
 - [ ] Drag the pane boundary. Run `stty size` before and after. Confirm dimensions
       follow the visible pane without clipped or stale screen content.
 - [ ] In a disposable session, run `echo $$; export POTTY_PHASE1=still-here`.
@@ -165,9 +193,9 @@ unload does not automatically delete that state or user-shell history.
 | Target host launches a local shell              | November 6 host/interactive evidence; November 12 deployment; relocated headless package passes    | Physical keyboard/visual acceptance and live smoke of the newly packaged installation                                                    |
 | Disconnect/reattach while sidecar stays running | Real-PTY headless tests preserve PID, variable, and full screen                                    | User acceptance of pane close/reopen in the current Obsidian adapter                                                                     |
 | Manual offline installation                     | Complete private package, bundled official runtime/native dependencies, file and archive checksums | Install it in Obsidian; clean-machine/offline/quarantine verification remains separate release work                                      |
-| PTY/engine behavior and unsupported APIs        | Bytes, Unicode/styling, resize, bounded output, validation and cleanup tested                      | No mode-aware input, terminal replies, mouse reporting, paste, selection/copy, or scrollback acceptance; no full-screen/agent acceptance |
+| PTY/engine behavior and unsupported APIs        | Native grid and mouse tests, experimental WASM input and detached PTY replies                      | No mode-aware input, terminal replies, mouse reporting, paste, selection/copy, or scrollback acceptance; no full-screen/agent acceptance |
 | Workspace and versioned local boundary          | Source scaffold, protocol v3, manager, browser-compatible client, tested shared packaging layout   | Production TypeScript implementation and automated import-boundary enforcement remain open                                               |
-| Event-loop / worker evaluation                  | Current child-process layout; bounded-output correctness tests                                     | No comparative workload measurements or numeric latency/CPU/memory budgets; PRD step 7 remains open                                      |
+| Event-loop / worker evaluation                  | [Linux engine and two-session measurements](performance.md)                                        | Target macOS UI, long-running workloads and numeric latency/CPU/memory budgets remain open                                               |
 
 App-wide restart/crash tests still require an approved isolated guest or test machine.
 App-restart persistence is not implemented; it is not a hidden feature of reconnect.
@@ -176,7 +204,7 @@ Do not mark Phase 1 complete based solely on a green headless suite.
 
 ## Rebuild and checks
 
-Verification in this worktree passed on macOS arm64 with the Nix-managed Node
+The November 12 verification passed on macOS arm64 with the Nix-managed Node
 26.13.0 and pnpm 12.9.0: `potty:check` (formatting, Nix checks, TypeScript, and
 all 96 tests), `devenv test` (tool versions), and `potty:bench` (44 core tests in
 fresh synthetic state). The separate packaged-runtime verification also passed.
