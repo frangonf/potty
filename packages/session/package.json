@@ -1,0 +1,17 @@
+{
+  "name": "@potty/session",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist",
+    "index.d.mts"
+  ]
+}

@@ -1,0 +1,131 @@
+import wire from '../protocol/wire.cjs'
+export { projectClient } from '../../apps/web/client.mjs'
+
+const actions = new Set([
+  'input',
+  'paste',
+  'key',
+  'mouse',
+  'focus',
+  'scroll',
+  'resize',
+  'rename',
+  'kill',
+])
+
+// A channel is one disposable attachment. Only a session ID can be reattached.
+export function sessions(provider) {
+  const active = new Set(),
+    pending = new Set(),
+    releasing = new Map()
+  let closing
+  function check() {
+    if (closing) throw Error('Workspace closed')
+  }
+  async function connect(options, receive) {
+    check()
+    const { sessionId: target, observe = false } = options
+    if (typeof receive !== 'function') throw Error('Missing listener')
+    if (target !== undefined || observe)
+      wire.validateRequest({ type: 'attach', sessionId: target })
+    if (target && releasing.has(target)) {
+      await releasing.get(target)
+      check()
+    }
+    let id,
+      ended = false,
+      lease,
+      readOnly = observe,
+      sequence = 0
+    const channel = await provider.open(options, (m) => {
+      if (closing || ended) return
+      if (m.type === 'ready') {
+        if (id || (target && m.sessionId !== target))
+          throw Error('Unexpected session')
+        wire.validateRequest({ type: 'attach', sessionId: m.sessionId })
+        id = m.sessionId
+        readOnly = observe || m.readOnly === true
+      } else if (m.type === 'snapshot') {
+        if (
+          !id ||
+          m.sessionId !== id ||
+          !Number.isSafeInteger(m.sequence) ||
+          m.sequence <= sequence
+        )
+          throw Error('Invalid snapshot sequence')
+        wire.validateSnapshot(m.snapshot)
+        sequence = m.sequence
+      }
+      if (m.type === 'error' || m.type === 'exit') {
+        ended = true
+        active.delete(lease)
+      }
+      receive(m)
+    })
+    if (closing || !id) {
+      await channel.detach()
+      throw Error('Session unavailable')
+    }
+    let release
+    lease = {
+      sessionId: id,
+      id: channel.id,
+      readOnly,
+      send(event) {
+        if (ended || closing || readOnly) return false
+        wire.validateRequest(event)
+        if (!actions.has(event.type)) throw Error('Invalid session action')
+        return channel.send(event)
+      },
+      detach() {
+        if (release) return release
+        if (ended) return Promise.resolve()
+        ended = true
+        active.delete(lease)
+        release = Promise.resolve()
+          .then(() => channel.detach())
+          .finally(() => {
+            if (releasing.get(id) === release) releasing.delete(id)
+          })
+        if (!readOnly) releasing.set(id, release)
+        track(release)
+        return release
+      },
+    }
+    if (!ended) active.add(lease)
+    return lease
+  }
+  function track(promise) {
+    pending.add(promise)
+    const done = () => pending.delete(promise)
+    promise.then(done, done)
+    return promise
+  }
+  function open(options, receive) {
+    return track(connect(options, receive))
+  }
+  return {
+    async list() {
+      check()
+      return provider.list()
+    },
+    open,
+    create: (receive, options = {}) => open(options, receive),
+    async start(options = {}) {
+      const lease = await open(options, () => {})
+      await lease.detach()
+      return lease.sessionId
+    },
+    attach: (sessionId, receive) => open({ sessionId }, receive),
+    watch: (sessionId, receive) => open({ sessionId, observe: true }, receive),
+    dispose() {
+      return (closing ??= Promise.resolve().then(async () => {
+        await Promise.allSettled([
+          ...pending,
+          ...[...active].map((lease) => lease.detach()),
+        ])
+        await provider.dispose?.()
+      }))
+    },
+  }
+}

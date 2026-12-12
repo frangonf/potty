@@ -131,3 +131,35 @@ test('browser transport controls a clean shell, streams output and only allows b
   await conn.detach()
   assert.equal((await manager.list())[0].attached, false)
 })
+test('session SDK hands off the same shell across host and browser without writing control sequences', async (t) => {
+  const { sessions } = await import('../packages/session/index.mjs')
+  const { manager, client } = await setup(t)
+  const workspace = sessions(client)
+  const first = await workspace.create(() => {})
+  const [{ pid }] = await manager.list()
+  const seen = []
+  const reader = await workspace.watch(first.sessionId, (m) => seen.push(m))
+  assert.equal(reader.send({ type: 'kill' }), false)
+  await first.detach()
+  const native = await manager.open(() => {}, first.sessionId)
+  assert.equal(native.pid, pid)
+  native.send({ type: 'input', text: 'echo HANDOFF-$$\r' })
+  for (
+    let i = 0;
+    i < 100 &&
+    !seen.some((m) =>
+      m.snapshot?.visibleLines.some((l) => l.text === 'HANDOFF-' + pid),
+    );
+    i++
+  )
+    await delay(20)
+  assert.ok(
+    seen.some((m) =>
+      m.snapshot?.visibleLines.some((l) => l.text === 'HANDOFF-' + pid),
+    ),
+  )
+  await native.detach()
+  const returned = await workspace.attach(first.sessionId, () => {})
+  assert.equal(returned.sessionId, first.sessionId)
+  await workspace.dispose()
+})

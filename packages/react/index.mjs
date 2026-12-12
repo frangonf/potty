@@ -1,0 +1,92 @@
+import { createElement, useEffect, useRef, useState } from 'react'
+import core from '../client-core/terminal.cjs'
+
+// Serialize cleanup across unmount/remount, including an in-flight initial open.
+const closing = new WeakMap()
+export function PottyPanel({
+  workspace,
+  sessionId,
+  observe = false,
+  onEvent,
+  appearance,
+  style,
+  ...props
+}) {
+  const ref = useRef(null),
+    listener = useRef(onEvent),
+    view = useRef(null)
+  useEffect(() => {
+    listener.current = onEvent
+  }, [onEvent])
+  useEffect(() => {
+    let closed = false,
+      channel
+    const screen = core.mountTerminal(
+      ref.current,
+      (m) => channel?.send(m) ?? false,
+    )
+    view.current = screen
+    const receive = (m) => {
+      if (closed) return
+      if (m.type === 'snapshot') screen.render(m.snapshot)
+      if (m.type === 'ready')
+        screen.status(m.name + (m.readOnly ? ' · watching' : ' · connected'))
+      if (m.type === 'notice' || m.type === 'error') screen.status(m.message)
+      if (m.type === 'exit') screen.status('Exited · ' + m.exitCode)
+      listener.current?.(m)
+    }
+    let releases = closing.get(workspace)
+    if (!releases) closing.set(workspace, (releases = new Map()))
+    const opening = Promise.resolve(releases.get(sessionId))
+      .then(async () => {
+        if (closed) return
+        channel = await workspace.open({ sessionId, observe }, receive)
+        if (!closed) screen.resize()
+      })
+      .catch((error) => receive({ type: 'error', message: error.message }))
+    return () => {
+      closed = true
+      screen.dispose()
+      view.current = null
+      const release = opening
+        .then(() => channel?.detach())
+        .catch((error) => console.error('Potty detach failed', error))
+        .finally(() => {
+          if (releases.get(sessionId) === release) releases.delete(sessionId)
+        })
+      releases.set(sessionId, release)
+    }
+  }, [workspace, sessionId, observe])
+  useEffect(() => {
+    view.current?.setAppearance(appearance || {})
+  }, [workspace, sessionId, observe, appearance])
+  return createElement('div', {
+    ...props,
+    ref,
+    style: { height: '100%', minHeight: 140, ...style },
+  })
+}
+
+export function useSessions(workspace, interval = 2000) {
+  const [state, set] = useState({ sessions: [], loading: true })
+  useEffect(() => {
+    let done = false,
+      timer
+    set({ sessions: [], loading: true })
+    async function refresh() {
+      try {
+        const result = await workspace.list()
+        if (!done) set({ ...result, loading: false })
+      } catch (error) {
+        if (!done) set({ sessions: [], loading: false, error })
+      }
+      if (!done) timer = setTimeout(refresh, Math.max(250, interval))
+    }
+    void refresh()
+    return () => {
+      done = true
+      clearTimeout(timer)
+    }
+  }, [workspace, interval])
+  return state
+}
