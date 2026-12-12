@@ -169,6 +169,38 @@ subscription credentials are outside this mode. Untrusted tools can still
 send accessible text to the provider and spend your API budget. Set
 appropriate provider limits. Keep separate trust domains in separate guests.
 
+### Browse public developer sites from Alpine
+
+This separate preview gives guest programs outbound TLS on port 443 to
+the [listed public sites](../packaging/internet.mjs). No Wisp, provider key,
+host shell or project directory is needed. Use a trusted Unkernel Alpine
+image with an up-to-date CA bundle.
+
+```sh
+pnpm build:workspace
+pnpm demo:internet /trusted/alpine.erofs
+```
+
+Open [the internet preview](http://127.0.0.1:5180/) in a recent Chromium
+browser. To reach a remote host, forward port 5180 through SSH. Alternatively,
+append the host's trusted private VPN IPv4 address in 100.64.0.0/10 to
+the command to bind a second listener. Only use this option on a private,
+encrypted VPN with access controls. Every reachable peer in that address
+range can use the relay. The demo has no individual login. It serves the
+page over HTTP. Keep secrets out of the preview and stop it with Ctrl+C.
+
+Try `curl https://api.github.com/zen` and `sudo apk update`. The first
+invocation of curl may install it inside Alpine. The guest negotiates TLS.
+The worker uses a same-origin WebSocket for each connection. The server
+checks the TLS server name, resolves that name and connects to an approved
+public IPv4 address. It cannot inspect encrypted HTTP paths. The panel
+lists permitted names. Redirects require a listed destination too. No
+plain HTTP, arbitrary ports, ICMP or UDP are forwarded. The preview
+limits each connection to 64 MiB total and three minutes. Each listener
+allows 16 concurrent connections and 180 new connections per minute.
+Reloading loses installed packages. The paired model gateway and internet
+preview run separately.
+
 ### Optional general proxy
 
 To enable outbound TLS

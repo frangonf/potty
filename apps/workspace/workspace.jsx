@@ -59,7 +59,13 @@ function Dashboard({ workspace, host, initial, leave }) {
         <span className="slash">/</span>
         <span id="project">{project || 'Loading'}</span>
         <span className="spacer" />
-        <span id="mode">{host ? 'Connected host' : 'Browser guest'}</span>
+        <span id="mode">
+          {host
+            ? 'Connected host'
+            : guestOptions.internet
+              ? 'Alpine · host HTTPS'
+              : 'Browser guest'}
+        </span>
         {isSecureContext && (
           <button onClick={leave}>
             {host ? 'Disconnect' : 'Change backend'}
@@ -111,6 +117,22 @@ function Dashboard({ workspace, host, initial, leave }) {
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+          {!host && guestOptions.internet && (
+            <div className="hint">
+              <strong>HTTPS through host</strong>
+              <p>
+                Try <code>curl https://api.github.com/zen</code>
+              </p>
+              <details>
+                <summary>
+                  Allowed sites ({guestOptions.internet.hosts.length})
+                </summary>
+                {guestOptions.internet.hosts.map((host) => (
+                  <div key={host}>{host}</div>
+                ))}
+              </details>
             </div>
           )}
           <div className="hint">

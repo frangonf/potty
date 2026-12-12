@@ -7,6 +7,7 @@ export interface GuestOptions {
   network?:
     | { kind: 'direct'; endpoint: string }
     | { kind: 'gateway'; endpoint: string; token: string }
+  internet?: { hosts: string[] }
   proxy?: { url: string; hosts: string[] }
 }
 export function createGuest(options?: GuestOptions): Promise<Workspace>

@@ -41,6 +41,17 @@ dialog {
 dialog p {
   overflow-wrap: anywhere;
 }
+.hint code,
+.hint details {
+  overflow-wrap: anywhere;
+}
+.hint details {
+  max-height: 28vh;
+  overflow: auto;
+}
+.hint summary {
+  cursor: pointer;
+}
 #message {
   font-size: 12px;
 }

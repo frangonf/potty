@@ -33,6 +33,7 @@
     "build:workspace": "pnpm build:sdk && node packaging/workspace.mjs",
     "bench:workspace": "pnpm build:workspace && node testbench/workspace-smoke.mjs",
     "demo": "node packaging/demo.mjs",
+    "demo:internet": "node packaging/internet.mjs",
     "demo:codex": "node packaging/demo.mjs --gateway"
   },
   "devDependencies": {
@@ -45,7 +46,8 @@
     "esbuild": "0.28.2",
     "@noble/hashes": "2.5.0",
     "unkernel": "0.3.0-261211-8c60aa6",
-    "playwright-core": "1.65.1"
+    "playwright-core": "1.65.1",
+    "ws": "8.23.2"
   },
   "engines": {
     "node": ">=26 <27",

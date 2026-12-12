@@ -4,6 +4,7 @@ import {
   policyBackend,
   wispBackend,
 } from 'unkernel/web'
+import { internetBackend } from './internet.mjs'
 import { startBridge } from './bridge.mjs'
 import { postResponses } from '../network/fetch.mjs'
 import { sha256 } from '@noble/hashes/sha2.js'
@@ -65,7 +66,15 @@ async function install(vm, tool) {
     throw Error('Cannot make guest tool executable')
 }
 
-async function boot({ assets, distro, proxy, network, memoryMiB, tools }) {
+async function boot({
+  assets,
+  distro,
+  proxy,
+  network,
+  internet,
+  memoryMiB,
+  tools,
+}) {
   const support = await checkSupport()
   if (!support.ok) throw Error(support.problems.join(' '))
   const response = await fetch(new URL('ghostty.wasm', assets))
@@ -85,11 +94,15 @@ async function boot({ assets, distro, proxy, network, memoryMiB, tools }) {
     installEffects,
     pasteText,
   })
-  const net = proxy
-    ? policyBackend(wispBackend(proxy.url), networkPolicy(proxy), {
+  const net = internet
+    ? policyBackend(internetBackend(internet.hosts), networkPolicy(internet), {
         connectByName: true,
       })
-    : undefined
+    : proxy
+      ? policyBackend(wispBackend(proxy.url), networkPolicy(proxy), {
+          connectByName: true,
+        })
+      : undefined
   const vm = await createKernel({
     kernel: new URL('unkernel.wasm', assets).href,
     // Already inside Potty’s worker. A policy callback cannot cross a second worker boundary.

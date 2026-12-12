@@ -38,6 +38,9 @@ importers:
       unkernel:
         specifier: 0.3.0-261211-8c60aa6
         version: 0.3.0-261211-8c60aa6
+      ws:
+        specifier: 8.23.2
+        version: 8.23.2
 
   apps/obsidian:
     dependencies:
@@ -364,6 +367,18 @@ packages:
     engines: {node: '>=24.20'}
     hasBin: true
 
+  ws@8.23.2:
+    resolution: {integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
 snapshots:
 
   '@coder/libghostty-vt-node@0.1.0-beta.7':
@@ -543,3 +558,5 @@ snapshots:
   undici-types@8.9.0: {}
 
   unkernel@0.3.0-261211-8c60aa6: {}
+
+  ws@8.23.2: {}

@@ -22,8 +22,15 @@ export async function serveDemo({
   proxy,
   port = 5173,
   maxRequests,
+  internet,
+  bind = '127.0.0.1',
+  onUpgrade,
 }) {
-  if (!!image !== !!codex)
+  if (internet && (!image || codex || proxy || upstream || !onUpgrade))
+    throw Error('Expected a standalone internet preview')
+  if (bind !== '127.0.0.1' && !internet)
+    throw Error('Private demos require loopback')
+  if (!internet && !!image !== !!codex)
     throw Error('Supply both ALPINE_EROFS and CODEX_ARM64')
   if (
     (upstream && (!codex || proxy)) ||
@@ -55,6 +62,11 @@ export async function serveDemo({
     for await (const bytes of createReadStream(path)) hash.update(bytes)
     files.set('/' + name, path)
     return { name, url: '/' + name, sha256: hash.digest('hex') }
+  }
+  if (internet) {
+    if (!statSync(image).isFile()) throw Error('Expected a regular image')
+    files.set('/alpine.erofs', image)
+    config.guestOptions = { distro: '/alpine.erofs', memoryMiB: 768, internet }
   }
   if (codex) {
     if (!statSync(image).isFile()) throw Error('Expected a regular image')
@@ -95,7 +107,7 @@ export async function serveDemo({
     if (gateway && req.url === gateway.network.endpoint)
       return gateway.handle(req, res)
     if (
-      req.headers.host !== '127.0.0.1:' + port ||
+      req.headers.host !== bind + ':' + port ||
       !['GET', 'HEAD'].includes(req.method)
     )
       return res.writeHead(403).end()
@@ -131,10 +143,14 @@ export async function serveDemo({
     res.on('close', () => stream.destroy())
     stream.pipe(res)
   })
-  server.listen(port, '127.0.0.1')
+  server.listen(port, bind)
   await once(server, 'listening')
   port = server.address().port
-  const origin = 'http://127.0.0.1:' + port
+  const origin = 'http://' + bind + ':' + port
+  if (onUpgrade)
+    server.on('upgrade', (req, socket, head) =>
+      onUpgrade(req, socket, head, origin),
+    )
   if (upstream) gateway = createGateway({ origin, upstream, maxRequests })
   return {
     origin,

@@ -5,6 +5,7 @@ export function guestOptions(
     distro,
     proxy,
     network,
+    internet,
     tools = [],
     memoryMiB = 384,
   } = {},
@@ -25,7 +26,17 @@ export function guestOptions(
   }
   if (!Number.isInteger(memoryMiB) || memoryMiB < 256 || memoryMiB > 4096)
     throw Error('Invalid guest memory budget')
-  if (proxy && network) throw Error('Choose a single network provider')
+  if ([proxy, network, internet].filter(Boolean).length > 1)
+    throw Error('Choose a single network provider')
+  const validHosts = (hosts) =>
+    Array.isArray(hosts) &&
+    hosts.length > 0 &&
+    hosts.every(
+      (h) =>
+        typeof h === 'string' && /^([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/.test(h),
+    )
+  if (internet && (!validHosts(internet.hosts) || internet.hosts.length > 128))
+    throw Error('Expected explicit internet preview hosts')
   if (proxy) {
     const u = new URL(proxy.url)
     if (
@@ -34,13 +45,7 @@ export function guestOptions(
       u.password ||
       u.search ||
       u.hash ||
-      !Array.isArray(proxy.hosts) ||
-      !proxy.hosts.length ||
-      proxy.hosts.some(
-        (h) =>
-          typeof h !== 'string' ||
-          !/^([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/.test(h),
-      )
+      !validHosts(proxy.hosts)
     )
       throw Error('Use a trusted WSS endpoint and explicit HTTPS hosts')
     const page = new URL(origin)
@@ -74,6 +79,7 @@ export function guestOptions(
     tools: binaries,
     distro: distro === undefined ? undefined : local(distro),
     proxy,
+    internet: internet ? { hosts: internet.hosts } : undefined,
     network: networkOptions(network, origin),
     memoryMiB,
   }
