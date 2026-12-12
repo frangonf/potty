@@ -10,11 +10,13 @@ export function runSession(createTerminal) {
     const bytes = terminal.readReplies?.()
     if (bytes?.length) pty.write(bytes)
   }
-  let pty,
+  let size,
+    pty,
     terminal,
     frameTimer,
     killTimer,
     stopped = false,
+    lastFrame = 0,
     dirty = false,
     blocked = false
   let buffer = ''
@@ -52,6 +54,7 @@ export function runSession(createTerminal) {
     frameTimer = null
     if (!dirty || blocked || stopped || !terminal) return
     dirty = false
+    lastFrame = performance.now()
     send({
       type: 'snapshot',
       snapshot: terminal.snapshot({ includeCells: true }),
@@ -59,7 +62,11 @@ export function runSession(createTerminal) {
   }
   function schedule() {
     dirty = true
-    if (!frameTimer && !blocked && !stopped) frameTimer = setTimeout(flush, 33)
+    if (!frameTimer && !blocked && !stopped)
+      frameTimer = setTimeout(
+        flush,
+        Math.max(5, 33 - (performance.now() - lastFrame)),
+      )
   }
   process.stdout.on('drain', () => {
     blocked = false
@@ -91,10 +98,11 @@ export function runSession(createTerminal) {
         directory,
         environment: m.environment,
       })
+      size = m
       terminal = createTerminal({
         cols: m.cols,
         rows: m.rows,
-        scrollbackLimit: 0,
+        scrollbackLimit: 5000,
       })
       pty = spawn(shell.executable, shell.args, {
         cols: m.cols,
@@ -138,19 +146,45 @@ export function runSession(createTerminal) {
       schedule()
       return
     }
-    if (
-      m?.type === 'input' &&
-      typeof m.text === 'string' &&
-      Buffer.byteLength(m.text) <= 16384
-    )
-      pty.write(m.text)
-    else if (m?.type === 'resize' && dimensions(m)) {
+    if (m?.type === 'close') return close()
+    wire.validateRequest(m)
+    if (['input', 'paste', 'key'].includes(m.type)) terminal.bottom?.()
+    if (m.type === 'input') pty.write(m.text)
+    else if (m.type === 'key') {
+      const bytes = terminal.encodeKey(m.code, m.mods, m.text, m.action)
+      if (bytes.length) pty.write(bytes)
+    } else if (m.type === 'paste') {
+      if (terminal.paste(m.text) === 'refused')
+        send({
+          type: 'notice',
+          message:
+            'Paste refused. Multiline text needs bracketed paste. Check for control characters.',
+        })
+      reply()
+    } else if (m.type === 'focus') {
+      const bytes = terminal.focus(m.focused)
+      if (bytes) pty.write(bytes)
+    } else if (m.type === 'mouse') {
+      if (m.x >= size.cols || m.y >= size.rows) return
+      const bytes = terminal.encodeMouse(m, {
+        geometry: {
+          cellWidth: 1,
+          cellHeight: 1,
+          screenWidth: size.cols,
+          screenHeight: size.rows,
+        },
+      })
+      if (bytes.length) pty.write(bytes)
+    } else if (m.type === 'scroll') {
+      terminal.scroll(m.delta)
+      schedule()
+    } else if (m.type === 'resize') {
+      size = m
       pty.resize(m.cols, m.rows)
       terminal.resize(m.cols, m.rows)
       reply()
       schedule()
-    } else if (m?.type === 'close') close()
-    else throw new Error('Invalid session message')
+    } else throw new Error('Invalid session message')
   }
   process.stdin.setEncoding('utf8')
   process.stdin.on('data', (chunk) => {

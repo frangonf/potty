@@ -256,7 +256,8 @@ function createSessionManager(
     const socket = createConnection(
       shorter.length < socketPath.length ? shorter : socketPath,
     )
-    let attached = false,
+    let sequence = 0,
+      attached = false,
       id,
       pid,
       finishing = false
@@ -349,12 +350,13 @@ function createSessionManager(
         resolveOpen(connection)
       } else if (
         attached &&
-        ['snapshot', 'exit', 'detached'].includes(m?.type) &&
+        ['snapshot', 'notice', 'exit', 'detached'].includes(m?.type) &&
         m.sessionId === id
       ) {
         if (m.type === 'snapshot') {
-          if (!Number.isSafeInteger(m.sequence) || m.sequence < 1)
+          if (!Number.isSafeInteger(m.sequence) || m.sequence <= sequence)
             throw new Error('Invalid snapshot sequence')
+          sequence = m.sequence
           validateSnapshot(m.snapshot)
         }
         onMessage(m)

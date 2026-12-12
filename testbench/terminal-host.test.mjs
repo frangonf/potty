@@ -306,7 +306,7 @@ test('shutdown rejects new work on already connected clients while workers are s
   socket.write(
     JSON.stringify({
       type: 'hello',
-      version: 3,
+      version: 4,
       vault: binding.vault,
       runId: binding.runId,
     }) + '\n',

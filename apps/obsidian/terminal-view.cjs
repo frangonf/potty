@@ -55,6 +55,7 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
             this.latestSnapshot = message.snapshot
             this.screen.render(message.snapshot)
           }
+          if (message.type === 'notice') this.screen.status(message.message)
           if (message.type === 'error')
             this.screen.status('Terminal error: ' + message.message)
           if (message.type === 'exit') {

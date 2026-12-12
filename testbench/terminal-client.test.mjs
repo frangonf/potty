@@ -2,23 +2,19 @@ import { canvasHarness } from './canvas.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createRequire } from 'node:module'
-const { keyBytes, mountTerminal } = createRequire(import.meta.url)(
+const { keyEvent, mountTerminal } = createRequire(import.meta.url)(
   '../packages/client-core/terminal.cjs',
 )
-test('basic shell keys encode controls and leave text composition and app shortcuts alone', () => {
-  for (const [key, expected] of [
-    ['Enter', '\r'],
-    ['Backspace', '\x7f'],
-    ['Tab', '\t'],
-    ['ArrowUp', '\x1b[A'],
-    ['ArrowLeft', '\x1b[D'],
-  ])
-    assert.equal(keyBytes({ key }), expected)
-  assert.equal(keyBytes({ key: 'c', ctrlKey: true }), '\x03')
-  assert.equal(keyBytes({ key: 'd', ctrlKey: true }), '\x04')
-  assert.equal(keyBytes({ key: 'c', metaKey: true }), null)
-  assert.equal(keyBytes({ key: '界' }), null)
-  assert.equal(keyBytes({ key: 'Enter', isComposing: true }), null)
+test('physical keys preserve modifiers and skip composition and host shortcuts', () => {
+  assert.deepEqual(keyEvent({ key: 'c', code: 'KeyC', ctrlKey: true }), {
+    type: 'key',
+    code: 'KeyC',
+    mods: 2,
+    action: 'press',
+  })
+  assert.equal(keyEvent({ key: 'c', code: 'KeyC', metaKey: true }), null)
+  assert.equal(keyEvent({ key: 'Enter', isComposing: true }), null)
+  assert.equal(keyEvent({ key: 'ArrowUp', repeat: true }).action, 'repeat')
 })
 
 test('mounted input, click focus, resize, drawing, accessible text, and cleanup follow the client contract', () => {
@@ -100,7 +96,12 @@ test('mounted input, click focus, resize, drawing, accessible text, and cleanup 
     },
   })
   assert.equal(prevented && stopped, true)
-  assert.deepEqual(sent.shift(), { type: 'input', text: '\r' })
+  assert.deepEqual(sent.shift(), {
+    type: 'key',
+    code: 'Enter',
+    mods: 0,
+    action: 'press',
+  })
   input.value = 'café 界'
   input.listeners.input({ isComposing: false })
   assert.deepEqual(sent.shift(), { type: 'input', text: 'café 界' })
@@ -299,4 +300,65 @@ test('accessible output masks concealed wide cells while preserving adjacent tex
   )
   assert.equal(accessible.textContent, 'A  B')
   screen.dispose()
+})
+
+test('mouse tracking, paste, composition, scroll and selection share one terminal', async () => {
+  const h = canvasHarness()
+  const container = h.doc.createElement('div')
+  const screen = mountTerminal(container, (m) => h.sent.push(m))
+  const area = container.children[0].children[1]
+  const [canvas, input] = area.children
+  const event = {
+    preventDefault() {},
+    stopPropagation() {},
+    button: 0,
+    offsetX: 0,
+    offsetY: 3,
+  }
+  input.listeners.paste({ ...event, clipboardData: { getData: () => 'α\nβ' } })
+  assert.deepEqual(h.sent.pop(), { type: 'paste', text: 'α\nβ' })
+  input.value = '漢'
+  input.listeners.input({ isComposing: true })
+  input.listeners.compositionend()
+  input.listeners.input({ isComposing: false })
+  assert.deepEqual(h.sent.pop(), { type: 'input', text: '漢' })
+  assert.equal(h.sent.length, 0)
+  const frame = {
+    cols: 10,
+    rows: 4,
+    visibleLines: [{ row: 0, text: '界x!' }],
+    cells: [
+      { col: 0, row: 0, width: 2, text: '界' },
+      { col: 2, row: 0, width: 1, text: 'x' },
+      { col: 3, row: 0, width: 1, text: '!', invisible: true },
+    ],
+  }
+  screen.render({ ...frame, mouseTracking: true })
+  canvas.listeners.pointerdown(event)
+  assert.equal(h.sent.pop().type, 'mouse')
+  canvas.listeners.pointerup(event)
+  assert.equal(h.sent.pop().action, 'release')
+  screen.render(frame)
+  canvas.listeners.pointerdown(event)
+  canvas.listeners.pointermove({ ...event, offsetX: 36 })
+  canvas.listeners.pointerup({ ...event, offsetX: 36 })
+  assert.equal(screen.selection(), '界x')
+  canvas.listeners.wheel({ ...event, deltaY: -10 })
+  assert.equal(h.sent.pop().delta, -3)
+  screen.dispose()
+})
+
+test('reject malformed semantic input at the protocol boundary', () => {
+  const { validateRequest } = createRequire(import.meta.url)(
+    '../packages/protocol/wire.cjs',
+  )
+  for (const m of [
+    { type: 'key', code: 'constructor', action: 'press', mods: 0 },
+    { type: 'mouse', x: -1, y: 0, button: 'up', action: 'press', mods: 0 },
+    { type: 'scroll', delta: 101 },
+    { type: 'focus', focused: 1 },
+    { type: 'paste', text: '界'.repeat(6000) },
+    { type: 'toString' },
+  ])
+    assert.throws(() => validateRequest(m))
 })

@@ -1,5 +1,5 @@
 // Prototype wire helpers. No Node or host APIs.
-const VERSION = 3
+const VERSION = 4
 const MAX_STARTUP_BYTES = 256 * 1024
 const MAX_REQUEST_BYTES = 65536
 // A 240×100 grid with every style enabled takes ~4.75 MB before graphemes.
@@ -39,6 +39,7 @@ function validateProfile(p) {
 function validateRequest(m) {
   if (!m || typeof m !== 'object' || Array.isArray(m))
     throw new Error('Invalid request')
+  if (typeof m.type !== 'string') throw new Error('Invalid request')
   const fields = {
     hello: ['type', 'version', 'vault', 'runId'],
     spawn: ['type', 'cols', 'rows', 'profile'],
@@ -47,9 +48,14 @@ function validateRequest(m) {
     detach: ['type'],
     kill: ['type'],
     input: ['type', 'text'],
+    paste: ['type', 'text'],
+    key: ['type', 'code', 'action', 'mods', 'text'],
+    focus: ['type', 'focused'],
+    mouse: ['type', 'x', 'y', 'button', 'action', 'mods'],
+    scroll: ['type', 'delta'],
     resize: ['type', 'cols', 'rows'],
   }[m.type]
-  if (!fields || Object.keys(m).some((k) => !fields.includes(k)))
+  if (!Array.isArray(fields) || Object.keys(m).some((k) => !fields.includes(k)))
     throw new Error('Invalid request')
   if (
     m.type === 'hello' &&
@@ -67,10 +73,36 @@ function validateRequest(m) {
   )
     throw new Error('Invalid session ID')
   if (
-    m.type === 'input' &&
+    ['input', 'paste'].includes(m.type) &&
     (typeof m.text !== 'string' || bytes(m.text) > 16384)
   )
     throw new Error('Input size limit exceeded')
+  const within = (v, min, max) => Number.isInteger(v) && v >= min && v <= max
+  if (['key', 'mouse'].includes(m.type) && !within(m.mods, 0, 7))
+    throw new Error('Invalid modifiers')
+  if (
+    m.type === 'key' &&
+    (typeof m.code !== 'string' ||
+      !/^(?:Enter|Tab|Escape|Backspace|Arrow(?:Up|Down|Left|Right)|Home|End|Insert|Delete|PageUp|PageDown|F(?:[1-9]|1[0-9]|2[0-4])|Key[A-Z]|Digit[0-9]|Space|BracketLeft|BracketRight|Backquote|Backslash|Semicolon|Quote|Comma|Period|Slash|Minus|Equal)$/.test(
+        m.code,
+      ) ||
+      !['press', 'repeat', 'release'].includes(m.action) ||
+      (m.text !== undefined &&
+        (typeof m.text !== 'string' || Array.from(m.text).length !== 1)))
+  )
+    throw new Error('Invalid key')
+  if (
+    m.type === 'mouse' &&
+    (!within(m.x, 0, 239) ||
+      !within(m.y, 0, 99) ||
+      !['none', 'left', 'middle', 'right', 'up', 'down'].includes(m.button) ||
+      !['press', 'release', 'motion'].includes(m.action))
+  )
+    throw new Error('Invalid mouse')
+  if (m.type === 'focus' && typeof m.focused !== 'boolean')
+    throw new Error('Invalid focus')
+  if (m.type === 'scroll' && !within(m.delta, -100, 100))
+    throw new Error('Invalid scroll')
 }
 
 function validateSnapshot(s) {
@@ -78,6 +110,7 @@ function validateSnapshot(s) {
   if (
     !s ||
     !dimensions(s) ||
+    (s.mouseTracking !== undefined && typeof s.mouseTracking !== 'boolean') ||
     !index(s.cursorRow, s.rows) ||
     !index(s.cursorCol, s.cols) ||
     typeof s.cursorVisible !== 'boolean' ||

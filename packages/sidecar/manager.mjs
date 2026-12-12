@@ -175,6 +175,17 @@ export async function startManager(
         s.shell = message.shell
         clearTimeout(startup)
         if (s.peer) attach(s.peer, s)
+      } else if (
+        message.type === 'notice' &&
+        s.pid &&
+        typeof message.message === 'string'
+      ) {
+        if (s.peer)
+          send(s.peer, {
+            type: 'notice',
+            sessionId: s.id,
+            message: message.message,
+          })
       } else if (message.type === 'snapshot' && s.pid) {
         validateSnapshot(message.snapshot)
         s.latest = message.snapshot
@@ -288,7 +299,17 @@ export async function startManager(
         if (!s || !s.pid || s.stopping)
           return fail('No attached session', 'NO_SESSION')
         if (m.type === 'kill') void stopSession(s)
-        else if (m.type === 'input' || m.type === 'resize') {
+        else if (
+          [
+            'input',
+            'resize',
+            'key',
+            'mouse',
+            'paste',
+            'focus',
+            'scroll',
+          ].includes(m.type)
+        ) {
           if (
             s.child.stdin.writableLength + bytes(JSON.stringify(m)) >
             MAX_REQUEST_BYTES

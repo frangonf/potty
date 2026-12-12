@@ -73,7 +73,7 @@ async function setup(t, configure = () => ({}), workerArgs) {
   async function hello(c) {
     c.send({
       type: 'hello',
-      version: 3,
+      version: 4,
       vault: fixture.vault,
       runId: fixture.runId,
     })
@@ -289,10 +289,10 @@ test('incompatible, wrong-vault, busy, and malformed clients cannot disrupt anot
       'INCOMPATIBLE',
     ],
     [
-      { version: 3, vault: '/not-the-test-vault', runId: s.fixture.runId },
+      { version: 4, vault: '/not-the-test-vault', runId: s.fixture.runId },
       'WRONG_FIXTURE',
     ],
-    [{ version: 3, vault: s.fixture.vault, runId: 'wrong' }, 'WRONG_FIXTURE'],
+    [{ version: 4, vault: s.fixture.vault, runId: 'wrong' }, 'WRONG_FIXTURE'],
   ]) {
     const c = await s.connect()
     c.send({ type: 'hello', ...hello })
@@ -437,4 +437,22 @@ test('WASM worker answers a detached PTY query and restores the resized screen',
   const frame = await c.wait((m) => hasLine(m, 'PTY_REPLY_OK'))
   assert.equal(frame.snapshot.cols, 90)
   assert.equal(frame.snapshot.rows, 22)
+})
+
+test('semantic input reaches a real clean shell and refused paste leaves it usable', async (t) => {
+  const s = await setup(t)
+  const c = await s.connect()
+  await s.hello(c)
+  c.send({ type: 'spawn', cols: 80, rows: 24 })
+  await c.wait((m) => m.type === 'attached')
+  c.send({
+    type: 'input',
+    text: "stty -echo; printf '\\033[?2004l\\033[?1h\\033[2J\\033[HWAIT'; IFS= read -rsn3 -t 5 answer; if [[ $answer = $'\\033OA' ]]; then printf '\\nMODE_OK\\n'; fi",
+  })
+  c.send({ type: 'key', code: 'Enter', action: 'press', mods: 0 })
+  await c.wait((m) => hasLine(m, 'WAIT'))
+  c.send({ type: 'paste', text: 'evil\n' })
+  await c.wait((m) => m.type === 'notice')
+  c.send({ type: 'key', code: 'ArrowUp', action: 'press', mods: 0 })
+  await c.wait((m) => hasLine(m, 'MODE_OK'))
 })

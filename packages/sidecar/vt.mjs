@@ -160,10 +160,13 @@ function adapter(engine, { cols, rows, scrollbackLimit }) {
     encodeMouse({ action, button, x, y, mods = 0 }, { geometry }) {
       mouse.syncFromTerminal(term.handle)
       mouse.setSize(geometry)
+      mouse.setAnyButtonPressed(
+        action !== 'release' && ['left', 'right', 'middle'].includes(button),
+      )
       return Buffer.from(
         mouse.encode({
           action: { press: 0, release: 1, motion: 2 }[action],
-          button: { none: 0, left: 1, right: 2, middle: 3, up: 4, down: 5 }[
+          button: { none: null, left: 1, right: 2, middle: 3, up: 4, down: 5 }[
             button
           ],
           mods,
