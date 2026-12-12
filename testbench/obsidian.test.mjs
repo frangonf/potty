@@ -50,6 +50,7 @@ test('deployment builds only a fresh marked vault and leaves plugins disabled', 
   assert.notEqual(prepared.vault, f.vault)
   for (const file of [
     'sidecar/session.mjs',
+    'sidecar/worker.mjs',
     'sidecar/shell.mjs',
     'sidecar/context.cjs',
     'sidecar/manager.mjs',

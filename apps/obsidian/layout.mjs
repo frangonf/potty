@@ -2,6 +2,7 @@
 // The test-vault preparer and the release packager both use this list.
 export const PLUGIN_FILES = [
   ['packages/sidecar/session.mjs', 'bundle/sidecar/session.mjs'],
+  ['packages/sidecar/worker.mjs', 'bundle/sidecar/worker.mjs'],
   ['packages/sidecar/shell.mjs', 'bundle/sidecar/shell.mjs'],
   ['packages/sidecar/context.cjs', 'bundle/sidecar/context.cjs'],
   ['packages/sidecar/manager.mjs', 'bundle/sidecar/manager.mjs'],

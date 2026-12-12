@@ -12,8 +12,8 @@ Earlier November 6 interactive evidence applies to the pipe-based version, not t
 Enabling the new plugin and verifying font rendering do not establish live reconnect acceptance.
 The [Phase 1 handoff](phase-1-testing.md) records the standalone package checks and remaining acceptance work.
 
-The engine and its exact dependency versions did not change.
-This work adds no custom Ghostty binding, WASM integration, or background service.
+The plugin retains the pinned native engine.
+A separate [WASM probe](testbench.md#sidecar-wasm-experiment) exercises the same worker loop.
 
 ## Process ownership
 

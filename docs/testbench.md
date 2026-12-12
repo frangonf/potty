@@ -147,3 +147,33 @@ the input cases. Its API inventory makes an upgrade trigger a review. Register
 the input cases only for adapters with those hooks. They require application
 cursor mode transitions, refusal of unsafe paste, bracketed Unicode paste and
 single, ordered replies to split cursor queries without rendering a frame.
+
+### Sidecar WASM experiment
+
+The ordinary suite uses the development-only wrapper 1.8.1 and its bundled
+1.0.2 small module. The separate [official 1.1.0 small module](https://release.files.ghostty.org/libghostty-vt/1.1.0/ghostty-vt-1.1.0-small.wasm)
+is a local input to the comparison. Verify its signature with the
+[official release key](https://lib.ghostty.org/vt/installing.html) before use.
+The probe checks the release SHA-256 and embedded version. It downloads nothing.
+
+From the repository root in the pinned shell, run the following with the
+absolute path to the verified file.
+
+```sh
+POTTY_VT_WASM=/absolute/path/ghostty-vt-1.1.0-small.wasm \
+  node --test packages/sidecar/probes/{manager,wasm}.test.mjs
+```
+
+The manager starts a clean Bash PTY with the experimental worker, resizes it,
+detaches, then lets the shell ask for its cursor position. Reattachment must
+recover the same PID and the shell's confirmation. The adapter buffers up to
+64 KiB of reply bytes per drain. It writes them after the parser returns and
+fails explicitly on overflow. Engine-level tests cover a single arrow,
+left-button SGR events, bracketed paste, Unicode and cell attributes. These
+are limited probes. No new input operations are available on the plugin wire.
+
+The published package exposes cell reads through the browser entry. This probe
+instantiates the verified module directly in Node without a DOM. It uses two
+internal wrapper files for effects and paste. Those paths can change. Keep the
+adapter out of the shipped plugin until there is a supported interface, a wider
+input suite and measured performance. The normal plugin uses the native worker.

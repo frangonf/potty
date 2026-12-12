@@ -43,12 +43,25 @@ importers:
       '@potty/protocol':
         specifier: workspace:*
         version: link:../protocol
+    devDependencies:
+      '@gkoreli/ghostty-vt-js':
+        specifier: 1.8.1
+        version: 1.8.1
 
 packages:
 
   '@coder/libghostty-vt-node@0.1.0-beta.7':
     resolution: {integrity: sha512-qdFQhM97WDBQURCi3Pb48xWY/K0YDWqnf2p3H6pLokMAg6vTFeaZCzsh2YuqPCwD7JMG9JRfLL3obpRK9h22Kg==}
     engines: {node: '>=20.19'}
+
+  '@gkoreli/ghostty-vt-js@1.8.1':
+    resolution: {integrity: sha512-vivGfLSXUaxRaabdA9WjaWGZiWuqBSfWQCH3zyaZ3YWANNtWMgfkSKFEAx1V7WjimRpaa7rmpJFxiScKNIz41g==}
+    engines: {bun: '>=1.4.2', node: '>=22'}
+    peerDependencies:
+      react: '>=18'
+    peerDependenciesMeta:
+      react:
+        optional: true
 
   '@lydell/node-pty-darwin-arm64@1.2.0-beta.18':
     resolution: {integrity: sha512-gJizeNHkkKCoggtj5Q0yf4btK6dPfr7E063SrOh1jHXp3IyjiErU4KwT7Cn29qb/OY5pBo/Utctenl03MyBtAg==}
@@ -107,6 +120,8 @@ snapshots:
     dependencies:
       node-addon-api: 8.9.2
       node-gyp-build: 4.8.4
+
+  '@gkoreli/ghostty-vt-js@1.8.1': {}
 
   '@lydell/node-pty-darwin-arm64@1.2.0-beta.18':
     optional: true

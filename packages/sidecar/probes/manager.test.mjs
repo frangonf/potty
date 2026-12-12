@@ -9,9 +9,10 @@ import {
   readFileSync,
   symlinkSync,
   lstatSync,
+  existsSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { createConnection } from 'node:net'
 import { once } from 'node:events'
 import { spawn } from 'node:child_process'
@@ -19,7 +20,7 @@ import { fileURLToPath } from 'node:url'
 import { createFixture } from '../../../testbench/fixture.mjs'
 import { startManager } from '../manager.mjs'
 
-async function setup(t, configure = () => ({})) {
+async function setup(t, configure = () => ({}), workerArgs) {
   const root = mkdtempSync(join(tmpdir(), 'potty-manager-'))
   const fixture = createFixture(root)
   const clients = []
@@ -29,7 +30,12 @@ async function setup(t, configure = () => ({})) {
     await manager?.close()
     rmSync(root, { recursive: true, force: true })
   })
-  manager = await startManager(fixture.vault, fixture.runId, configure(fixture))
+  manager = await startManager(
+    fixture.vault,
+    fixture.runId,
+    configure(fixture),
+    workerArgs,
+  )
   async function connect() {
     const path = relative(process.cwd(), manager.socketPath)
     const socket = createConnection({ path, allowHalfOpen: true })
@@ -400,4 +406,35 @@ test('a fully styled maximum grid survives detach, attach and resize', async (t)
   await second.wait(full)
   second.send({ type: 'resize', cols: 80, rows: 24 })
   await second.wait((m) => m.type === 'snapshot' && m.snapshot.cols === 80)
+})
+
+test('WASM worker answers a detached PTY query and restores the resized screen', async (t) => {
+  const worker = [fileURLToPath(new URL('./wasm-session.mjs', import.meta.url))]
+  if (process.env.POTTY_VT_WASM) worker.push(resolve(process.env.POTTY_VT_WASM))
+  const s = await setup(t, undefined, worker)
+  const c = await s.connect()
+  await s.hello(c)
+  c.send({ type: 'spawn', cols: 80, rows: 24 })
+  const first = await c.wait((m) => m.type === 'attached')
+  c.send({ type: 'resize', cols: 90, rows: 22 })
+  await c.wait((m) => m.type === 'snapshot' && m.snapshot.cols === 90)
+  // Synchronize through a file in the synthetic vault so the query cannot
+  // reach the terminal until the client has detached.
+  c.send({
+    type: 'input',
+    text: "stty -echo; while [ ! -f go ]; do sleep 0.02; done; printf '\\033[2J\\033[2;5H\\033[6n'; IFS= read -r -s -n 6 -t 3 response; if [[ $response = $'\\033[2;5R' ]]; then printf '\\nPTY_REPLY_OK\\n'; fi; touch done\r",
+  })
+  c.send({ type: 'detach' })
+  await c.wait((m) => m.type === 'detached')
+  writeFileSync(join(s.fixture.vault, 'go'), '')
+  const deadline = Date.now() + 5000
+  while (!existsSync(join(s.fixture.vault, 'done')) && Date.now() < deadline)
+    await new Promise((r) => setTimeout(r, 20))
+  assert.ok(existsSync(join(s.fixture.vault, 'done')))
+  c.send({ type: 'attach', sessionId: first.sessionId })
+  const attached = await c.wait((m) => m.type === 'attached' && m !== first)
+  assert.equal(attached.pid, first.pid)
+  const frame = await c.wait((m) => hasLine(m, 'PTY_REPLY_OK'))
+  assert.equal(frame.snapshot.cols, 90)
+  assert.equal(frame.snapshot.rows, 22)
 })

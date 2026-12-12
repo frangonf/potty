@@ -1,0 +1,177 @@
+// Development session: one private pipe pair owns one shell. No persistence.
+import { createRequire } from 'node:module'
+import { createShellLaunch } from './shell.mjs'
+import context from './context.cjs'
+import wire from '../protocol/wire.cjs'
+const { validateContext, validateEnvironment } = context
+const { spawn } = createRequire(import.meta.url)('@lydell/node-pty')
+export function runSession(createTerminal) {
+  function reply() {
+    const bytes = terminal.readReplies?.()
+    if (bytes?.length) pty.write(bytes)
+  }
+  let pty,
+    terminal,
+    frameTimer,
+    killTimer,
+    stopped = false,
+    dirty = false,
+    blocked = false
+  let buffer = ''
+  const handshakeTimer = setTimeout(() => fail('Handshake timeout'), 5000)
+  const send = (message) => {
+    blocked = !process.stdout.write(JSON.stringify(message) + '\n')
+  }
+  function finish(code = process.exitCode || 0) {
+    clearTimeout(handshakeTimer)
+    clearTimeout(frameTimer)
+    clearTimeout(killTimer)
+    terminal?.dispose()
+    terminal = null
+    process.stdin.pause()
+    // A dead reader must not strand a worker during shutdown.
+    setTimeout(() => process.exit(1), 3000).unref()
+    process.stdout.end(() => process.exit(code))
+  }
+  function close() {
+    if (stopped) return
+    stopped = true
+    clearTimeout(frameTimer)
+    if (!pty) return finish()
+    pty.kill('SIGHUP')
+    killTimer = setTimeout(() => {
+      pty.kill('SIGKILL')
+    }, 1000)
+  }
+  function fail(message) {
+    process.stderr.write(message + '\n')
+    process.exitCode = 1
+    close()
+  }
+  function flush() {
+    frameTimer = null
+    if (!dirty || blocked || stopped || !terminal) return
+    dirty = false
+    send({
+      type: 'snapshot',
+      snapshot: terminal.snapshot({ includeCells: true }),
+    })
+  }
+  function schedule() {
+    dirty = true
+    if (!frameTimer && !blocked && !stopped) frameTimer = setTimeout(flush, 33)
+  }
+  process.stdout.on('drain', () => {
+    blocked = false
+    if (dirty) schedule()
+  })
+  process.stdout.on('error', close)
+  function dimensions(m) {
+    return (
+      Number.isInteger(m.cols) &&
+      m.cols >= 2 &&
+      m.cols <= 240 &&
+      Number.isInteger(m.rows) &&
+      m.rows >= 2 &&
+      m.rows <= 100
+    )
+  }
+  function receive(m) {
+    if (stopped) return
+    if (!pty) {
+      if (m?.type !== 'hello' || m.version !== 1 || !dimensions(m))
+        throw new Error('Incompatible handshake')
+      const { guarded, directory } = validateContext(m.vault, m.runId, m)
+      const profile = m.profile || { mode: guarded ? 'clean' : 'user' }
+      wire.validateProfile(profile)
+      if (guarded && profile.mode !== 'clean')
+        throw new Error('User shell is disabled in the guarded diagnostic')
+      if (profile.mode === 'user') validateEnvironment(m.environment)
+      const shell = createShellLaunch(profile, {
+        directory,
+        environment: m.environment,
+      })
+      terminal = createTerminal({
+        cols: m.cols,
+        rows: m.rows,
+        scrollbackLimit: 0,
+      })
+      pty = spawn(shell.executable, shell.args, {
+        cols: m.cols,
+        rows: m.rows,
+        encoding: null,
+        cwd: m.vault,
+        env: shell.env,
+      })
+      clearTimeout(handshakeTimer)
+      pty.onData((bytes) => {
+        if (terminal && !stopped) {
+          try {
+            terminal.feed(bytes)
+            reply()
+            schedule()
+          } catch (error) {
+            fail(error.message)
+          }
+        }
+      })
+      pty.onExit((event) => {
+        pty = null
+        // A single final write may queue behind the in-flight snapshot. The
+        // writable preserves order through end(), even before a drain event.
+        blocked = false
+        flush()
+        stopped = true
+        send({ type: 'exit', exitCode: event.exitCode, signal: event.signal })
+        finish(process.exitCode || 0)
+      })
+      send({
+        type: 'ready',
+        version: 1,
+        pid: pty.pid,
+        shell: {
+          mode: shell.mode,
+          executable: shell.executable,
+          source: shell.source,
+        },
+      })
+      schedule()
+      return
+    }
+    if (
+      m?.type === 'input' &&
+      typeof m.text === 'string' &&
+      Buffer.byteLength(m.text) <= 16384
+    )
+      pty.write(m.text)
+    else if (m?.type === 'resize' && dimensions(m)) {
+      pty.resize(m.cols, m.rows)
+      terminal.resize(m.cols, m.rows)
+      reply()
+      schedule()
+    } else if (m?.type === 'close') close()
+    else throw new Error('Invalid session message')
+  }
+  process.stdin.setEncoding('utf8')
+  process.stdin.on('data', (chunk) => {
+    buffer += chunk
+    if (Buffer.byteLength(buffer) > wire.MAX_STARTUP_BYTES) {
+      fail('Input frame limit exceeded')
+      return
+    }
+    let end
+    while (!stopped && (end = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, end)
+      buffer = buffer.slice(end + 1)
+      try {
+        receive(JSON.parse(line))
+      } catch (error) {
+        fail(error.message)
+      }
+    }
+  })
+  process.stdin.on('end', close)
+  process.stdin.on('error', close)
+  process.on('SIGTERM', close)
+  process.on('SIGINT', close)
+}

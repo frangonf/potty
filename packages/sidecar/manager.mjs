@@ -26,7 +26,14 @@ const {
   lineReader,
 } = wire
 
-export async function startManager(vault, runId, configuration = {}) {
+// The in-process test harness can supply its worker entry. The CLI and
+// private launch configuration always start the packaged native worker.
+export async function startManager(
+  vault,
+  runId,
+  configuration = {},
+  workerArgs = [fileURLToPath(new URL('./session.mjs', import.meta.url))],
+) {
   const { guarded, directory } = validateContext(vault, runId, configuration)
   if (!guarded) validateEnvironment(configuration.environment)
   const validateFixture = () =>
@@ -95,19 +102,15 @@ export async function startManager(vault, runId, configuration = {}) {
     if (guarded && profile.mode !== 'clean')
       throw new Error('User shell is disabled in the guarded diagnostic')
     const id = randomUUID()
-    const child = spawn(
-      process.execPath,
-      [fileURLToPath(new URL('./session.mjs', import.meta.url))],
-      {
-        cwd: vault,
-        env: {
-          PATH: '/usr/bin:/bin',
-          HOME: join(directory, 'home'),
-          TMPDIR: join(directory, 'tmp'),
-        },
-        stdio: ['pipe', 'pipe', 'pipe'],
+    const child = spawn(process.execPath, workerArgs, {
+      cwd: vault,
+      env: {
+        PATH: '/usr/bin:/bin',
+        HOME: join(directory, 'home'),
+        TMPDIR: join(directory, 'tmp'),
       },
-    )
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
     const s = {
       id,
       child,
