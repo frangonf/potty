@@ -25,8 +25,12 @@ export async function serveDemo({
   internet,
   bind = '127.0.0.1',
   onUpgrade,
+  allowPeer,
 }) {
-  if (internet && (!image || codex || proxy || upstream || !onUpgrade))
+  if (
+    internet &&
+    (!image || codex || proxy || upstream || !onUpgrade || !allowPeer)
+  )
     throw Error('Expected a standalone internet preview')
   if (bind !== '127.0.0.1' && !internet)
     throw Error('Private demos require loopback')
@@ -107,6 +111,7 @@ export async function serveDemo({
     if (gateway && req.url === gateway.network.endpoint)
       return gateway.handle(req, res)
     if (
+      (allowPeer && !allowPeer(req.socket.remoteAddress)) ||
       req.headers.host !== bind + ':' + port ||
       !['GET', 'HEAD'].includes(req.method)
     )
@@ -148,9 +153,10 @@ export async function serveDemo({
   port = server.address().port
   const origin = 'http://' + bind + ':' + port
   if (onUpgrade)
-    server.on('upgrade', (req, socket, head) =>
-      onUpgrade(req, socket, head, origin),
-    )
+    server.on('upgrade', (req, socket, head) => {
+      if (allowPeer && !allowPeer(socket.remoteAddress)) return socket.destroy()
+      onUpgrade(req, socket, head, origin)
+    })
   if (upstream) gateway = createGateway({ origin, upstream, maxRequests })
   return {
     origin,

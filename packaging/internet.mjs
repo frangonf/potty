@@ -1,6 +1,7 @@
 // Private demonstration. The server independently checks SNI before dialing
 // a public IPv4 address. It never accepts a client-supplied IP or port.
 import { BlockList, isIPv4 } from 'node:net'
+import { networkInterfaces } from 'node:os'
 import { lookup } from 'node:dns/promises'
 import { directBackend, policyBackend } from 'unkernel'
 import { WebSocketServer } from 'ws'
@@ -123,9 +124,35 @@ function relay(ws) {
   })
 }
 
+export function lanPeers(bind, interfaces = networkInterfaces()) {
+  const privateIPs = new BlockList()
+  privateIPs.addSubnet('10.0.0.0', 8)
+  privateIPs.addSubnet('172.16.0.0', 12)
+  privateIPs.addSubnet('192.168.0.0', 16)
+  if (!isIPv4(bind) || !privateIPs.check(bind))
+    throw Error('Use an assigned private LAN IPv4 address')
+  const nic = Object.values(interfaces)
+    .flat()
+    .find(
+      (item) =>
+        item.family === 'IPv4' && !item.internal && item.address === bind,
+    )
+  const prefix = Number(nic?.cidr?.split('/')[1])
+  if (!Number.isInteger(prefix) || prefix < 1 || prefix > 32)
+    throw Error('Missing local LAN interface or subnet')
+  const subnet = new BlockList()
+  subnet.addSubnet(bind, prefix)
+  return (address) =>
+    isIPv4(address) && privateIPs.check(address) && subnet.check(address)
+}
+
 export async function internetDemo(image, bind = '127.0.0.1', port = 5180) {
-  if (bind !== '127.0.0.1' && (!isIPv4(bind) || !vpn.check(bind)))
-    throw Error('Use loopback or a trusted VPN address')
+  const allowPeer =
+    bind === '127.0.0.1'
+      ? (ip) => ip === '127.0.0.1'
+      : isIPv4(bind) && vpn.check(bind)
+        ? (ip) => isIPv4(ip) && vpn.check(ip)
+        : lanPeers(bind)
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: 256 * 1024,
@@ -137,14 +164,14 @@ export async function internetDemo(image, bind = '127.0.0.1', port = 5180) {
     bind,
     port,
     internet: { hosts },
+    allowPeer,
     onUpgrade(req, socket, head, origin) {
       socket.on('error', () => socket.destroy())
       starts = starts.filter((t) => Date.now() - t < 60000)
       if (
         !allowUpgrade(req, origin) ||
         wss.clients.size >= 16 ||
-        starts.length >= 180 ||
-        (bind !== '127.0.0.1' && !vpn.check(socket.remoteAddress))
+        starts.length >= 180
       )
         return socket.destroy()
       starts.push(Date.now())
@@ -162,11 +189,21 @@ export async function internetDemo(image, bind = '127.0.0.1', port = 5180) {
 }
 
 if (import.meta.main) {
-  const [image, vpnAddress] = process.argv.slice(2)
-  if (!image)
-    throw Error('Supply ALPINE_EROFS and optionally a trusted VPN IPv4 address')
+  const [image, option, addressArg] = process.argv.slice(2)
+  const lan = option === '--lan'
+  if (
+    !image ||
+    (lan && !addressArg) ||
+    (!lan && addressArg) ||
+    process.argv.length > 5
+  )
+    throw Error('Supply ALPINE_EROFS [VPN_IP | --lan LAN_IP]')
+  if (lan) lanPeers(addressArg)
+  else if (option && (!isIPv4(option) || !vpn.check(option)))
+    throw Error('Use --lan for a private LAN address')
   const demos = []
-  for (const address of new Set(['127.0.0.1', vpnAddress].filter(Boolean))) {
+  const addresses = lan ? [addressArg] : ['127.0.0.1', option].filter(Boolean)
+  for (const address of addresses) {
     const demo = await internetDemo(image, address)
     demos.push(demo)
     console.log('Potty HTTPS preview', demo.origin)

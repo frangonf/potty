@@ -189,6 +189,19 @@ encrypted VPN with access controls. Every reachable peer in that address
 range can use the relay. The demo has no individual login. It serves the
 page over HTTP. Keep secrets out of the preview and stop it with Ctrl+C.
 
+For a trusted home LAN, pass `--lan` and the private IPv4 address assigned to
+the host's network interface. Replace the example address in both places.
+
+```sh
+pnpm demo:internet /trusted/alpine.erofs --lan 192.168.1.25
+```
+
+Open `http://192.168.1.25:5180/` from the same subnet. Include the port.
+This mode binds only that LAN address. Both the page and the WebSocket
+relay check the local subnet. Any device on that subnet that can reach the
+host can use the relay. The page uses plain HTTP, so avoid sensitive input.
+Wi-Fi client isolation or a host firewall may still prevent access.
+
 Try `curl https://api.github.com/zen` and `sudo apk update`. The first
 invocation of curl may install it inside Alpine. The guest negotiates TLS.
 The worker uses a same-origin WebSocket for each connection. The server

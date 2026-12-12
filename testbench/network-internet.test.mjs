@@ -77,3 +77,32 @@ test('browser lookup stays local and refuses unknown names without contacting th
   )
   backend.close()
 })
+
+test('LAN preview only accepts peers on the selected private interface subnet', async () => {
+  const { lanPeers } = await import('../packaging/internet.mjs')
+  const nic = (address) => ({
+    eth0: [{ address, family: 'IPv4', internal: false, cidr: address + '/24' }],
+  })
+  const allow = lanPeers('192.168.8.15', nic('192.168.8.15'))
+  assert.ok(allow('192.168.8.56'))
+  for (const ip of [
+    '192.168.9.56',
+    '10.1.1.2',
+    '100.64.1.2',
+    '8.8.8.8',
+    '::1',
+    undefined,
+  ])
+    assert.ok(!allow(ip))
+  for (const ip of [
+    '0.0.0.0',
+    '127.0.0.1',
+    '169.254.1.2',
+    '1.1.1.1',
+    '172.32.0.1',
+    '::',
+  ])
+    assert.throws(() => lanPeers(ip, nic(ip)))
+  assert.throws(() => lanPeers('192.168.8.20', nic('192.168.8.15')))
+  assert.ok(lanPeers('172.16.0.2', nic('172.16.0.2'))('172.16.0.3'))
+})
