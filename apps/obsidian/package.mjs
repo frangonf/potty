@@ -2,154 +2,19 @@
 // trusted portable bundle (official Node runtime plus the sidecar's production
 // dependencies, as in docs/portable-runtime.md). It downloads nothing.
 // Usage: node apps/obsidian/package.mjs <trusted-portable-bundle> <new-output-dir>
-import {
-  accessSync,
-  constants,
-  statSync,
-  cpSync,
-  mkdirSync,
-  writeFileSync,
-  readFileSync,
-  lstatSync,
-  realpathSync,
-  readdirSync,
-  readlinkSync,
-  existsSync,
-} from 'node:fs'
-import { createHash } from 'node:crypto'
-import { join, isAbsolute, sep, relative, dirname } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { prepare, checksums, repo } from '../../packaging/portable.mjs'
 import { PLUGIN_FILES } from './layout.mjs'
-
-const repo = fileURLToPath(new URL('../..', import.meta.url))
-const REQUIRED = [
-  'runtime/node',
-  'runtime/LICENSE',
-  'node_modules/@lydell/node-pty',
-  'node_modules/@gkoreli/ghostty-vt-js',
-]
-
-function inspect(source, path = source) {
-  const stat = lstatSync(path)
-  if (stat.isSymbolicLink()) {
-    const destination = realpathSync(path)
-    if (
-      isAbsolute(readlinkSync(path)) ||
-      !['runtime', 'node_modules'].some((name) => {
-        const root = join(source, name)
-        const immediate = join(dirname(path), readlinkSync(path))
-        return (
-          (immediate === root || immediate.startsWith(root + sep)) &&
-          (destination === root || destination.startsWith(root + sep))
-        )
-      })
-    )
-      throw new Error(
-        'Bundle symlink escapes the packaged directories: ' + path,
-      )
-  } else if (stat.isDirectory()) {
-    for (const name of readdirSync(path)) inspect(source, join(path, name))
-  } else if (!stat.isFile()) throw new Error('Unsupported bundle file: ' + path)
-}
-
-function regularFiles(root, path = root) {
-  const stat = lstatSync(path)
-  if (stat.isSymbolicLink()) return []
-  if (stat.isDirectory())
-    return readdirSync(path)
-      .sort()
-      .flatMap((name) => regularFiles(root, join(path, name)))
-  return [relative(root, path)]
-}
 
 export function packageObsidian(
   bundle,
   output,
   { version = '0.0.0', wasm } = {},
 ) {
-  if (typeof output !== 'string' || !isAbsolute(output))
-    throw new Error('Output must be an absolute path')
-  const source = realpathSync(bundle)
-  const parent = realpathSync(dirname(output))
-  const target = join(parent, relative(dirname(output), output))
-  if (
-    target === source ||
-    target.startsWith(source + sep) ||
-    source.startsWith(target + sep)
-  )
-    throw new Error('Bundle and output overlap')
-  if (existsSync(target)) throw new Error('Output already exists: ' + target)
-  inspect(source)
-  for (const name of REQUIRED) {
-    const file = join(source, name)
-    if (!existsSync(file)) throw new Error('Bundle is missing ' + name)
-    if (name.startsWith('runtime/')) {
-      // The host refuses any symlink along the runtime path.
-      if (realpathSync(file) !== file || !lstatSync(file).isFile())
-        throw new Error('Expected a regular file at ' + name)
-      accessSync(
-        file,
-        name === 'runtime/node' ? constants.X_OK : constants.R_OK,
-      )
-    } else if (!statSync(file).isDirectory()) {
-      throw new Error('Expected a dependency directory at ' + name)
-    }
-  }
-
-  const dependencies = JSON.parse(
-    readFileSync(join(repo, 'packages/sidecar/package.json'), 'utf8'),
-  ).dependencies
-  const pty = '@lydell/node-pty'
-  const native = pty + '-' + process.platform + '-' + process.arch
-  const wrapper = '@gkoreli/ghostty-vt-js'
-  const modules = join(source, 'node_modules')
-  const sources = [
-    [pty, realpathSync(join(modules, pty))],
-    [wrapper, realpathSync(join(modules, wrapper))],
-  ]
-  sources.push([
-    native,
-    realpathSync(sources[0][1] + '-' + process.platform + '-' + process.arch),
-  ])
-  for (const [name, dir] of sources) {
-    const info = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
-    if (
-      info.name !== name ||
-      info.version !== dependencies[name === native ? pty : name]
-    )
-      throw new Error('Unexpected package version for ' + name)
-  }
-  const bytes = wasm && readFileSync(wasm)
-  if (
-    bytes &&
-    createHash('sha256').update(bytes).digest('hex') !==
-      '88a0576be140e0e2202b8308973f72dc4a218a0802f3223593fadcb816a2101b'
-  )
-    throw new Error('Unexpected WASM checksum')
-  mkdirSync(target, { mode: 0o755 })
+  const target = prepare(bundle, output, { plugin: true, wasm })
   const plugin = join(target, 'potty')
-  mkdirSync(join(plugin, 'bundle'), { recursive: true, mode: 0o755 })
-  // The trusted deploy also contains probe-only dependencies and pnpm's
-  // machine-specific paths. Copy only the exact, self-contained runtime packages.
-  mkdirSync(join(plugin, 'bundle/runtime'))
-  for (const name of ['runtime/node', 'runtime/LICENSE'])
-    cpSync(join(source, name), join(plugin, 'bundle', name))
-  for (const [name, dir] of sources) {
-    const dest = join(plugin, 'bundle/node_modules', name)
-    mkdirSync(dirname(dest), { recursive: true })
-    cpSync(dir, dest, {
-      recursive: true,
-      filter: (file) => {
-        if (lstatSync(file).isSymbolicLink())
-          throw new Error('Unexpected nested dependency symlink')
-        return true
-      },
-    })
-  }
-  if (bytes) {
-    mkdirSync(join(plugin, 'bundle/sidecar'))
-    writeFileSync(join(plugin, 'bundle/sidecar/ghostty-vt.wasm'), bytes)
-  }
   for (const [from, to] of PLUGIN_FILES) {
     mkdirSync(join(plugin, to, '..'), { recursive: true })
     cpSync(join(repo, from), join(plugin, to))
@@ -195,17 +60,7 @@ This is a private test package, not a licensed public release.
 No runtime downloads, dependency installation, or compilation are needed at test time.
 `,
   )
-  const files = regularFiles(target, plugin)
-  const sums = files.map(
-    (file) =>
-      createHash('sha256')
-        .update(readFileSync(join(target, file)))
-        .digest('hex') +
-      '  ' +
-      file,
-  )
-  writeFileSync(join(target, 'SHA256SUMS'), sums.join('\n') + '\n')
-  return { plugin, files: files.length, checksums: join(target, 'SHA256SUMS') }
+  return { plugin, ...checksums(target, plugin) }
 }
 
 if (

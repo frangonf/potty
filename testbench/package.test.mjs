@@ -259,3 +259,34 @@ test('release preflight refuses a substituted engine or mismatched runtime depen
   assert.throws(() => packageObsidian(b.source, out), /version/)
   assert.equal(existsSync(out), false)
 })
+
+test('standalone layout installs only the runtime and platform clients with no plugin dependency', async (t) => {
+  const { packagePlatform } = await import('../packaging/platform.mjs')
+  const b = bundle(t)
+  const output = join(b.root, 'platform')
+  const { files } = packagePlatform(b.source, output, { desktop: false })
+  assert.ok(files > 10)
+  for (const name of [
+    'bin/potty',
+    'lib/runtime/node',
+    'lib/apps/cli/potty.mjs',
+    'lib/apps/web/index.html',
+    'lib/packages/sidecar/manager.mjs',
+    'lib/packages/sidecar/journal.mjs',
+    'lib/packages/client-core/terminal.cjs',
+    'SHA256SUMS',
+  ])
+    assert.ok(existsSync(join(output, name)), name)
+  for (const name of [
+    'lib/apps/obsidian',
+    'lib/packages/sidecar/probes',
+    'lib/node_modules/@coder',
+    'lib/apps/desktop/dist/potty-window-test',
+  ])
+    assert.ok(!existsSync(join(output, name)), name)
+  assert.ok(lstatSync(join(output, 'bin/potty')).mode & 0o100)
+  assert.throws(
+    () => packagePlatform(b.source, output, { desktop: false }),
+    /exists/,
+  )
+})

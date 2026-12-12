@@ -1,0 +1,63 @@
+import {
+  constants,
+  accessSync,
+  cpSync,
+  mkdirSync,
+  writeFileSync,
+} from 'node:fs'
+import { join, dirname } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { checksums, prepare, repo } from './portable.mjs'
+import { coreFiles } from './layout.mjs'
+export function packagePlatform(
+  bundle,
+  output,
+  { wasm, desktop = process.platform === 'linux' } = {},
+) {
+  const window = 'apps/desktop/dist/potty-window'
+  if (desktop) accessSync(join(repo, window), constants.X_OK)
+  const target = prepare(bundle, output, { wasm })
+  const files = [
+    ...coreFiles,
+    'apps/desktop/launch.mjs',
+    ...(desktop ? [window] : []),
+    ...['potty.mjs', 'tty.mjs', 'replay.mjs'].map((file) => 'apps/cli/' + file),
+    ...[
+      'index.html',
+      'app.css',
+      'server.mjs',
+      'app.mjs',
+      'client.mjs',
+      'element.mjs',
+    ].map((file) => 'apps/web/' + file),
+  ]
+  for (const name of files) {
+    const dest = join(target, 'lib', name)
+    mkdirSync(dirname(dest), { recursive: true })
+    cpSync(join(repo, name), dest)
+  }
+  mkdirSync(join(target, 'bin'))
+  writeFileSync(
+    join(target, 'bin/potty'),
+    '#!/bin/sh\nset -eu\nself="$(readlink -f "$0")"\nbase="$(dirname "$(dirname "$self")")/lib"\nexec "$base/runtime/node" "$base/apps/cli/potty.mjs" "$@"\n',
+    { mode: 0o755 },
+  )
+  cpSync(join(repo, 'packaging/INSTALL.md'), join(target, 'INSTALL.md'))
+  return { target, ...checksums(target) }
+}
+if (
+  process.argv[1] &&
+  pathToFileURL(process.argv[1]).href === import.meta.url
+) {
+  if (process.argv.length !== 4)
+    throw new Error(
+      'Usage: package:platform TRUSTED_BUNDLE ABSOLUTE_NEW_OUTPUT',
+    )
+  console.log(
+    JSON.stringify(
+      packagePlatform(process.argv[2], process.argv[3], {
+        wasm: process.env.POTTY_VT_WASM,
+      }),
+    ),
+  )
+}

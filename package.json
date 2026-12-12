@@ -6,6 +6,7 @@
   "license": "UNLICENSED",
   "description": "A terminal workspace for an Obsidian client and a Node sidecar.",
   "scripts": {
+    "bench:platform": "node testbench/platform-smoke.mjs",
     "bench:desktop": "sh testbench/desktop-smoke.sh",
     "build:desktop": "sh apps/desktop/build.sh",
     "potty": "node apps/cli/potty.mjs",
@@ -19,6 +20,8 @@
     "bench:prepare": "node testbench/cli.mjs prepare",
     "check": "pnpm run format:check && pnpm run typecheck && pnpm test",
     "bench:obsidian:prepare": "node testbench/obsidian/prepare.mjs",
+    "package:platform": "node packaging/platform.mjs",
+    "package:linux": "sh packaging/linux.sh",
     "package:obsidian": "node apps/obsidian/package.mjs"
   },
   "devDependencies": {
