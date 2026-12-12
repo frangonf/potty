@@ -30,7 +30,8 @@
     "bench:agent": "node testbench/agent-smoke.mjs",
     "build:workspace": "pnpm build:sdk && node packaging/workspace.mjs",
     "bench:workspace": "pnpm build:workspace && node testbench/workspace-smoke.mjs",
-    "demo": "node packaging/demo.mjs"
+    "demo": "node packaging/demo.mjs",
+    "demo:codex": "node packaging/demo.mjs --gateway"
   },
   "devDependencies": {
     "prettier": "3.9.10",

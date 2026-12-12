@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { PottyPanel, useSessions } from '@potty/react'
 import { createGuest } from '@potty/session/guest'
 import { hostWorkspace } from '@potty/session'
-import { guestOptions, tools } from './config.mjs'
+import * as config from './config.mjs'
+const { guestOptions, tools, pairing = false } = config
 
 function Dashboard({ workspace, host, initial, leave }) {
   const { sessions, error, history = [], project } = useSessions(workspace, 800)
@@ -203,10 +204,10 @@ function Dashboard({ workspace, host, initial, leave }) {
 function App() {
   const [active, set] = useState(null)
   const [error, report] = useState('')
-  const [loading, busy] = useState(true)
+  const [loading, busy] = useState(!pairing)
   const guest = useRef(null)
   const remote = useRef(null)
-  async function connect(link) {
+  async function connect(link, token) {
     busy(true)
     report('')
     let workspace
@@ -218,7 +219,11 @@ function App() {
         set({ workspace, host: true })
       } else {
         if (!guest.current) {
-          workspace = await createGuest(guestOptions)
+          workspace = await createGuest(
+            pairing
+              ? { ...guestOptions, network: { kind: 'gateway', token } }
+              : guestOptions,
+          )
           const id = await workspace.start()
           guest.current = { workspace, initial: { id, observe: false } }
         }
@@ -233,7 +238,7 @@ function App() {
     }
   }
   useEffect(() => {
-    void connect()
+    if (!pairing) void connect()
     const stop = () => {
       void guest.current?.workspace.dispose()
       void remote.current?.dispose()
@@ -262,13 +267,44 @@ function App() {
           {error ||
             (loading ? 'Connecting…' : 'Choose where your sessions run.')}
         </p>
-        <button
-          className="primary"
-          disabled={loading}
-          onClick={() => connect()}
-        >
-          Browser guest
-        </button>
+        {pairing && !guest.current ? (
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const field = e.currentTarget.elements.pairing
+              const token = field.value.trim()
+              field.value = ''
+              void connect(null, token)
+            }}
+          >
+            <label>
+              Private pairing token
+              <input
+                type="password"
+                autoComplete="off"
+                name="pairing"
+                required
+                pattern="[a-zA-Z0-9_-]{43}"
+              />
+            </label>
+            <p>
+              All processes in this guest can send requests to the configured
+              model. Usage may incur charges.
+            </p>
+            <button className="primary" disabled={loading}>
+              Connect browser guest
+            </button>
+          </form>
+        ) : (
+          <button
+            className="primary"
+            disabled={loading}
+            onClick={() => connect()}
+          >
+            Browser guest
+          </button>
+        )}
         {isSecureContext && (
           <form
             autoComplete="off"

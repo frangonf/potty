@@ -18,6 +18,8 @@
     "index.mjs",
     "fetch.mjs",
     "server.mjs",
+    "codex.mjs",
+    "openai.mjs",
     "server.d.mts",
     "index.d.mts"
   ]

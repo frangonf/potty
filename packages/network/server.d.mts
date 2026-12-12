@@ -1,5 +1,10 @@
 /// <reference types="node" />
 import type { IncomingMessage, ServerResponse } from 'node:http'
+export declare function codexArgs(model: string): string[]
+export declare function openaiResponses(options: {
+  apiKey: string
+  model: string
+}): GatewayOptions['upstream']
 export interface GatewayOptions {
   origin: string
   upstream: (

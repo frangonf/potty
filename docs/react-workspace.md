@@ -128,7 +128,43 @@ setting execute permission inside the guest.
 pnpm demo /trusted/alpine.erofs /trusted/codex
 ```
 
-Choose **Run → Codex**. This command boots offline. To enable outbound TLS
+Choose **Run → Codex**. This command boots offline.
+
+### Use the host connection for Codex
+
+Build the new workspace first. In a private terminal on the host, pipe an
+OpenAI API key from your credential manager to the following command.
+Replace MODEL with a Responses-compatible model available to your API project.
+The server reads a single key from standard input until EOF and needs a
+private terminal on standard error. Keep secrets out of arguments and logs.
+
+```sh
+pnpm build:workspace
+# Connect the credential manager's output to stdin for this invocation.
+pnpm demo:codex /trusted/alpine.erofs /trusted/codex MODEL
+```
+
+Open [the paired demo](http://127.0.0.1:5174) locally or forward port 5174
+over SSH. Paste the temporary **pairing token** printed on the host into
+the browser. Never paste your API key. Choose **Run → Codex**. This
+uses API billing. Every process in that guest can make requests. Use
+only trusted files, tools and pages. The token grants 32 requests or
+30 minutes, whichever comes first. Stop the server to revoke it immediately.
+This private demo trusts its local operator and uses one token per server.
+The React app checks token format at startup. The server verifies each POST.
+
+The guest reaches only `http://127.0.0.1:8123/v1/responses` through a
+BusyBox and kwbox relay. The browser sends the body over the same origin
+to the host. The server specifies the upstream, model and output cap
+(4096 tokens). It accepts text and local tools. Hosted tools, general
+internet access, package downloads, login flows, image inputs and ChatGPT
+subscription credentials are outside this mode. Untrusted tools can still
+send accessible text to the provider and spend your API budget. Set
+appropriate provider limits. Keep separate trust domains in separate guests.
+
+### Optional general proxy
+
+To enable outbound TLS
 for a trusted deployment, add your own authenticated Wisp endpoint and
 the exact hostnames needed by your provider and login flow. Replace every
 example domain below.

@@ -1,5 +1,10 @@
 // Local static React workspace. A trusted operator can supply two private guest
 // assets. The server never executes the CLI or mounts project files.
+import {
+  createGateway,
+  openaiResponses,
+  codexArgs,
+} from '../packages/network/server.mjs'
 import { createServer } from 'node:http'
 import { createReadStream, statSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -7,9 +12,24 @@ import { join, extname } from 'node:path'
 import { repo } from './portable.mjs'
 import { guestOptions } from '../packages/session/options.mjs'
 
-const [image, codex, url, ...hosts] = process.argv.slice(2)
+const args = process.argv.slice(2)
+const paired = args[0] === '--gateway'
+if (paired) args.shift()
+const [image, codex, url, ...hosts] = args
+let gateway
+if (
+  paired &&
+  (!codex ||
+    !url ||
+    hosts.length ||
+    process.stdin.isTTY ||
+    !process.stderr.isTTY)
+)
+  throw Error(
+    'Pipe an API key to demo:codex ALPINE_EROFS CODEX_ARM64 MODEL from a private terminal',
+  )
 if (!!image !== !!codex) throw Error('Supply both ALPINE_EROFS and CODEX_ARM64')
-const port = 5173,
+const port = paired ? 5174 : 5173,
   origin = 'http://127.0.0.1:' + port
 const root = join(repo, 'dist/workspace')
 const files = new Map()
@@ -25,7 +45,7 @@ for (const path of [
   if (!statSync(file).isFile()) throw Error('Build the workspace first')
   files.set('/' + path, file)
 }
-const config = { guestOptions: {}, tools: [] }
+const config = { guestOptions: {}, tools: [], pairing: false }
 if (codex) {
   for (const path of [image, codex])
     if (!statSync(path).isFile()) throw Error('Expected regular files')
@@ -35,10 +55,30 @@ if (codex) {
     distro: '/alpine.erofs',
     memoryMiB: 1024,
     tools: [{ name: 'codex', url: '/codex', sha256: hash.digest('hex') }],
-    proxy: url ? { url, hosts } : undefined,
+    proxy: url && !paired ? { url, hosts } : undefined,
   }
   guestOptions(config.guestOptions, origin)
-  config.tools.push({ name: 'Codex', argv: ['/tmp/potty-bin/codex'] })
+  if (paired) {
+    const key = []
+    let size = 0
+    for await (const part of process.stdin) {
+      size += part.length
+      if (size > 1026) throw Error('Invalid API key input')
+      key.push(part)
+    }
+    gateway = createGateway({
+      origin,
+      upstream: openaiResponses({
+        apiKey: Buffer.concat(key).toString().trim(),
+        model: url,
+      }),
+    })
+    config.pairing = true
+  }
+  config.tools.push({
+    name: 'Codex',
+    argv: ['/tmp/potty-bin/codex', ...(paired ? codexArgs(url) : [])],
+  })
   files.set('/alpine.erofs', image)
   files.set('/codex', codex)
 }
@@ -49,6 +89,8 @@ const mime = {
   '.wasm': 'application/wasm',
 }
 createServer((req, res) => {
+  if (gateway && req.url === gateway.network.endpoint)
+    return gateway.handle(req, res)
   if (
     req.headers.host !== '127.0.0.1:' + port ||
     !['GET', 'HEAD'].includes(req.method)
@@ -62,7 +104,9 @@ createServer((req, res) => {
   if (path === '/config.mjs')
     return res
       .writeHead(200, { 'Content-Type': 'text/javascript' })
-      .end('export const {guestOptions,tools}=' + JSON.stringify(config))
+      .end(
+        'export const {guestOptions,tools,pairing}=' + JSON.stringify(config),
+      )
   const file = files.get(path === '/' ? '/index.html' : path)
   if (!file) return res.writeHead(404).end()
   const size = statSync(file, { throwIfNoEntry: false })?.size
@@ -83,4 +127,10 @@ createServer((req, res) => {
   stream.on('error', () => res.destroy())
   res.on('close', () => stream.destroy())
   stream.pipe(res)
-}).listen(port, '127.0.0.1', () => console.log('Potty React workspace', origin))
+}).listen(port, '127.0.0.1', () => {
+  console.log('Potty React workspace', origin)
+  if (gateway)
+    process.stderr.write(
+      'Private pairing token (30 minutes) ' + gateway.network.token + '\n',
+    )
+})
