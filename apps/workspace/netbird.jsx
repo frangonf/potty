@@ -1,18 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createGuest } from '@potty/session/guest'
 
-function guidance({ management, signal, synced, peers, ping }) {
+function guidance({ management, signal, synced, peers, ping, exitNode }) {
   if (!management)
     return 'Management is disconnected. The displayed map may be stale.'
   if (!synced)
     return 'Waiting for the first network map. Check peer approval if this persists.'
   if (!signal)
     return 'The signal service is disconnected. Check the NetBird connection.'
+  if (exitNode && !exitNode.ip)
+    return 'No active exit route. Check the browser group, Auto Apply and the ICMP policy to the routing peer. Public traffic stays blocked.'
   if (ping?.result === 'reply') return 'The destination answered the last ping.'
+  if (ping?.state === 'Routed')
+    return ping.result === 'waiting'
+      ? 'Waiting for an echo reply…'
+      : 'The exit route is active. The destination or network may block ICMP. Try an HTTPS request.'
   if (ping?.state === 'Absent')
     return 'This address is not in the peer map. For a NetBird peer, check the account, approval, groups and access policy. For a LAN address, check the route.'
   if (!peers)
     return 'Check the account, approval and the setup key’s group. A policy must link this peer to the destination.'
+  if (!ping && exitNode)
+    return `Try ping -c 3 ${exitNode.dns} to check internet access, then ping -c 3 github.com to check DNS.`
   if (!ping)
     return 'Ping a peer from the shell to see its connection state here.'
   if (ping.result === 'failed')
@@ -83,6 +91,16 @@ export function NetbirdStatus({ status }) {
               {status.peers} {status.peers === 1 ? 'peer' : 'peers'} visible ·{' '}
               {status.connected} connected
             </div>
+            {status.exitNode && (
+              <div className="ping-result">
+                <strong>
+                  {status.exitNode.ip
+                    ? 'Exit via ' + status.exitNode.ip
+                    : 'Waiting for exit node'}
+                </strong>
+                <div>DNS · {status.exitNode.dns}</div>
+              </div>
+            )}
             {ping && (
               <div className="ping-result">
                 <strong>{ping.ip}</strong>
@@ -104,8 +122,7 @@ export function NetbirdStatus({ status }) {
             <p>{guidance(status)}</p>
             <small>
               Linux uses a separate virtual Ethernet address. In NetBird’s Peers
-              list, clear filters and use the monitor icon to show browser
-              peers.
+              list, look under temporary peers.
             </small>
           </>
         ) : (
@@ -128,6 +145,8 @@ export function NetbirdWorkspace({ Dashboard }) {
   const current = useRef(null)
   const secret = useRef(null)
   const server = useRef(null)
+  const [useExit, setUseExit] = useState(false)
+  const resolver = useRef(null)
   const secure =
     isSecureContext &&
     window.top === window.self &&
@@ -141,6 +160,7 @@ export function NetbirdWorkspace({ Dashboard }) {
     guest?.controller.abort()
     void guest?.workspace?.dispose()
     setActive(null)
+    setUseExit(false)
     setLoading('')
     report('')
   }
@@ -184,7 +204,11 @@ export function NetbirdWorkspace({ Dashboard }) {
     if (!secure || current.current) return
     const setupKey = secret.current.value.trim()
     secret.current.value = ''
-    void boot({ setupKey, managementURL: server.current.value.trim() })
+    void boot({
+      setupKey,
+      managementURL: server.current.value.trim(),
+      exitNode: useExit ? { dns: resolver.current.value.trim() } : undefined,
+    })
   }
   if (active)
     return (
@@ -209,8 +233,8 @@ export function NetbirdWorkspace({ Dashboard }) {
         </div>
         <h1>Linux in this tab</h1>
         <p>
-          Join your private network. After enrollment, check your NetBird IP and
-          peer count in the sidebar. All shells share this access.
+          Join your private network. All shells in this tab share the same
+          NetBird peer.
         </p>
         {secure ? (
           <form autoComplete="off" onSubmit={submit}>
@@ -241,6 +265,33 @@ export function NetbirdWorkspace({ Dashboard }) {
               Verify the server above before joining. Use a restricted group.
               The key stays out of the shell and browser storage.
             </small>
+            <label className="exit-choice">
+              <input
+                type="checkbox"
+                checked={useExit}
+                onChange={(e) => setUseExit(e.target.checked)}
+                disabled={!!loading}
+              />
+              Use NetBird exit node
+            </label>
+            {useExit && (
+              <>
+                <small>
+                  Allow internet access via an exit with Auto Apply enabled.
+                  Public DNS queries go through NetBird to this resolver.
+                </small>
+                <label>
+                  Public DNS resolver (IPv4)
+                  <input
+                    ref={resolver}
+                    required
+                    disabled={!!loading}
+                    spellCheck={false}
+                    defaultValue="1.1.1.1"
+                  />
+                </label>
+              </>
+            )}
             {!loading && (
               <button type="submit" className="primary">
                 Join network

@@ -10,7 +10,12 @@ export interface GuestOptions {
     | { kind: 'direct'; endpoint: string }
     | { kind: 'gateway'; endpoint: string; token: string }
   /** Requires the optional NetBird assets. Supply a one-off setup key at runtime. */
-  netbird?: { setupKey: string; managementURL?: string }
+  netbird?: {
+    setupKey: string
+    managementURL?: string
+    /** Allow public IPv4 via an active NetBird default route. Supply a public IPv4 resolver. */
+    exitNode?: { dns: string }
+  }
   internet?: { hosts: string[] }
   proxy?: { url: string; hosts: string[] }
 }
@@ -22,10 +27,13 @@ export interface NetbirdStatus {
   synced: boolean
   peers: number
   connected: number
+  /** Present on opt-in. The IP is null until a connected peer owns the default route. */
+  exitNode?: { ip: string | null; dns: string }
   ping: null | {
     ip: string
     result: 'waiting' | 'unanswered' | 'reply' | 'failed'
-    state: 'Connected' | 'Connecting' | 'Idle' | 'Absent'
+    state:
+      'Connected' | 'Connecting' | 'Idle' | 'Absent' | 'Routed' | 'No route'
   }
 }
 export interface GuestWorkspace extends Workspace {

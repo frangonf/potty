@@ -39,17 +39,40 @@ guest commands and storage. Any script on the page could read the key.
 Each guest has a new in-memory identity. Server-side cleanup depends on the
 key's ephemeral setting. A failed startup can still consume a one-off key.
 
+## Optional exit node
+
+For public IPv4, opt in explicitly at enrollment. Supply the numeric address
+of a trusted public resolver. The exit must be assigned to this guest in
+NetBird with Auto Apply enabled. See the [operator guide](../../docs/netbird.md#try-an-internet-exit).
+
+```js
+const guest = await createGuest({
+  assets: '/potty/',
+  netbird: { setupKey, exitNode: { dns: '1.1.1.1' } },
+})
+const { exitNode } = await guest.netbirdStatus()
+```
+
+`exitNode` is absent in private mode. In exit mode, `exitNode.ip` is the
+selected peer's overlay address or `null` while waiting for the default
+route. This describes route availability. Verify actual egress separately.
+The adapter shares status probes for up to two seconds between new public
+operations. NetBird enforces its current WireGuard routes on each packet,
+including more specific routes. The resolver uses the embedded peer's
+UDP and TCP sockets. Only IPv4 answers are used. Public DNS requests
+can disclose queried names to the resolver and exit.
+
 ## Design and verification
 
 [Unkernel's Tailscale integration](https://github.com/pithings/unkernel#join-a-tailnet)
 routes IP packets. Here the [upstream Go client](https://github.com/netbirdio/netbird/tree/6dc02fd5dc4a5d092b94c35e94ccb9aeed4e17e6/client/embed)
 owns WireGuard and the userspace network stack. Potty adapts its sockets
-to Unkernel's NetBackend. Outbound TCP, UDP and ICMP echo are limited to
+to Unkernel's NetBackend. By default, outbound TCP, UDP and ICMP echo are limited to
 RFC 1918 and 100.64.0.0/10, excluding the guest's 10.0.2.0/24.
 DNS matches fully qualified names in the peer map. Use private IPs for
 routed resources. Access requires existing NetBird policies and routes.
-All code in the guest shares the peer's access. No public DNS, internet
-fallback, exit nodes, IPv6 or inbound service publishing. A browser
+All code in the guest shares the peer's access. No direct internet
+fallback, IPv6 or inbound service publishing. A browser
 [relays its encrypted traffic](https://docs.netbird.io/manage/peers/browser-client/architecture).
 
 The build uses Git, the pinned Go toolchain and upstream checksums. The
@@ -65,4 +88,5 @@ The fixture is separate from the deployment assets.
 
 The [relay integration test](../../docs/netbird.md#verify-the-browser-path)
 runs two real WASM peers through the upstream signal and relay services
-on loopback. Account enrollment and routed LAN access remain operator checks.
+on loopback, including a simulated exit destination and route withdrawal.
+Account enrollment, routed LAN access and real internet egress remain operator checks.

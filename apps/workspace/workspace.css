@@ -95,6 +95,18 @@ dialog p {
   background: var(--base);
   padding: 11px;
 }
+.exit-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--light);
+  cursor: pointer;
+}
+.exit-choice input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--green);
+}
 .enrollment button {
   width: 100%;
   margin-top: 12px;

@@ -84,8 +84,16 @@ func (l *lab) cfg() *pb.NetbirdConfig {
 
 func ip(i int) string { return fmt.Sprintf("100.99.0.%d", i+1) }
 
-func peerConfig(i int) *pb.PeerConfig {
-	return &pb.PeerConfig{Address: ip(i) + "/16", Fqdn: fmt.Sprintf("peer%d.potty.test", i+1)}
+// Simulate the far side of an exit without forwarding any traffic to the
+// host. The target binds a documentation address for DNS, ICMP and HTTP.
+// The client only learns the target's normal /32 and the default route,
+// so the documentation address is reachable solely through the latter.
+func (l *lab) peerConfig(i int) *pb.PeerConfig {
+	address := ip(i) + "/16"
+	if i == 1 && (l.scenario == "exit" || l.scenario == "offered") {
+		address = "203.0.113.42/24"
+	}
+	return &pb.PeerConfig{Address: address, Fqdn: fmt.Sprintf("peer%d.potty.test", i+1)}
 }
 
 func (l *lab) Login(_ context.Context, m *pb.EncryptedMessage) (*pb.EncryptedMessage, error) {
@@ -105,7 +113,7 @@ func (l *lab) Login(_ context.Context, m *pb.EncryptedMessage) (*pb.EncryptedMes
 			fmt.Println("registered", i+1)
 		}
 		if l.peers[i] == m.WgPubKey {
-			return l.enc(m.WgPubKey, &pb.LoginResponse{NetbirdConfig: l.cfg(), PeerConfig: peerConfig(i)})
+			return l.enc(m.WgPubKey, &pb.LoginResponse{NetbirdConfig: l.cfg(), PeerConfig: l.peerConfig(i)})
 		}
 	}
 	return nil, status.Error(codes.PermissionDenied, "registration required")
@@ -114,14 +122,20 @@ func (l *lab) Login(_ context.Context, m *pb.EncryptedMessage) (*pb.EncryptedMes
 // Supplying no rules and no empty flag selects NetBird's legacy allow-all
 // compatibility mode. Send the actual map and policies for each scenario.
 func (l *lab) network(i int, peers [2]string) *pb.NetworkMap {
-	m := &pb.NetworkMap{Serial: 1, PeerConfig: peerConfig(i), RoutesFirewallRulesIsEmpty: true}
+	m := &pb.NetworkMap{Serial: 1, PeerConfig: l.peerConfig(i), RoutesFirewallRulesIsEmpty: true}
 	if l.scenario == "empty" {
 		m.RemotePeersIsEmpty = true
 		m.FirewallRulesIsEmpty = true
 		return m
 	}
 	remote := ip(1 - i)
-	m.RemotePeers = []*pb.RemotePeerConfig{{WgPubKey: peers[1-i], Fqdn: peerConfig(1 - i).Fqdn, AllowedIps: []string{remote + "/32"}}}
+	m.RemotePeers = []*pb.RemotePeerConfig{{WgPubKey: peers[1-i], Fqdn: l.peerConfig(1 - i).Fqdn, AllowedIps: []string{remote + "/32"}}}
+	if i == 0 && (l.scenario == "exit" || l.scenario == "offered") {
+		m.Routes = []*pb.Route{{
+			ID: "test-default", NetID: "test-exit", Network: "0.0.0.0/0", NetworkType: 1,
+			Peer: peers[1], Metric: 100, Masquerade: true, SkipAutoApply: l.scenario == "offered",
+		}}
+	}
 	direction := pb.RuleDirection_OUT
 	if i == 1 {
 		direction = pb.RuleDirection_IN
@@ -157,6 +171,23 @@ func (l *lab) Sync(m *pb.EncryptedMessage, stream pb.ManagementService_SyncServe
 			fmt.Println("sync", i+1)
 			if err := stream.Send(msg); err != nil {
 				return err
+			}
+			if i == 0 && l.scenario == "exit" {
+				// The test runner signals withdrawal after the first HTTP response.
+				var command string
+				if _, err := fmt.Fscanln(os.Stdin, &command); err != nil || command != "withdraw" {
+					return status.Error(codes.Canceled, "test stopped")
+				}
+				updated := l.network(i, peers)
+				updated.Serial++
+				updated.Routes = nil
+				msg, err := l.enc(m.WgPubKey, &pb.SyncResponse{NetbirdConfig: l.cfg(), NetworkMap: updated})
+				if err != nil {
+					return err
+				}
+				if err := stream.Send(msg); err != nil {
+					return err
+				}
 			}
 			<-stream.Context().Done()
 			return nil

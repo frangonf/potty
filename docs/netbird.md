@@ -23,7 +23,7 @@ Trusted HTTPS origin ── static files ──► browser tab
                                                           │
                                                   authorized peer
                                                           │
-                                               optional routed LAN
+                                            routed LAN or internet exit
 ```
 
 ## Build and preview
@@ -86,6 +86,54 @@ NetBird removes an ephemeral peer after its offline grace period. A
 failed or cancelled join can consume a key. Check the dashboard before
 retrying and remove any unwanted peer there.
 
+## Try an internet exit
+
+The static site can use an existing [NetBird exit node](https://docs.netbird.io/use-cases/remote-access/exit-nodes).
+The Linux guest shares its internet connection. Other tabs and applications
+keep their existing network settings. The exit machine runs NetBird and
+needs no Potty software. You can host the static files separately.
+
+1. Choose an authorized, always-on NetBird peer with internet access.
+   In **Peers**, select that machine and choose **Add Exit Node**. Distribute
+   the IPv4 default route (`0.0.0.0/0`) only to a dedicated browser group.
+   Leave **Masquerade** and **Auto Apply** on. This client has no manual
+   route selector. Use just one exit for the first test.
+2. Allow ICMP from the browser group to the exit peer's group. Review
+   existing policies. A default route can also expose networks reachable
+   from the exit. For internet-only use, enable **Block LAN access** on a
+   dedicated exit and [review its network isolation](https://docs.netbird.io/manage/networks/how-routing-peers-work).
+   Check for other users of that peer before changing shared settings.
+3. Open the updated site in a new tab. Use a fresh ephemeral one-off key
+   assigned to the browser group. Select **Use NetBird exit node** before
+   joining. Choose a trusted public IPv4 DNS resolver reachable from the
+   exit. The form suggests `1.1.1.1`. Every process in the guest gets the
+   same access.
+4. Wait for **Exit via** and the routing peer's NetBird IP. This indicates
+   a connected peer with the default route installed. **Waiting for exit
+   node** means public access is blocked. Check **Temporary peers**, the
+   browser peer's group, distribution, Auto Apply and the ICMP policy.
+   You can correct the assignment with the guest still open.
+5. Check an address first, then a DNS name. For a stronger test, use an
+   approved HTTPS endpoint that reports the caller's IP and compare it with
+   the exit's known public address. A blocked echo reply alone cannot
+   diagnose HTTP or DNS failure.
+
+```sh
+ping -c 3 1.1.1.1
+ping -c 3 github.com
+busybox wget -T 12 -O - https://api.ipify.org
+```
+
+The last command contacts an external IP-check service. Use it only if
+appropriate for your network. The resolver and the exit can observe DNS
+queries. Potty uses ordinary DNS over the tunnel to the configured resolver.
+It checks exact peer names locally first, skips single labels and the
+browser peer's own DNS zone, and rejects private answers from public DNS.
+Use IPs for other private resources. Custom split DNS is unsupported.
+
+To end the test, disconnect the disposable guest and remove any test-only
+route and policy in NetBird. Keep unrelated routes and policies in place.
+
 ## Diagnose a missing peer or unanswered ping
 
 `ip addr` shows Linux's virtual Ethernet address, usually `10.0.2.15`.
@@ -115,7 +163,8 @@ The [SDK adapter](../packages/netbird/README.md) supports outbound private
 IPv4 TCP, UDP, ping and exact peer DNS names. Use IPs for routed subnets.
 The guest reserves `10.0.2.0/24`. NetBird's browser connection uses
 [encrypted relayed traffic](https://docs.netbird.io/manage/peers/browser-client/architecture).
-There is no public internet fallback or inbound listener in this build.
+Public IPv4 requires opting in at enrollment and an active NetBird exit.
+There is no host proxy, direct internet fallback or inbound guest listener.
 The Node internet preview and the static NetBird workspace are independent.
 A new browser tab cannot resume the previous tab's Linux processes.
 
@@ -133,7 +182,12 @@ Set `CHROME` to a JSPI-capable Chromium executable in the development shell.
   userspace network. The test checks ping, HTTP by peer name and UDP
   through WireGuard. It tests a rejected key, a synced empty map, explicit
   TCP and UDP access with ICMP withheld, and a policy permitting all three
-  protocols. No account credentials or installed NetBird client are used.
+  protocols. An additional map gives the client a default route. The
+  second worker answers ICMP, DNS and HTTP at a documentation address
+  outside the advertised peer subnet. The test verifies access stops
+  after route withdrawal and that an offered exit without Auto Apply
+  stays inactive. No account credentials or installed NetBird client
+  are used. The fixture never forwards traffic to the internet.
 
 Both tests build from pinned sources and need internet access at build
 time. The relay test loads a test certificate in a disposable browser
@@ -143,5 +197,5 @@ relay server packages under [AGPLv3](https://github.com/netbirdio/netbird/blob/6
 
 The synthetic management service implements only the registration and
 network map needed for this test. Real account login, policy enforcement,
-peer approval, relay failover and routed LAN access require separate
-operator acceptance.
+peer approval, relay failover, routed LAN access and external egress
+through a masquerading exit require separate operator acceptance.

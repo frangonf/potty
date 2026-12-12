@@ -122,6 +122,24 @@ func ping(p peer, ip string, timeout time.Duration) bool {
 	return n >= offset+8 && reply[offset] == 0 && reply[offset+1] == 0 && reply[offset+7] == 1
 }
 
+// Use a literal resolver address on the same userspace network as the
+// guest. Both UDP queries and truncated-response TCP retries stay there.
+func resolve(p peer, name, server string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	resolver := net.Resolver{
+		PreferGo: true,
+		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return p.Dial(ctx, network+"4", net.JoinHostPort(server, "53"))
+		},
+	}
+	ips, err := resolver.LookupIP(ctx, "ip4", name+".")
+	if err != nil || len(ips) == 0 {
+		return "", err
+	}
+	return ips[0].String(), nil
+}
+
 func join(a []js.Value) (any, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
@@ -139,8 +157,9 @@ func join(a []js.Value) (any, error) {
 			}
 			return stream(conn), nil
 		}),
-		"status": async(func(a []js.Value) (any, error) { return p.status(a[0].String()) }),
-		"lookup": async(func(a []js.Value) (any, error) { return p.lookup(a[0].String()), nil }),
+		"status":  async(func(a []js.Value) (any, error) { return p.status(a[0].String()) }),
+		"lookup":  async(func(a []js.Value) (any, error) { return p.lookup(a[0].String()), nil }),
+		"resolve": async(func(a []js.Value) (any, error) { return resolve(p, a[0].String(), a[1].String()) }),
 		"ping": async(func(a []js.Value) (any, error) {
 			return ping(p, a[0].String(), time.Duration(a[1].Int())*time.Millisecond), nil
 		}),

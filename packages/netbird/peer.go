@@ -62,9 +62,15 @@ func (p browserPeer) status(target string) (map[string]any, error) {
 	addr, _, _ := strings.Cut(s.LocalPeerState.IP, "/")
 	connected := 0
 	state := "Absent"
+	exitIP := ""
 	for _, remote := range s.Peers {
 		if remote.ConnStatus == embed.PeerStatusConnected {
 			connected++
+			// NetBird records this prefix on the selected peer only after
+			// installing the WireGuard allowed IP. Offered routes do not count.
+			if _, ok := remote.GetRoutes()["0.0.0.0/0"]; ok {
+				exitIP = remote.IP
+			}
 		}
 		if target != "" && remote.IP == target {
 			state = remote.ConnStatus.String()
@@ -80,6 +86,6 @@ func (p browserPeer) status(target string) (map[string]any, error) {
 		"ip": addr, "name": s.LocalPeerState.FQDN,
 		"management": s.ManagementState.Connected, "signal": s.SignalState.Connected,
 		"synced": synced, "peers": len(s.Peers), "connected": connected,
-		"targetState": state,
+		"targetState": state, "exitIP": exitIP,
 	}, nil
 }

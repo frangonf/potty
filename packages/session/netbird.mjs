@@ -1,6 +1,5 @@
-// NetBird owns the overlay and its ACLs. Never fall back to the host, Wisp,
-// fetch, or public DNS. The Unkernel gateway owns 10.0.2.0/24.
-function privateIP(ip) {
+// NetBird owns every socket. The Unkernel gateway owns 10.0.2.0/24.
+function addressKind(ip) {
   if (typeof ip !== 'string') return false
   const parts = ip.split('.').map(Number)
   if (
@@ -10,20 +9,62 @@ function privateIP(ip) {
   )
     return false
   const [a, b, c] = parts
-  return (
+  if (
+    a === 0 ||
+    a === 127 ||
+    a >= 224 ||
+    (a === 169 && b === 254) ||
+    (a === 10 && b === 0 && c === 2)
+  )
+    return false
+  if (
     (a === 100 && b >= 64 && b <= 127) ||
-    (a === 10 && (b !== 0 || c !== 2)) ||
+    a === 10 ||
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168)
   )
+    return 'private'
+  return 'public'
 }
 
-export async function joinNetbird(assets, { managementURL, setupKey }) {
+export function publicIP(ip) {
+  return addressKind(ip) === 'public'
+}
+
+function publicName(name, local) {
+  const suffix = local
+    ?.toLowerCase()
+    .replace(/\.$/, '')
+    .split('.')
+    .slice(1)
+    .join('.')
+  return (
+    suffix &&
+    name.length <= 253 &&
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(name) &&
+    ![
+      suffix,
+      'netbird.cloud',
+      'local',
+      'localhost',
+      'internal',
+      'home.arpa',
+      'test',
+      'invalid',
+      'onion',
+    ].some((zone) => name === zone || name.endsWith('.' + zone))
+  )
+}
+
+export async function joinNetbird(
+  assets,
+  { managementURL, setupKey, exitNode },
+) {
   if (!globalThis.isSecureContext)
     throw Error('NetBird requires a secure context')
   try {
     const { join } = await import(new URL('netbird.mjs', assets).href)
-    return netbirdBackend(await join(managementURL, setupKey))
+    return netbirdBackend(await join(managementURL, setupKey), exitNode)
   } catch (error) {
     // Do not surface Go logs, enrollment responses or the credential.
     if (error === 'NB_REJECTED')
@@ -36,15 +77,51 @@ export async function joinNetbird(assets, { managementURL, setupKey }) {
   }
 }
 
-export function netbirdBackend(peer) {
+export function netbirdBackend(peer, exitNode) {
   const active = new Set()
   let lastPing = null
   let stopped = false,
     inFlight = 0
+  function allowed(ip) {
+    const kind = addressKind(ip)
+    return kind === 'private' || (exitNode && kind === 'public')
+  }
+
+  // Status runs a management health probe. Share it across concurrent dials
+  // and briefly reuse the result. WireGuard enforces its live route table.
+  let snapshot, pendingStatus
+  async function readStatus(refresh = false) {
+    const target = lastPing?.ip || ''
+    if (!refresh && snapshot && performance.now() < snapshot.until)
+      return snapshot.value
+    if (pendingStatus?.target === target) return pendingStatus.promise
+    const request = { target, promise: peer.status(target) }
+    pendingStatus = request
+    snapshot = undefined
+    try {
+      const value = await request.promise
+      if (pendingStatus === request)
+        snapshot = { value, until: performance.now() + 2000 }
+      return value
+    } finally {
+      if (pendingStatus === request) pendingStatus = undefined
+    }
+  }
+  function selected({ management, synced, exitIP }) {
+    return management && synced && addressKind(exitIP) === 'private'
+      ? exitIP
+      : null
+  }
+  async function throughExit() {
+    const status = await readStatus()
+    if (stopped || !selected(status))
+      throw Error('No active NetBird exit route')
+    return status
+  }
   function flow({ host, port }, events, udp) {
     if (
       stopped ||
-      !privateIP(host) ||
+      !allowed(host) ||
       !Number.isInteger(port) ||
       port < 1 ||
       port > 65535 ||
@@ -77,14 +154,21 @@ export function netbirdBackend(peer) {
       finish(Error('NetBird connection failed'))
     }
     active.add(destroy)
-    const ready = peer.dial(udp ? 'udp4' : 'tcp4', host, port).then((conn) => {
+    async function open() {
+      if (publicIP(host)) await throughExit()
+      if (closed) {
+        active.delete(destroy)
+        return
+      }
+      const conn = await peer.dial(udp ? 'udp4' : 'tcp4', host, port)
       if (closed) {
         active.delete(destroy)
         return conn.close()
       }
       socket = conn
       if (!udp) events.onConnect()
-    })
+    }
+    const ready = open()
     async function read() {
       await ready
       while (!closed) {
@@ -160,17 +244,32 @@ export function netbirdBackend(peer) {
     connect: (addr, events) => flow(addr, events, false),
     udp: (addr, events) => flow(addr, events, true),
     async lookup(name) {
-      const ip =
-        !stopped && (await peer.lookup(name.toLowerCase().replace(/\.$/, '')))
-      if (!privateIP(ip))
-        throw Object.assign(Error('Unknown NetBird peer'), {
-          code: 'ENOTFOUND',
-        })
-      return [ip]
+      const missing = Object.assign(Error('Unknown NetBird destination'), {
+        code: 'ENOTFOUND',
+      })
+      if (stopped || active.size + inFlight >= 128) throw missing
+      inFlight++
+      try {
+        name = name.toLowerCase().replace(/\.$/, '')
+        const peerIP = await peer.lookup(name)
+        if (!stopped && addressKind(peerIP) === 'private') return [peerIP]
+        if (stopped || peerIP || !exitNode) throw missing
+        const local = await throughExit()
+        if (!publicName(name, local.name)) throw missing
+        const ip = await peer.resolve(name, exitNode.dns)
+        if (!stopped && publicIP(ip)) return [ip]
+      } catch {
+        // Hide transport errors and resolver details from the guest.
+      } finally {
+        inFlight--
+      }
+      throw missing
     },
     async status() {
       if (stopped) throw Error('NetBird closed')
       const ping = lastPing
+      const status = await readStatus(true)
+      const exit = exitNode && { ip: selected(status), dns: exitNode.dns }
       const {
         ip,
         name,
@@ -180,7 +279,7 @@ export function netbirdBackend(peer) {
         peers,
         connected,
         targetState,
-      } = await peer.status(ping?.ip || '')
+      } = status
       return {
         ip,
         name,
@@ -189,19 +288,28 @@ export function netbirdBackend(peer) {
         synced,
         peers,
         connected,
+        ...(exit ? { exitNode: exit } : {}),
         ping: ping
-          ? { ip: ping.ip, result: ping.result, state: targetState }
+          ? {
+              ip: ping.ip,
+              result: ping.result,
+              state: publicIP(ping.ip)
+                ? exit?.ip
+                  ? 'Routed'
+                  : 'No route'
+                : targetState,
+            }
           : null,
       }
     },
     async ping(ip, timeoutMs) {
-      if (stopped || !privateIP(ip) || active.size + inFlight >= 128)
-        return false
+      if (stopped || !allowed(ip) || active.size + inFlight >= 128) return false
       // Keep the most recent outcome visible during continuous ping.
       if (lastPing?.ip !== ip) lastPing = { ip, result: 'waiting' }
       const attempt = lastPing
       inFlight++
       try {
+        if (publicIP(ip)) await throughExit()
         const answered = await peer.ping(ip, Math.min(10000, timeoutMs))
         attempt.result = answered ? 'reply' : 'unanswered'
         return answered && !stopped

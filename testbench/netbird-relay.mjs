@@ -9,7 +9,14 @@ import { repo } from '../packaging/portable.mjs'
 import assert from 'node:assert/strict'
 
 const root = join(repo, 'dist/netbird-lab')
-for (const scenario of ['rejected', 'permitted', 'no-icmp', 'empty'])
+for (const scenario of [
+  'rejected',
+  'permitted',
+  'no-icmp',
+  'empty',
+  'exit',
+  'offered',
+])
   await check(scenario)
 async function check(scenario) {
   const profile = mkdtempSync('/tmp/potty-netbird-lab-')
@@ -22,7 +29,7 @@ async function check(scenario) {
   const child = spawn(
     join(root, 'lab'),
     [join(repo, 'dist/netbird'), join(root, 'target.wasm'), scenario],
-    { env, stdio: ['ignore', 'pipe', 'inherit'] },
+    { env, stdio: ['pipe', 'pipe', 'inherit'] },
   )
   const ready = Promise.withResolvers()
   const lines = []
@@ -75,6 +82,11 @@ async function check(scenario) {
       window.target = new Worker('/target.mjs', { type: 'module' })
     })
     await page.getByLabel('Management URL').fill(origin)
+    const exit = scenario === 'exit' || scenario === 'offered'
+    if (exit) {
+      await page.getByLabel('Use NetBird exit node').check()
+      await page.getByLabel('Public DNS resolver').fill('203.0.113.42')
+    }
     await page
       .getByLabel('One-off setup key')
       .fill('00000000-0000-4000-8000-000000000001')
@@ -103,6 +115,41 @@ async function check(scenario) {
       .waitFor()
     await see(scenario === 'empty' ? '0 peers visible' : '1 peer visible')
     if (scenario !== 'empty') await see('1 connected')
+    if (exit) {
+      if (scenario === 'offered') {
+        await see('Waiting for exit node')
+        await input('ping -c 2 -W 2 203.0.113.42')
+        await term
+          .filter({ hasText: '100% packet loss' })
+          .waitFor({ state: 'attached' })
+        await see('No active exit route')
+        console.log('An offered route without Auto Apply stays inactive')
+        return
+      }
+      await see('Exit via 100.99.0.2')
+      await input('ping -c 3 -W 2 203.0.113.42')
+      await term
+        .filter({ hasText: 'bytes from 203.0.113.42' })
+        .waitFor({ state: 'attached', timeout: 12000 })
+      await see('Echo reply')
+      await input('busybox wget -T 12 -q -O - http://www.example.com:8080/')
+      await term
+        .filter({ hasText: 'netbird-exit-ok' })
+        .waitFor({ state: 'attached', timeout: 15000 })
+      child.stdin.end('withdraw\n')
+      await see('Waiting for exit node')
+      await see('1 connected')
+      await input('ping -c 2 -W 2 203.0.113.42')
+      await term
+        .filter({ hasText: '100% packet loss' })
+        .waitFor({ state: 'attached', timeout: 12000 })
+      await see('Ping failed')
+      assert.deepEqual(errors, [])
+      console.log(
+        'Exit route passed ICMP, DNS and HTTP outside the overlay, then blocked after withdrawal',
+      )
+      return
+    }
     await input('ping -c 3 -W 2 100.99.0.2')
     if (scenario === 'permitted')
       await term

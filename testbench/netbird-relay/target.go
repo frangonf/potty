@@ -11,8 +11,40 @@ import (
 	"syscall/js"
 	"time"
 
+	"github.com/miekg/dns"
 	"github.com/netbirdio/netbird/client/embed"
 )
+
+func serveDNS(c *embed.Client) {
+	resolver, err := c.ListenUDP(":53")
+	if err != nil {
+		panic(err)
+	}
+	go func() {
+		var buf [512]byte
+		for {
+			n, addr, err := resolver.ReadFrom(buf[:])
+			if err != nil {
+				return
+			}
+			var question, answer dns.Msg
+			if question.Unpack(buf[:n]) != nil || len(question.Question) != 1 || question.Question[0].Name != "www.example.com." {
+				continue
+			}
+			answer.SetReply(&question)
+			record, err := dns.NewRR("www.example.com. 30 IN A 203.0.113.42")
+			if err != nil {
+				panic(err)
+			}
+			answer.Answer = []dns.RR{record}
+			packet, err := answer.Pack()
+			if err != nil {
+				panic(err)
+			}
+			resolver.WriteTo(packet, addr)
+		}
+	}()
+}
 
 func main() {
 	c, err := embed.New(embed.Options{
@@ -49,6 +81,13 @@ func main() {
 			}
 		}
 	}()
+	serveDNS(c)
 	fmt.Println("target listening")
-	http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "netbird-relay-ok\n") }))
+	http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host == "www.example.com:8080" {
+			io.WriteString(w, "netbird-exit-ok\n")
+			return
+		}
+		io.WriteString(w, "netbird-relay-ok\n")
+	}))
 }

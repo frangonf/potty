@@ -273,3 +273,117 @@ test('Out of order ping results never replace the more recent peer', async () =>
     state: 'Idle',
   })
 })
+
+test('Exit access requires an explicit public IPv4 resolver', () => {
+  const parse = (exitNode) =>
+    guestOptions({ netbird: { setupKey, exitNode } }, origin).netbird.exitNode
+  assert.deepEqual(parse({ dns: '1.1.1.1', ignored: true }), { dns: '1.1.1.1' })
+  for (const invalid of [
+    true,
+    null,
+    {},
+    ...[
+      '127.0.0.1',
+      '10.0.2.3',
+      '100.70.0.2',
+      '169.254.169.254',
+      '1.1.1.1:53',
+      'provider.example',
+      '::1',
+    ].map((dns) => ({ dns })),
+  ])
+    assert.throws(() => parse(invalid), /resolver/)
+})
+
+test('Only an active NetBird default route can carry public traffic and DNS', async () => {
+  const calls = []
+  let exitIP = ''
+  const peer = {
+    status: async () => ({
+      exitIP,
+      name: 'potty.mesh.example',
+      management: true,
+      synced: true,
+    }),
+    lookup: async (name) => (name === 'server.mesh.example' ? addr.host : ''),
+    async resolve(name, dns) {
+      calls.push([name, dns])
+      return name === 'public.example' ? '203.0.113.42' : addr.host
+    },
+    async ping(ip) {
+      calls.push(ip)
+      return true
+    },
+    async dial(proto, ip) {
+      calls.push([proto, ip])
+      throw Error('test')
+    },
+    stop() {},
+  }
+  const exitNode = { dns: '203.0.113.53' }
+  const net = netbirdBackend(peer, exitNode)
+  const dest = { host: '203.0.113.42', port: 443 }
+  assert.equal((await net.status()).exitNode.ip, null)
+  assert.equal(await net.ping(dest.host, 500), false)
+  await assert.rejects(net.lookup('public.example'), { code: 'ENOTFOUND' })
+  const errors = []
+  const events = { onClose: (error) => errors.push(error.message) }
+  net.connect(dest, events)
+  await tick()
+  assert.equal(errors.length, 1)
+  assert.deepEqual(calls, [])
+  exitIP = addr.host
+  assert.deepEqual((await net.status()).exitNode, {
+    ip: addr.host,
+    dns: exitNode.dns,
+  })
+  const restricted = netbirdBackend(peer)
+  assert.equal(await restricted.ping(dest.host, 500), false)
+  await assert.rejects(restricted.lookup('public.example'), {
+    code: 'ENOTFOUND',
+  })
+  for (const name of [
+    'no.mesh.example',
+    'unknown.netbird.cloud',
+    'intranet',
+    'x.local',
+    'foo.internal',
+    '1.2.3.4',
+    'bad../name',
+  ])
+    await assert.rejects(net.lookup(name), { code: 'ENOTFOUND' })
+  for (const host of [
+    '0.0.0.0',
+    '127.0.0.1',
+    '10.0.2.2',
+    '169.254.169.254',
+    '224.0.0.1',
+    '255.255.255.255',
+    '::1',
+    '1.2.3.04',
+  ]) {
+    assert.throws(() => net.udp({ ...addr, host }, events))
+    assert.equal(await net.ping(host, 500), false)
+  }
+  assert.deepEqual(await net.lookup('server.mesh.example'), [addr.host])
+  assert.deepEqual(calls, [])
+  assert.deepEqual(await net.lookup('Public.Example.'), [dest.host])
+  await assert.rejects(net.lookup('rebind.example'), { code: 'ENOTFOUND' })
+  assert.equal(await net.ping(dest.host, 500), true)
+  net.connect(dest, events)
+  net.udp(dest, events)
+  await tick()
+  assert.deepEqual(calls, [
+    ['public.example', exitNode.dns],
+    ['rebind.example', exitNode.dns],
+    dest.host,
+    ['tcp4', dest.host],
+    ['udp4', dest.host],
+  ])
+  exitIP = ''
+  assert.equal((await net.status()).exitNode.ip, null)
+  assert.equal(await net.ping(dest.host, 500), false)
+  await assert.rejects(net.lookup('public.example'), { code: 'ENOTFOUND' })
+  assert.equal(calls.length, 5)
+  net.close()
+})

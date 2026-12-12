@@ -1,4 +1,5 @@
 import { networkOptions } from '../network/index.mjs'
+import { publicIP } from './netbird.mjs'
 export function guestOptions(
   {
     assets = '/potty/',
@@ -54,6 +55,14 @@ export function guestOptions(
     enrollment = {
       managementURL: new URL(managementURL).origin,
       setupKey: setupKey.toUpperCase(),
+    }
+    if (netbird.exitNode !== undefined) {
+      const dns = netbird.exitNode?.dns
+      if (!publicIP(dns))
+        throw Error(
+          'Enter a public IPv4 DNS resolver for the NetBird exit node',
+        )
+      enrollment.exitNode = { dns }
     }
   }
   const validHosts = (hosts) =>
