@@ -128,6 +128,15 @@ test('independent CLI processes create, discover, attach in a PTY and stop a for
     JSON.parse(history.stdout).find((j) => j.id === id).captured,
     true,
   )
+  const captured = call('result', id, '--json')
+  assert.equal(captured.status, 0, captured.stderr)
+  assert.deepEqual(JSON.parse(captured.stdout), {
+    id,
+    transcript: { text: '', truncated: false },
+  })
+  assert.notEqual(call('result', id).status, 0)
+  assert.notEqual(call('result', 'check', '--json').status, 0)
+  assert.notEqual(call('result', crypto.randomUUID(), '--json').status, 0)
   assert.notEqual(call('new', '--capture').status, 0)
   assert.notEqual(call('ssh', '-oProxyCommand=test').status, 0)
   assert.equal(call('stop', '--yes').status, 0)

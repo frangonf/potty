@@ -49,3 +49,19 @@ and refuses unsupported providers. See the [SDK example](../../packages/session/
 
 Keep the project identity and job ID together. Session names can collide.
 Do not place private links, terminal output or input in the handoff URL.
+
+## SSH and CLI readers
+
+Run `potty jobs --json --project /absolute/path` to discover current IDs.
+Only request output after the user selects a captured job. Use
+`potty result ID --json --project /absolute/path` on a separate SSH exec
+channel without allocating a PTY. The project manager must already be
+running. The command accepts a job ID only. It never attaches a shell,
+launches a task or starts a manager. The caller needs account access to
+the project. No gateway token or port forwarding is required.
+
+The response is one JSON object with `id` and `transcript`. Check the
+echoed ID, successful process exit and response size before displaying
+output as literal text. Missing jobs cause a nonzero exit. An unavailable
+transcript returns null, including if eviction races retrieval. Redirecting
+this response to a file can persist sensitive output.
