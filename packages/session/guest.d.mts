@@ -3,7 +3,8 @@ export interface GuestOptions {
   /** Cancel a pending startup. Dispose the workspace once it has started. */
   signal?: AbortSignal
   assets?: string
-  distro?: string
+  /** A range-readable URL or a small image downloaded and verified before enrollment. */
+  distro?: string | { url: string; sha256: string }
   tools?: Array<{ name: string; url: string; sha256: string }>
   memoryMiB?: number
   network?:

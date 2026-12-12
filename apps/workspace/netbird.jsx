@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createGuest } from '@potty/session/guest'
+import { alpine } from './alpine.mjs'
 
 function guidance({ management, signal, synced, peers, ping, exitNode }) {
   if (!management)
@@ -120,6 +121,16 @@ export function NetbirdStatus({ status }) {
               </div>
             )}
             <p>{guidance(status)}</p>
+            {status.exitNode?.ip && (
+              <details>
+                <summary>Check public IP</summary>
+                <p>Run this in Alpine to ask ipify for the exit’s public IP.</p>
+                <code>
+                  ip=$(busybox wget -T 12 -O - https://api.ipify.org) &amp;&amp;
+                  echo "$ip"
+                </code>
+              </details>
+            )}
             <small>
               Linux uses a separate virtual Ethernet address. In NetBird’s Peers
               list, look under temporary peers.
@@ -179,8 +190,12 @@ export function NetbirdWorkspace({ Dashboard }) {
     )
     report('')
     try {
+      const assets = new URL('./potty/', import.meta.url).href
       const workspace = await createGuest({
-        assets: new URL('./potty/', import.meta.url).href,
+        assets,
+        distro: netbird?.exitNode
+          ? { url: new URL(alpine.file, assets).href, sha256: alpine.sha256 }
+          : undefined,
         netbird,
         signal: attempt.controller.signal,
       })
@@ -277,8 +292,8 @@ export function NetbirdWorkspace({ Dashboard }) {
             {useExit && (
               <>
                 <small>
-                  Allow internet access via an exit with Auto Apply enabled.
-                  Public DNS queries go through NetBird to this resolver.
+                  Start Alpine Linux with curl (4 MB). Enable Auto Apply on the
+                  exit. Public DNS queries go through NetBird to this resolver.
                 </small>
                 <label>
                   Public DNS resolver (IPv4)

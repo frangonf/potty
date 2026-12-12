@@ -5,8 +5,15 @@ package main
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
 	"fmt"
 	"io"
+	"math/big"
 	"net/http"
 	"syscall/js"
 	"time"
@@ -46,6 +53,36 @@ func serveDNS(c *embed.Client) {
 	}()
 }
 
+// Generate a fresh test-only identity in the isolated target worker.
+func serveTLS(c *embed.Client) []byte {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	cert := &x509.Certificate{
+		SerialNumber: big.NewInt(1), DNSNames: []string{"www.example.com"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		BasicConstraintsValid: true, IsCA: true,
+		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, cert, cert, &key.PublicKey, key)
+	if err != nil {
+		panic(err)
+	}
+	listener, err := c.ListenTCP(":443")
+	if err != nil {
+		panic(err)
+	}
+	secure := tls.NewListener(listener, &tls.Config{
+		Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}},
+		MinVersion:   tls.VersionTLS12,
+	})
+	go http.Serve(secure, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "203.0.113.17")
+	}))
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
+
 func main() {
 	c, err := embed.New(embed.Options{
 		ManagementURL: js.Global().Get("location").Get("origin").String(),
@@ -82,8 +119,13 @@ func main() {
 		}
 	}()
 	serveDNS(c)
+	fixtureCert := serveTLS(c)
 	fmt.Println("target listening")
 	http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/fixture.pem" {
+			w.Write(fixtureCert)
+			return
+		}
 		if r.Host == "www.example.com:8080" {
 			io.WriteString(w, "netbird-exit-ok\n")
 			return

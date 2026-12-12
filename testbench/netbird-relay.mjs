@@ -127,6 +127,13 @@ async function check(scenario) {
         return
       }
       await see('Exit via 100.99.0.2')
+      await panel.getByText('Check public IP').click()
+      const command = await panel.locator('code').innerText()
+      assert.equal(
+        command,
+        'ip=$(busybox wget -T 12 -O - https://api.ipify.org) && echo "$ip"',
+      )
+      await panel.getByText('Check public IP').click()
       await input('ping -c 3 -W 2 203.0.113.42')
       await term
         .filter({ hasText: 'bytes from 203.0.113.42' })
@@ -136,6 +143,30 @@ async function check(scenario) {
       await term
         .filter({ hasText: 'netbird-exit-ok' })
         .waitFor({ state: 'attached', timeout: 15000 })
+      await input('cat /etc/alpine-release')
+      await term
+        .filter({ hasText: '3.24.4' })
+        .waitFor({ state: 'attached', timeout: 5000 })
+      await input('busybox wget -T 8 -O - https://www.example.com/')
+      await term
+        .filter({ hasText: /certificate verify failed/i })
+        .waitFor({ state: 'attached', timeout: 12000 })
+      assert.doesNotMatch(await term.textContent(), /203\.0\.113\.17/)
+      // Trust only this disposable server for one command in the test guest.
+      await input(
+        'busybox wget -q -T 8 -O /tmp/fixture.pem http://www.example.com:8080/fixture.pem && echo fixture-ready',
+      )
+      await term
+        .filter({ hasText: /\nfixture-ready\s*\npotty\$/ })
+        .waitFor({ state: 'attached', timeout: 12000 })
+      await input(
+        command
+          .replace('api.ipify.org', 'www.example.com')
+          .replace('busybox', 'SSL_CERT_FILE=/tmp/fixture.pem busybox'),
+      )
+      await term
+        .filter({ hasText: '203.0.113.17' })
+        .waitFor({ state: 'attached', timeout: 12000 })
       child.stdin.end('withdraw\n')
       await see('Waiting for exit node')
       await see('1 connected')
@@ -146,7 +177,7 @@ async function check(scenario) {
       await see('Ping failed')
       assert.deepEqual(errors, [])
       console.log(
-        'Exit route passed ICMP, DNS and HTTP outside the overlay, then blocked after withdrawal',
+        'Exit route passed ICMP, DNS, HTTP and certificate-checked HTTPS, then blocked after withdrawal',
       )
       return
     }

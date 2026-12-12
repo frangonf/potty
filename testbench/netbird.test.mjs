@@ -39,6 +39,24 @@ test('NetBird requires one explicit, secure network and strips extra options', (
     assert.throws(() => parse({ [key]: {} }), /single network/)
 })
 
+test('The NetBird workspace can pin a same-origin Linux image without changing URL-only guests', () => {
+  const sha256 = 'a'.repeat(64)
+  const parse = (distro) => guestOptions({ netbird, distro }, origin).distro
+  assert.equal(parse('/disk'), origin + '/disk')
+  assert.deepEqual(parse({ url: '/disk', sha256, unknown: true }), {
+    url: origin + '/disk',
+    sha256,
+  })
+  for (const invalid of [
+    { url: 'https://remote.test/disk', sha256 },
+    { url: '/disk', sha256: 'abc' },
+    { url: '/disk' },
+    { sha256 },
+    null,
+  ])
+    assert.throws(() => parse(invalid))
+})
+
 test('NetBird only sends private IPv4 to its peer and resolves exact peer names', async () => {
   const calls = []
   const net = netbirdBackend({

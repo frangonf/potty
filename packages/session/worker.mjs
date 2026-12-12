@@ -1,4 +1,5 @@
 import {
+  BaseDisk,
   createKernel,
   checkSupport,
   policyBackend,
@@ -67,6 +68,27 @@ async function install(vm, tool) {
     throw Error('Cannot make guest tool executable')
 }
 
+// Small, pinned images also work on simple static hosts without Range support.
+// Verify the image before attempting enrollment with a one-off key.
+async function verifiedImage({ url, sha256: expected }) {
+  const response = await fetch(url, {
+    mode: 'same-origin',
+    credentials: 'omit',
+    redirect: 'error',
+  })
+  if (!response.ok) throw Error('Missing guest image')
+  const bytes = new Uint8Array(await response.arrayBuffer())
+  const digest = Array.from(sha256(bytes), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('')
+  if (digest !== expected) throw Error('Guest image digest mismatch')
+  return new BaseDisk({
+    size: bytes.length,
+    identity: digest,
+    read: (offset, length) => bytes.subarray(offset, offset + length),
+  })
+}
+
 async function boot({
   assets,
   distro,
@@ -96,6 +118,7 @@ async function boot({
     installEffects,
     pasteText,
   })
+  if (typeof distro === 'object') distro = await verifiedImage(distro)
   const net = netbird
     ? await joinNetbird(assets, netbird)
     : internet

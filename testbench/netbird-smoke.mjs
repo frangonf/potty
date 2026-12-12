@@ -158,7 +158,7 @@ try {
   if (workspace) {
     const button = (name) => page.getByRole('button', { name, exact: true })
     const key = page.getByLabel('One-off setup key')
-    const join = async () => {
+    const joinNetwork = async () => {
       await page.getByLabel('Management URL').fill(netbird.managementURL)
       await key.fill(netbird.setupKey)
       await button('Join network').click()
@@ -189,10 +189,32 @@ try {
     await key.waitFor()
     assert.equal(await key.getAttribute('type'), 'password')
     assert.ok(!requests.some(([, path]) => path.startsWith('/demo/potty/')))
+    const imagePath = '/demo/potty/alpine.erofs'
+    const image = readFileSync(join(repo, 'dist/netbird/potty/alpine.erofs'))
+    files.set(imagePath, image.subarray(0, 512))
+    const offsetBeforeImage = requests.length
+    await page.getByLabel('Use NetBird exit node').check()
+    await joinNetwork()
+    await page.getByText('Guest image digest mismatch').waitFor()
+    assert.equal(await key.inputValue(), '')
+    assert.ok(
+      requests.slice(offsetBeforeImage).some(([, url]) => url === imagePath),
+    )
+    assert.ok(
+      !requests
+        .slice(offsetBeforeImage)
+        .some(([, url]) => url.endsWith('netbird.wasm')),
+    )
+    files.set(imagePath, image)
+    assert.equal(
+      await page.getByLabel('Use NetBird exit node').isChecked(),
+      false,
+    )
+    const beforePrivate = requests.length
     const control = page.waitForEvent('console', {
       predicate: (m) => m.text().startsWith('control '),
     })
-    await join()
+    await joinNetwork()
     assert.match(
       (await control).text(),
       /^control wss:\/\/control\.invalid(:443)?\/ws-proxy\/management$/,
@@ -203,7 +225,7 @@ try {
     for (const name of ['netbird.mjs', 'netbird.wasm', 'wasm_exec.mjs'])
       files.set('/demo/potty/' + name, files.get('/fixture/' + name))
     await page.reload()
-    await join()
+    await joinNetwork()
     await display('potty$')
     const panel = page.getByRole('region', { name: 'NetBird status' })
     await panel.getByText(/100\.99\.0\.1/).waitFor()
@@ -232,8 +254,11 @@ try {
     assert.ok(
       !requests.slice(offset).some(([, url]) => url.includes('netbird')),
     )
+    assert.ok(
+      !requests.slice(beforePrivate).some(([, url]) => url === imagePath),
+    )
     console.log(
-      'NetBird static subpath, secure entry, cancellation, private HTTP, two shells, disconnect and offline boot passed',
+      'NetBird static subpath, image rejection before enrollment, secure entry, cancellation, private HTTP, two shells, disconnect and offline boot passed',
     )
   }
   assert.ok(!JSON.stringify([requests, logs]).includes(netbird.setupKey))

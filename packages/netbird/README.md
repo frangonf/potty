@@ -53,6 +53,16 @@ const guest = await createGuest({
 const { exitNode } = await guest.netbirdStatus()
 ```
 
+Selecting an exit in the static workspace also loads the matching Alpine
+image for certificate-checked HTTPS. SDK users choose the Linux image
+independently. To use the workspace image, copy `potty/alpine.erofs` from
+`dist/netbird` alongside your worker and pass
+`distro: { url: '/potty/alpine.erofs', sha256: alpine.sha256 }` to
+`createGuest` with the [matching digest](../../apps/workspace/alpine.mjs).
+This form reads the entire image into worker memory and verifies it before
+enrollment. The string URL form still uses lazy HTTP range requests.
+The built-in base image's BusyBox wget cannot validate TLS certificates.
+
 `exitNode` is absent in private mode. In exit mode, `exitNode.ip` is the
 selected peer's overlay address or `null` while waiting for the default
 route. This describes route availability. Verify actual egress separately.

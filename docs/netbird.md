@@ -1,8 +1,10 @@
 # Run Linux on NetBird from a static site
 
 Potty runs Linux, the terminal and a NetBird peer inside the browser.
-A static host serves about 73 MiB of assets before compression. The page
-loads the optional 57 MiB peer only when you choose **Join network**.
+The static site includes a 57 MiB NetBird peer and a 4 MiB Alpine image
+before compression. The page loads the peer only when you choose **Join
+network**. The exit-node option loads Alpine. Offline and private-only
+sessions keep the small base shell.
 The browser needs WebAssembly JSPI. Use current Chromium for the first test.
 
 ```text
@@ -35,6 +37,14 @@ pnpm build:netbird
 python3 -m http.server 5197 --bind 127.0.0.1 --directory dist/netbird
 ```
 
+The build uses Unkernel's `fetchDistro` for the matching Alpine release
+and checks its SHA-256 against [the pinned image](../apps/workspace/alpine.mjs).
+The image cache defaults to `dist/unkernel-cache/` or `UNKERNEL_CACHE_DIR`.
+Keep this build private pending redistribution review, including the
+Alpine packages. Serve `potty/alpine.erofs` as a regular static file.
+The worker verifies it before using the setup key. No HTTP Range support
+is required for this image.
+
 Open [the preview](http://127.0.0.1:5197/). If the checkout is on your SSH
 host, forward its loopback port from your workstation with
 `ssh -N -L 5197:127.0.0.1:5197 user@host`. This tunnel serves the preview
@@ -50,7 +60,7 @@ The page hides key entry on plain LAN HTTP and inside frames.
 ## Join a network
 
 1. **Start offline** first to check your browser. Run `uname -a`.
-   **Close guest** ends the test. The browser guest uses BusyBox.
+   **Close guest** ends the test. The offline guest uses BusyBox.
 2. In NetBird create a dedicated group. Limit it to the destination and
    protocols you intend to use. Check any broad default policies.
    For a LAN resource, configure a routing peer and distribute the route
@@ -113,7 +123,10 @@ needs no Potty software. You can host the static files separately.
    node** means public access is blocked. Check **Temporary peers**, the
    browser peer's group, distribution, Auto Apply and the ICMP policy.
    You can correct the assignment with the guest still open.
-5. Check an address first, then a DNS name. For a stronger test, use an
+5. In the new guest, `cat /etc/alpine-release` should print `3.24.4`.
+   Expand **Check public IP** to see a command you can run in the shell.
+   The page makes no automatic IP-check request.
+   Check an address first, then a DNS name. For a stronger test, use an
    approved HTTPS endpoint that reports the caller's IP and compare it with
    the exit's known public address. A blocked echo reply alone cannot
    diagnose HTTP or DNS failure.
@@ -121,11 +134,19 @@ needs no Potty software. You can host the static files separately.
 ```sh
 ping -c 3 1.1.1.1
 ping -c 3 github.com
-busybox wget -T 12 -O - https://api.ipify.org
+ip=$(busybox wget -T 12 -O - https://api.ipify.org) && echo "$ip"
 ```
 
 The last command contacts an external IP-check service. Use it only if
-appropriate for your network. The resolver and the exit can observe DNS
+appropriate for your network. Capturing the output first keeps the progress
+meter from overwriting the address. Alpine includes a CA bundle and a
+TLS client that verifies the certificate. If you see `TLS certificate
+validation not implemented`, you are likely in the base BusyBox guest.
+Keep that tab open for any work in progress. Start the updated site in
+a separate tab with an exit enabled and a fresh key. Verify the group
+assignment of the new temporary peer. Existing tabs keep their old image.
+
+The resolver and the exit can observe DNS
 queries. Potty uses ordinary DNS over the tunnel to the configured resolver.
 It checks exact peer names locally first, skips single labels and the
 browser peer's own DNS zone, and rejects private answers from public DNS.
@@ -183,8 +204,11 @@ Set `CHROME` to a JSPI-capable Chromium executable in the development shell.
   through WireGuard. It tests a rejected key, a synced empty map, explicit
   TCP and UDP access with ICMP withheld, and a policy permitting all three
   protocols. An additional map gives the client a default route. The
-  second worker answers ICMP, DNS and HTTP at a documentation address
-  outside the advertised peer subnet. The test verifies access stops
+  second worker answers ICMP, DNS, HTTP and HTTPS at a documentation
+  address outside the advertised peer subnet. The Alpine guest must
+  reject the target's untrusted certificate, then print the complete
+  response when the synthetic certificate is trusted for that command.
+  The test verifies access stops
   after route withdrawal and that an offered exit without Auto Apply
   stays inactive. No account credentials or installed NetBird client
   are used. The fixture never forwards traffic to the internet.

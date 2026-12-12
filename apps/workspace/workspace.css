@@ -134,6 +134,12 @@ dialog p {
   margin: 8px 0 5px;
   color: var(--light);
 }
+.peer-card code {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--light);
+  user-select: all;
+}
 .peer-card small {
   font-size: 11px;
 }

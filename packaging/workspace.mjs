@@ -2,6 +2,8 @@ import { build } from 'esbuild'
 import { mkdirSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { repo } from './portable.mjs'
+import { createHash } from 'node:crypto'
+import { alpine } from '../apps/workspace/alpine.mjs'
 const app = join(repo, 'apps/workspace')
 const netbird = process.argv.includes('--netbird')
 const out = join(repo, netbird ? 'dist/netbird' : 'dist/workspace')
@@ -13,6 +15,17 @@ cpSync(
 // Copy the specific files individually so a rebuild can replace the
 // read-only Go runtime from the Nix store.
 if (netbird) {
+  const { fetchDistro } = await import('unkernel')
+  const image = readFileSync(
+    await fetchDistro('alpine', {
+      cacheDir:
+        process.env.UNKERNEL_CACHE_DIR || join(repo, 'dist/unkernel-cache'),
+    }),
+  )
+  if (createHash('sha256').update(image).digest('hex') !== alpine.sha256)
+    throw Error('Unexpected Unkernel Alpine image')
+  mkdirSync(join(out, 'potty'), { recursive: true })
+  writeFileSync(join(out, 'potty', alpine.file), image)
   for (const name of [
     'netbird.mjs',
     'wasm_exec.mjs',

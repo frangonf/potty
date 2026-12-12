@@ -109,12 +109,23 @@ export function guestOptions(
       throw Error('Invalid guest tool')
     return { name, url: local(url), sha256 }
   })
+  let image
+  if (typeof distro === 'string') image = local(distro)
+  else if (distro !== undefined) {
+    if (
+      typeof distro?.url !== 'string' ||
+      typeof distro.sha256 !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(distro.sha256)
+    )
+      throw Error('Invalid guest image')
+    image = { url: local(distro.url), sha256: distro.sha256 }
+  }
   const root = local(assets)
   if (!root.endsWith('/')) throw Error('Asset directory needs a trailing slash')
   return {
     assets: root,
     tools: binaries,
-    distro: distro === undefined ? undefined : local(distro),
+    distro: image,
     proxy,
     netbird: enrollment,
     internet: internet ? { hosts: internet.hosts } : undefined,
