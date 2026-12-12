@@ -208,11 +208,21 @@ The worker uses a same-origin WebSocket for each connection. The server
 checks the TLS server name, resolves that name and connects to an approved
 public IPv4 address. It cannot inspect encrypted HTTP paths. The panel
 lists permitted names. Redirects require a listed destination too. No
-plain HTTP, arbitrary ports, ICMP or UDP are forwarded. The preview
-limits each connection to 64 MiB total and three minutes. Each listener
+plain HTTP, arbitrary ports, raw ICMP packets or UDP are forwarded. The preview
+limits each TLS connection to 64 MiB total and three minutes. Each listener
 allows 16 concurrent connections and 180 new connections per minute.
 Reloading loses installed packages. The paired model gateway and internet
 preview run separately.
+
+On a Linux host with iputils at `/usr/bin/ping`, try `ping -c 3 github.com`.
+The worker maps the guest's synthetic IP to a listed name. The host checks
+the name, resolves a public IPv4 address and sends one ICMP echo with a
+two-second wait. Only a successful host ping triggers an Unkernel echo
+reply. The guest sees its synthetic address and measures the entire trip
+through the browser and host. Guest packet sizes, payloads and TTL settings
+stay in the guest. The listener permits four checks per second and four
+outstanding checks. If ping is unavailable, blocked or rate limited, the
+guest sees packet loss. HTTPS may still work.
 
 ### Optional general proxy
 

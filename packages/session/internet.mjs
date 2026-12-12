@@ -1,9 +1,10 @@
 // One WebSocket per TLS connection. The guest negotiates TLS with the
-// destination. Only the server resolves real addresses from the ClientHello.
-export function internetBackend(hosts) {
+// destination. The host resolves approved names for TLS and ICMP.
+export function internetBackend(hosts, request = fetch) {
   const addresses = new Map(
     hosts.map((host, i) => [host, '198.18.0.' + (i + 1)]),
   )
+  const names = new Map(Array.from(addresses, ([name, ip]) => [ip, name]))
   const active = new Set()
   return {
     async lookup(name) {
@@ -11,6 +12,33 @@ export function internetBackend(hosts) {
       if (!ip)
         throw Object.assign(Error('Unknown domain'), { code: 'ENOTFOUND' })
       return [ip]
+    },
+    // Unkernel supplies the synthetic destination and constructs the guest
+    // echo reply itself. Do not send guest packets or numeric IPs to the host.
+    async ping(ip, timeoutMs) {
+      const name = names.get(ip)
+      if (!name) return false
+      const controller = new AbortController()
+      const abort = () => controller.abort()
+      active.add(abort)
+      const timer = setTimeout(abort, timeoutMs)
+      try {
+        const result = await request('/internet/ping', {
+          method: 'POST',
+          headers: { 'X-Potty-Ping': name },
+          credentials: 'omit',
+          mode: 'same-origin',
+          redirect: 'error',
+          cache: 'no-store',
+          signal: controller.signal,
+        })
+        return result.status === 204 && !controller.signal.aborted
+      } catch {
+        return false
+      } finally {
+        clearTimeout(timer)
+        active.delete(abort)
+      }
     },
     connect(addr, events) {
       if (addr.port !== 443 || !addresses.has(addr.host))

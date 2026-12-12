@@ -106,3 +106,110 @@ test('LAN preview only accepts peers on the selected private interface subnet', 
   assert.throws(() => lanPeers('192.168.8.20', nic('192.168.8.15')))
   assert.ok(lanPeers('172.16.0.2', nic('172.16.0.2'))('172.16.0.3'))
 })
+
+test('guest echo checks map synthetic addresses back to listed names and fail closed', async () => {
+  const { internetBackend } = await import('../packages/session/internet.mjs')
+  const calls = []
+  const backend = internetBackend(['github.com'], async (url, options) => {
+    calls.push([
+      url,
+      options.method,
+      options.headers['X-Potty-Ping'],
+      options.credentials,
+      options.redirect,
+    ])
+    if (calls.length === 3) throw Error('offline')
+    return new Response(null, { status: calls.length === 1 ? 204 : 502 })
+  })
+  const [address] = await backend.lookup('github.com')
+  for (const invalid of ['127.0.0.1', '198.18.0.2', 'github.com', '1.1.1.1'])
+    assert.equal(await backend.ping(invalid, 3000), false)
+  assert.equal(await backend.ping(address, 3000), true)
+  assert.deepEqual(calls, [
+    ['/internet/ping', 'POST', 'github.com', 'omit', 'error'],
+  ])
+  assert.equal(await backend.ping(address, 3000), false)
+  assert.equal(await backend.ping(address, 3000), false)
+  backend.close()
+})
+
+test('host echo pins a public answer and rejects unlisted names, IPs, failures and excess calls', async () => {
+  const { createPing } = await import('../packaging/internet.mjs')
+  let count = 0
+  const calls = []
+  const ping = createPing({
+    resolve: async (name) => {
+      assert.equal(name, 'github.com')
+      return [{ address: ++count === 2 ? '10.10.10.1' : '4.163.8.144' }]
+    },
+    echo: async (ip, signal) => {
+      assert.ok(!signal.aborted)
+      calls.push(ip)
+      if (calls.length === 2) throw Error('ping missing')
+      return calls.length === 1
+    },
+  })
+  for (const host of [
+    '127.0.0.1',
+    'github.com/',
+    'blocked.test',
+    '4.163.8.144',
+    undefined,
+  ])
+    assert.equal(await ping(host), false)
+  assert.equal(count, 0)
+  assert.equal(await ping('github.com'), true)
+  for (let n = 0; n < 6; n++) assert.equal(await ping('github.com'), false)
+  assert.equal(count, 4)
+  assert.deepEqual(calls, Array(3).fill('4.163.8.144'))
+})
+
+test('guest disposal aborts a pending echo check', async () => {
+  const { internetBackend } = await import('../packages/session/internet.mjs')
+  const backend = internetBackend(
+    ['github.com'],
+    async (_, opts) =>
+      new Promise((resolve, reject) =>
+        opts.signal.addEventListener('abort', () => reject(Error('closed'))),
+      ),
+  )
+  const [address] = await backend.lookup('github.com')
+  const check = backend.ping(address, 3000)
+  backend.close()
+  assert.equal(await check, false)
+})
+
+test(
+  'Unkernel replies to a Linux ping only when the host confirms the echo',
+  { timeout: 30000 },
+  async () => {
+    const { createKernel, policyBackend } = await import('unkernel')
+    const { internetBackend } = await import('../packages/session/internet.mjs')
+    const seen = []
+    const backend = internetBackend(['github.com'], async (_, opts) => {
+      seen.push(opts.headers['X-Potty-Ping'])
+      return new Response(null, { status: seen.length === 1 ? 204 : 502 })
+    })
+    const vm = await createKernel({
+      worker: false,
+      memoryMiB: 384,
+      net: policyBackend(backend, () => false),
+    })
+    try {
+      for (const code of [0, 1]) {
+        const r = await vm.exec('busybox', [
+          'ping',
+          '-c',
+          '1',
+          '-W',
+          '1',
+          'github.com',
+        ])
+        assert.equal(r.exitCode, code, r.stderr + r.stdout)
+      }
+      assert.deepEqual(seen, ['github.com', 'github.com'])
+    } finally {
+      vm.stop()
+    }
+  },
+)

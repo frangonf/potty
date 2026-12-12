@@ -26,6 +26,7 @@ export async function serveDemo({
   bind = '127.0.0.1',
   onUpgrade,
   allowPeer,
+  ping,
 }) {
   if (
     internet &&
@@ -112,10 +113,25 @@ export async function serveDemo({
       return gateway.handle(req, res)
     if (
       (allowPeer && !allowPeer(req.socket.remoteAddress)) ||
-      req.headers.host !== bind + ':' + port ||
-      !['GET', 'HEAD'].includes(req.method)
+      req.headers.host !== bind + ':' + port
     )
       return res.writeHead(403).end()
+    if (internet && ping && req.url === '/internet/ping') {
+      if (
+        req.method !== 'POST' ||
+        req.headers.origin !== origin ||
+        req.headers['transfer-encoding'] ||
+        Number(req.headers['content-length'] ?? 0) !== 0
+      )
+        return res.writeHead(403).end()
+      const controller = new AbortController()
+      res.once('close', () => controller.abort())
+      return ping(req.headers['x-potty-ping'], controller.signal).then((ok) => {
+        if (!res.destroyed)
+          res.writeHead(ok ? 204 : 502, { 'Cache-Control': 'no-store' }).end()
+      })
+    }
+    if (!['GET', 'HEAD'].includes(req.method)) return res.writeHead(403).end()
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
     res.setHeader('X-Frame-Options', 'DENY')
     res.setHeader('Cache-Control', 'no-store')

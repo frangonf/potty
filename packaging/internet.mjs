@@ -2,6 +2,8 @@
 // a public IPv4 address. It never accepts a client-supplied IP or port.
 import { BlockList, isIPv4 } from 'node:net'
 import { networkInterfaces } from 'node:os'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { lookup } from 'node:dns/promises'
 import { directBackend, policyBackend } from 'unkernel'
 import { WebSocketServer } from 'ws'
@@ -57,13 +59,55 @@ for (const range of [
   reserved.addSubnet(ip, Number(prefix))
 }
 
-export async function destination(info, resolve = lookup) {
-  if (!allowed(info)) return false
-  const entries = await resolve(info.name, { all: true, family: 4 })
+async function publicAddress(name, resolve) {
+  const entries = await resolve(name, { all: true, family: 4 })
   const entry = entries.find(
     ({ address }) => isIPv4(address) && !reserved.check(address),
   )
-  return entry ? { host: entry.address, port: 443 } : false
+  return entry?.address
+}
+export async function destination(info, resolve = lookup) {
+  if (!allowed(info)) return false
+  const host = await publicAddress(info.name, resolve)
+  return host ? { host, port: 443 } : false
+}
+
+const run = promisify(execFile)
+async function echoOnce(address, signal) {
+  if (process.platform !== 'linux') return false
+  await run('/usr/bin/ping', ['-4', '-n', '-c', '1', '-W', '2', address], {
+    signal,
+    timeout: 2300,
+    maxBuffer: 8192,
+    env: { LANG: 'C' },
+  })
+  return true
+}
+
+export function createPing({ resolve = lookup, echo = echoOnce } = {}) {
+  let starts = [],
+    pending = 0
+  return async (name, disconnect) => {
+    if (!hosts.includes(name)) return false
+    const now = performance.now()
+    starts = starts.filter((t) => now - t < 1000)
+    if (starts.length >= 4 || pending >= 4) return false
+    starts.push(now)
+    pending++
+    try {
+      const timeout = AbortSignal.timeout(2600)
+      const signal = disconnect
+        ? AbortSignal.any([disconnect, timeout])
+        : timeout
+      const address = await publicAddress(name, resolve)
+      if (!address || signal.aborted) return false
+      return (await echo(address, signal)) === true && !signal.aborted
+    } catch {
+      return false
+    } finally {
+      pending--
+    }
+  }
 }
 export function allowUpgrade(req, origin) {
   return (
@@ -165,6 +209,7 @@ export async function internetDemo(image, bind = '127.0.0.1', port = 5180) {
     port,
     internet: { hosts },
     allowPeer,
+    ping: createPing(),
     onUpgrade(req, socket, head, origin) {
       socket.on('error', () => socket.destroy())
       starts = starts.filter((t) => Date.now() - t < 60000)

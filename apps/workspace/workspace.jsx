@@ -63,7 +63,7 @@ function Dashboard({ workspace, host, initial, leave }) {
           {host
             ? 'Connected host'
             : guestOptions.internet
-              ? 'Alpine · host HTTPS'
+              ? 'Alpine · host network'
               : 'Browser guest'}
         </span>
         {isSecureContext && (
@@ -121,7 +121,10 @@ function Dashboard({ workspace, host, initial, leave }) {
           )}
           {!host && guestOptions.internet && (
             <div className="hint">
-              <strong>HTTPS through host</strong>
+              <strong>Via host · HTTPS and ping</strong>
+              <p>
+                <code>ping -c 3 github.com</code>
+              </p>
               <p>
                 Try <code>curl https://api.github.com/zen</code>
               </p>
