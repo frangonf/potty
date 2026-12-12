@@ -18,36 +18,36 @@ const revision = '6dc02fd5dc4a5d092b94c35e94ccb9aeed4e17e6'
 const src = join(repo, 'packages/netbird')
 const dest = join(repo, 'dist/netbird-assets')
 const root = mkdtempSync(join(tmpdir(), 'potty-netbird-'))
+const environment = {
+  ...process.env,
+  GIT_TERMINAL_PROMPT: '0',
+  GOWORK: 'off',
+  GOTOOLCHAIN: 'local',
+}
 const run = (bin, ...args) =>
   execFileSync(bin, args, {
     cwd: root,
     env: {
-      ...process.env,
-      GIT_TERMINAL_PROMPT: '0',
+      ...environment,
       GOOS: 'js',
       GOARCH: 'wasm',
-      GOWORK: 'off',
-      GOTOOLCHAIN: 'local',
     },
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
   }).trim()
+const flags = [
+  'build',
+  '-trimpath',
+  '-mod=readonly',
+  '-buildvcs=false',
+  '-ldflags=-s -w',
+  '-o',
+]
 function compile(out, provider) {
   mkdirSync(out, { recursive: true })
   cpSync(provider, join(root, 'peer.go'))
   const binary = join(out, 'netbird.wasm')
-  run(
-    'go',
-    'build',
-    '-trimpath',
-    '-mod=readonly',
-    '-buildvcs=false',
-    '-ldflags=-s -w',
-    '-o',
-    binary,
-    'main.go',
-    'peer.go',
-  )
+  run('go', ...flags, binary, 'main.go', 'peer.go')
   const digest = createHash('sha256')
     .update(readFileSync(binary))
     .digest('base64')
@@ -116,6 +116,18 @@ try {
       join(repo, 'dist/netbird-fixture'),
       join(repo, 'testbench/netbird-fixture.go'),
     )
+  if (process.argv[2] === '--relay') {
+    // The test server and target are separate, never in the static site.
+    const lab = join(repo, 'dist/netbird-lab')
+    const bench = join(repo, 'testbench/netbird-relay')
+    mkdirSync(lab, { recursive: true })
+    run('go', ...flags, join(lab, 'target.wasm'), join(bench, 'target.go'))
+    execFileSync('go', [...flags, join(lab, 'lab'), join(bench, 'server.go')], {
+      cwd: root,
+      env: environment,
+      stdio: 'inherit',
+    })
+  }
 } finally {
   rmSync(root, { recursive: true, force: true })
 }

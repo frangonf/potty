@@ -1,0 +1,220 @@
+//go:build !js
+
+// Loopback-only test harness. The real signal and relay servers are test
+// dependencies. A minimal management service provisions two synthetic peers.
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/golang/protobuf/proto"
+	"github.com/netbirdio/netbird/encryption"
+	relay "github.com/netbirdio/netbird/relay/server"
+	"github.com/netbirdio/netbird/relay/server/listener/ws"
+	pb "github.com/netbirdio/netbird/shared/management/proto"
+	"github.com/netbirdio/netbird/shared/relay/auth"
+	"github.com/netbirdio/netbird/shared/relay/auth/hmac"
+	sp "github.com/netbirdio/netbird/shared/signal/proto"
+	signal "github.com/netbirdio/netbird/signal/server"
+	proxy "github.com/netbirdio/netbird/util/wsproxy/server"
+	"github.com/sirupsen/logrus"
+	"go.opentelemetry.io/otel"
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+type lab struct {
+	pb.UnimplementedManagementServiceServer
+	sync.Mutex
+	key   wgtypes.Key
+	addr  string
+	token *hmac.Token
+	peers [2]string
+}
+
+func must(e error) {
+	if e != nil {
+		panic(e)
+	}
+}
+
+func (l *lab) GetServerKey(context.Context, *pb.Empty) (*pb.ServerKeyResponse, error) {
+	return &pb.ServerKeyResponse{Key: l.key.PublicKey().String()}, nil
+}
+
+func (l *lab) enc(key string, msg proto.Message) (*pb.EncryptedMessage, error) {
+	remote, err := wgtypes.ParseKey(key)
+	if err != nil {
+		return nil, err
+	}
+	body, err := encryption.EncryptMessage(remote, l.key, msg)
+	return &pb.EncryptedMessage{WgPubKey: l.key.PublicKey().String(), Body: body}, err
+}
+
+func (l *lab) cfg() *pb.NetbirdConfig {
+	return &pb.NetbirdConfig{
+		Signal: &pb.HostConfig{Uri: l.addr, Protocol: pb.HostConfig_HTTPS},
+		Relay: &pb.RelayConfig{
+			Urls:           []string{"rels://" + l.addr},
+			TokenPayload:   l.token.Payload,
+			TokenSignature: l.token.Signature,
+		},
+	}
+}
+
+func ip(i int) string { return fmt.Sprintf("100.99.0.%d", i+1) }
+
+func peerConfig(i int) *pb.PeerConfig {
+	return &pb.PeerConfig{Address: ip(i) + "/16", Fqdn: fmt.Sprintf("peer%d.potty.test", i+1)}
+}
+
+func (l *lab) Login(_ context.Context, m *pb.EncryptedMessage) (*pb.EncryptedMessage, error) {
+	l.Lock()
+	defer l.Unlock()
+	var req pb.LoginRequest
+	remote, err := wgtypes.ParseKey(m.WgPubKey)
+	if err != nil {
+		return nil, err
+	}
+	if err = encryption.DecryptMessage(remote, l.key, m.Body, &req); err != nil {
+		return nil, err
+	}
+	for i, s := range l.peers {
+		if req.SetupKey == fmt.Sprintf("00000000-0000-4000-8000-00000000000%d", i+1) && s == "" {
+			l.peers[i] = m.WgPubKey
+			fmt.Println("registered", i+1)
+		}
+		if l.peers[i] == m.WgPubKey {
+			return l.enc(m.WgPubKey, &pb.LoginResponse{NetbirdConfig: l.cfg(), PeerConfig: peerConfig(i)})
+		}
+	}
+	return nil, status.Error(codes.PermissionDenied, "registration required")
+}
+
+func (l *lab) Sync(m *pb.EncryptedMessage, stream pb.ManagementService_SyncServer) error {
+	for {
+		l.Lock()
+		peers := l.peers
+		l.Unlock()
+		if peers[0] != "" && peers[1] != "" {
+			i := 0
+			if m.WgPubKey == peers[1] {
+				i = 1
+			} else if m.WgPubKey != peers[0] {
+				return status.Error(codes.PermissionDenied, "unknown")
+			}
+			rem := &pb.RemotePeerConfig{WgPubKey: peers[1-i], Fqdn: peerConfig(1 - i).Fqdn, AllowedIps: []string{ip(1-i) + "/32"}}
+			msg, err := l.enc(m.WgPubKey, &pb.SyncResponse{
+				NetbirdConfig: l.cfg(),
+				NetworkMap: &pb.NetworkMap{
+					Serial:      1,
+					PeerConfig:  peerConfig(i),
+					RemotePeers: []*pb.RemotePeerConfig{rem},
+				},
+			})
+			if err != nil {
+				return err
+			}
+			fmt.Println("sync", i+1)
+			if err := stream.Send(msg); err != nil {
+				return err
+			}
+			<-stream.Context().Done()
+			return nil
+		}
+		select {
+		case <-stream.Context().Done():
+			return nil
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+func main() {
+	logrus.SetOutput(io.Discard)
+	mux := http.NewServeMux()
+	srv := httptest.NewUnstartedServer(mux)
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	key, err := wgtypes.GeneratePrivateKey()
+	must(err)
+	secret, err := wgtypes.GenerateKey()
+	must(err)
+	token, err := hmac.NewTimedHMAC(string(secret[:]), 2*time.Minute).GenerateToken(sha256.New)
+	must(err)
+	grpcServer := grpc.NewServer()
+	pb.RegisterManagementServiceServer(grpcServer, &lab{key: key, addr: addr, token: token})
+	meter := otel.Meter("potty")
+	sig, err := signal.NewServer(context.Background(), meter)
+	must(err)
+	sp.RegisterSignalExchangeServer(grpcServer, sig)
+	r, err := relay.NewServer(relay.Config{
+		Meter: meter, TLSSupport: true, ExposedAddress: addr,
+		AuthValidator: auth.NewTimedHMACValidator(secret[:]),
+	})
+	must(err)
+	proxyHandler := proxy.New(grpcServer).Handler()
+	static := http.FileServer(http.Dir(os.Args[1]))
+	mux.HandleFunc("/", func(w http.ResponseWriter, req *http.Request) {
+		if req.Host != addr || req.Method != "GET" {
+			http.Error(w, "invalid", 403)
+			return
+		}
+		if (strings.HasPrefix(req.URL.Path, "/ws-proxy/") || req.URL.Path == "/relay") && req.Header.Get("Origin") != "https://"+addr {
+			http.Error(w, "invalid origin", 403)
+			return
+		}
+		if strings.HasPrefix(req.URL.Path, "/ws-proxy/") {
+			fmt.Println(req.URL.Path)
+			proxyHandler.ServeHTTP(w, req)
+			return
+		}
+		if req.URL.Path == "/relay" {
+			fmt.Println("relay")
+			conn, err := websocket.Accept(w, req, nil)
+			if err != nil {
+				fmt.Println(err)
+				return
+			}
+			tcp, err := net.ResolveTCPAddr("tcp", req.RemoteAddr)
+			if err != nil {
+				return
+			}
+			r.RelayAccept()(ws.NewConn(conn, tcp))
+			return
+		}
+		if req.URL.Path == "/target.mjs" {
+			w.Header().Set("Content-Type", "text/javascript")
+			fmt.Fprint(w, `import './potty/wasm_exec.mjs'
+    const go = new Go()
+    const bytes = await (await fetch('/server.wasm')).arrayBuffer()
+    const { instance } = await WebAssembly.instantiate(bytes, go.importObject)
+    go.run(instance)`)
+			return
+		}
+		if req.URL.Path == "/server.wasm" {
+			http.ServeFile(w, req, os.Args[2])
+			return
+		}
+		static.ServeHTTP(w, req)
+	})
+	srv.StartTLS()
+	digest := sha256.Sum256(srv.Certificate().RawSubjectPublicKeyInfo)
+	fmt.Println(srv.URL, base64.StdEncoding.EncodeToString(digest[:]))
+	// Bound the listener's life even if the test runner disappears.
+	time.Sleep(90 * time.Second)
+}

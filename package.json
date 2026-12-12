@@ -28,6 +28,7 @@
     "build:netbird-assets": "node packaging/netbird.mjs",
     "build:sdk": "node packaging/libraries.mjs",
     "check:sdk": "pnpm build:sdk && tsc --strict --noEmit --module nodenext --target es2022 packages/react/index.d.mts packages/session/index.d.mts packages/session/guest.d.mts packages/network/index.d.mts packages/network/server.d.mts",
+    "bench:netbird-relay": "pnpm build:sdk && node packaging/netbird.mjs --relay && node packaging/workspace.mjs --netbird && node testbench/netbird-relay.mjs",
     "bench:netbird": "pnpm build:sdk && node packaging/netbird.mjs --fixture && node packaging/workspace.mjs --netbird && node testbench/netbird-smoke.mjs --workspace",
     "bench:sdk": "pnpm build:sdk && node testbench/sdk-smoke.mjs",
     "bench:provider:live": "node testbench/provider-smoke.mjs --live",

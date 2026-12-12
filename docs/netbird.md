@@ -90,7 +90,27 @@ There is no public internet fallback or inbound listener in this build.
 The Node internet preview and the static NetBird workspace are independent.
 A new browser tab cannot resume the previous tab's Linux processes.
 
-Run `CHROME=/path/to/chromium pnpm bench:netbird` for the synthetic
-browser and UI checks. They use isolated network stacks and intercept
-the first production management dial. Real account login, cloud or
-self-hosted policies, and routed LAN reachability require operator testing.
+## Verify the browser path
+
+Set `CHROME` to a JSPI-capable Chromium executable in the development shell.
+
+- `pnpm bench:netbird` checks the UI and isolated network stacks. It
+  intercepts the first production management dial before registration.
+- `pnpm bench:netbird-relay` starts two real NetBird WASM clients in
+  separate Chromium workers. A temporary loopback HTTPS server supplies
+  a synthetic two-peer management map, the upstream signal service and
+  an upstream relay with a short-lived HMAC token. The production Potty
+  guest uses its actual join form. The other worker listens on its
+  userspace network. The test checks ping, HTTP by peer name and UDP
+  through WireGuard. No credentials or installed NetBird client are used.
+
+Both tests build from pinned sources and need internet access at build
+time. The relay test loads a test certificate in a disposable browser
+profile. Its server and target are in `dist/netbird-lab/`, outside the
+site. Keep that test build private. Upstream licenses the signal and
+relay server packages under [AGPLv3](https://github.com/netbirdio/netbird/blob/6dc02fd5dc4a5d092b94c35e94ccb9aeed4e17e6/LICENSE).
+
+The synthetic management service implements only the registration and
+network map needed for this test. Real account login, policy enforcement,
+peer approval, relay failover and routed LAN access require separate
+operator acceptance.

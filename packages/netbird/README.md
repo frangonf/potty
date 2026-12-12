@@ -56,5 +56,8 @@ test. It intercepts the real client's first management dial. A separate
 test build replaces only peer startup and lookup with two in-memory
 wireguard-go network stacks. It exercises Linux DNS, HTTP, UDP and ping,
 without enrollment, encryption, live relays or any private network.
-The fixture is separate from the deployment assets. Live enrollment,
-peer reachability and routed LAN access remain operator acceptance checks.
+The fixture is separate from the deployment assets.
+
+The [relay integration test](../../docs/netbird.md#verify-the-browser-path)
+runs two real WASM peers through the upstream signal and relay services
+on loopback. Account enrollment and routed LAN access remain operator checks.
