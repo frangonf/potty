@@ -1,0 +1,114 @@
+import { sessions } from './index.mjs'
+import { guestOptions } from './options.mjs'
+
+// A dedicated module worker owns the guest, PTYs, VT parsing and all screen state.
+export async function createGuest(options) {
+  const config = guestOptions(options, location.origin)
+  const worker = new Worker(new URL('worker.mjs', config.assets), {
+    type: 'module',
+  })
+  let next = 0,
+    failure
+  const pending = new Map(),
+    listeners = new Map()
+  function stop(error) {
+    if (failure) return
+    failure = error
+    worker.terminate()
+    for (const p of pending.values()) p.reject(error)
+    pending.clear()
+    for (const receive of listeners.values())
+      receive({ type: 'error', message: error.message })
+    listeners.clear()
+  }
+  worker.onerror = (e) =>
+    stop(Error(e.message || 'Could not load Potty worker'))
+  worker.onmessageerror = () => stop(Error('Invalid worker message'))
+  worker.onmessage = ({ data: { request, value, error, key, event } }) => {
+    if (event) {
+      const receive = listeners.get(key)
+      if (event.type === 'error' || event.type === 'exit') listeners.delete(key)
+      try {
+        receive?.(event)
+      } finally {
+        if (event.type === 'snapshot')
+          worker.postMessage({ method: 'ack', key })
+      }
+      return
+    }
+    const job = pending.get(request)
+    if (!job) return
+    pending.delete(request)
+    if (error) job.reject(Error(error))
+    else job.resolve(value)
+  }
+  function rpc(method, key, payload) {
+    if (failure) return Promise.reject(failure)
+    if (pending.size >= 256) return Promise.reject(Error('Worker queue full'))
+    const request = ++next
+    return new Promise((resolve, reject) => {
+      pending.set(request, { resolve, reject })
+      try {
+        worker.postMessage({ method, key, payload, request })
+      } catch (error) {
+        pending.delete(request)
+        reject(error)
+      }
+    })
+  }
+  const timer = setTimeout(() => stop(Error('Guest startup timed out')), 60000)
+  try {
+    await rpc('boot', 0, config)
+  } catch (e) {
+    stop(e)
+    throw e
+  } finally {
+    clearTimeout(timer)
+  }
+  return sessions({
+    list: () => rpc('list'),
+    async open(options, receive) {
+      const key = ++next
+      listeners.set(key, receive)
+      let id
+      try {
+        id = await rpc('open', key, options)
+      } catch (e) {
+        listeners.delete(key)
+        throw e
+      }
+      let queued = 0
+      const detach = async () => {
+        if (!listeners.delete(key)) return
+        await rpc('detach', key)
+      }
+      return {
+        id,
+        detach,
+        send(event) {
+          if (!listeners.has(key) || options.observe) return false
+          const size = new TextEncoder().encode(JSON.stringify(event)).length
+          if (queued + size > 65536 || pending.size >= 240) {
+            receive({ type: 'notice', message: 'Input queue full' })
+            return false
+          }
+          queued += size
+          rpc('send', key, event)
+            .catch((error) => {
+              if (listeners.has(key)) {
+                receive({ type: 'error', message: error.message })
+                void detach().catch(() => {})
+              }
+            })
+            .finally(() => {
+              queued -= size
+            })
+          return true
+        },
+      }
+    },
+    dispose() {
+      stop(Error('Guest closed'))
+    },
+  })
+}

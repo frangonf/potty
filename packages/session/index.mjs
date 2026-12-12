@@ -26,6 +26,14 @@ export function sessions(provider) {
     check()
     const { sessionId: target, observe = false } = options
     if (typeof receive !== 'function') throw Error('Missing listener')
+    if (options.argv !== undefined) wire.validateArgv(options.argv)
+    if (options.name !== undefined)
+      wire.validateRequest({ type: 'rename', name: options.name })
+    if (
+      target !== undefined &&
+      (options.argv !== undefined || options.name !== undefined)
+    )
+      throw Error('Cannot launch while attaching')
     if (target !== undefined || observe)
       wire.validateRequest({ type: 'attach', sessionId: target })
     if (target && releasing.has(target)) {

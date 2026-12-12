@@ -8,12 +8,18 @@ importers:
 
   .:
     devDependencies:
+      '@noble/hashes':
+        specifier: 2.5.0
+        version: 2.5.0
       '@types/react':
         specifier: 19.3.1
         version: 19.3.1
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      playwright-core:
+        specifier: 1.65.1
+        version: 1.65.1
       prettier:
         specifier: 3.9.10
         version: 3.9.10
@@ -26,6 +32,9 @@ importers:
       typescript:
         specifier: 6.0.3
         version: 6.0.3
+      unkernel:
+        specifier: 0.3.0-261211-8c60aa6
+        version: 0.3.0-261211-8c60aa6
 
   apps/obsidian:
     dependencies:
@@ -274,6 +283,10 @@ packages:
   '@lydell/node-pty@1.2.0-beta.18':
     resolution: {integrity: sha512-ryy4liRcw6QBBKWDIbJgTW7Pw8NI2xjri/5s/LZg/jJ8ZVg8MgA1xI/vjpT5qTvDvPjUpU5NybJBrKRgK/QvlA==}
 
+  '@noble/hashes@2.5.0':
+    resolution: {integrity: sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==}
+    engines: {node: '>= 20.19.0'}
+
   '@types/react@19.3.1':
     resolution: {integrity: sha512-HNTkBIm8zmHX8LUXX2vtZ/ONzehrV1J3abl2fUIiZ5qxTYRCj/z+rDeFwOltqCLl9lRdUTKWT41OLtYuFV/Arg==}
 
@@ -291,6 +304,11 @@ packages:
 
   node-gyp-build@4.8.4:
     resolution: {integrity: sha512-LA4ZjwlnUblHVgq0oBF3Jl/6h/Nvs5fzBLwdEF4nuxnFdsfajde4WfxtJr3CaiH+F6ewcIB/q4jQ4UzPyid+CQ==}
+    hasBin: true
+
+  playwright-core@1.65.1:
+    resolution: {integrity: sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw==}
+    engines: {node: '>=20'}
     hasBin: true
 
   prettier@3.9.10:
@@ -313,6 +331,11 @@ packages:
   typescript@6.0.3:
     resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}
     engines: {node: '>=14.17'}
+    hasBin: true
+
+  unkernel@0.3.0-261211-8c60aa6:
+    resolution: {integrity: sha512-jT9F0JIsmmdXmi2217tgIWDaE5HtquEUkrlj8mhFLBdKhTqlXebkZUqVgoavG6YUThvKMOQB9dnZreEOrpn+8g==}
+    engines: {node: '>=24.20'}
     hasBin: true
 
 snapshots:
@@ -431,6 +454,8 @@ snapshots:
       '@lydell/node-pty-win32-arm64': 1.2.0-beta.18
       '@lydell/node-pty-win32-x64': 1.2.0-beta.18
 
+  '@noble/hashes@2.5.0': {}
+
   '@types/react@19.3.1':
     dependencies:
       csstype: 3.2.4
@@ -470,6 +495,8 @@ snapshots:
 
   node-gyp-build@4.8.4: {}
 
+  playwright-core@1.65.1: {}
+
   prettier@3.9.10: {}
 
   react-dom@19.3.1(react@19.3.1):
@@ -482,3 +509,5 @@ snapshots:
   scheduler@0.28.0: {}
 
   typescript@6.0.3: {}
+
+  unkernel@0.3.0-261211-8c60aa6: {}

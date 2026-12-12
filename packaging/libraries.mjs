@@ -28,3 +28,52 @@ writeFileSync(
     .map((node) => node.getText(source))
     .join('\n') + '\n',
 )
+
+import { createRequire } from 'node:module'
+import { cpSync, mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { createHash } from 'node:crypto'
+import { verifyModule } from '../packages/sidecar/vt.mjs'
+const sidecar = createRequire(join(repo, 'packages/sidecar/package.json'))
+const pkg = join(repo, 'packages/session')
+const assets = join(pkg, 'dist/guest')
+mkdirSync(assets, { recursive: true })
+const ghost = dirname(sidecar.resolve('@gkoreli/ghostty-vt-js/package.json'))
+const wasm = readFileSync(
+  process.env.POTTY_VT_WASM || sidecar.resolve('@gkoreli/ghostty-vt-js/wasm'),
+)
+verifyModule(wasm, process.env.POTTY_VT_WASM ? '1.1.0' : '1.0.2')
+writeFileSync(join(assets, 'ghostty.wasm'), wasm)
+const kernel = join(repo, 'node_modules/unkernel')
+cpSync(join(kernel, 'dist/unkernel.wasm'), join(assets, 'unkernel.wasm'))
+for (const [prefix, root, files] of [
+  ['unkernel', kernel, ['LICENSE', 'LICENSE-MIT', 'THIRD-PARTY.md']],
+  ['ghostty', ghost, ['LICENSE', 'THIRD_PARTY_NOTICES.md']],
+  ['hashes', join(repo, 'node_modules/@noble/hashes'), ['LICENSE']],
+])
+  for (const name of files)
+    cpSync(join(root, name), join(assets, prefix + '-' + name))
+await build({
+  entryPoints: [join(pkg, 'guest.mjs')],
+  outfile: join(pkg, 'dist/guest.mjs'),
+  format: 'esm',
+  bundle: true,
+  external: ['./index.mjs'],
+})
+await build({
+  entryPoints: [join(pkg, 'worker.mjs')],
+  outfile: join(assets, 'worker.mjs'),
+  format: 'esm',
+  bundle: true,
+  define: {
+    VT_HASH: JSON.stringify(createHash('sha256').update(wasm).digest('hex')),
+  },
+  alias: {
+    '@gkoreli/ghostty-vt-js/browser-terminal': join(
+      ghost,
+      'dist/browser-terminal/index.js',
+    ),
+    'potty-vt-effects': join(ghost, 'dist/browser-terminal/vt/effects.js'),
+    'potty-vt-paste': join(ghost, 'dist/wasm/paste.js'),
+  },
+})

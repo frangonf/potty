@@ -1,0 +1,128 @@
+import {
+  createKernel,
+  checkSupport,
+  policyBackend,
+  wispBackend,
+} from 'unkernel/web'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { makeAdapter } from '../sidecar/engine.mjs'
+import {
+  Ghostty,
+  CellFlags,
+  Key,
+  KeyAction,
+} from '@gkoreli/ghostty-vt-js/browser-terminal'
+import { installEffects } from 'potty-vt-effects'
+import { pasteText } from 'potty-vt-paste'
+import { ptyProvider } from './pty.mjs'
+import { networkPolicy } from './options.mjs'
+
+async function boot({ assets, distro, proxy, memoryMiB }) {
+  const support = await checkSupport()
+  if (!support.ok) throw Error(support.problems.join(' '))
+  const response = await fetch(new URL('ghostty.wasm', assets))
+  if (!response.ok) throw Error('Missing Ghostty WASM')
+  const bytes = await response.arrayBuffer()
+  if (
+    Array.from(sha256(new Uint8Array(bytes)), (b) =>
+      b.toString(16).padStart(2, '0'),
+    ).join('') !== VT_HASH
+  )
+    throw Error('Incorrect libghostty-vt build')
+  const module = await WebAssembly.compile(bytes)
+  const adapter = makeAdapter({
+    CellFlags,
+    Key,
+    KeyAction,
+    installEffects,
+    pasteText,
+  })
+  const net = proxy
+    ? policyBackend(wispBackend(proxy.url), networkPolicy(proxy), {
+        connectByName: true,
+      })
+    : undefined
+  const vm = await createKernel({
+    kernel: new URL('unkernel.wasm', assets).href,
+    worker: true,
+    cpus: 1,
+    memoryMiB,
+    distro,
+    net,
+  })
+  return ptyProvider({
+    project: 'Unkernel Linux',
+    createTerminal: (size) =>
+      adapter(Ghostty.fromInstance(new WebAssembly.Instance(module, {})), size),
+    spawn: ({ cols, rows, argv }) => {
+      const [program, ...args] = argv || ['/bin/sh', '-i']
+      return vm.spawn(program, args, {
+        cols,
+        rows,
+        env: { TERM: 'xterm-256color', PS1: 'potty$ ' },
+      })
+    },
+    shutdown: () => vm.stop(),
+  })
+}
+
+let provider
+const peers = new Map()
+async function handle({ method, key, payload }) {
+  if (method === 'boot') {
+    provider = await boot(payload)
+    return
+  }
+  if (method === 'list') return provider.list()
+  if (method === 'open') {
+    const peer = { busy: false, latest: null }
+    function deliver(event) {
+      if (!peers.has(key)) return
+      if (event.type === 'snapshot') {
+        if (peer.busy) {
+          peer.latest = event
+          return
+        }
+        peer.busy = true
+      }
+      if (event.type === 'exit' || event.type === 'error') {
+        if (peer.latest) postMessage({ key, event: peer.latest })
+        peers.delete(key)
+      }
+      postMessage({ key, event })
+    }
+    peer.deliver = deliver
+    peers.set(key, peer)
+    try {
+      peer.channel = await provider.open(payload, deliver)
+      return peer.channel.id
+    } catch (e) {
+      peers.delete(key)
+      throw e
+    }
+  }
+  const peer = peers.get(key)
+  if (method === 'detach') {
+    peers.delete(key)
+    await peer?.channel.detach()
+    return
+  }
+  if (method === 'ack') {
+    if (!peer) return
+    peer.busy = false
+    const frame = peer.latest
+    peer.latest = null
+    if (frame) peer.deliver(frame)
+    return
+  }
+  if (method === 'send' && peer?.channel.send(payload)) return
+  throw Error('Session no longer writable')
+}
+self.onmessage = async ({ data }) => {
+  try {
+    const value = await handle(data)
+    if (data.request) postMessage({ request: data.request, value })
+  } catch (e) {
+    postMessage({ request: data.request, error: e.message })
+  }
+}

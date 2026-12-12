@@ -2,6 +2,7 @@ export const coreFiles = [
   'packages/sidecar/journal.mjs',
   'packages/sidecar/host.cjs',
   'packages/sidecar/vt.mjs',
+  'packages/sidecar/engine.mjs',
   'packages/sidecar/session.mjs',
   'packages/sidecar/worker.mjs',
   'packages/sidecar/shell.mjs',

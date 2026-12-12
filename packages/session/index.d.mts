@@ -40,7 +40,11 @@ export type Channel = {
   detach(): Promise<void>
 }
 export type Attachment = Channel & { sessionId: string; readOnly: boolean }
-export type OpenOptions = { sessionId?: string; observe?: boolean }
+export type LaunchOptions = { name?: string; argv?: string[] }
+export type OpenOptions = LaunchOptions & {
+  sessionId?: string
+  observe?: boolean
+}
 export interface Provider {
   list(): Promise<Overview>
   open(options: OpenOptions, receive: Listener): Promise<Channel>
@@ -48,8 +52,8 @@ export interface Provider {
 }
 export interface Workspace extends Provider {
   open(options: OpenOptions, receive: Listener): Promise<Attachment>
-  create(receive: Listener): Promise<Attachment>
-  start(): Promise<string>
+  create(receive: Listener, options?: LaunchOptions): Promise<Attachment>
+  start(options?: LaunchOptions): Promise<string>
   attach(id: string, receive: Listener): Promise<Attachment>
   watch(id: string, receive: Listener): Promise<Attachment>
   dispose(): Promise<void>

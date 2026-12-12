@@ -8,10 +8,15 @@
     ".": {
       "types": "./index.d.mts",
       "import": "./dist/index.mjs"
+    },
+    "./guest": {
+      "types": "./guest.d.mts",
+      "import": "./dist/guest.mjs"
     }
   },
   "files": [
     "dist",
-    "index.d.mts"
+    "index.d.mts",
+    "guest.d.mts"
   ]
 }
