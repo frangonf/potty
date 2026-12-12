@@ -1,0 +1,18 @@
+{
+  "name": "@potty/netbird",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "import": "./index.mjs"
+    }
+  },
+  "files": [
+    "*.mjs",
+    "*.d.mts",
+    "dist"
+  ]
+}

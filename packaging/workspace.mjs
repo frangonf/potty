@@ -28,6 +28,7 @@ if (netbird) {
   writeFileSync(join(out, 'potty', alpine.file), image)
   for (const name of [
     'netbird.mjs',
+    'netbird-worker.mjs',
     'wasm_exec.mjs',
     'netbird.wasm',
     'go-LICENSE',

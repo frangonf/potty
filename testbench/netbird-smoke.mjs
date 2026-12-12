@@ -11,9 +11,19 @@ const files = new Map([['/', '<!doctype html><title>NetBird test</title>']])
 const sdk = join(repo, 'packages/session/dist')
 for (const name of ['guest.mjs', 'index.mjs'])
   files.set('/' + name, readFileSync(join(sdk, name)))
+for (const name of ['index', 'network', 'options', 'errors', 'driver'])
+  files.set(
+    '/sdk/' + name + '.mjs',
+    readFileSync(join(repo, 'packages/netbird', name + '.mjs')),
+  )
 for (const kind of ['assets', 'fixture']) {
   const path = '/' + kind + '/'
-  for (const name of ['netbird.mjs', 'netbird.wasm', 'wasm_exec.mjs'])
+  for (const name of [
+    'netbird.mjs',
+    'netbird-worker.mjs',
+    'netbird.wasm',
+    'wasm_exec.mjs',
+  ])
     files.set(
       path + name,
       readFileSync(join(repo, 'dist/netbird-' + kind, name)),
@@ -39,6 +49,7 @@ if (workspace) {
     'potty/unkernel.wasm',
     'potty/ghostty.wasm',
     'potty/netbird.mjs',
+    'potty/netbird-worker.mjs',
     'potty/netbird.wasm',
     'potty/wasm_exec.mjs',
   ]) {
@@ -105,6 +116,39 @@ try {
     managementURL: 'https://control.invalid',
   }
   await page.goto(origin)
+  await page.evaluate(async (netbird) => {
+    const { createNetbird } = await import('/sdk/index.mjs')
+    const peer = createNetbird({
+      assets: '/fixture/',
+      ...netbird,
+      signal: AbortSignal.timeout(15000),
+    })
+    const first = Promise.withResolvers()
+    const off = peer.onStatus(first.resolve)
+    await Promise.all([peer.connect(), peer.connect()])
+    try {
+      if ((await first.promise).ip !== '100.99.0.1')
+        throw Error('Missing SDK status')
+      off()
+      const socket = await peer.dial({ host: 'shell.potty.test', port: 8080 })
+      await socket.write(
+        new TextEncoder().encode(
+          'GET / HTTP/1.0\r\nHost: shell.potty.test\r\n\r\n',
+        ),
+      )
+      let body = ''
+      for (;;) {
+        const bytes = await socket.read()
+        if (!bytes) break
+        body += new TextDecoder().decode(bytes)
+      }
+      socket.close()
+      if (!body.includes('private-net-ok')) throw Error('SDK connection lost')
+    } finally {
+      await peer.close()
+    }
+  }, netbird)
+  assert.ok(!requests.some(([, path]) => /ghostty|unkernel/.test(path)))
   const first = page.waitForEvent('console', {
     predicate: (m) => m.text().startsWith('control '),
     timeout: 20000,

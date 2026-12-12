@@ -1,0 +1,96 @@
+// NetBird owns every socket. The Unkernel gateway owns 10.0.2.0/24.
+export function addressKind(ip) {
+  if (typeof ip !== 'string') return false
+  const parts = ip.split('.').map(Number)
+  if (
+    parts.length !== 4 ||
+    parts.join('.') !== ip ||
+    !parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
+  )
+    return false
+  const [a, b, c] = parts
+  if (
+    a === 0 ||
+    a === 127 ||
+    a >= 224 ||
+    (a === 169 && b === 254) ||
+    (a === 10 && b === 0 && c === 2)
+  )
+    return false
+  if (
+    (a === 100 && b >= 64 && b <= 127) ||
+    a === 10 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168)
+  )
+    return 'private'
+  return 'public'
+}
+
+export function publicIP(ip) {
+  return addressKind(ip) === 'public'
+}
+
+export function publicName(name, local) {
+  const suffix = local
+    ?.toLowerCase()
+    .replace(/\.$/, '')
+    .split('.')
+    .slice(1)
+    .join('.')
+  return (
+    suffix &&
+    name.length <= 253 &&
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(name) &&
+    ![
+      suffix,
+      'netbird.cloud',
+      'local',
+      'localhost',
+      'internal',
+      'home.arpa',
+      'test',
+      'invalid',
+      'onion',
+    ].some((zone) => name === zone || name.endsWith('.' + zone))
+  )
+}
+
+export function enrollmentOptions(netbird, origin) {
+  let enrollment
+  if (netbird !== undefined) {
+    const page = new URL(origin)
+    if (
+      page.protocol !== 'https:' &&
+      !(
+        page.protocol === 'http:' &&
+        ['127.0.0.1', 'localhost', '[::1]'].includes(page.hostname)
+      )
+    )
+      throw Error('NetBird requires HTTPS or localhost')
+    const { managementURL = 'https://api.netbird.io', setupKey } = netbird || {}
+    if (
+      typeof setupKey !== 'string' ||
+      !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(setupKey)
+    )
+      throw Error('Use a NetBird setup key')
+    if (
+      typeof managementURL !== 'string' ||
+      !/^https:\/\/[^/?#@\s\\]+\/?$/.test(managementURL)
+    )
+      throw Error('Use an HTTPS NetBird management origin')
+    enrollment = {
+      managementURL: new URL(managementURL).origin,
+      setupKey: setupKey.toUpperCase(),
+    }
+    if (netbird.exitNode !== undefined) {
+      const dns = netbird.exitNode?.dns
+      if (!publicIP(dns))
+        throw Error(
+          'Enter a public IPv4 DNS resolver for the NetBird exit node',
+        )
+      enrollment.exitNode = { dns }
+    }
+  }
+  return enrollment
+}

@@ -30,7 +30,10 @@ func async(call func([]js.Value) (any, error)) js.Func {
 			go func() {
 				value, err := call(args)
 				if err != nil {
-					if errors.Is(err, errRejected) {
+					var dnsErr *net.DNSError
+					if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+						callbacks[1].Invoke("NB_NXDOMAIN")
+					} else if errors.Is(err, errRejected) {
 						callbacks[1].Invoke("NB_REJECTED")
 					} else {
 						callbacks[1].Invoke("NetBird operation failed")

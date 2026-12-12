@@ -58,6 +58,7 @@ function compile(out, provider) {
       digest,
     ),
   )
+  cpSync(join(src, 'runtime.mjs'), join(out, 'netbird-worker.mjs'))
   cpSync(
     join(run('go', 'env', 'GOROOT'), 'lib/wasm/wasm_exec.js'),
     join(out, 'wasm_exec.mjs'),
@@ -111,6 +112,7 @@ try {
       modules,
     ].join('\n') + '\n',
   )
+  cpSync(dest, join(src, 'dist'), { recursive: true })
   if (process.argv[2] === '--fixture')
     compile(
       join(repo, 'dist/netbird-fixture'),

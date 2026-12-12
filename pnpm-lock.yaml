@@ -72,6 +72,8 @@ importers:
         specifier: workspace:*
         version: link:../protocol
 
+  packages/netbird: {}
+
   packages/network: {}
 
   packages/protocol: {}

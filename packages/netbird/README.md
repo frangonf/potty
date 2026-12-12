@@ -1,9 +1,44 @@
 # NetBird for the browser guest
 
-This optional private build adds a NetBird peer to the same worker as
-Unkernel and Ghostty. The static origin serves files only. The browser
+This optional private build adds a browser NetBird peer. The static origin serves files only. The browser
 connects to NetBird management, signal and relays over secure WebSockets.
 No Potty gateway, host network agent or Wisp server is required.
+
+## Standalone browser sockets
+
+The private `@potty/netbird` entry has no terminal, React or Linux
+dependency. Build with `pnpm build:netbird-assets` and serve the package's
+`dist/` directory on the same HTTPS origin. Give each client a trusted asset
+directory and a credential at runtime.
+
+```js
+import { createNetbird } from '@potty/netbird'
+
+const peer = createNetbird({ assets: '/vpn/', setupKey })
+const off = peer.onStatus(updateConnectionIndicator)
+try {
+  await peer.connect()
+  const socket = await peer.dial({ host: 'server.netbird.cloud', port: 8080 })
+  try {
+    await socket.write(requestBytes)
+    await socket.end()
+    for (let bytes; (bytes = await socket.read());) consume(bytes)
+  } finally {
+    socket.close()
+  }
+} finally {
+  off()
+  await peer.close()
+}
+```
+
+The client owns one module worker. Subscribe for five-second status samples
+or call `status()` on demand. A client abort signal ends the client.
+An individual dial signal cancels that attempt. Wait for writes and keep
+one read active per socket. UDP uses `protocol: 'udp'` and one write per
+datagram. A failed operation exposes a stable `NetbirdError.code`.
+Calls use the private overlay by default. Exit access requires explicit
+configuration. Never run untrusted scripts on the client origin.
 
 ## Embed
 

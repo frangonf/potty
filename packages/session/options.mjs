@@ -1,5 +1,5 @@
 import { networkOptions } from '../network/index.mjs'
-import { publicIP } from './netbird.mjs'
+import { enrollmentOptions } from '../netbird/options.mjs'
 export function guestOptions(
   {
     assets = '/potty/',
@@ -30,41 +30,7 @@ export function guestOptions(
     throw Error('Invalid guest memory budget')
   if ([proxy, network, internet, netbird].filter(Boolean).length > 1)
     throw Error('Choose a single network provider')
-  let enrollment
-  if (netbird !== undefined) {
-    const page = new URL(origin)
-    if (
-      page.protocol !== 'https:' &&
-      !(
-        page.protocol === 'http:' &&
-        ['127.0.0.1', 'localhost', '[::1]'].includes(page.hostname)
-      )
-    )
-      throw Error('NetBird requires HTTPS or localhost')
-    const { managementURL = 'https://api.netbird.io', setupKey } = netbird || {}
-    if (
-      typeof setupKey !== 'string' ||
-      !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(setupKey)
-    )
-      throw Error('Use a NetBird setup key')
-    if (
-      typeof managementURL !== 'string' ||
-      !/^https:\/\/[^/?#@\s\\]+\/?$/.test(managementURL)
-    )
-      throw Error('Use an HTTPS NetBird management origin')
-    enrollment = {
-      managementURL: new URL(managementURL).origin,
-      setupKey: setupKey.toUpperCase(),
-    }
-    if (netbird.exitNode !== undefined) {
-      const dns = netbird.exitNode?.dns
-      if (!publicIP(dns))
-        throw Error(
-          'Enter a public IPv4 DNS resolver for the NetBird exit node',
-        )
-      enrollment.exitNode = { dns }
-    }
-  }
+  const enrollment = enrollmentOptions(netbird, origin)
   const validHosts = (hosts) =>
     Array.isArray(hosts) &&
     hosts.length > 0 &&
