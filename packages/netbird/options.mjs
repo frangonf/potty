@@ -69,6 +69,12 @@ export function enrollmentOptions(netbird, origin) {
     )
       throw Error('NetBird requires HTTPS or localhost')
     const { managementURL = 'https://api.netbird.io', setupKey } = netbird || {}
+    const deviceLogin = netbird?.deviceLogin
+    if (
+      deviceLogin !== undefined &&
+      (deviceLogin !== true || setupKey !== undefined)
+    )
+      throw Error('Choose a single NetBird login method')
     const identity = netbird?.identity
     if (
       identity !== undefined &&
@@ -80,7 +86,7 @@ export function enrollmentOptions(netbird, origin) {
     )
       throw Error('Use a peer label and a passphrase of at least 12 characters')
     if (
-      (setupKey !== undefined || !identity) &&
+      (setupKey !== undefined || (!identity && !deviceLogin)) &&
       (typeof setupKey !== 'string' ||
         !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(setupKey))
     )
@@ -92,6 +98,7 @@ export function enrollmentOptions(netbird, origin) {
       throw Error('Use an HTTPS NetBird management origin')
     enrollment = {
       managementURL: new URL(managementURL).origin,
+      ...(deviceLogin && { deviceLogin }),
       ...(setupKey && { setupKey: setupKey.toUpperCase() }),
       ...(identity && {
         identity: { name: identity.name, passphrase: identity.passphrase },

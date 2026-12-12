@@ -20,10 +20,12 @@ export function createNetbird(options) {
     )
       throw Error()
     config = enrollmentOptions(options, location.origin)
+    if (config.deviceLogin && typeof options.onAuth !== 'function')
+      throw Error()
   } catch {
     throw new NetbirdError('CONFIG')
   }
-  const { signal } = options
+  const { signal, onAuth } = options
   let runtime, network, boot, closed, timer, tick
   const subscribers = new Set()
   function clear() {
@@ -54,13 +56,17 @@ export function createNetbird(options) {
     signal?.addEventListener('abort', cancel, { once: true })
     const exitNode = config.exitNode
     try {
-      runtime = driver(new URL('netbird-worker.mjs', assets), () => {
-        clear()
-        closed ??= Promise.resolve()
-      })
+      runtime = driver(
+        new URL('netbird-worker.mjs', assets),
+        () => {
+          clear()
+          closed ??= Promise.resolve()
+        },
+        onAuth,
+      )
       timer = setTimeout(
         () => runtime.terminate(new NetbirdError('TIMEOUT')),
-        60000,
+        config.deviceLogin ? 610000 : 60000,
       )
       const pending = runtime.start(config)
       config = undefined

@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/netbirdio/netbird/client/embed"
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -20,7 +21,14 @@ func (p browserPeer) identity() (string, error) {
 	return cfg.PrivateKey, err
 }
 
-func start(ctx context.Context, managementURL, setupKey, privateKey string) (peer, error) {
+func start(ctx context.Context, managementURL, setupKey, privateKey string, show func(string, string, int)) (peer, error) {
+	if show != nil {
+		generated, err := wgtypes.GeneratePrivateKey()
+		if err != nil {
+			return nil, err
+		}
+		privateKey = generated.String()
+	}
 	lazy := false
 	client, err := embed.New(embed.Options{
 		ManagementURL: managementURL, SetupKey: setupKey, PrivateKey: privateKey, DeviceName: "potty-" + uuid.NewString()[:8],
@@ -28,6 +36,11 @@ func start(ctx context.Context, managementURL, setupKey, privateKey string) (pee
 	})
 	if err != nil {
 		return nil, err
+	}
+	if show != nil {
+		if err := client.PottyDeviceLogin(ctx, show); err != nil {
+			return nil, errDevice
+		}
 	}
 	if err := client.Start(ctx); err != nil {
 		switch status.Code(err) {

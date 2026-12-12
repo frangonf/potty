@@ -13,6 +13,10 @@ async function handle(method, args) {
       config.managementURL,
       config.setupKey ?? '',
       vault?.privateKey ?? '',
+      config.deviceLogin
+        ? (url, code, expiresIn) =>
+            self.postMessage({ auth: { url, code, expiresIn } })
+        : null,
     )
     if (vault?.save) await vault.save(await peer.identity())
     return
@@ -43,13 +47,15 @@ self.onmessage = async ({ data: { id, method, args } }) => {
     const error =
       e?.code === 'IDENTITY'
         ? 'IDENTITY'
-        : e === 'NB_REJECTED'
-          ? 'REJECTED'
-          : e === 'NB_NXDOMAIN'
-            ? 'ENOTFOUND'
-            : method === 'join'
-              ? 'START'
-              : 'IO'
+        : e === 'NB_DEVICE'
+          ? 'DEVICE'
+          : e === 'NB_REJECTED'
+            ? 'REJECTED'
+            : e === 'NB_NXDOMAIN'
+              ? 'ENOTFOUND'
+              : method === 'join'
+                ? 'START'
+                : 'IO'
     self.postMessage({ id, error })
   }
 }

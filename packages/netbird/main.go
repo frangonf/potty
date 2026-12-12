@@ -13,6 +13,7 @@ import (
 	"time"
 )
 
+var errDevice = errors.New("device login failed")
 var errRejected = errors.New("enrollment rejected")
 
 type peer interface {
@@ -34,6 +35,8 @@ func async(call func([]js.Value) (any, error)) js.Func {
 					var dnsErr *net.DNSError
 					if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
 						callbacks[1].Invoke("NB_NXDOMAIN")
+					} else if errors.Is(err, errDevice) {
+						callbacks[1].Invoke("NB_DEVICE")
 					} else if errors.Is(err, errRejected) {
 						callbacks[1].Invoke("NB_REJECTED")
 					} else {
@@ -145,9 +148,15 @@ func resolve(p peer, name, server string) (string, error) {
 }
 
 func join(a []js.Value) (any, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	timeout := 40 * time.Second
+	var show func(string, string, int)
+	if a[3].Type() == js.TypeFunction {
+		timeout = 10 * time.Minute
+		show = func(url, code string, expires int) { a[3].Invoke(url, code, expires) }
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	p, err := start(ctx, a[0].String(), a[1].String(), a[2].String())
+	p, err := start(ctx, a[0].String(), a[1].String(), a[2].String(), show)
 	if err != nil {
 		return nil, err
 	}

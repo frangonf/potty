@@ -2,7 +2,7 @@ import { NetbirdError } from './errors.mjs'
 
 // A Go runtime and its exported callbacks live for exactly one worker.
 // Bound outstanding reads, writes and control requests across all consumers.
-export function driver(url, onFailure) {
+export function driver(url, onFailure, onAuth) {
   const worker = new Worker(url, { type: 'module' })
   const pending = new Map()
   let failure,
@@ -17,7 +17,15 @@ export function driver(url, onFailure) {
   }
   worker.onerror = worker.onmessageerror = () =>
     terminate(new NetbirdError('START'))
-  worker.onmessage = ({ data: { id, value, error } }) => {
+  worker.onmessage = ({ data: { id, value, error, auth } }) => {
+    if (auth) {
+      try {
+        onAuth(auth)
+      } catch {
+        terminate(new NetbirdError('DEVICE'))
+      }
+      return
+    }
     const job = pending.get(id)
     if (!job) return
     pending.delete(id)

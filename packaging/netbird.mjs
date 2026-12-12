@@ -86,6 +86,9 @@ try {
     revision,
   )
   run('git', 'checkout', '--quiet', '--detach', revision)
+  cpSync(join(src, 'extension'), join(root, 'client/embed'), {
+    recursive: true,
+  })
   cpSync(join(src, 'main.go'), join(root, 'main.go'))
   compile(dest, join(src, 'peer.go'))
   cpSync(join(root, 'LICENSE'), join(dest, 'netbird-LICENSE'))

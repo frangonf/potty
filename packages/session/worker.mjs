@@ -119,7 +119,11 @@ async function boot({
     pasteText,
   })
   if (typeof distro === 'object') distro = await verifiedImage(distro)
-  if (netbird) vpn = await joinNetbird(assets, netbird)
+  if (netbird)
+    vpn = await joinNetbird(assets, {
+      ...netbird,
+      onAuth: (auth) => postMessage({ auth }),
+    })
   const net = netbird
     ? vpn.backend
     : internet

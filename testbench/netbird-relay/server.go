@@ -96,6 +96,17 @@ func (l *lab) peerConfig(i int) *pb.PeerConfig {
 	return &pb.PeerConfig{Address: address, Fqdn: fmt.Sprintf("peer%d.potty.test", i+1)}
 }
 
+var labToken = "lab." + base64.RawURLEncoding.EncodeToString([]byte(`{"aud":"potty-test"}`)) + ".synthetic"
+
+func (l *lab) GetDeviceAuthorizationFlow(_ context.Context, m *pb.EncryptedMessage) (*pb.EncryptedMessage, error) {
+	if l.scenario != "device" {
+		return nil, status.Error(codes.Unimplemented, "disabled")
+	}
+	return l.enc(m.WgPubKey, &pb.DeviceAuthorizationFlow{ProviderConfig: &pb.ProviderConfig{
+		Audience: "potty-test", ClientID: "potty", DeviceAuthEndpoint: "https://" + l.addr + "/device", TokenEndpoint: "https://" + l.addr + "/token",
+	}})
+}
+
 func (l *lab) Login(_ context.Context, m *pb.EncryptedMessage) (*pb.EncryptedMessage, error) {
 	l.Lock()
 	defer l.Unlock()
@@ -108,7 +119,11 @@ func (l *lab) Login(_ context.Context, m *pb.EncryptedMessage) (*pb.EncryptedMes
 		return nil, err
 	}
 	for i, s := range l.peers {
-		if req.SetupKey == fmt.Sprintf("00000000-0000-4000-8000-00000000000%d", i+1) && s == "" {
+		valid := req.SetupKey == fmt.Sprintf("00000000-0000-4000-8000-00000000000%d", i+1)
+		if i == 0 && l.scenario == "device" {
+			valid = req.JwtToken == labToken
+		}
+		if valid && s == "" {
 			l.peers[i] = m.WgPubKey
 			fmt.Println("registered", i+1)
 		}
@@ -226,6 +241,17 @@ func main() {
 	proxyHandler := proxy.New(grpcServer).Handler()
 	static := http.FileServer(http.Dir(os.Args[1]))
 	mux.HandleFunc("/", func(w http.ResponseWriter, req *http.Request) {
+		if os.Args[3] == "device" && req.Host == addr && req.Method == "POST" && req.Header.Get("Origin") == "https://"+addr {
+			w.Header().Set("Content-Type", "application/json")
+			if req.URL.Path == "/device" && req.FormValue("client_id") == "potty" {
+				fmt.Fprintf(w, `{"verification_uri":"https://%s/verify","device_code":"test-device","user_code":"TEST-JOIN","interval":2,"expires_in":120}`, addr)
+				return
+			}
+			if req.URL.Path == "/token" && req.FormValue("device_code") == "test-device" {
+				fmt.Fprintf(w, `{"access_token":"%s","token_type":"Bearer","expires_in":300}`, labToken)
+				return
+			}
+		}
 		if req.Host != addr || req.Method != "GET" {
 			http.Error(w, "invalid", 403)
 			return

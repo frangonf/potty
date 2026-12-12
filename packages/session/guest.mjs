@@ -7,6 +7,9 @@ export async function createGuest(options) {
   const config = guestOptions(options, location.origin)
   const hasNetbird = !!config.netbird
   const signal = options?.signal
+  const onAuth = options?.onNetbirdAuth
+  if (config.netbird?.deviceLogin && typeof onAuth !== 'function')
+    throw Error('Device login requires onNetbirdAuth')
   signal?.throwIfAborted()
   const worker = new Worker(new URL('worker.mjs', config.assets), {
     type: 'module',
@@ -31,8 +34,16 @@ export async function createGuest(options) {
     stop(Error(e.message || 'Could not load Potty worker'))
   worker.onmessageerror = () => stop(Error('Invalid worker message'))
   worker.onmessage = ({
-    data: { request, value, error, key, event, networkStatus },
+    data: { request, value, error, key, event, networkStatus, auth },
   }) => {
+    if (auth) {
+      try {
+        onAuth(auth)
+      } catch {
+        stop(Error('Device login cancelled'))
+      }
+      return
+    }
     if (networkStatus !== undefined) {
       for (const listener of subscriptions) {
         try {
@@ -76,7 +87,11 @@ export async function createGuest(options) {
   signal?.addEventListener('abort', cancel, { once: true })
   const timer = setTimeout(
     () => stop(Error('Guest startup timed out')),
-    config.tools.length || config.netbird ? 180000 : 60000,
+    config.netbird?.deviceLogin
+      ? 660000
+      : config.tools.length || config.netbird
+        ? 180000
+        : 60000,
   )
   try {
     const boot = rpc('boot', 0, config)

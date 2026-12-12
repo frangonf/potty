@@ -6,6 +6,11 @@ export function forgetIdentity(options: {
 export interface GuestOptions {
   /** Cancel a pending startup. Dispose the workspace once it has started. */
   signal?: AbortSignal
+  onNetbirdAuth?: (request: {
+    url: string
+    code: string
+    expiresIn: number
+  }) => void
   assets?: string
   /** A range-readable URL or a small image downloaded and verified before enrollment. */
   distro?: string | { url: string; sha256: string }
@@ -17,6 +22,7 @@ export interface GuestOptions {
   /** Requires the optional NetBird assets. Supply a one-off setup key at runtime. */
   netbird?: {
     setupKey?: string
+    deviceLogin?: true
     identity?: { name: string; passphrase: string }
     managementURL?: string
     /** Allow public IPv4 via an active NetBird default route. Supply a public IPv4 resolver. */

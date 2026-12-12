@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 
 const root = join(repo, 'dist/netbird-lab')
 for (const scenario of [
+  'device',
   'identity',
   'rejected',
   'permitted',
@@ -94,10 +95,20 @@ async function check(scenario) {
       await page.getByLabel('Use NetBird exit node').check()
       await page.getByLabel('Public DNS resolver').fill('203.0.113.42')
     }
-    await page
-      .getByLabel('One-off setup key')
-      .fill('00000000-0000-4000-8000-000000000001')
+    if (scenario === 'device')
+      await page.getByLabel('Sign in with device code').check()
+    else
+      await page
+        .getByLabel('One-off setup key')
+        .fill('00000000-0000-4000-8000-000000000001')
     await page.getByRole('button', { name: 'Join network' }).click()
+    if (scenario === 'device') {
+      await page.getByText('TEST-JOIN').waitFor({ timeout: 15000 })
+      assert.equal(
+        await page.getByRole('link', { name: origin }).getAttribute('href'),
+        origin + '/verify',
+      )
+    }
     await Promise.all([
       listening,
       page.locator('textarea').waitFor({ state: 'attached' }),
@@ -122,6 +133,11 @@ async function check(scenario) {
       .waitFor()
     await see(scenario === 'empty' ? '0 peers visible' : '1 peer visible')
     if (scenario !== 'empty') await see('1 connected')
+    if (scenario === 'device') {
+      assert.equal(await page.getByText('TEST-JOIN').count(), 0)
+      console.log('NetBird device code and token exchange passed')
+      return
+    }
     if (scenario === 'identity') {
       page.once('dialog', (d) => d.accept())
       await page.getByRole('button', { name: 'Disconnect' }).click()

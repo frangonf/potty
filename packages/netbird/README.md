@@ -76,6 +76,19 @@ guest commands and storage. Any script on the page could read the key.
 By default each guest has a new in-memory identity. Server-side cleanup depends on the
 key's ephemeral setting. A failed startup can still consume a one-off key.
 
+## Interactive login
+
+Pass `deviceLogin: true` instead of a setup key and handle
+`onAuth({ url, code, expiresIn })`. For `createGuest`, put the flag inside
+`netbird` and use the top-level `onNetbirdAuth` callback. Show the code and
+HTTPS verification origin, let the user follow the link, and clear the
+prompt when startup finishes or is cancelled. Only approve requests you
+initiated on a trusted provider. Cancel via the startup abort signal.
+The credential exchange runs in the worker and times out after ten minutes.
+The management service must support device authorization. The provider
+must allow browser POSTs from the application origin. This is deployment
+dependent. No cookie relay or Potty authentication service is involved.
+
 ## Remember a peer
 
 Add `identity: { name: 'laptop', passphrase }` alongside a one-off

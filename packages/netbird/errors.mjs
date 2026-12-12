@@ -1,6 +1,8 @@
 const messages = {
   IDENTITY:
     'Cannot use saved peer. Check the passphrase, browser storage and other tabs. Forget an existing identity before replacing it.',
+  DEVICE:
+    'Device login failed or expired. Check device flow support and browser access to the identity provider.',
   CONFIG: 'Invalid NetBird configuration',
   START:
     'NetBird could not start. Check the browser assets, management URL and setup key.',

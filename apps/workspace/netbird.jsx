@@ -143,6 +143,8 @@ export function NetbirdWorkspace({ Dashboard }) {
   const current = useRef(null)
   const secret = useRef(null)
   const passphrase = useRef(null)
+  const [auth, setAuth] = useState(null)
+  const [device, setDevice] = useState(false)
   const [mode, setMode] = useState('temporary')
   async function forget() {
     if (
@@ -187,6 +189,8 @@ export function NetbirdWorkspace({ Dashboard }) {
       })
     }
     setActive(null)
+    setAuth(null)
+    setDevice(false)
     setUseExit(false)
     if (!guest?.workspace) setLoading('')
     report('')
@@ -214,8 +218,12 @@ export function NetbirdWorkspace({ Dashboard }) {
           : undefined,
         netbird,
         signal: attempt.controller.signal,
+        onNetbirdAuth: (request) => {
+          if (current.current === attempt) setAuth(request)
+        },
       })
       if (current.current !== attempt) return void workspace.dispose()
+      setAuth(null)
       attempt.workspace = workspace
       const id = await workspace.start()
       if (current.current === attempt)
@@ -241,6 +249,7 @@ export function NetbirdWorkspace({ Dashboard }) {
     if (passphrase.current) passphrase.current.value = ''
     void boot({
       setupKey,
+      deviceLogin: device && mode !== 'restore' ? true : undefined,
       identity,
       managementURL: server.current.value.trim(),
       exitNode: useExit ? { dns: resolver.current.value.trim() } : undefined,
@@ -298,6 +307,17 @@ export function NetbirdWorkspace({ Dashboard }) {
               </select>
             </label>
             {mode !== 'restore' && (
+              <label className="exit-choice">
+                <input
+                  type="checkbox"
+                  checked={device}
+                  disabled={!!loading}
+                  onChange={(e) => setDevice(e.target.checked)}
+                />
+                Sign in with device code
+              </label>
+            )}
+            {mode !== 'restore' && !device && (
               <label>
                 One-off setup key
                 <input
@@ -380,6 +400,16 @@ export function NetbirdWorkspace({ Dashboard }) {
         ) : (
           <p role="alert">
             Open this page directly over HTTPS or localhost to join NetBird.
+          </p>
+        )}
+        {auth && (
+          <p>
+            Check that you trust{' '}
+            <a href={auth.url} target="_blank" rel="noopener noreferrer">
+              {new URL(auth.url).origin}
+            </a>{' '}
+            before entering <strong>{auth.code}</strong> there. Only approve the
+            sign-in you started.
           </p>
         )}
         {loading ? (
