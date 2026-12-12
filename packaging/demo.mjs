@@ -1,4 +1,4 @@
-// Local static React workspace. A trusted operator can supply two private guest
+// Local React workspace. A trusted operator can supply private guest
 // assets. The server never executes the CLI or mounts project files.
 import {
   createGateway,
@@ -11,126 +11,177 @@ import { createHash } from 'node:crypto'
 import { join, extname } from 'node:path'
 import { repo } from './portable.mjs'
 import { guestOptions } from '../packages/session/options.mjs'
+import { once } from 'node:events'
 
-const args = process.argv.slice(2)
-const paired = args[0] === '--gateway'
-if (paired) args.shift()
-const [image, codex, url, ...hosts] = args
-let gateway
-if (
-  paired &&
-  (!codex ||
-    !url ||
-    hosts.length ||
-    process.stdin.isTTY ||
-    !process.stderr.isTTY)
-)
-  throw Error(
-    'Pipe an API key to demo:codex ALPINE_EROFS CODEX_ARM64 MODEL from a private terminal',
-  )
-if (!!image !== !!codex) throw Error('Supply both ALPINE_EROFS and CODEX_ARM64')
-const port = paired ? 5174 : 5173,
-  origin = 'http://127.0.0.1:' + port
-const root = join(repo, 'dist/workspace')
-const files = new Map()
-for (const path of [
-  'index.html',
-  'workspace.css',
-  'workspace.mjs',
-  'potty/worker.mjs',
-  'potty/ghostty.wasm',
-  'potty/unkernel.wasm',
-]) {
-  const file = join(root, path)
-  if (!statSync(file).isFile()) throw Error('Build the workspace first')
-  files.set('/' + path, file)
-}
-const config = { guestOptions: {}, tools: [], pairing: false }
-if (codex) {
-  for (const path of [image, codex])
-    if (!statSync(path).isFile()) throw Error('Expected regular files')
-  const hash = createHash('sha256')
-  for await (const bytes of createReadStream(codex)) hash.update(bytes)
-  config.guestOptions = {
-    distro: '/alpine.erofs',
-    memoryMiB: 1024,
-    tools: [{ name: 'codex', url: '/codex', sha256: hash.digest('hex') }],
-    proxy: url && !paired ? { url, hosts } : undefined,
-  }
-  guestOptions(config.guestOptions, origin)
-  if (paired) {
-    const key = []
-    let size = 0
-    for await (const part of process.stdin) {
-      size += part.length
-      if (size > 1026) throw Error('Invalid API key input')
-      key.push(part)
-    }
-    gateway = createGateway({
-      origin,
-      upstream: openaiResponses({
-        apiKey: Buffer.concat(key).toString().trim(),
-        model: url,
-      }),
-    })
-    config.pairing = true
-  }
-  config.tools.push({
-    name: 'Codex',
-    argv: ['/tmp/potty-bin/codex', ...(paired ? codexArgs(url) : [])],
-  })
-  files.set('/alpine.erofs', image)
-  files.set('/codex', codex)
-}
-const mime = {
-  '.html': 'text/html',
-  '.mjs': 'text/javascript',
-  '.css': 'text/css',
-  '.wasm': 'application/wasm',
-}
-createServer((req, res) => {
-  if (gateway && req.url === gateway.network.endpoint)
-    return gateway.handle(req, res)
+export async function serveDemo({
+  image,
+  codex,
+  model,
+  upstream,
+  packages = [],
+  proxy,
+  port = 5173,
+}) {
+  if (!!image !== !!codex)
+    throw Error('Supply both ALPINE_EROFS and CODEX_ARM64')
   if (
-    req.headers.host !== '127.0.0.1:' + port ||
-    !['GET', 'HEAD'].includes(req.method)
+    (upstream && (!codex || proxy)) ||
+    (packages.length && (!upstream || packages.length !== 2))
   )
-    return res.writeHead(403).end()
-  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
-  res.setHeader('X-Frame-Options', 'DENY')
-  res.setHeader('Cache-Control', 'no-store')
-  res.setHeader('X-Content-Type-Options', 'nosniff')
-  const path = req.url.split('?')[0]
-  if (path === '/config.mjs')
-    return res
-      .writeHead(200, { 'Content-Type': 'text/javascript' })
-      .end(
-        'export const {guestOptions,tools,pairing}=' + JSON.stringify(config),
+    throw Error(
+      'Use exactly one provider and an optional pair of signed packages',
+    )
+  let gateway
+  const root = join(repo, 'dist/workspace')
+  const files = new Map()
+  for (const path of [
+    'index.html',
+    'workspace.css',
+    'workspace.mjs',
+    'potty/worker.mjs',
+    'potty/ghostty.wasm',
+    'potty/unkernel.wasm',
+  ]) {
+    const file = join(root, path)
+    if (!statSync(file).isFile()) throw Error('Build the workspace first')
+    files.set('/' + path, file)
+  }
+
+  const config = { guestOptions: {}, tools: [], pairing: !!upstream }
+  async function asset(name, path) {
+    if (!statSync(path).isFile()) throw Error('Expected regular files')
+    const hash = createHash('sha256')
+    for await (const bytes of createReadStream(path)) hash.update(bytes)
+    files.set('/' + name, path)
+    return { name, url: '/' + name, sha256: hash.digest('hex') }
+  }
+  if (codex) {
+    if (!statSync(image).isFile()) throw Error('Expected a regular image')
+    files.set('/alpine.erofs', image)
+    const tools = [await asset('codex', codex)]
+    let argv = ['/tmp/potty-bin/codex', ...(upstream ? codexArgs(model) : [])]
+    if (packages.length) {
+      tools.push(
+        await asset('libcap.apk', packages[0]),
+        await asset('bubblewrap.apk', packages[1]),
       )
-  const file = files.get(path === '/' ? '/index.html' : path)
-  if (!file) return res.writeHead(404).end()
-  const size = statSync(file, { throwIfNoEntry: false })?.size
-  if (!size) return res.writeHead(404).end()
-  const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '')
-  const start = range ? Number(range[1]) : 0
-  const end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1
-  if (start > end) return res.writeHead(416).end()
-  if (range)
-    res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + size)
-  res.writeHead(range ? 206 : 200, {
-    'Content-Type': mime[extname(file)] || 'application/octet-stream',
-    'Accept-Ranges': 'bytes',
-    'Content-Length': end - start + 1,
+      // Install only in this transient guest. apk verifies each package against
+      // the image's signing keys and cannot download dependencies.
+      argv = [
+        '/bin/sh',
+        '-ec',
+        'if ! command -v bwrap >/dev/null; then sudo -n /sbin/apk add --no-network /tmp/potty-bin/libcap.apk /tmp/potty-bin/bubblewrap.apk; fi; exec "$@"',
+        'codex',
+        ...argv,
+      ]
+    }
+    config.guestOptions = {
+      distro: '/alpine.erofs',
+      memoryMiB: 1024,
+      tools,
+      proxy,
+    }
+    guestOptions(config.guestOptions, 'http://127.0.0.1')
+    config.tools.push({ name: 'Codex', argv })
+  }
+  const mime = {
+    '.html': 'text/html',
+    '.mjs': 'text/javascript',
+    '.css': 'text/css',
+    '.wasm': 'application/wasm',
+  }
+  const server = createServer((req, res) => {
+    if (gateway && req.url === gateway.network.endpoint)
+      return gateway.handle(req, res)
+    if (
+      req.headers.host !== '127.0.0.1:' + port ||
+      !['GET', 'HEAD'].includes(req.method)
+    )
+      return res.writeHead(403).end()
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+    res.setHeader('X-Frame-Options', 'DENY')
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    const path = req.url.split('?')[0]
+    if (path === '/config.mjs')
+      return res
+        .writeHead(200, { 'Content-Type': 'text/javascript' })
+        .end(
+          'export const {guestOptions,tools,pairing}=' + JSON.stringify(config),
+        )
+    const file = files.get(path === '/' ? '/index.html' : path)
+    if (!file) return res.writeHead(404).end()
+    const size = statSync(file, { throwIfNoEntry: false })?.size
+    if (!size) return res.writeHead(404).end()
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '')
+    const start = range ? Number(range[1]) : 0
+    const end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1
+    if (start > end) return res.writeHead(416).end()
+    if (range)
+      res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + size)
+    res.writeHead(range ? 206 : 200, {
+      'Content-Type': mime[extname(file)] || 'application/octet-stream',
+      'Accept-Ranges': 'bytes',
+      'Content-Length': end - start + 1,
+    })
+    if (req.method === 'HEAD') return res.end()
+    const stream = createReadStream(file, { start, end })
+    stream.on('error', () => res.destroy())
+    res.on('close', () => stream.destroy())
+    stream.pipe(res)
   })
-  if (req.method === 'HEAD') return res.end()
-  const stream = createReadStream(file, { start, end })
-  stream.on('error', () => res.destroy())
-  res.on('close', () => stream.destroy())
-  stream.pipe(res)
-}).listen(port, '127.0.0.1', () => {
+  server.listen(port, '127.0.0.1')
+  await once(server, 'listening')
+  port = server.address().port
+  const origin = 'http://127.0.0.1:' + port
+  if (upstream) gateway = createGateway({ origin, upstream })
+  return {
+    origin,
+    gateway,
+    argv: config.tools[0]?.argv,
+    close() {
+      gateway?.close()
+      server.close()
+      server.closeAllConnections()
+    },
+  }
+}
+
+export async function readKey() {
+  if (process.stdin.isTTY)
+    throw Error('Provide the API key on stdin via a private pipe')
+  const key = []
+  let size = 0
+  for await (const part of process.stdin) {
+    size += part.length
+    if (size > 1026) throw Error('Invalid API key input')
+    key.push(part)
+  }
+  return Buffer.concat(key).toString().trim()
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2)
+  const paired = args[0] === '--gateway'
+  if (paired) args.shift()
+  const [image, codex, target, ...rest] = args
+  let opts = {}
+  if (paired) {
+    if (!process.stderr.isTTY || !target)
+      throw Error(
+        'Run demo:codex ALPINE_EROFS CODEX_ARM64 MODEL [LIBCAP_APK BWRAP_APK] in a private terminal',
+      )
+    opts = {
+      port: 5174,
+      model: target,
+      packages: rest,
+      upstream: openaiResponses({ apiKey: await readKey(), model: target }),
+    }
+  } else if (target) opts.proxy = { url: target, hosts: rest }
+  const { origin, gateway } = await serveDemo({ image, codex, ...opts })
   console.log('Potty React workspace', origin)
   if (gateway)
     process.stderr.write(
       'Private pairing token (30 minutes) ' + gateway.network.token + '\n',
     )
-})
+}

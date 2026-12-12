@@ -144,6 +144,13 @@ pnpm build:workspace
 pnpm demo:codex /trusted/alpine.erofs /trusted/codex MODEL
 ```
 
+If your guest lacks Bubblewrap, append two trusted, signed Alpine package
+paths after MODEL, libcap2 first and bubblewrap second. This installs the
+sandbox dependencies inside the transient guest on first launch using
+`apk add --no-network`. A CLI that starts successfully can still fail when
+it tries to run a command without its sandbox. Alpine 3.24.4 ARM64 was
+tested with libcap2 2.78-r0 and bubblewrap 0.12.0-r0.
+
 Open [the paired demo](http://127.0.0.1:5174) locally or forward port 5174
 over SSH. Paste the temporary **pairing token** printed on the host into
 the browser. Never paste your API key. Choose **Run → Codex**. This
@@ -209,6 +216,11 @@ shells can run installed programs directly. Each tool gets its own PTY.
 - After `pnpm build:sdk`, run `pnpm bench:agent /trusted/alpine.erofs /trusted/codex`.
   It checks the CLI version and simulates a Wisp endpoint in the worker.
   It never sends a model request.
+- `pnpm bench:provider ALPINE_EROFS CODEX_ARM64 LIBCAP_APK BWRAP_APK`
+  builds the workspace, pairs Chromium with the loopback gateway and
+  supplies two synthetic Responses streams. The actual CLI must run
+  a command inside Linux, send the result back and exit successfully.
+  Only the final upstream fetch is replaced. No provider account is used.
 
 Linux x64 with Chromium 159 ran the React workspace, an offline remount,
 a separate host origin, controller handoff and an Alpine guest with
