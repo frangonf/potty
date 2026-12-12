@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Potty</title>
+    <link rel="stylesheet" href="/app.css" />
+    <script type="module" src="/app.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <svg aria-hidden="true" width="31" height="31" viewBox="0 0 32 32">
+        <rect width="32" height="32" rx="8" fill="#b9efab" />
+        <path
+          d="m8 10 6 6-6 6m8 0h8"
+          stroke="#142124"
+          stroke-width="2.6"
+          fill="none"
+        />
+      </svg>
+      <strong>Potty</strong>
+      <span class="slash">/</span><span id="project">Local project</span>
+      <span class="spacer"></span><span id="mode"></span>
+      <button id="new" class="primary" disabled>＋ New shell</button>
+    </header>
+    <main>
+      <aside>
+        <div class="label">Sessions <span id="count"></span></div>
+        <nav id="sessions" aria-label="Sessions"></nav>
+        <div class="hint">
+          A filled dot marks the controller. Select a busy shell to watch it.
+        </div>
+      </aside>
+      <section>
+        <div class="bar">
+          <strong id="name">Workspace</strong><span class="spacer"></span>
+          <button id="find">Find</button><button id="copy">Copy</button>
+          <button id="rename">Rename</button><button id="detach">Detach</button
+          ><button id="end">End</button>
+        </div>
+        <div id="empty">
+          <strong>Project terminal</strong>
+          <p id="intro">Connecting to the local manager…</p>
+        </div>
+        <potty-terminal hidden></potty-terminal>
+      </section>
+    </main>
+    <footer>
+      <span id="message" role="status">Connecting…</span
+      ><span class="spacer"></span><span id="grid"></span>
+    </footer>
+    <dialog id="dialog">
+      <form method="dialog">
+        <strong id="question"></strong>
+        <p id="detail"></p>
+        <input id="value" aria-label="Session name" maxlength="64" />
+        <div class="actions">
+          <button value="cancel" type="button" id="cancel">Cancel</button
+          ><button value="ok" id="ok" class="primary">Save</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

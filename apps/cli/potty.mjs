@@ -9,6 +9,7 @@ import { interactive, safe } from './tty.mjs'
 const help =
   'Potty · Ghostty terminal workspace\n\n' +
   '  potty [directory]            Open a terminal here\n' +
+  '  potty web                    Open a private local browser gateway\n' +
   '  potty serve                  Start the foreground project manager\n' +
   '  potty new [--name NAME]      Start a detached session\n' +
   '  potty list [--json]          Show project sessions\n' +
@@ -50,6 +51,7 @@ async function main() {
   if (
     ![
       'shell',
+      'web',
       'serve',
       'new',
       'list',
@@ -81,7 +83,7 @@ async function main() {
   if (scope && cmd === 'serve')
     throw new Error('Start the Obsidian manager from its plugin')
   const binding = host.projectBinding(root, { scope })
-  const create = ['serve', 'new', 'shell'].includes(cmd)
+  const create = ['web', 'serve', 'new', 'shell'].includes(cmd)
   const manager = host.connectProject(binding, {
     cleanOnly: v.clean,
     persistent: cmd === 'new' || cmd === 'shell',
@@ -98,6 +100,24 @@ async function main() {
       : { mode: 'user', ...(v.shell ? { executable: v.shell } : {}) }
   try {
     const sessions = await manager.list()
+    if (cmd === 'web') {
+      const { serveWeb } = await import('../web/server.mjs')
+      const gateway = await serveWeb(manager, { root, profile })
+      console.log(
+        'Private local terminal link. Anyone with this link can control your shells.\n' +
+          gateway.url,
+      )
+      try {
+        await new Promise((resolve) => {
+          process.once('SIGINT', resolve)
+          process.once('SIGTERM', resolve)
+          if (manager.owned) void manager.closed.then(resolve)
+        })
+      } finally {
+        await gateway.close()
+      }
+      return
+    }
     if (cmd === 'serve') {
       if (!manager.owned)
         throw new Error('A manager already serves this project')
