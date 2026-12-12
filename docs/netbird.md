@@ -214,6 +214,30 @@ also supports remapping and explicit listener shutdown.
 The Node internet preview and the static NetBird workspace are independent.
 A new browser tab cannot resume the previous tab's Linux processes.
 
+## Measure the browser path
+
+Run `CHROME=/path/to/chromium pnpm bench:netbird-performance` in the
+development environment. The benchmark uses fresh browser state and two
+real WASM clients with loopback management, signal and relay. It uses no
+tenant credentials or internet data path. Example on this Linux host,
+Chromium 159.0.8154.6, one run on 2026-12-12:
+
+| Observation                                          | Result                   |
+| ---------------------------------------------------- | ------------------------ |
+| Join click to shell prompt and test target ready     | 1,339 ms                 |
+| Join click to observing one connected peer           | 1,357 ms                 |
+| Three 4 MiB guest downloads                          | 1,826 / 1,454 / 1,384 ms |
+| End-to-end throughput                                | 2.19 / 2.75 / 2.89 MiB/s |
+| Client WASM linear memory before and after downloads | 41 / 58.5 MiB            |
+
+Each download is timed from Enter to the verified byte count in the terminal.
+This includes the guest shell, HTTP setup, encrypted relay, terminal updates
+and browser automation. Startup excludes page navigation. Both readiness
+times include observer latency. The memory samples use the Go WASM instance's
+linear memory buffer. They exclude the guest, other workers, JS heaps and
+browser allocations. These samples cannot establish peak RAM, sustained
+throughput or WAN performance. Rerun on target devices before setting budgets.
+
 ## Verify the browser path
 
 Set `CHROME` to a JSPI-capable Chromium executable in the development shell.

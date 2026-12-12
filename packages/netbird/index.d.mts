@@ -76,6 +76,8 @@ export interface NetbirdStatus {
     choice?: string | null
   }
   listening?: number[]
+  /** Current peer WASM linear memory size in bytes. */
+  wasmBytes: number
   subnets: string[]
   ping: null | {
     ip: string

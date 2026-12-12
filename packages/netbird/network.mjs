@@ -224,6 +224,7 @@ export function bindPeer(peer, exitNode, privateDNS = [], listenPorts = []) {
       synced,
       peers,
       connected,
+      ...(state.wasmBytes ? { wasmBytes: state.wasmBytes } : {}),
       ...(listenPorts.length ? { listening: [...listeners.keys()] } : {}),
       ...(state.subnets ? { subnets: state.subnets } : {}),
       ...(exit ? { exitNode: exit } : {}),

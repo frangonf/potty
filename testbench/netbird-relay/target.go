@@ -128,6 +128,17 @@ func main() {
 	fixtureCert := serveTLS(c)
 	fmt.Println("target listening")
 	http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/payload" {
+			// Send a bounded, reproducible body without buffering a second copy.
+			w.Header().Set("Content-Length", "4194304")
+			block := make([]byte, 32768)
+			for range 128 {
+				if _, err := w.Write(block); err != nil {
+					return
+				}
+			}
+			return
+		}
 		if r.URL.Path == "/visit" {
 			transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 				return c.Dial(ctx, "tcp4", "100.99.0.1:8081")

@@ -163,6 +163,14 @@ export function NetbirdStatus({ status, workspace }) {
                 </code>
               </details>
             )}
+            {status.wasmBytes && (
+              <small
+                data-wasm-bytes={status.wasmBytes}
+                title="NetBird worker linear memory only"
+              >
+                Peer WASM · {(status.wasmBytes / 1048576).toFixed(1)} MiB
+              </small>
+            )}
             <small>
               Linux uses a separate virtual Ethernet address. In NetBird’s Peers
               list, look under temporary peers.

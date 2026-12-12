@@ -9,7 +9,7 @@ import { repo } from '../packaging/portable.mjs'
 import assert from 'node:assert/strict'
 
 const root = join(repo, 'dist/netbird-lab')
-for (const scenario of [
+const scenarios = [
   'publish',
   'subnet',
   'device',
@@ -20,9 +20,11 @@ for (const scenario of [
   'empty',
   'exit',
   'offered',
-])
-  if (!process.argv[2] || process.argv.slice(2).includes(scenario))
-    await check(scenario)
+]
+const only = process.argv.slice(2)
+for (const name of only)
+  assert.ok([...scenarios, 'performance'].includes(name), 'Unknown scenario')
+for (const scenario of only.length ? only : scenarios) await check(scenario)
 async function check(scenario) {
   const profile = mkdtempSync('/tmp/potty-netbird-lab-')
   const env = {
@@ -112,6 +114,7 @@ async function check(scenario) {
       await page
         .getByLabel('One-off setup key')
         .fill('00000000-0000-4000-8000-000000000001')
+    const start = performance.now()
     await page.getByRole('button', { name: 'Join network' }).click()
     if (scenario === 'device') {
       await page.getByText('TEST-JOIN').waitFor({ timeout: 15000 })
@@ -125,6 +128,11 @@ async function check(scenario) {
       page.locator('textarea').waitFor({ state: 'attached' }),
     ])
     const term = page.locator('pre')
+    let shellMs
+    if (scenario === 'performance') {
+      await term.filter({ hasText: 'potty$' }).waitFor({ state: 'attached' })
+      shellMs = Math.round(performance.now() - start)
+    }
     const input = async (cmd) => {
       await page.locator('textarea').focus()
       await page.keyboard.type(cmd, { delay: 10 })
@@ -144,6 +152,52 @@ async function check(scenario) {
       .waitFor()
     await see(scenario === 'empty' ? '0 peers visible' : '1 peer visible')
     if (scenario !== 'empty') await see('1 connected')
+    if (scenario === 'performance') {
+      const connectedMs = Math.round(performance.now() - start)
+      const memory = () =>
+        panel
+          .locator('[data-wasm-bytes]')
+          .evaluate((el) => Number(el.dataset.wasmBytes))
+      const before = await memory()
+      const elapsedMs = []
+      for (let i = 0; i < 3; i++) {
+        await page.locator('textarea').focus()
+        await page.keyboard.type(
+          'n=$(busybox wget -q -T 40 -O - http://100.99.0.2:8080/payload | busybox wc -c) && echo sample-' +
+            i +
+            '-$((n))',
+          { delay: 4 },
+        )
+        const at = performance.now()
+        await page.keyboard.press('Enter')
+        await page.waitForFunction(
+          (marker) =>
+            document.querySelector('pre')?.textContent.includes(marker),
+          'sample-' + i + '-4194304',
+          { timeout: 45000 },
+        )
+        elapsedMs.push(Math.round(performance.now() - at))
+      }
+      // Wait for a new five-second status sample.
+      await page.waitForTimeout(5500)
+      const after = await memory()
+      assert.ok(before > 0 && after >= before)
+      assert.ok(lines.filter((l) => l === 'relay').length >= 2)
+      assert.deepEqual(errors, [])
+      console.log(
+        'NetBird performance ' +
+          JSON.stringify({
+            chromium: browser.version(),
+            shellMs,
+            connectedMs,
+            peerWasmBytes: [before, after],
+            payloadBytes: 4194304,
+            elapsedMs,
+            MiBps: elapsedMs.map((ms) => Number((4000 / ms).toFixed(2))),
+          }),
+      )
+      return
+    }
     if (scenario === 'publish') {
       await input(
         'printf "HTTP/1.0 200 OK\\r\\nContent-Length: 12\\r\\n\\r\\nguest-%s-ok\\n" $((20+22)) | busybox nc -l -p 8081 >/tmp/visit &',

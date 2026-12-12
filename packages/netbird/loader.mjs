@@ -16,5 +16,11 @@ export async function join(...args) {
   const exit = go.run(instance).then(() => {
     throw Error('NetBird exited')
   })
-  return Promise.race([globalThis.pottyNetbirdJoin(...args), exit])
+  const peer = await Promise.race([globalThis.pottyNetbirdJoin(...args), exit])
+  const status = peer.status
+  peer.status = async (target) => ({
+    ...(await status(target)),
+    wasmBytes: instance.exports.mem.buffer.byteLength,
+  })
+  return peer
 }
