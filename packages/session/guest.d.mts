@@ -4,6 +4,9 @@ export interface GuestOptions {
   distro?: string
   tools?: Array<{ name: string; url: string; sha256: string }>
   memoryMiB?: number
+  network?:
+    | { kind: 'direct'; endpoint: string }
+    | { kind: 'gateway'; endpoint: string; token: string }
   proxy?: { url: string; hosts: string[] }
 }
 export function createGuest(options?: GuestOptions): Promise<Workspace>

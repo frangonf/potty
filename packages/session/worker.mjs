@@ -4,6 +4,8 @@ import {
   policyBackend,
   wispBackend,
 } from 'unkernel/web'
+import { startBridge } from './bridge.mjs'
+import { postResponses } from '../network/fetch.mjs'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { makeAdapter } from '../sidecar/engine.mjs'
 import {
@@ -63,7 +65,7 @@ async function install(vm, tool) {
     throw Error('Cannot make guest tool executable')
 }
 
-async function boot({ assets, distro, proxy, memoryMiB, tools }) {
+async function boot({ assets, distro, proxy, network, memoryMiB, tools }) {
   const support = await checkSupport()
   if (!support.ok) throw Error(support.problems.join(' '))
   const response = await fetch(new URL('ghostty.wasm', assets))
@@ -98,6 +100,10 @@ async function boot({ assets, distro, proxy, memoryMiB, tools }) {
     net,
   })
   for (const tool of tools) await install(vm, tool)
+  if (network)
+    await startBridge(vm, (body, signal) =>
+      postResponses(network, body, signal),
+    )
   return ptyProvider({
     project: 'Unkernel Linux',
     createTerminal: (size) =>

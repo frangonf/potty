@@ -1,5 +1,13 @@
+import { networkOptions } from '../network/index.mjs'
 export function guestOptions(
-  { assets = '/potty/', distro, proxy, tools = [], memoryMiB = 384 } = {},
+  {
+    assets = '/potty/',
+    distro,
+    proxy,
+    network,
+    tools = [],
+    memoryMiB = 384,
+  } = {},
   origin,
 ) {
   const local = (value) => {
@@ -17,6 +25,7 @@ export function guestOptions(
   }
   if (!Number.isInteger(memoryMiB) || memoryMiB < 256 || memoryMiB > 4096)
     throw Error('Invalid guest memory budget')
+  if (proxy && network) throw Error('Choose a single network provider')
   if (proxy) {
     const u = new URL(proxy.url)
     if (
@@ -65,6 +74,7 @@ export function guestOptions(
     tools: binaries,
     distro: distro === undefined ? undefined : local(distro),
     proxy,
+    network: networkOptions(network, origin),
     memoryMiB,
   }
 }
