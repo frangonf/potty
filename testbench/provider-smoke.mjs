@@ -1,21 +1,28 @@
-// The only provider here is a local deterministic stream. Require an actual
-// tool result from the sandboxed CLI before returning the final message.
+// Default to a deterministic two-turn tool fixture. Live acceptance is a
+// separate, explicit one-request run with a fixed prompt and no tools.
 import { chromium } from 'playwright-core'
 import { mkdtempSync, rmSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { serveDemo } from '../packaging/demo.mjs'
+import { serveDemo, readKey } from '../packaging/demo.mjs'
 import { openaiResponses } from '../packages/network/server.mjs'
-const [image, codex, libcap, bwrap] = process.argv.slice(2)
+const args = process.argv.slice(2)
+const live = args[0] === '--live'
+const single = live || args[0] === '--single'
+if (single) args.shift()
+const [image, codex, libcap, bwrap, requestedModel] = args
+if (args.length !== (live ? 5 : 4))
+  throw Error('Expect four trusted guest assets and a model only for --live')
 if (!bwrap) throw Error('Supply ALPINE_EROFS CODEX_ARM64 LIBCAP_APK BWRAP_APK')
-const model = 'gpt-5.4-mini'
+const model = live ? requestedModel : 'gpt-5.4-mini'
 let calls = 0,
   toolPassed = false
-const upstream = openaiResponses(
+const simulated = openaiResponses(
   { model, apiKey: 'synthetic-provider-only' },
   async (url, init) => {
     assert.equal(url, 'https://api.openai.com/v1/responses')
     assert.equal(init.headers.Authorization, 'Bearer synthetic-provider-only')
     const data = JSON.parse(init.body)
+    if (single) assert.deepEqual(data.tools, [])
     if (calls === 1) {
       const result = data.input.find(
         (item) => item.type === 'function_call_output',
@@ -26,7 +33,7 @@ const upstream = openaiResponses(
         result.output.includes('exited with code 0')
     }
     const item =
-      ++calls === 1
+      ++calls === 1 && !single
         ? {
             type: 'function_call',
             name: 'exec_command',
@@ -53,6 +60,7 @@ const upstream = openaiResponses(
       model: data.model,
       status: 'completed',
       output: [item],
+      usage: { input_tokens: 17, output_tokens: 5, total_tokens: 22 },
     }
     const events = [
       {
@@ -74,7 +82,7 @@ const upstream = openaiResponses(
       { type: 'response.output_item.done', output_index: 0, item },
       { type: 'response.completed', response },
     ]
-    if (calls === 1) events.splice(2, 1)
+    if (calls === 1 && !single) events.splice(2, 1)
     return new Response(
       events
         .map(
@@ -90,6 +98,13 @@ const upstream = openaiResponses(
     )
   },
 )
+const provider = live
+  ? openaiResponses({ model, apiKey: await readKey() })
+  : simulated
+const upstream = single
+  ? (data, signal) =>
+      provider({ ...data, tools: [], parallel_tool_calls: undefined }, signal)
+  : provider
 const home = mkdtempSync('/tmp/potty-provider-')
 let browser, demo
 try {
@@ -100,6 +115,7 @@ try {
     upstream,
     packages: [libcap, bwrap],
     port: 0,
+    maxRequests: single ? 1 : 2,
   })
   const { origin, gateway } = demo
   const config = await (await fetch(origin + '/config.mjs')).text()
@@ -136,7 +152,9 @@ try {
       'exec',
       '--ephemeral',
       '--skip-git-repo-check',
-      'Run the local check and report the result.',
+      single
+        ? 'Reply with exactly the word POTTY followed by an underscore followed by OK. No spaces or punctuation. Do not use any tools.'
+        : 'Run the local check and report the result.',
     ]
     await page
       .getByLabel('Arguments')
@@ -153,16 +171,29 @@ try {
     await page.locator('#jobs').getByText(/Exit /).waitFor({ timeout: 90000 })
     assert.match(await page.locator('#jobs').innerText(), /Exit 0/)
     assert.match(await screen.textContent(), /POTTY_OK/)
-    assert.equal(calls, 2)
-    assert.equal(toolPassed, true)
+    if (!single) assert.equal(toolPassed, true)
+    const expected = single ? 1 : 2
+    assert.equal(gateway.stats().requests, expected)
+    assert.equal(gateway.stats().usageReports, expected)
+    if (!live) {
+      assert.equal(calls, expected)
+      assert.equal(gateway.stats().inputTokens, 17 * expected)
+      assert.equal(gateway.stats().outputTokens, 5 * expected)
+    }
     assert.equal(gateway.stats().failures, 0)
     assert.deepEqual(errors, [])
     assert.deepEqual(unexpected, [])
     console.log(
-      'Real browser Codex tool call and synthetic completion passed',
+      live
+        ? 'Live provider acceptance passed'
+        : 'Synthetic provider acceptance passed',
       gateway.stats(),
     )
   } catch (e) {
+    if (live) {
+      console.error('Live check failed', gateway.stats())
+      throw Error('Provider acceptance failed')
+    }
     console.error(
       'Synthetic acceptance failed',
       calls,

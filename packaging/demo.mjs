@@ -21,6 +21,7 @@ export async function serveDemo({
   packages = [],
   proxy,
   port = 5173,
+  maxRequests,
 }) {
   if (!!image !== !!codex)
     throw Error('Supply both ALPINE_EROFS and CODEX_ARM64')
@@ -134,7 +135,7 @@ export async function serveDemo({
   await once(server, 'listening')
   port = server.address().port
   const origin = 'http://127.0.0.1:' + port
-  if (upstream) gateway = createGateway({ origin, upstream })
+  if (upstream) gateway = createGateway({ origin, upstream, maxRequests })
   return {
     origin,
     gateway,
@@ -178,7 +179,11 @@ if (import.meta.main) {
       upstream: openaiResponses({ apiKey: await readKey(), model: target }),
     }
   } else if (target) opts.proxy = { url: target, hosts: rest }
-  const { origin, gateway } = await serveDemo({ image, codex, ...opts })
+  const { origin, gateway, close } = await serveDemo({ image, codex, ...opts })
+  process.once('SIGINT', () => {
+    close()
+    if (gateway) console.log('Gateway totals', gateway.stats())
+  })
   console.log('Potty React workspace', origin)
   if (gateway)
     process.stderr.write(

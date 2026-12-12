@@ -27,6 +27,7 @@
     "build:sdk": "node packaging/libraries.mjs",
     "check:sdk": "pnpm build:sdk && tsc --strict --noEmit --module nodenext --target es2022 packages/react/index.d.mts packages/session/index.d.mts packages/session/guest.d.mts packages/network/index.d.mts packages/network/server.d.mts",
     "bench:sdk": "pnpm build:sdk && node testbench/sdk-smoke.mjs",
+    "bench:provider:live": "node testbench/provider-smoke.mjs --live",
     "bench:provider": "pnpm build:workspace && node testbench/provider-smoke.mjs",
     "bench:agent": "node testbench/agent-smoke.mjs",
     "build:workspace": "pnpm build:sdk && node packaging/workspace.mjs",

@@ -41,7 +41,15 @@ filesystem. Run only trusted workloads. A browser tab does not expose a host
 shell. Disposing this workspace terminates the worker and its guest.
 
 For a coding tool, serve a trusted Unkernel-compatible aarch64 image with the
-tool installed, using HTTP range requests. Configure your own Wisp endpoint
+tool installed, using HTTP range requests. For model requests, use the
+private `@potty/network` package with a paired same-origin gateway.
+Pass `network: gateway({ token })` to `createGuest` and configure the CLI
+to use `http://127.0.0.1:8123/v1`. The bridge only accepts fixed-length
+HTTP/1.1 POST requests to `/v1/responses`. The guest image needs BusyBox
+nc with persistent listen support and kwbox vsock. All processes in this
+guest can use this route. Keep the provider API key on the server.
+
+For optional general networking, configure your own Wisp endpoint
 and an explicit list of allowed TLS destination names on port 443.
 
 ```js

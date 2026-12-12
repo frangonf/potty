@@ -222,9 +222,33 @@ shells can run installed programs directly. Each tool gets its own PTY.
   a command inside Linux, send the result back and exit successfully.
   Only the final upstream fetch is replaced. No provider account is used.
 
+### Optional live acceptance
+
+Run the synthetic test above first. To make one billable request, pipe an
+API key from your credential manager directly into the following command
+after the workspace build. Use a disposable project key with a spending
+limit. Replace every asset argument and MODEL. This path requires explicit
+operator action. CI and the ordinary test commands never use it.
+
+```sh
+node testbench/provider-smoke.mjs --live ALPINE_EROFS CODEX_ARM64 LIBCAP_APK BWRAP_APK MODEL
+```
+
+This uses a fresh browser profile, no project mount, a fixed prompt and a
+single request with tools removed. Codex will include its own instructions
+and guest context. The check requires a completed reply, zero CLI exit and
+a usage report. For a rehearsal without billing, use `--single` instead
+of `--live` and omit MODEL and the key.
+
+The gateway reports request and byte counts plus input and output tokens
+from recognized final Responses events. Missing or oversized usage events
+remain uncounted. Check `usageReports` before using totals. The provider
+is authoritative for billing. The paired demo prints totals on Ctrl+C.
+
 Linux x64 with Chromium 159 ran the React workspace, an offline remount,
 a separate host origin, controller handoff and an Alpine guest with
-Codex CLI 0.177.3 up to sign-in. An authenticated agent task, real Wisp
+Codex CLI 0.177.3, a sandboxed command and a synthetic model reply through
+an authenticated gateway. A live paid API turn, real Wisp
 deployment, physical SSH handoff and native Obsidian acceptance remain open.
 The separate OpenCode experiments did not establish support. No Tauri or
 editor-specific integration is included. Keep packages private pending

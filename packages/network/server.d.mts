@@ -23,6 +23,9 @@ export declare function createGateway(options: GatewayOptions): {
     requests: number
     bytesIn: number
     bytesOut: number
+    usageReports: number
+    inputTokens: number
+    outputTokens: number
     failures: number
     active: number
     closed: boolean

@@ -11,6 +11,12 @@ try the React app with Linux running inside the browser. Use a JSPI-capable
 browser. Reloading discards this guest. Use a host manager for access from
 multiple devices.
 
+For browser coding agents, use the [host gateway](docs/react-workspace.md#use-the-host-connection-for-codex)
+to send model requests through the machine running Potty. The
+[network SDK](packages/network/README.md) also supports direct browser
+requests to a cooperating HTTPS service. Both modes leave general guest
+networking disabled.
+
 **[Platform 1.0.0-rc.1](docs/platform.md)** is a private Linux x64 candidate.
 For a first run with the extracted `bin` directory on your PATH, open two
 terminals in the same disposable directory. Keep `potty serve --clean` running

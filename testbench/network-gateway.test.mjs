@@ -125,3 +125,111 @@ test('gateway aborts provider requests when revoked', async (t) => {
   assert.ok(signal.aborted)
   await request
 })
+
+test('gateway counts complete provider usage once across fragmented SSE and skips untrusted values', async (t) => {
+  const event = (n) =>
+    'data: ' +
+    JSON.stringify({
+      type: 'response.completed',
+      response: { usage: { input_tokens: n, output_tokens: 4 } },
+    }) +
+    '\r\n\r\n'
+  const text =
+    'data: ' +
+    'x'.repeat(270000) +
+    '\n\ndata: garbage\n\n' +
+    event(-1) +
+    event(9) +
+    event(1000)
+  const bytes = new TextEncoder().encode(text)
+  const { gw, send } = await setup(
+    t,
+    async () =>
+      new Response(
+        ReadableStream.from([
+          bytes.subarray(0, 263000),
+          bytes.subarray(263000, 270100),
+          bytes.subarray(270100, 270190),
+          bytes.subarray(270190),
+        ]),
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      ),
+  )
+  assert.equal(await (await send()).text(), text)
+  assert.equal(gw.stats().usageReports, 1)
+  assert.equal(gw.stats().inputTokens, 9)
+  assert.equal(gw.stats().outputTokens, 4)
+})
+test('overlapping requests respect the concurrency limit and release capacity', async (t) => {
+  const release = Promise.withResolvers(),
+    full = Promise.withResolvers()
+  let running = 0
+  const { send, gw } = await setup(t, async () => {
+    if (++running === 4) full.resolve()
+    await release.promise
+    return Response.json({ ok: true })
+  })
+  const pending = Array.from({ length: 4 }, () => send())
+  await full.promise
+  assert.equal((await send()).status, 429)
+  release.resolve()
+  for (const r of await Promise.all(pending)) assert.ok(r.ok)
+  assert.equal(gw.stats().active, 0)
+  assert.equal((await send()).status, 200)
+})
+test(
+  'deadline interrupts stalled provider and records failure',
+  { timeout: 5000 },
+  async (t) => {
+    const stopped = Promise.withResolvers()
+    const { send, gw } = await setup(
+      t,
+      async (data, signal) => {
+        await once(signal, 'abort')
+        stopped.resolve()
+        throw Error('aborted')
+      },
+      { timeoutMs: 150 },
+    )
+    await assert.rejects(send())
+    await stopped.promise
+    assert.equal(gw.stats().failures, 1)
+    assert.equal(gw.stats().active, 0)
+  },
+)
+test(
+  'a disconnected client cancels an active upstream fetch',
+  { timeout: 5000 },
+  async (t) => {
+    const started = Promise.withResolvers(),
+      stopped = Promise.withResolvers()
+    const { gw, origin } = await setup(t, async (data, signal) => {
+      started.resolve()
+      await once(signal, 'abort')
+      stopped.resolve()
+      throw Error('disconnected')
+    })
+    const controller = new AbortController()
+    const pending = postResponses(
+      gw.network,
+      new TextEncoder().encode('{}'),
+      controller.signal,
+      origin,
+      (url, init) =>
+        fetch(url, { ...init, headers: { ...init.headers, Origin: origin } }),
+    )
+    await started.promise
+    controller.abort()
+    await assert.rejects(pending)
+    await stopped.promise
+  },
+)
+test('expired pairing tokens cannot start requests', async (t) => {
+  const { gw, send } = await setup(t, async () => Response.json({}), {
+    lifetimeMs: 20,
+  })
+  await new Promise((resolve) => setTimeout(resolve, 60))
+  assert.equal(gw.stats().closed, true)
+  assert.equal((await send()).status, 403)
+  assert.equal(gw.stats().requests, 0)
+})

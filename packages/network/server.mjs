@@ -3,6 +3,7 @@ export { codexArgs } from './codex.mjs'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { once } from 'node:events'
 import { gateway, networkOptions } from './index.mjs'
+import { usageObserver } from './usage.mjs'
 import { requestLimit, responseLimit } from './fetch.mjs'
 
 // One capability per trusted application session. Only the operator supplies
@@ -30,7 +31,15 @@ export function createGateway({
   const expected = Buffer.from('Bearer ' + network.token)
   const active = new Set()
   let closed = false
-  const counts = { requests: 0, bytesIn: 0, bytesOut: 0, failures: 0 }
+  const counts = {
+    requests: 0,
+    bytesIn: 0,
+    bytesOut: 0,
+    failures: 0,
+    usageReports: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+  }
   function close() {
     closed = true
     clearTimeout(expiry)
@@ -98,11 +107,14 @@ export function createGateway({
         return reject(response.status >= 400 ? response.status : 502)
       }
       res.setHeader('Content-Type', type)
+      const observe =
+        type === 'text/event-stream' ? usageObserver(counts) : null
       let sent = 0
       for await (const part of response.body) {
         signal.throwIfAborted()
         sent += part.length
         if (sent > responseLimit) throw Error('Response limit exceeded')
+        observe?.(part)
         counts.bytesOut += part.length
         if (!res.write(part)) await once(res, 'drain', { signal })
       }
