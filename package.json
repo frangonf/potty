@@ -6,6 +6,7 @@
   "license": "UNLICENSED",
   "description": "A terminal workspace for an Obsidian client and a Node sidecar.",
   "scripts": {
+    "potty": "node apps/cli/potty.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r run typecheck",
