@@ -1,5 +1,7 @@
 # Session manager prototype
 
+> Historical evidence and procedures. See the [1.0 candidate](1.0-acceptance.md) for the current engine, packaging, session lifetime and open checks.
+
 ## Status (2026-11-12)
 
 The current source includes a session manager for the guarded diagnostic and normal `potty` plugin.

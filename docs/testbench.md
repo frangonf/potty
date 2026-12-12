@@ -58,7 +58,7 @@ pnpm bench:prepare
 
 This creates the same fixture directories without running tests. It **does not
 open or register the vault**, and does not install an empty application entry point
-as a plugin. There is still no product terminal adapter. A separate opt-in
+as a plugin. A separate opt-in
 [diagnostic preparation command](obsidian-local-dev.md) creates an additional fixture
 with a disabled development plugin for isolated guest testing.
 
@@ -150,7 +150,7 @@ single, ordered replies to split cursor queries without rendering a frame.
 
 ### Sidecar WASM experiment
 
-The ordinary suite uses the development-only wrapper 1.8.1 and its bundled
+The ordinary suite uses the pinned wrapper 1.8.1 and its bundled
 1.0.2 small module. The separate [official 1.1.0 small module](https://release.files.ghostty.org/libghostty-vt/1.1.0/ghostty-vt-1.1.0-small.wasm)
 is a local input to the comparison. Verify its signature with the
 [official release key](https://lib.ghostty.org/vt/installing.html) before use.
@@ -170,13 +170,11 @@ recover the same PID and the shell's confirmation. The adapter buffers up to
 64 KiB of reply bytes per drain. It writes them after the parser returns and
 fails explicitly on overflow. Engine-level tests cover a single arrow,
 left-button SGR events, bracketed paste, Unicode and cell attributes. These
-are limited probes. No new input operations are available on the plugin wire.
+are limited probes. See [the candidate](1.0-acceptance.md) for wire and package coverage.
 
-The published package exposes cell reads through the browser entry. This probe
-instantiates the verified module directly in Node without a DOM. It uses two
-internal wrapper files for effects and paste. Those paths can change. Keep the
-adapter out of the shipped plugin until there is a supported interface, a wider
-input suite and measured performance. The normal plugin uses the native worker.
+The Node adapter uses the browser entry without a DOM and two private
+wrapper files for effects and paste. The standalone plugin uses this worker.
+The separate native baseline remains available for comparison.
 
 [Headless performance measurements](performance.md) describe the separate
 `pnpm bench:perf` workload. The normal correctness suite has no latency thresholds.

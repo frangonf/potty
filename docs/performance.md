@@ -73,3 +73,21 @@ used more memory and gave similar throughput. Evaluate the WASM adapter further
 for its input support. Repeat on macOS with real painting, prolonged output,
 a slow client, larger grids and full-screen applications before choosing the
 production engine. Track total process-tree memory and UI stalls during that run.
+
+## Candidate rerun
+
+On 2026-12-12, Linux x64 run `run-JvOdI1` repeated the two-PTY workload
+with protocol v5, the adaptive frame timer and the verified 1.1.0 module.
+These are elapsed milliseconds to the decoded frame on a shared machine.
+The input workload uses direct text, so keyboard event dispatch, IME, layout,
+canvas painting and compositing are outside these numbers.
+
+| Engine     | Idle p50 / p95 | Busy p50 / p95 | Reattach p50 / p95 |
+| ---------- | -------------: | -------------: | -----------------: |
+| Native     |  32.52 / 34.80 |  32.50 / 36.92 |      0.205 / 0.287 |
+| WASM 1.1.0 |  32.77 / 36.15 |  32.95 / 45.40 |      0.165 / 0.643 |
+
+The WASM idle p95 was below the provisional 50 ms target. The busy p95
+increased from 34.55 ms in the earlier run. These two observations do not
+establish a cause or a stable budget. Keep full frames and measure the
+renderer on target hardware before changing delivery or claiming UI latency.

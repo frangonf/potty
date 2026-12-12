@@ -1,5 +1,7 @@
 # Portable Node runtime experiment
 
+> Historical evidence and procedures. See the [1.0 candidate](1.0-acceptance.md) for the current engine, packaging, session lifetime and open checks.
+
 ## Result
 
 Follow-up: the [guarded host diagnostic](obsidian-local-dev.md#recorded-real-obsidian-result) passed inside Obsidian on 2026-11-06.

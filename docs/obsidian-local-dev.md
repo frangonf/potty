@@ -1,5 +1,7 @@
 # Obsidian local development
 
+> Historical evidence and procedures. See the [1.0 candidate](1.0-acceptance.md) for the current engine, packaging, session lifetime and open checks.
+
 Status: the native diagnostic passed inside real Obsidian on 2026-11-06.
 The installed test plugin also provides the first interactive terminal prototype.
 The [session manager](session-prototype.md) has headless tests and was deployed to the approved synthetic vault on 2026-11-12.

@@ -1,19 +1,14 @@
 # potty
 
-A terminal workspace for an Obsidian client and a Node sidecar.
+Potty runs local shell sessions in Obsidian Desktop tabs and splits.
+The [private 1.0.0-rc.1 candidate](docs/1.0-acceptance.md) is ready for manual
+evaluation in a synthetic vault. It includes a Node sidecar, Ghostty WASM
+workers, a canvas terminal, a session switcher and an opt-in lifetime setting.
 
-This repository contains native PTY/Ghostty probes and a guarded Obsidian terminal prototype.
-Native launch passed on macOS arm64 with a separately packaged Node runtime.
-The current source adds a [session manager](docs/session-prototype.md) with headless detach/reattach tests.
-The November prototypes were deployed to a synthetic vault. The updated package
-passed a Linux x64 smoke test with a simulated host. Live reconnect acceptance remains open.
-See [headless engine and PTY measurements](docs/performance.md) for the WASM comparison.
-See the [offline package and acceptance checklist](docs/phase-1-testing.md).
-
-Production entry points remain empty.
-App-restart persistence and full terminal compatibility remain incomplete.
-Refer to the [feasibility report](docs/feasibility.md) and [local development guide](docs/obsidian-local-dev.md) for test results and limits.
-The product plan is in [the PRD](specs/PRD.md).
+Linux x64 headless tests and a simulated host smoke passed with real PTYs and
+tmux. Desktop acceptance, isolated restart testing and license review are open.
+See [performance results](docs/performance.md), [testing safety](docs/testing-safety.md)
+and [the product plan](specs/PRD.md).
 
 ## Development
 
@@ -26,7 +21,7 @@ devenv tasks run potty:check
 ```
 
 See [development notes](docs/development.md) for the layout and checks.
-Maintained by [frangonf](https://github.com/frangonf). Discuss changes before expanding the scaffold.
+Maintained by [frangonf](https://github.com/frangonf).
 
 ## License
 

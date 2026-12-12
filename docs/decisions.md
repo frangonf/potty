@@ -1,13 +1,11 @@
-# Prototype decisions
+# Candidate decisions
 
-Status: 2026-12-12. These decisions describe the current feasibility prototype,
-not a finished terminal or a public release. See [the PRD](../specs/PRD.md) for
-product requirements and [the testing handoff](phase-1-testing.md) for open gates.
+See the [1.0 acceptance matrix](1.0-acceptance.md) for platform evidence
+and outstanding gates as of 2026-12-12.
 
 ## Runtime and engine
 
-- Keep a separately bundled official Node 26.13.0 runtime for the macOS arm64
-  prototype. Its binary and complete license have recorded hashes and signed-archive
+- Keep a separately bundled official Node 26.13.0 runtime for each target platform. Its binary and complete license have recorded hashes and signed-archive
   provenance in [portable-runtime.md](portable-runtime.md). Nix remains the
   development toolchain authority; do not distribute its Node binary.
 - Do not change Obsidian's fuses. The tested installation disables `RunAsNode`.
@@ -19,13 +17,14 @@ product requirements and [the testing handoff](phase-1-testing.md) for open gate
   still embeds Ghostty v1.4.0 (83fb9562). Its [open build update](https://github.com/coder/libghostty-vt-node/pull/62)
   leaves keyboard encoding, paste and reply handling unresolved. Mouse encoding works.
   Keep the exact beta pin because npm latest resolves to beta.0.
-- Test the official WASM module in the sidecar against the native baseline now.
+- Use WASM in the sidecar and retain the native comparison in the testbench.
   The published [JavaScript wrapper 1.8.1](https://www.npmjs.com/package/@gkoreli/ghostty-vt-js/v/1.8.1)
   ships 1.0.2. [Upstream adopted 1.1.0](https://github.com/gkoreli/ghostty-vt-js/pull/63)
   after publication. A Node smoke check with both modules read styled cells and
   encoded mode-dependent keys using the browser entry without a DOM. Reply and
-  paste tests needed internal helpers. Require a supported integration, bounded
-  replies and measured performance before changing the default engine.
+  paste need private imports. The candidate accepts this maintenance risk with
+  exact pins, a 64 KiB reply limit and adapter contracts. Revisit upstream
+  exports before upgrading.
 - Keep Coder's web terminal as a reference. Both stable 0.4.0 and preview
   0.4.0-next.25.g835eb27 pin Ghostty 5714ed0. Include OSC 8 and resize in
   regression testing based on [issue 240](https://github.com/coder/ghostty-web/issues/240).
@@ -33,16 +32,16 @@ product requirements and [the testing handoff](phase-1-testing.md) for open gate
 
 ## Ownership and transport
 
-- One plugin instance owns one Node manager. Each session has one child worker
+- One compatible manager serves a vault and plugin path. Each session has one child worker
   that owns its PTY and Ghostty engine. The client receives display snapshots,
   not raw PTY bytes. This is not a measured final process/thread choice.
-- Use protocol version 3 over a private Unix socket. Require the exact canonical
+- Use protocol version 5 over a private Unix socket. Require the exact canonical
   vault, launch identity, and version before session control. Restrict the socket
   directory to `0700` and the socket to `0600`; validate owner, type, and messages.
 - Allow one controlling client per session. Bound sessions, connections, frames,
   input queues, and pending display output as specified in [the prototype contract](session-prototype.md).
   Coalesce obsolete full snapshots, never PTY bytes before parsing.
-- Refuse an existing endpoint, including a stale socket. Do not delete an unknown
+- Discover compatible managers and refuse stale or unrecognized endpoints. Do not delete an unknown
   owner's endpoint or restart a manager because a client is incompatible.
 - Keep the child-process structure while testing. The [Linux measurements](performance.md)
   show similar throughput across thread placements. The WASM experiment
@@ -53,12 +52,11 @@ product requirements and [the testing handoff](phase-1-testing.md) for open gate
 
 - Pane closure detaches. Reopening attaches to the same session while its manager
   and shell remain alive. An exited shell is replaced on the next open.
-- Plugin unload stops the manager and its workers. There is no app-independent
-  service, app-restart persistence, idle-exit policy, or crash recovery.
-- Do not imply that the prototype satisfies the PRD's restart-persistence
-  requirement. That needs another ownership design and isolated lifecycle tests.
-- Session listing exists in the protocol, not as a complete multi-session UI.
-  Separate Obsidian windows can start separate managers; discovery is not implemented.
+- Foreground managers stop with the launcher. Persistence is opt-in and
+  still needs isolated acceptance. The session switcher can reveal an existing
+  pane or attach to a detached session. Limit each session to one controller.
+- Confirm all explicit manager stops and restarts. Never infer consent from
+  a failed handshake or a stale file.
 
 ## Shells, state, and testing safety
 
@@ -83,13 +81,12 @@ product requirements and [the testing handoff](phase-1-testing.md) for open gate
   It does not download, build native code, authenticate inputs, or install the plugin.
 - Share one source-file layout with the guarded fixture preparer. Exclude probes,
   diagnostic entry points, synthetic vault data, and personal configuration from
-  the normal plugin. Preserve dependency symlinks, native executable permissions,
+  the normal plugin. Resolve the three selected runtime packages and retain native executable permissions
   and license files. Reject links outside the packaged runtime/dependency trees.
 - Refuse existing output and overlapping input/output. Retain failed artifacts for
   inspection rather than deleting or overwriting a previous test package.
-- Plugin-file hashes provide integrity, not publisher authentication. Relative
-  symlinks are not regular-file checksum entries; a tarball checksum covers the
-  complete archive, including link metadata and installation notes.
+- Plugin-file hashes cover regular files. The archive hash also covers
+  permissions and installation notes. Neither authenticates the publisher.
 - macOS arm64 and Linux x64 package checks are private. Repository packages remain private
   and `UNLICENSED`. Public redistribution/license review, clean-machine offline
   installation, quarantine/signing, runtime security updates, and other platforms

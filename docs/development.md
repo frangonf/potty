@@ -1,13 +1,9 @@
 # Development
 
-This repository contains a workspace scaffold, native probes, and a test-only terminal prototype.
-Production TypeScript entry points remain empty.
-The [development plugin](obsidian-local-dev.md) provides a diagnostic and a shell pane in a synthetic vault.
-Its native smoke check passed inside local Obsidian 1.15.0.
-The [session manager](session-prototype.md) has headless detach/reattach tests and was deployed to the approved synthetic vault on 2026-11-12.
-Live reconnect acceptance remains open. A [standalone test package](phase-1-testing.md) is ready for manual testing.
-Production packaging, app-restart persistence, and full terminal compatibility remain incomplete.
-Refer to [the feasibility report](feasibility.md) for test results and limits.
+Start with the [1.0 candidate, build instructions and acceptance matrix](1.0-acceptance.md).
+The [earlier diagnostic](obsidian-local-dev.md) passed inside local Obsidian 1.15.0.
+Current desktop acceptance and isolated persistence tests remain open.
+Refer to [feasibility results](feasibility.md) for historical measurements.
 
 ## Toolchain
 
@@ -68,10 +64,10 @@ Use `devenv update` only for an intentional environment update.
 
 ## Layout
 
-- `packages/protocol`: private package with prototype framing and validation helpers.
+- `packages/protocol`: private package with v5 framing and validation helpers.
 - `packages/sidecar`: Unix session manager, PTY/engine child worker, and native probes.
-- `packages/client-core`: browser-compatible canvas renderer and basic keyboard input.
-- `apps/obsidian`: prototype view and plugin-owned manager/socket adapter.
+- `packages/client-core`: browser-compatible canvas renderer and semantic input.
+- `apps/obsidian`: workspace views, commands, settings and local transport.
   The guarded development plugin loader lives under `testbench/obsidian`.
 - `apps/web`: reserved directory; not an application or workspace package yet.
 - `testbench`: Node-only fixture generator, headless suite runner, and harness tests.
@@ -79,11 +75,10 @@ Use `devenv update` only for an intentional environment update.
 - `nix`: development tool selection and tasks.
 - `specs/PRD.md`: the product plan and references.
 
-TypeScript source entry points are empty modules. The executable `.mjs` and `.cjs`
-prototype and probes are separate and covered by behavioral tests, not TypeScript checks.
-Internal packages use `workspace:*` links.
-Keep the protocol independent of both implementations. Keep Node and Obsidian APIs
-out of client-core. Automated import-boundary enforcement is future work.
+The workspace TypeScript entries expose the JavaScript implementations.
+Type checking covers entry modules and explicit protocol and screen contracts.
+JavaScript behavior is exercised through the headless suites. Keep Node and
+Obsidian imports out of the browser client and the protocol.
 
 The [shell selection policy](shell-policy.md) defines the account default, explicit override, and clean test mode.
 The guarded development worker explicitly selects clean Bash.
@@ -98,7 +93,7 @@ install script is explicitly denied; native compilation is not part of setup.
 creates a standalone `potty/` folder, installation notes, and plugin-file SHA-256 checksums.
 The output parent must exist. It refuses existing output, overlapping paths, missing
 inputs, and escaping symlinks. The bundle is a trusted maintainer input; the command
-does not verify its provenance or download dependencies. See [test packaging and acceptance](phase-1-testing.md).
+does not verify its provenance or download dependencies. See [candidate packaging and acceptance](1.0-acceptance.md).
 
-Zig, Rust, public release packaging, and CI remain future work. Development Nix packages
+Public distribution remains future work. Development Nix packages
 are not portable release artifacts.

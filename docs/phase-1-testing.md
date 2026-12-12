@@ -1,5 +1,7 @@
 # Phase 1 test handoff
 
+> Historical evidence and procedures. See the [1.0 candidate](1.0-acceptance.md) for the current engine, packaging, session lifetime and open checks.
+
 ## Status
 
 Phase 1 remains open as of 2026-12-12. The shipped prototype uses Coder
