@@ -1,5 +1,10 @@
+export function forgetIdentity(options: {
+  name: string
+  managementURL?: string
+}): Promise<void>
 export interface Enrollment {
-  setupKey: string
+  setupKey?: string
+  identity?: { name: string; passphrase: string }
   managementURL?: string
   exitNode?: { dns: string }
 }
@@ -9,6 +14,7 @@ export interface NetbirdOptions extends Enrollment {
 }
 export class NetbirdError extends Error {
   readonly code:
+    | 'IDENTITY'
     | 'CONFIG'
     | 'START'
     | 'REJECTED'

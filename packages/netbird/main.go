@@ -16,6 +16,7 @@ import (
 var errRejected = errors.New("enrollment rejected")
 
 type peer interface {
+	identity() (string, error)
 	Dial(context.Context, string, string) (net.Conn, error)
 	lookup(string) string
 	status(string) (map[string]any, error)
@@ -146,11 +147,12 @@ func resolve(p peer, name, server string) (string, error) {
 func join(a []js.Value) (any, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
-	p, err := start(ctx, a[0].String(), a[1].String())
+	p, err := start(ctx, a[0].String(), a[1].String(), a[2].String())
 	if err != nil {
 		return nil, err
 	}
 	return map[string]any{
+		"identity": async(func(_ []js.Value) (any, error) { return p.identity() }),
 		"dial": async(func(a []js.Value) (any, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()

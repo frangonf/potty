@@ -47,7 +47,8 @@ func forward(src, dst tun.Device) {
 	}
 }
 
-func start(_ context.Context, _, _ string) (peer, error) {
+func (fixture) identity() (string, error) { return "fixture-private", nil }
+func start(_ context.Context, _, _, _ string) (peer, error) {
 	left, local, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr("100.99.0.1")}, nil, 1280)
 	if err != nil {
 		return nil, err

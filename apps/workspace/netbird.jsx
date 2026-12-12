@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { createGuest } from '@potty/session/guest'
+import { createGuest, forgetIdentity } from '@potty/session/guest'
 import { alpine } from './alpine.mjs'
 
 function guidance({ management, signal, synced, peers, ping, exitNode }) {
@@ -142,6 +142,28 @@ export function NetbirdWorkspace({ Dashboard }) {
   const [error, report] = useState('')
   const current = useRef(null)
   const secret = useRef(null)
+  const passphrase = useRef(null)
+  const [mode, setMode] = useState('temporary')
+  async function forget() {
+    if (
+      !window.confirm(
+        'Delete the encrypted browser identity for this management server? The server peer will remain until removed in NetBird.',
+      )
+    )
+      return
+    try {
+      await forgetIdentity({
+        managementURL: server.current.value.trim(),
+        name: 'workspace',
+      })
+      setMode('temporary')
+      report('Local identity cleared.')
+    } catch {
+      report(
+        'Cannot clear identity. Close any other tabs using this peer and check the management URL.',
+      )
+    }
+  }
   const server = useRef(null)
   const [useExit, setUseExit] = useState(false)
   const resolver = useRef(null)
@@ -155,11 +177,18 @@ export function NetbirdWorkspace({ Dashboard }) {
     const guest = current.current
     current.current = null
     if (secret.current) secret.current.value = ''
+    if (passphrase.current) passphrase.current.value = ''
+    setMode('temporary')
     guest?.controller.abort()
-    void guest?.workspace?.dispose()
+    if (guest?.workspace) {
+      setLoading('Disconnecting…')
+      void guest.workspace.dispose().finally(() => {
+        if (!current.current) setLoading('')
+      })
+    }
     setActive(null)
     setUseExit(false)
-    setLoading('')
+    if (!guest?.workspace) setLoading('')
     report('')
   }
   useEffect(() => {
@@ -204,10 +233,15 @@ export function NetbirdWorkspace({ Dashboard }) {
   function submit(event) {
     event.preventDefault()
     if (!secure || current.current) return
-    const setupKey = secret.current.value.trim()
-    secret.current.value = ''
+    const setupKey = secret.current?.value.trim()
+    const identity = passphrase.current
+      ? { name: 'workspace', passphrase: passphrase.current.value }
+      : undefined
+    if (secret.current) secret.current.value = ''
+    if (passphrase.current) passphrase.current.value = ''
     void boot({
       setupKey,
+      identity,
       managementURL: server.current.value.trim(),
       exitNode: useExit ? { dns: resolver.current.value.trim() } : undefined,
     })
@@ -252,20 +286,63 @@ export function NetbirdWorkspace({ Dashboard }) {
               />
             </label>
             <label>
-              One-off setup key
-              <input
-                ref={secret}
-                type="password"
-                autoComplete="off"
-                required
+              Peer identity
+              <select
+                value={mode}
                 disabled={!!loading}
-                maxLength={64}
-                placeholder="Paste an ephemeral peer key"
-              />
+                onChange={(e) => setMode(e.target.value)}
+              >
+                <option value="temporary">Temporary</option>
+                <option value="save">Save on this browser</option>
+                <option value="restore">Unlock saved peer</option>
+              </select>
             </label>
+            {mode !== 'restore' && (
+              <label>
+                One-off setup key
+                <input
+                  ref={secret}
+                  type="password"
+                  autoComplete="off"
+                  required
+                  disabled={!!loading}
+                  maxLength={64}
+                  placeholder={
+                    mode === 'save'
+                      ? 'Paste a non-ephemeral key'
+                      : 'Paste an ephemeral peer key'
+                  }
+                />
+              </label>
+            )}
+            {mode !== 'temporary' && (
+              <>
+                <label>
+                  Peer passphrase
+                  <input
+                    ref={passphrase}
+                    type="password"
+                    autoComplete="off"
+                    disabled={!!loading}
+                    required
+                    minLength={12}
+                    maxLength={1024}
+                  />
+                </label>
+                <small>
+                  Use a long unique passphrase. Only the encrypted peer key is
+                  saved, one per management server. A temporary peer can expire.
+                </small>
+                {mode === 'restore' && !loading && (
+                  <button type="button" onClick={forget}>
+                    Forget saved peer
+                  </button>
+                )}
+              </>
+            )}
             <small>
               Verify the server above before joining. Use a restricted group.
-              The key stays out of the shell and browser storage.
+              The setup key stays out of the shell and browser storage.
             </small>
             <label className="exit-choice">
               <input

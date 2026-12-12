@@ -73,8 +73,27 @@ with a dedicated group and minimal policies. An omitted management URL
 selects NetBird Cloud. For self-hosting, pass the trusted HTTPS management
 origin explicitly. Keep credentials out of configuration files, URLs, logs,
 guest commands and storage. Any script on the page could read the key.
-Each guest has a new in-memory identity. Server-side cleanup depends on the
+By default each guest has a new in-memory identity. Server-side cleanup depends on the
 key's ephemeral setting. A failed startup can still consume a one-off key.
+
+## Remember a peer
+
+Add `identity: { name: 'laptop', passphrase }` alongside a one-off
+non-ephemeral setup key. On the next visit supply the same identity and
+management URL and omit the setup key. A temporary registration can expire
+even with a saved key. If the server has deleted or revoked the peer, remove
+the local record with `await forgetIdentity({ name, managementURL })` and
+enroll again. Forgetting the local record does not revoke the server peer.
+The workspace uses the name `workspace`.
+
+Use a dedicated trusted origin. The worker stores only an AES-GCM encrypted
+WireGuard key, salted PBKDF2-SHA256 (600,000 iterations), and a random IV
+in IndexedDB. Origin, server and name scope reuse. Use a unique high-entropy
+passphrase. Storage theft permits offline guessing and malicious scripts on
+this origin can intercept input. Web Locks prevent simultaneous use of one
+record. Storage, lock or decryption failures stop enrollment. A failed
+save after registration can still consume a setup key. No shell, filesystem,
+setup key or passphrase is restored.
 
 ## Optional exit node
 

@@ -11,7 +11,14 @@ const files = new Map([['/', '<!doctype html><title>NetBird test</title>']])
 const sdk = join(repo, 'packages/session/dist')
 for (const name of ['guest.mjs', 'index.mjs'])
   files.set('/' + name, readFileSync(join(sdk, name)))
-for (const name of ['index', 'network', 'options', 'errors', 'driver'])
+for (const name of [
+  'index',
+  'network',
+  'options',
+  'errors',
+  'driver',
+  'identity',
+])
   files.set(
     '/sdk/' + name + '.mjs',
     readFileSync(join(repo, 'packages/netbird', name + '.mjs')),
@@ -152,6 +159,47 @@ try {
     }
   }, netbird)
   assert.ok(!requests.some(([, path]) => /ghostty|unkernel/.test(path)))
+  await page.evaluate(async (netbird) => {
+    const { createNetbird, forgetIdentity } = await import('/sdk/index.mjs')
+    const identity = { name: 'fixture', passphrase: 'fixture only password' }
+    const saved = {
+      assets: '/fixture/',
+      managementURL: netbird.managementURL,
+      identity,
+    }
+    const make = (opts) => createNetbird({ ...saved, ...opts })
+    const deny = async (action) => {
+      try {
+        await action()
+      } catch (e) {
+        if (e.code === 'IDENTITY') return
+        throw e
+      }
+      throw Error('Expected saved identity protection')
+    }
+    const erase = () =>
+      forgetIdentity({
+        name: identity.name,
+        managementURL: netbird.managementURL,
+      })
+    const first = make({ setupKey: netbird.setupKey })
+    await first.connect()
+    await deny(() => make().connect())
+    await deny(erase)
+    await first.close()
+    await deny(() =>
+      make({
+        identity: { ...identity, passphrase: 'incorrect phrase' },
+      }).connect(),
+    )
+    await deny(() => make({ managementURL: 'https://other.invalid' }).connect())
+    await deny(() => make({ setupKey: netbird.setupKey }).connect())
+    const restored = make()
+    await restored.connect()
+    await restored.close()
+    await erase()
+    await deny(() => make().connect())
+  }, netbird)
   const first = page.waitForEvent('console', {
     predicate: (m) => m.text().startsWith('control '),
     timeout: 20000,

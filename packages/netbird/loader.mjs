@@ -1,6 +1,6 @@
 // The build supplies the matching Go runtime and pins this exact peer binary.
 import './wasm_exec.mjs'
-export async function join(url, key) {
+export async function join(...args) {
   const res = await fetch(new URL('./netbird.wasm', import.meta.url), {
     mode: 'same-origin',
     credentials: 'omit',
@@ -16,5 +16,5 @@ export async function join(url, key) {
   const exit = go.run(instance).then(() => {
     throw Error('NetBird exited')
   })
-  return Promise.race([globalThis.pottyNetbirdJoin(url, key), exit])
+  return Promise.race([globalThis.pottyNetbirdJoin(...args), exit])
 }

@@ -15,10 +15,15 @@ import (
 
 type browserPeer struct{ *embed.Client }
 
-func start(ctx context.Context, managementURL, setupKey string) (peer, error) {
+func (p browserPeer) identity() (string, error) {
+	cfg, err := p.GetConfig()
+	return cfg.PrivateKey, err
+}
+
+func start(ctx context.Context, managementURL, setupKey, privateKey string) (peer, error) {
 	lazy := false
 	client, err := embed.New(embed.Options{
-		ManagementURL: managementURL, SetupKey: setupKey, DeviceName: "potty-" + uuid.NewString()[:8],
+		ManagementURL: managementURL, SetupKey: setupKey, PrivateKey: privateKey, DeviceName: "potty-" + uuid.NewString()[:8],
 		BlockInbound: true, DisableIPv6: true, LazyConnectionEnabled: &lazy, LogOutput: io.Discard,
 	})
 	if err != nil {

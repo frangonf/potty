@@ -2,6 +2,7 @@ import { bindPeer } from './network.mjs'
 import { driver } from './driver.mjs'
 import { enrollmentOptions } from './options.mjs'
 import { NetbirdError } from './errors.mjs'
+export { forgetIdentity } from './identity.mjs'
 export { NetbirdError }
 
 export function createNetbird(options) {

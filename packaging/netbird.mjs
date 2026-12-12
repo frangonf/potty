@@ -1,5 +1,6 @@
 // Optional, private WASM assets. Use upstream's pinned go.mod, replacements
 // and checksums without vendoring a fork or a prebuilt VPN binary.
+import { buildSync } from 'esbuild'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -7,6 +8,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -58,7 +60,13 @@ function compile(out, provider) {
       digest,
     ),
   )
-  cpSync(join(src, 'runtime.mjs'), join(out, 'netbird-worker.mjs'))
+  buildSync({
+    entryPoints: [join(src, 'runtime.mjs')],
+    outfile: join(out, 'netbird-worker.mjs'),
+    bundle: true,
+    format: 'esm',
+    external: ['./netbird.mjs'],
+  })
   cpSync(
     join(run('go', 'env', 'GOROOT'), 'lib/wasm/wasm_exec.js'),
     join(out, 'wasm_exec.mjs'),
@@ -112,13 +120,17 @@ try {
       modules,
     ].join('\n') + '\n',
   )
-  cpSync(dest, join(src, 'dist'), { recursive: true })
-  if (process.argv[2] === '--fixture')
+  // Nix ships wasm_exec as read-only. Copy files individually so repeat
+  // builds replace the generated file instead of opening it for writing.
+  mkdirSync(join(src, 'dist'), { recursive: true })
+  for (const name of readdirSync(dest))
+    cpSync(join(dest, name), join(src, 'dist', name))
+  if (process.argv.includes('--fixture'))
     compile(
       join(repo, 'dist/netbird-fixture'),
       join(repo, 'testbench/netbird-fixture.go'),
     )
-  if (process.argv[2] === '--relay') {
+  if (process.argv.includes('--relay')) {
     // The test server and target are separate, never in the static site.
     const lab = join(repo, 'dist/netbird-lab')
     const bench = join(repo, 'testbench/netbird-relay')

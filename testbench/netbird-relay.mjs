@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 
 const root = join(repo, 'dist/netbird-lab')
 for (const scenario of [
+  'identity',
   'rejected',
   'permitted',
   'no-icmp',
@@ -17,7 +18,8 @@ for (const scenario of [
   'exit',
   'offered',
 ])
-  await check(scenario)
+  if (!process.argv[2] || process.argv.slice(2).includes(scenario))
+    await check(scenario)
 async function check(scenario) {
   const profile = mkdtempSync('/tmp/potty-netbird-lab-')
   const env = {
@@ -82,6 +84,11 @@ async function check(scenario) {
       window.target = new Worker('/target.mjs', { type: 'module' })
     })
     await page.getByLabel('Management URL').fill(origin)
+    const pass = 'synthetic local lab phrase'
+    if (scenario === 'identity') {
+      await page.getByLabel('Peer identity').selectOption('save')
+      await page.getByLabel('Peer passphrase').fill(pass)
+    }
     const exit = scenario === 'exit' || scenario === 'offered'
     if (exit) {
       await page.getByLabel('Use NetBird exit node').check()
@@ -115,6 +122,27 @@ async function check(scenario) {
       .waitFor()
     await see(scenario === 'empty' ? '0 peers visible' : '1 peer visible')
     if (scenario !== 'empty') await see('1 connected')
+    if (scenario === 'identity') {
+      page.once('dialog', (d) => d.accept())
+      await page.getByRole('button', { name: 'Disconnect' }).click()
+      await page.getByLabel('Management URL').fill(origin)
+      await page.getByLabel('Peer identity').selectOption('restore')
+      await page.getByLabel('Peer passphrase').fill(pass)
+      await page.getByRole('button', { name: 'Join network' }).click()
+      await see('100.99.0.1').catch(async (e) => {
+        console.error(
+          await page.getByRole('status').allTextContents(),
+          lines.filter((l) => /^(registered|sync) /.test(l)),
+        )
+        throw e
+      })
+      await see('1 connected')
+      assert.equal(lines.filter((l) => l === 'registered 1').length, 1)
+      console.log(
+        'NetBird reconnected with the original key without a second enrollment',
+      )
+      return
+    }
     if (exit) {
       if (scenario === 'offered') {
         await see('Waiting for exit node')

@@ -1,4 +1,8 @@
 import type { Workspace } from './index.mjs'
+export function forgetIdentity(options: {
+  name: string
+  managementURL?: string
+}): Promise<void>
 export interface GuestOptions {
   /** Cancel a pending startup. Dispose the workspace once it has started. */
   signal?: AbortSignal
@@ -12,7 +16,8 @@ export interface GuestOptions {
     | { kind: 'gateway'; endpoint: string; token: string }
   /** Requires the optional NetBird assets. Supply a one-off setup key at runtime. */
   netbird?: {
-    setupKey: string
+    setupKey?: string
+    identity?: { name: string; passphrase: string }
     managementURL?: string
     /** Allow public IPv4 via an active NetBird default route. Supply a public IPv4 resolver. */
     exitNode?: { dns: string }

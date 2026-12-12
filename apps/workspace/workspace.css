@@ -91,6 +91,14 @@ dialog p {
   margin-bottom: 0;
   letter-spacing: -0.02em;
 }
+.enrollment select {
+  color: inherit;
+  font: inherit;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.enrollment select,
 .enrollment input {
   background: var(--base);
   padding: 11px;

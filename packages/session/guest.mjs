@@ -1,3 +1,4 @@
+export { forgetIdentity } from '../netbird/identity.mjs'
 import { sessions } from './index.mjs'
 import { guestOptions } from './options.mjs'
 

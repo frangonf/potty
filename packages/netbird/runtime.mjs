@@ -1,4 +1,5 @@
 // Copied alongside the generated, integrity-pinned loader.
+import { unlock } from './identity.mjs'
 import { join } from './netbird.mjs'
 
 let peer,
@@ -6,8 +7,14 @@ let peer,
 const sockets = new Map()
 async function handle(method, args) {
   if (method === 'join') {
-    const [{ managementURL, setupKey }] = args
-    peer = await join(managementURL, setupKey)
+    const [config] = args
+    const vault = config.identity ? await unlock(config) : undefined
+    peer = await join(
+      config.managementURL,
+      config.setupKey ?? '',
+      vault?.privateKey ?? '',
+    )
+    if (vault?.save) await vault.save(await peer.identity())
     return
   }
   if (method === 'dial') {
@@ -34,13 +41,15 @@ self.onmessage = async ({ data: { id, method, args } }) => {
     )
   } catch (e) {
     const error =
-      e === 'NB_REJECTED'
-        ? 'REJECTED'
-        : e === 'NB_NXDOMAIN'
-          ? 'ENOTFOUND'
-          : method === 'join'
-            ? 'START'
-            : 'IO'
+      e?.code === 'IDENTITY'
+        ? 'IDENTITY'
+        : e === 'NB_REJECTED'
+          ? 'REJECTED'
+          : e === 'NB_NXDOMAIN'
+            ? 'ENOTFOUND'
+            : method === 'join'
+              ? 'START'
+              : 'IO'
     self.postMessage({ id, error })
   }
 }
