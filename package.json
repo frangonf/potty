@@ -11,6 +11,7 @@
     "typecheck": "pnpm -r run typecheck",
     "test": "node --test testbench/*.test.mjs && pnpm -r --if-present run test",
     "bench": "node testbench/cli.mjs run",
+    "bench:perf": "node testbench/performance.mjs",
     "bench:prepare": "node testbench/cli.mjs prepare",
     "check": "pnpm run format:check && pnpm run typecheck && pnpm test",
     "bench:obsidian:prepare": "node testbench/obsidian/prepare.mjs",

@@ -177,3 +177,6 @@ instantiates the verified module directly in Node without a DOM. It uses two
 internal wrapper files for effects and paste. Those paths can change. Keep the
 adapter out of the shipped plugin until there is a supported interface, a wider
 input suite and measured performance. The normal plugin uses the native worker.
+
+[Headless performance measurements](performance.md) describe the separate
+`pnpm bench:perf` workload. The normal correctness suite has no latency thresholds.

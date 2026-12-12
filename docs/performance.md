@@ -1,0 +1,75 @@
+# Headless terminal measurements
+
+## Run the comparison
+
+Use the pinned development shell. `pnpm bench:perf` runs native beta.7 and
+the bundled WASM 1.0.2 small module. To repeat the 1.1.0 run below, follow
+the [WASM verification instructions](testbench.md#sidecar-wasm-experiment)
+and supply the verified file.
+
+```sh
+POTTY_VT_WASM=/absolute/path/ghostty-vt-1.1.0-small.wasm pnpm bench:perf
+```
+
+The command creates fresh synthetic state in `.potty-dev` and prints the path
+to `reports/performance.json`. It records the sample arrays and per-process
+measurements. It has no application, vault or executable argument.
+
+## Linux x64 baseline, 2026-12-12
+
+Run `run-YHZcsR` used Nix Node 26.13.0 on Linux 6.12.118+deb13-amd64,
+Coder beta.7 and the development wrapper 1.8.1 with the separately verified
+1.1.0 small module. The machine was shared. Keep these numbers as observations.
+Set acceptance budgets on target hardware after comparing actual UI workloads.
+
+### Engine and snapshot processing
+
+Each cell below is the median of three fresh processes. Each process warms up
+for five batches. It then processes 160 batches of 512 styled UTF-8 lines and
+a numbered marker, 7,701,810 input bytes total, at 100×30 with no scrollback.
+Each batch feeds the engine, reads and validates a full snapshot, checks the
+marker, measures JSON size, then yields. The largest frame was 103,622 bytes
+in all twelve runs.
+
+| Engine     | Placement     | MiB/s | CPU ms | Peak RSS KiB | Max timer gap ms |
+| ---------- | ------------- | ----: | -----: | -----------: | ---------------: |
+| Native     | Main loop     | 13.15 | 569.64 |       78,152 |             5.28 |
+| Native     | Worker thread | 13.20 | 577.30 |       90,732 |             3.96 |
+| WASM 1.1.0 | Main loop     | 26.89 | 344.01 |      106,908 |             4.72 |
+| WASM 1.1.0 | Worker thread | 27.20 | 332.75 |      115,460 |             2.71 |
+
+CPU combines process user and system time during the measured loop. Peak RSS
+includes startup. The timer gap is the largest interval between ticks of a
+2 ms main-loop timer, including the final partial interval. The worker keeps
+the engine and serialization together and returns only aggregate metrics.
+This omits frame transfers, PTYs, sockets, and rendering. The different engine
+revisions and adapters also affect throughput. The result cannot isolate a
+general native versus WASM speed difference.
+
+### Two real PTYs and a local socket
+
+The separate session run uses the current process-per-session architecture.
+For each engine, 24 individual keys pass through a local socket to clean Bash.
+Each latency ends on decoding the snapshot containing that key's response.
+Repeat while another 100×30 PTY prints 3,000 characters and a marker per
+iteration with a requested 20 ms sleep. Its client pauses reads until the
+input samples finish, then must receive the drain marker. Reattach 20 times
+on the existing connection. Check the same PID and last screen each time.
+Percentiles use nearest rank. Values are milliseconds.
+
+| Engine     | Idle p50 / p95 | Busy p50 / p95 | Reattach p50 / p95 |
+| ---------- | -------------: | -------------: | -----------------: |
+| Native     |  34.41 / 34.89 |  34.21 / 34.33 |      0.126 / 0.188 |
+| WASM 1.1.0 |  34.63 / 35.73 |  34.16 / 34.55 |      0.099 / 0.125 |
+
+The 33 ms snapshot timer dominates this small echo workload. A pane reopen
+also needs connection setup, layout and drawing. The measurements exclude
+those costs. They do not establish the PRD's provisional 50 ms visible echo goal.
+
+## Decision
+
+Keep the current process model during evaluation. In these short runs threads
+used more memory and gave similar throughput. Evaluate the WASM adapter further
+for its input support. Repeat on macOS with real painting, prolonged output,
+a slow client, larger grids and full-screen applications before choosing the
+production engine. Track total process-tree memory and UI stalls during that run.
