@@ -114,6 +114,7 @@ module.exports = function createPlugin(
       this.controller?.abort()
       for (const view of this.terminals || []) {
         view.closed = true
+        void view.session?.detach()
         view.screen?.dispose()
       }
       void this.manager?.close()

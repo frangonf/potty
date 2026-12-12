@@ -26,8 +26,11 @@ module.exports = async function installShellSettings(
       ['5000', '0', '1000', '10000', '20000'],
     ],
   ]
+  if (!guarded)
+    choices.push(['lifetime', 'Session lifetime', ['foreground', 'persistent']])
   for (const [key, , values] of choices)
     if (values.includes(data?.[key])) plugin.settings[key] = data[key]
+  plugin.managerOptions.persistent = plugin.settings.lifetime === 'persistent'
   plugin.appearance = () => ({
     fontSize: Number(plugin.settings.fontSize || 16),
     cursor: plugin.settings.cursor,
@@ -153,21 +156,28 @@ module.exports = async function installShellSettings(
             void plugin.fontsReady.then(() => this.display())
         }
         for (const [key, label, values] of choices) {
-          new Setting(this.containerEl)
-            .setName(label)
-            .addDropdown((control) => {
-              for (const value of values) control.addOption(value, value)
-              control
-                .setValue(plugin.settings[key] || values[0])
-                .onChange(async (value) => {
-                  if (!values.includes(value)) return
-                  plugin.settings[key] = value
-                  await plugin.saveData({ ...plugin.settings })
-                  if (key !== 'scrollback')
-                    for (const view of plugin.terminals)
-                      view.screen?.setAppearance?.(plugin.appearance())
-                })
-            })
+          const row = new Setting(this.containerEl).setName(label)
+          if (key === 'lifetime')
+            row.setDesc(
+              'Applies to the next sidecar. Foreground stops shells on unload. Persistent keeps shells and the launch environment in memory after quitting. Use Stop sidecar to end all sessions.',
+            )
+          row.addDropdown((control) => {
+            for (const value of values) control.addOption(value, value)
+            control
+              .setValue(plugin.settings[key] || values[0])
+              .onChange(async (value) => {
+                if (!values.includes(value)) return
+                plugin.settings[key] = value
+                await plugin.saveData({ ...plugin.settings })
+                if (key === 'lifetime') {
+                  plugin.managerOptions.persistent = value === 'persistent'
+                  return
+                }
+                if (key !== 'scrollback')
+                  for (const view of plugin.terminals)
+                    view.screen?.setAppearance?.(plugin.appearance())
+              })
+          })
         }
       }
     })(plugin.app, plugin),

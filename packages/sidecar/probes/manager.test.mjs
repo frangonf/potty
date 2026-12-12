@@ -73,7 +73,7 @@ async function setup(t, configure = () => ({}), workerArgs) {
   async function hello(c) {
     c.send({
       type: 'hello',
-      version: 4,
+      version: 5,
       vault: fixture.vault,
       runId: fixture.runId,
     })
@@ -289,10 +289,10 @@ test('incompatible, wrong-vault, busy, and malformed clients cannot disrupt anot
       'INCOMPATIBLE',
     ],
     [
-      { version: 4, vault: '/not-the-test-vault', runId: s.fixture.runId },
+      { version: 5, vault: '/not-the-test-vault', runId: s.fixture.runId },
       'WRONG_FIXTURE',
     ],
-    [{ version: 4, vault: s.fixture.vault, runId: 'wrong' }, 'WRONG_FIXTURE'],
+    [{ version: 5, vault: s.fixture.vault, runId: 'wrong' }, 'WRONG_FIXTURE'],
   ]) {
     const c = await s.connect()
     c.send({ type: 'hello', ...hello })

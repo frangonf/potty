@@ -186,6 +186,8 @@ test('the normal plugin binds its actual vault and keeps private state outside t
   assert.deepEqual(
     plugin.commands.map((c) => c.id),
     [
+      'stop-sidecar',
+      'restart-sidecar',
       'new-terminal',
       'split-terminal',
       'switch-session',
@@ -496,4 +498,56 @@ test('appearance, scrollback and selected links stay within the supported subset
     'https://bad host',
   ])
     assert.equal(target(text), undefined)
+})
+
+test('stop and restart require confirmation, and persistence is opt-in for the next manager', async (t) => {
+  const binding = fixture(t),
+    obsidian = api()
+  obsidian.Notice = class {}
+  let stopped = 0,
+    modal
+  obsidian.Modal = class {
+    constructor() {
+      modal = this
+      this.buttons = []
+      this.contentEl = {
+        createEl: (tag, options) => {
+          const el = { tag, ...options }
+          if (tag === 'button') this.buttons.push(el)
+          return el
+        },
+      }
+    }
+    open() {
+      this.onOpen()
+    }
+    close() {}
+  }
+  const Plugin = createPlugin(obsidian, { binding })
+  const plugin = new Plugin()
+  plugin.app = { vault: { adapter: { getBasePath: () => binding.vault } } }
+  await plugin.onload()
+  assert.equal(plugin.managerOptions.persistent, false)
+  plugin.tabs[0].display()
+  await obsidian.rows
+    .find((r) => r.name === 'Session lifetime')
+    .control.change('persistent')
+  assert.equal(plugin.managerOptions.persistent, true)
+  const manager = {
+    list: async () => [{ id: 'fake' }],
+    stop: async () => {
+      stopped++
+    },
+  }
+  plugin.manager = manager
+  for (const id of ['restart-sidecar', 'stop-sidecar']) {
+    await plugin.commands.find((c) => c.id === id).callback()
+    assert.equal(stopped, 0)
+    modal.buttons[0].onclick()
+    assert.equal(stopped, 0)
+  }
+  await plugin.commands.find((c) => c.id === 'stop-sidecar').callback()
+  await modal.buttons[1].onclick()
+  assert.equal(stopped, 1)
+  assert.equal(plugin.manager, null)
 })

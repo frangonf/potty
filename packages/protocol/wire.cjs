@@ -1,5 +1,5 @@
 // Prototype wire helpers. No Node or host APIs.
-const VERSION = 4
+const VERSION = 5
 const MAX_STARTUP_BYTES = 256 * 1024
 const MAX_REQUEST_BYTES = 65536
 // A 240×100 grid with every style enabled takes ~4.75 MB before graphemes.
@@ -46,6 +46,7 @@ function validateRequest(m) {
     rename: ['type', 'name'],
     attach: ['type', 'sessionId'],
     list: ['type'],
+    shutdown: ['type'],
     detach: ['type'],
     kill: ['type'],
     input: ['type', 'text'],

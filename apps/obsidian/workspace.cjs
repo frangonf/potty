@@ -44,12 +44,15 @@ function install(plugin, api, View) {
     await app.workspace.revealLeaf(leaf)
     leaf.view.screen?.focus()
   }
-  plugin.getManager = () =>
-    (plugin.manager ||= require('./terminal-host.cjs').createSessionManager(
-      plugin.binding,
-      app.vault.adapter.getBasePath(),
-      plugin.managerOptions,
-    ))
+  plugin.getManager = (existingOnly = false) => {
+    if (plugin.manager?.ended) plugin.manager = null
+    return (plugin.manager ||=
+      require('./terminal-host.cjs').createSessionManager(
+        plugin.binding,
+        app.vault.adapter.getBasePath(),
+        { ...plugin.managerOptions, existingOnly },
+      ))
+  }
   function current() {
     const view = app.workspace.getActiveViewOfType(View)
     if (!view?.session || view.exited)
@@ -80,6 +83,36 @@ function install(plugin, api, View) {
     modal.open()
   }
   plugin.confirmAction = dialog
+  for (const restart of [false, true]) {
+    const label = restart ? 'Restart' : 'Stop'
+    command(
+      restart ? 'restart-sidecar' : 'stop-sidecar',
+      label + ' sidecar',
+      async () => {
+        const manager = plugin.getManager(true)
+        if (!manager && !restart) return new Notice('No running sidecar.')
+        const sessions = manager ? await manager.list() : []
+        dialog(
+          label + ' sidecar?',
+          sessions.length +
+            ' sessions are running. This ends every shell, including detached sessions and any work started before confirmation. Unsaved work may be lost.',
+          label,
+          async () => {
+            if (plugin.manager !== manager)
+              throw new Error('The active sidecar changed.')
+            await manager?.stop()
+            plugin.manager = null
+            if (restart) {
+              await plugin.getManager().list()
+              new Notice(
+                'Sidecar restarted. Open a new terminal tab to start a shell.',
+              )
+            } else new Notice('Sidecar stopped.')
+          },
+        )
+      },
+    )
+  }
   command('new-terminal', 'New terminal tab', () => open({ fresh: true }))
   command('split-terminal', 'New terminal split', () =>
     open({ fresh: true }, 'split'),

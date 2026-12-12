@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:net'
 import {
   chmodSync,
+  writeFileSync,
+  unlinkSync,
   lstatSync,
   mkdirSync,
   readFileSync,
@@ -36,6 +38,9 @@ export async function startManager(
 ) {
   const { guarded, directory } = validateContext(vault, runId, configuration)
   if (!guarded) validateEnvironment(configuration.environment)
+  const persistent = configuration.persistent === true
+  if (guarded && persistent)
+    throw new Error('Persistence disabled for guarded sessions')
   const validateFixture = () =>
     validateContext(vault, runId, { guarded, directory })
   const ipc = join(directory, 'ipc')
@@ -55,6 +60,13 @@ export async function startManager(
   // Never unlink an existing endpoint: it may belong to a live sidecar.
   if (lstatSync(socketPath, { throwIfNoEntry: false }))
     throw new Error('Sidecar endpoint already exists; refusing to remove it')
+  const descriptor = join(ipc, 'manager.json')
+  let orphaned = false,
+    idleTimer
+  function checkIdle() {
+    if (orphaned && !sessions.size && !peers.size && !stopping && !idleTimer)
+      idleTimer = setTimeout(() => void manager.close(), 30000)
+  }
   const sessions = new Map(),
     peers = new Set()
   let stopping = false,
@@ -146,6 +158,7 @@ export async function startManager(
         clearTimeout(s.termTimer)
         clearTimeout(s.killTimer)
         sessions.delete(id)
+        checkIdle()
         if (s.peer) {
           const peer = s.peer
           s.stopping = true
@@ -247,6 +260,8 @@ export async function startManager(
       session: null,
       ready: false,
     }
+    clearTimeout(idleTimer)
+    idleTimer = null
     peers.add(peer)
     const timeout = setTimeout(() => socket.destroy(), 5000)
     socket.on('error', () => {})
@@ -254,6 +269,7 @@ export async function startManager(
       clearTimeout(timeout)
       detach(peer)
       peers.delete(peer)
+      checkIdle()
     })
     function fail(message, code = 'INVALID_REQUEST') {
       if (peer.failed) return false
@@ -275,6 +291,10 @@ export async function startManager(
         peer.ready = true
         clearTimeout(timeout)
         send(peer, { type: 'ready', version: VERSION })
+      } else if (m.type === 'shutdown') {
+        if (guarded || peer.session) return fail('Shutdown unavailable')
+        void manager.close(peer)
+        return false
       } else if (m.type === 'list') {
         send(peer, {
           type: 'sessions',
@@ -352,20 +372,54 @@ export async function startManager(
       resolve,
     )
   })
-  chmodSync(socketPath, 0o600)
-  return {
+  try {
+    chmodSync(socketPath, 0o600)
+    if (!guarded)
+      writeFileSync(
+        descriptor,
+        JSON.stringify({
+          version: VERSION,
+          runId,
+          pid: process.pid,
+          persistent,
+        }),
+        { flag: 'wx', mode: 0o600 },
+      )
+  } catch (error) {
+    server.close()
+    throw error
+  }
+  const manager = {
     socketPath,
-    close() {
+    parentGone() {
+      if (!persistent) return manager.close()
+      orphaned = true
+      checkIdle()
+    },
+    close(requester) {
       if (closing) return closing
       stopping = true
       closing = (async () => {
-        for (const p of peers) p.socket.destroy()
+        clearTimeout(idleTimer)
+        for (const p of peers) if (p !== requester) p.socket.destroy()
         await Promise.all([...sessions.values()].map(stopSession))
+        if (!guarded) {
+          try {
+            const info = JSON.parse(readFileSync(descriptor, 'utf8'))
+            if (info.runId === runId && info.pid === process.pid)
+              unlinkSync(descriptor)
+          } catch {} // Leave an unknown descriptor untouched.
+        }
+        if (requester) {
+          requester.socket.setTimeout(500, () => requester.socket.destroy())
+          requester.socket.end(JSON.stringify({ type: 'stopped' }) + '\n')
+        }
         await new Promise((resolve) => server.close(resolve))
       })()
       return closing
     },
   }
+  return manager
 }
 
 if (
@@ -424,8 +478,11 @@ if (
     const stop = () => {
       void manager.close().then(() => process.exit(0))
     }
+    process.stdin.on('end', () => void manager.parentGone())
+    process.stdin.on('error', () => void manager.parentGone())
     process.stdin.resume()
-    process.stdin.on('end', stop)
+    process.stdin.unref?.()
+    if (process.stdin.readableEnded) void manager.parentGone()
     process.on('SIGTERM', stop)
     process.on('SIGINT', stop)
     console.log(

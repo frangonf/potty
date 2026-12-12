@@ -306,7 +306,7 @@ test('shutdown rejects new work on already connected clients while workers are s
   socket.write(
     JSON.stringify({
       type: 'hello',
-      version: 4,
+      version: 5,
       vault: binding.vault,
       runId: binding.runId,
     }) + '\n',
@@ -340,4 +340,68 @@ test('a session list distinguishes independent live and detached tabs', async (t
   assert.equal(sessions.find((s) => s.id === one.id).attached, false)
   assert.equal(sessions.find((s) => s.id === two.id).attached, true)
   assert.equal((await manager.open(() => {}, one.id)).pid, one.pid)
+})
+
+test('a second host discovers the same foreground broker and only explicit stop ends it', async (t) => {
+  const { binding } = deployment(t)
+  const options = {
+    guarded: false,
+    environment: { HOME: join(binding.directory, 'home') },
+  }
+  const first = createSessionManager(binding, binding.vault, options)
+  t.after(() => first.close())
+  const one = await first.open(() => {}, undefined, { mode: 'clean' })
+  const second = createSessionManager(
+    { ...binding, runId: 'different' },
+    binding.vault,
+    options,
+  )
+  assert.equal(second.pid, first.pid)
+  assert.equal((await second.list())[0].id, one.id)
+  await second.close()
+  assert.equal((await first.list()).length, 1)
+  const third = createSessionManager(
+    { ...binding, runId: 'different' },
+    binding.vault,
+    options,
+  )
+  await third.stop()
+  await first.closed
+  assert.equal(existsSync(join(binding.directory, 'ipc/sidecar.sock')), false)
+  assert.equal(existsSync(join(binding.directory, 'ipc/manager.json')), false)
+})
+
+test('incompatible and stale discovery metadata never trigger a new launch or cleanup', (t) => {
+  const { binding } = deployment(t)
+  const ipc = join(binding.directory, 'ipc')
+  mkdirSync(ipc, { mode: 0o700 })
+  const file = join(ipc, 'manager.json')
+  const options = {
+    guarded: false,
+    environment: { HOME: join(binding.directory, 'home') },
+  }
+  for (const [version, error] of [
+    [-1, /Incompatible/],
+    [5, /Stale/],
+  ]) {
+    writeFileSync(
+      file,
+      JSON.stringify({
+        version,
+        runId: binding.runId,
+        pid: 1,
+        persistent: true,
+      }),
+      { mode: 0o600 },
+    )
+    assert.throws(
+      () => createSessionManager(binding, binding.vault, options),
+      error,
+    )
+    assert.ok(existsSync(file))
+  }
+  assert.throws(
+    () => createSessionManager(binding, binding.vault, { persistent: true }),
+    /guarded/,
+  )
 })

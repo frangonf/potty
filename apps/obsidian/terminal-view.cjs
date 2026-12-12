@@ -35,11 +35,14 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
       try {
         await previous
         if (owner.unloading) return
-        owner.manager ||= createSessionManager(
-          binding,
-          this.app.vault.adapter.getBasePath(),
-          owner.managerOptions,
-        )
+        owner.manager =
+          owner.getManager?.() ||
+          owner.manager ||
+          createSessionManager(
+            binding,
+            this.app.vault.adapter.getBasePath(),
+            owner.managerOptions,
+          )
         const request = owner.requests?.get(this.leaf) || {}
         owner.requests?.delete(this.leaf)
         const detached =
@@ -63,7 +66,8 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
                   : 'Clean environment') +
                 ' · ' +
                 message.shell.executable +
-                ' · pane close detaches',
+                ' · pane close detaches · ' +
+                (owner.manager.persistent ? 'persistent' : 'foreground'),
             )
           }
           if (message.type === 'snapshot') {
