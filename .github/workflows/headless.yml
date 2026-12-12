@@ -1,0 +1,28 @@
+name: Headless acceptance
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@d698718aa798980d17dd749f03beae0b51183399 # v31
+      - name: Check formatting, types, protocol and synthetic PTYs
+        run: |
+          tools="$(nix-build --no-out-link nix/ci.nix)"
+          export PATH="$tools/bin:$PATH"
+          node --version
+          pnpm --version
+          pnpm install --frozen-lockfile
+          nixfmt --check devenv.nix nix/*.nix
+          pnpm check
+          pnpm bench

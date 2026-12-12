@@ -465,8 +465,11 @@ test('Open here binds the shell to a real vault folder and rejects an escaping l
   mkdirSync(join(s.fixture.vault, dir))
   c.send({ type: 'spawn', cols: 120, rows: 24, folder: dir, scrollback: 200 })
   await c.wait((m) => m.type === 'attached')
-  c.send({ type: 'input', text: 'printf \'\\nHERE:%s\\n\' "\$PWD"\r' })
-  await c.wait((m) => hasLine(m, 'HERE:' + join(s.fixture.vault, dir)))
+  // The retained bench nests this vault under a longer temporary path.
+  // Read a marker unique to the requested folder instead of matching a wrapped PWD.
+  writeFileSync(join(s.fixture.vault, dir, 'where'), 'HERE_OK\n')
+  c.send({ type: 'input', text: 'cat ./where\r' })
+  await c.wait((m) => hasLine(m, 'HERE_OK'))
   c.send({ type: 'detach' })
   await c.wait((m) => m.type === 'detached')
   symlinkSync('..', join(s.fixture.vault, 'outside'))
