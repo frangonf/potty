@@ -311,6 +311,15 @@ function mountTerminal(container, send, options = {}) {
     }
   }
   function resize() {
+    // ResizeObserver can fire after DOM removal and before React cleanup.
+    // An invisible view has no grid to report to the running PTY.
+    if (
+      !alive ||
+      area.isConnected === false ||
+      !area.clientWidth ||
+      !area.clientHeight
+    )
+      return
     const cols = Math.max(
       2,
       Math.min(240, Math.floor(area.clientWidth / cellWidth)),

@@ -265,6 +265,32 @@ test('changing the font applies live, remeasures cells, and resizes the session 
   assert.equal(h.calls.find((c) => c.op === 'text' && c.text === 'x').x, 40)
 })
 
+test('hidden and detached panels preserve the last real PTY dimensions', () => {
+  const h = canvasHarness()
+  const container = h.doc.createElement('container')
+  const screen = mountTerminal(container, (m) => h.sent.push(m))
+  const area = container.children[0].children[1]
+  screen.resize()
+  for (const [width, height] of [
+    [0, 92],
+    [100, 0],
+    [0, 0],
+    [100, 92],
+  ]) {
+    area.clientWidth = width
+    area.clientHeight = height
+    screen.resize()
+  }
+  area.clientWidth = 120
+  area.isConnected = false
+  screen.resize()
+  assert.deepEqual(h.sent, [{ type: 'resize', cols: 10, rows: 4 }])
+  area.isConnected = true
+  screen.resize()
+  assert.deepEqual(h.sent.at(-1), { type: 'resize', cols: 12, rows: 4 })
+  screen.dispose()
+})
+
 test('a grid measured before attach is retried once the session accepts sends', async () => {
   const h = canvasHarness()
   let attached = false
