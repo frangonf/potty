@@ -134,3 +134,16 @@ transport, and verify live state across guest Obsidian quit/restart. Until those
 exist and pass, this testbench must not be described as testing terminal UI,
 mode-aware keyboard input, paste, terminal replies, session persistence, or
 Obsidian compatibility.
+
+## Engine compatibility
+
+The [shared cases](../packages/sidecar/probes/engine-contract.mjs) exercise
+split UTF-8 bytes, cell width and styling, alternate screens, resize, OSC 8
+link text, hidden cursors and SGR mouse reporting. The mouse case checks the
+binding directly. The plugin does not yet send mouse events.
+
+The pinned native binding lacks the key, paste and reply hooks required by
+the input cases. Its API inventory makes an upgrade trigger a review. Register
+the input cases only for adapters with those hooks. They require application
+cursor mode transitions, refusal of unsafe paste, bracketed Unicode paste and
+single, ordered replies to split cursor queries without rendering a frame.
