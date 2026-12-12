@@ -43,6 +43,13 @@ export function sessions(provider) {
     const { sessionId: target, observe = false } = options
     if (typeof receive !== 'function') throw Error('Missing listener')
     if (options.argv !== undefined) wire.validateArgv(options.argv)
+    if (
+      options.capture !== undefined &&
+      (options.capture !== true ||
+        !options.argv ||
+        typeof provider.transcript !== 'function')
+    )
+      throw Error('Capture requires a supported task')
     if (options.name !== undefined)
       wire.validateRequest({ type: 'rename', name: options.name })
     if (
@@ -132,6 +139,16 @@ export function sessions(provider) {
     async list() {
       check()
       return provider.list()
+    },
+    async transcript(sessionId) {
+      check()
+      wire.validateRequest({ type: 'transcript', sessionId })
+      if (typeof provider.transcript !== 'function')
+        throw Error('Transcripts unavailable')
+      const result = await provider.transcript(sessionId)
+      check()
+      wire.validateTranscript(result)
+      return result
     },
     open,
     create: (receive, options = {}) => open(options, receive),

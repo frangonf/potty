@@ -38,9 +38,14 @@ by session ID. The response echoes the requested ID and returns either
 Empty text is valid. A signal takes precedence over exit code in readers.
 Never reconstruct a missing transcript by concatenating terminal frames.
 
-## Next integration
+## Browser reader
 
-The gateway and SDK follow in a separate change. Keep the existing origin
-and token checks, require explicit task support and fetch one job at a time.
-Readers should key results by project attachment and job ID. A reader may
-observe a running session without gaining permission to type or resize.
+Use an authenticated project gateway with the explicit `--allow-tasks`
+option. This grants both task execution and transcript access. The ordinary
+gateway refuses transcript requests. The existing gateway checks the host,
+origin and token before processing either operation. The reader calls
+`workspace.transcript(job.id)` on demand. The SDK validates the response
+and refuses unsupported providers. See the [SDK example](../../packages/session/README.md#read-a-project-job).
+
+Keep the project identity and job ID together. Session names can collide.
+Do not place private links, terminal output or input in the handoff URL.

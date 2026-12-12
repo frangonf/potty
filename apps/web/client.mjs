@@ -81,5 +81,14 @@ export function projectClient(token, request = fetch) {
     void pump().catch(fail)
     return { id, send, detach }
   }
-  return { open, list: async () => (await post('/list', {})).json() }
+  async function transcript(sessionId) {
+    const value = await (await post('/transcript', { sessionId })).json()
+    if (value.sessionId !== sessionId) throw Error('Unexpected transcript')
+    return value.transcript
+  }
+  return {
+    open,
+    transcript,
+    list: async () => (await post('/list', {})).json(),
+  }
 }

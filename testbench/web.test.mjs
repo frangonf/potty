@@ -212,7 +212,7 @@ test('trusted React origin is explicit, still needs the capability and cannot la
 })
 
 test('gateway launches separate PTY jobs only with explicit task support', async (t) => {
-  const { manager } = await setup(t, { tasks: true })
+  const { manager, post } = await setup(t, { tasks: true })
   const web = await serveWeb(manager, {
     root: '/demo',
     profile: { mode: 'clean' },
@@ -226,7 +226,8 @@ test('gateway launches separate PTY jobs only with explicit task support', async
   )
   const id = await api.start({
     name: 'One',
-    argv: ['/bin/sh', '-c', 'sleep 0.3;exit 8'],
+    argv: ['/bin/sh', '-c', 'sleep 0.3;echo captured_test;exit 8'],
+    capture: true,
   })
   await api.start({ name: 'Two' })
   for (let i = 0; i < 100 && !(await api.list()).history.length; i++)
@@ -234,6 +235,22 @@ test('gateway launches separate PTY jobs only with explicit task support', async
   const overview = await api.list()
   assert.equal(overview.history[0].id, id)
   assert.equal(overview.history[0].exitCode, 8)
+  assert.equal(overview.history[0].captured, true)
+  assert.doesNotMatch(JSON.stringify(overview), /captured_test/)
+  assert.equal((await post('/transcript', { sessionId: id })).status, 403)
+  assert.equal(
+    (await post('/open', { capture: true, argv: ['/bin/true'] })).status,
+    400,
+  )
+  const second = hostWorkspace(web.url, (url, opts) =>
+    fetch(url, { ...opts, headers: { ...opts.headers, origin } }),
+  )
+  assert.deepEqual(await second.transcript(id), {
+    text: 'captured_test\n',
+    truncated: false,
+  })
+  assert.equal(await second.transcript(crypto.randomUUID()), null)
+  await second.dispose()
   assert.equal(overview.sessions[0].name, 'Two')
   await api.dispose()
 })

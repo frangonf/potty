@@ -80,3 +80,17 @@ test('React library renders on a server without accessing the DOM or opening a P
   )
   assert.match(html, /height:380px/)
 })
+test('transcripts require a supporting provider and validated output', async () => {
+  const { provider } = fixture()
+  const api = sessions(provider)
+  await assert.rejects(api.start({ argv: ['/bin/true'], capture: true }))
+  await assert.rejects(api.transcript(id))
+  provider.transcript = async () => ({ text: '\x1b[2J', truncated: false })
+  await assert.rejects(api.transcript(id))
+  await assert.rejects(api.start({ capture: true }))
+  await assert.rejects(api.open({ sessionId: id, capture: true }, () => {}))
+  provider.transcript = async () => null
+  assert.equal(await api.transcript(id), null)
+  await api.dispose()
+  await assert.rejects(api.transcript(id))
+})
