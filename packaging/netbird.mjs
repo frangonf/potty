@@ -1,0 +1,121 @@
+// Optional, private WASM assets. Use upstream's pinned go.mod, replacements
+// and checksums without vendoring a fork or a prebuilt VPN binary.
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { repo } from './portable.mjs'
+
+const revision = '6dc02fd5dc4a5d092b94c35e94ccb9aeed4e17e6'
+const src = join(repo, 'packages/netbird')
+const dest = join(repo, 'dist/netbird-assets')
+const root = mkdtempSync(join(tmpdir(), 'potty-netbird-'))
+const run = (bin, ...args) =>
+  execFileSync(bin, args, {
+    cwd: root,
+    env: {
+      ...process.env,
+      GIT_TERMINAL_PROMPT: '0',
+      GOOS: 'js',
+      GOARCH: 'wasm',
+      GOWORK: 'off',
+      GOTOOLCHAIN: 'local',
+    },
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+  }).trim()
+function compile(out, provider) {
+  mkdirSync(out, { recursive: true })
+  cpSync(provider, join(root, 'peer.go'))
+  const binary = join(out, 'netbird.wasm')
+  run(
+    'go',
+    'build',
+    '-trimpath',
+    '-mod=readonly',
+    '-buildvcs=false',
+    '-ldflags=-s -w',
+    '-o',
+    binary,
+    'main.go',
+    'peer.go',
+  )
+  const digest = createHash('sha256')
+    .update(readFileSync(binary))
+    .digest('base64')
+  writeFileSync(
+    join(out, 'netbird.mjs'),
+    readFileSync(join(src, 'loader.mjs'), 'utf8').replace(
+      'NETBIRD_DIGEST',
+      digest,
+    ),
+  )
+  cpSync(
+    join(run('go', 'env', 'GOROOT'), 'lib/wasm/wasm_exec.js'),
+    join(out, 'wasm_exec.mjs'),
+  )
+}
+
+try {
+  const version = run('go', 'env', 'GOVERSION')
+  if (version !== 'go1.26.10') throw Error('Use Go 1.26.10 from devenv')
+  run('git', 'init', '-q')
+  run(
+    'git',
+    'fetch',
+    '--quiet',
+    '--depth=1',
+    'https://github.com/netbirdio/netbird.git',
+    revision,
+  )
+  run('git', 'checkout', '--quiet', '--detach', revision)
+  cpSync(join(src, 'main.go'), join(root, 'main.go'))
+  compile(dest, join(src, 'peer.go'))
+  cpSync(join(root, 'LICENSE'), join(dest, 'netbird-LICENSE'))
+  const deps = run(
+    'go',
+    'list',
+    '-mod=readonly',
+    '-deps',
+    '-f',
+    '{{if .Module}}{{.Module.String}}{{end}}',
+    'main.go',
+    'peer.go',
+  )
+  const modules = [...new Set(deps.split('\n'))].sort().join('\n')
+  const goRoot = run('go', 'env', 'GOROOT')
+  // Nix omits the top-level copy. Its bundled x/sys carries the same license.
+  const license = readFileSync(
+    join(goRoot, 'src/cmd/vendor/golang.org/x/sys/LICENSE'),
+  )
+  if (
+    createHash('sha256').update(license).digest('hex') !==
+    '911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad'
+  )
+    throw Error('Go license changed')
+  writeFileSync(join(dest, 'go-LICENSE'), license)
+  writeFileSync(
+    join(dest, 'netbird-modules.txt'),
+    [
+      'https://github.com/netbirdio/netbird/tree/' + revision,
+      'https://go.dev/LICENSE',
+      version,
+      modules,
+    ].join('\n') + '\n',
+  )
+  if (process.argv[2] === '--fixture')
+    compile(
+      join(repo, 'dist/netbird-fixture'),
+      join(repo, 'testbench/netbird-fixture.go'),
+    )
+} finally {
+  rmSync(root, { recursive: true, force: true })
+}

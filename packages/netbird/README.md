@@ -1,0 +1,60 @@
+# NetBird for the browser guest
+
+This optional private build adds a NetBird peer to the same worker as
+Unkernel and Ghostty. The static origin serves files only. The browser
+connects to NetBird management, signal and relays over secure WebSockets.
+No Potty gateway, host network agent or Wisp server is required.
+
+## Embed
+
+In the repo's devenv shell, run `pnpm build:sdk` and
+`pnpm build:netbird-assets`. Copy the contents of both
+`packages/session/dist/guest/` and `dist/netbird-assets/` to the same
+trusted, same-origin asset directory. Serve modules as JavaScript and
+WASM as `application/wasm`. Use HTTPS or loopback.
+
+```js
+import { createGuest } from '@potty/session/guest'
+
+export async function connect(setupKey, managementURL) {
+  return createGuest({
+    assets: '/potty/',
+    netbird: { setupKey, managementURL },
+  })
+}
+```
+
+Pass the returned workspace to the usual session API or React panel.
+Call `workspace.dispose()` to terminate the worker and all its sessions.
+Use a fresh one-off [ephemeral setup key](https://docs.netbird.io/manage/peers/register-machines-using-setup-keys)
+with a dedicated group and minimal policies. An omitted management URL
+selects NetBird Cloud. For self-hosting, pass the trusted HTTPS management
+origin explicitly. Keep credentials out of configuration files, URLs, logs,
+guest commands and storage. Any script on the page could read the key.
+Each guest has a new in-memory identity. Server-side cleanup depends on the
+key's ephemeral setting. A failed startup can still consume a one-off key.
+
+## Design and verification
+
+[Unkernel's Tailscale integration](https://github.com/pithings/unkernel#join-a-tailnet)
+routes IP packets. Here the [upstream Go client](https://github.com/netbirdio/netbird/tree/6dc02fd5dc4a5d092b94c35e94ccb9aeed4e17e6/client/embed)
+owns WireGuard and the userspace network stack. Potty adapts its sockets
+to Unkernel's NetBackend. Outbound TCP, UDP and ICMP echo are limited to
+RFC 1918 and 100.64.0.0/10, excluding the guest's 10.0.2.0/24.
+DNS matches fully qualified names in the peer map. Use private IPs for
+routed resources. Access requires existing NetBird policies and routes.
+All code in the guest shares the peer's access. No public DNS, internet
+fallback, exit nodes, IPv6 or inbound service publishing. A browser
+[relays its encrypted traffic](https://docs.netbird.io/manage/peers/browser-client/architecture).
+
+The build uses Git, the pinned Go toolchain and upstream checksums. The
+optional binary is about 57 MiB before compression. Keep the notices and
+module inventory. Review third-party redistribution terms before publication.
+
+Run `CHROME=/path/to/chromium pnpm bench:netbird` for the synthetic browser
+test. It intercepts the real client's first management dial. A separate
+test build replaces only peer startup and lookup with two in-memory
+wireguard-go network stacks. It exercises Linux DNS, HTTP, UDP and ping,
+without enrollment, encryption, live relays or any private network.
+The fixture is separate from the deployment assets. Live enrollment,
+peer reachability and routed LAN access remain operator acceptance checks.

@@ -7,6 +7,8 @@ export interface GuestOptions {
   network?:
     | { kind: 'direct'; endpoint: string }
     | { kind: 'gateway'; endpoint: string; token: string }
+  /** Requires the optional NetBird assets. Supply a one-off setup key at runtime. */
+  netbird?: { setupKey: string; managementURL?: string }
   internet?: { hosts: string[] }
   proxy?: { url: string; hosts: string[] }
 }

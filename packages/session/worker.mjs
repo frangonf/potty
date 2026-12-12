@@ -4,6 +4,7 @@ import {
   policyBackend,
   wispBackend,
 } from 'unkernel/web'
+import { joinNetbird } from './netbird.mjs'
 import { internetBackend } from './internet.mjs'
 import { startBridge } from './bridge.mjs'
 import { postResponses } from '../network/fetch.mjs'
@@ -72,6 +73,7 @@ async function boot({
   proxy,
   network,
   internet,
+  netbird,
   memoryMiB,
   tools,
 }) {
@@ -94,15 +96,21 @@ async function boot({
     installEffects,
     pasteText,
   })
-  const net = internet
-    ? policyBackend(internetBackend(internet.hosts), networkPolicy(internet), {
-        connectByName: true,
-      })
-    : proxy
-      ? policyBackend(wispBackend(proxy.url), networkPolicy(proxy), {
-          connectByName: true,
-        })
-      : undefined
+  const net = netbird
+    ? await joinNetbird(assets, netbird)
+    : internet
+      ? policyBackend(
+          internetBackend(internet.hosts),
+          networkPolicy(internet),
+          {
+            connectByName: true,
+          },
+        )
+      : proxy
+        ? policyBackend(wispBackend(proxy.url), networkPolicy(proxy), {
+            connectByName: true,
+          })
+        : undefined
   const vm = await createKernel({
     kernel: new URL('unkernel.wasm', assets).href,
     // Already inside Potty’s worker. A policy callback cannot cross a second worker boundary.

@@ -58,10 +58,13 @@ export async function createGuest(options) {
   }
   const timer = setTimeout(
     () => stop(Error('Guest startup timed out')),
-    config.tools.length ? 180000 : 60000,
+    config.tools.length || config.netbird ? 180000 : 60000,
   )
   try {
-    await rpc('boot', 0, config)
+    const boot = rpc('boot', 0, config)
+    // postMessage has cloned the enrollment into the disposable worker.
+    config.netbird = undefined
+    await boot
   } catch (e) {
     stop(e)
     throw e

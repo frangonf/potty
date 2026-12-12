@@ -12,6 +12,7 @@ in
     tools.node
     tools.pnpm
     pkgs.git
+    pkgs.go_1_26
     # Verify official runtime archives during the manual packaging experiment.
     pkgs.gnupg
     pkgs.nixfmt
