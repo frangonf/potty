@@ -4,7 +4,6 @@ import { basename } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { once } from 'node:events'
 import wire from '../../packages/protocol/wire.cjs'
-import { createOutput } from '../../packages/sidecar/output.mjs'
 
 const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8')
 function assets() {
@@ -123,55 +122,73 @@ export async function serveWeb(manager, { root, profile }) {
             return json(400)
           if (streams.size >= 6) return json(429)
           const id = randomUUID()
-          const output = createOutput(res)
-          let session, ready, latest, ended
-          function receive(m) {
-            if (m.type === 'ready') {
-              ready = m
+          // WebKit can buffer the tail of a streaming response indefinitely.
+          // Keep one current screen per channel and complete each pending read.
+          let session, ready, waiting, expiry, heartbeat
+          const pending = new Map()
+          function receive(event) {
+            if (event.type === 'ready') {
+              ready = event
               return
             }
-            if (m.type === 'closed') {
-              if (session && !ended) res.end()
-              return
+            if (event.type === 'detached') return
+            if (event.type === 'closed') {
+              if (pending.has('exit') || pending.has('error')) return
+              event = { type: 'error', message: 'Session closed' }
             }
-            if (m.type === 'detached') return
-            if (!session) {
-              if (m.type === 'snapshot') latest = m
-              else ended = m
-              return
-            }
-            if (m.type === 'snapshot') output.snapshot(m)
-            else if (m.type === 'error' || m.type === 'exit') {
-              ended = m
-              void output.finish(m).then(() => res.end())
-            } else output.send(m)
+            pending.set(event.type, event)
+            flush()
           }
-          res.once('close', () => {
-            streams.delete(id)
-            void session?.detach()
-          })
+          function flush() {
+            if (!waiting) return
+            const respond = waiting
+            waiting = null
+            clearTimeout(heartbeat)
+            const batch = [...pending.values()]
+            pending.clear()
+            respond(200, batch)
+            if (batch.some((m) => m.type === 'error' || m.type === 'exit'))
+              void detach()
+            else expire()
+          }
+          function expire() {
+            clearTimeout(expiry)
+            expiry = setTimeout(() => void detach(), 30000)
+            expiry.unref()
+          }
+          async function detach() {
+            if (!streams.delete(id)) return
+            clearTimeout(expiry)
+            clearTimeout(heartbeat)
+            waiting?.(200, [])
+            waiting = null
+            await session?.detach()
+          }
+          function next(res, respond) {
+            if (waiting) return respond(409)
+            clearTimeout(expiry)
+            waiting = respond
+            res.once('close', () => {
+              if (!res.writableFinished && waiting === respond) void detach()
+            })
+            if (pending.size) flush()
+            else heartbeat = setTimeout(flush, 10000)
+          }
           session = await manager.open(receive, data.sessionId, profile, {
             observe: data.observe,
           })
           if (res.destroyed) return void session.detach()
-          streams.set(id, { session, observe: data.observe, res })
-          res.writeHead(200, {
-            'Content-Type': 'application/x-ndjson',
-            'X-Potty-Channel': id,
-          })
-          output.send(ready)
-          if (latest) receive(latest)
-          if (ended) receive(ended)
-          return
+          streams.set(id, { session, observe: data.observe, detach, next })
+          expire()
+          return json(200, { id, ready })
         }
-        if (req.url === '/send' || req.url === '/detach') {
+        if (['/send', '/detach', '/next'].includes(req.url)) {
           validate(data, req.url === '/send' ? ['id', 'events'] : ['id'])
           const channel = streams.get(data.id)
           if (!channel) return json(404)
+          if (req.url === '/next') return channel.next(res, json)
           if (req.url === '/detach') {
-            streams.delete(data.id)
-            await channel.session.detach()
-            channel.res.end()
+            await channel.detach()
             return json(200)
           }
           if (channel.observe) return json(403)
@@ -204,9 +221,7 @@ export async function serveWeb(manager, { root, profile }) {
     async close() {
       const done = new Promise((resolve) => server.close(resolve))
       server.closeAllConnections()
-      await Promise.all(
-        [...streams.values()].map(({ session }) => session.detach()),
-      )
+      await Promise.all([...streams.values()].map(({ detach }) => detach()))
       await done
     },
   }

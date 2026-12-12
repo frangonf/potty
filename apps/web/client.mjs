@@ -21,22 +21,15 @@ export function projectClient(token, request = fetch) {
   }
   async function open(options, receive) {
     const response = await post('/open', options)
-    const id = response.headers.get('x-potty-channel')
-    const reader = response.body.getReader(),
-      decoder = new TextDecoder()
+    const { id, ready } = await response.json()
     let closed = false,
-      pending = '',
       queue = [],
       bytes = 0,
       sending = false
     async function detach() {
       if (closed) return
       closed = true
-      try {
-        await post('/detach', { id })
-      } finally {
-        await reader.cancel()
-      }
+      await post('/detach', { id })
     }
     function fail(error) {
       if (closed) return
@@ -72,23 +65,17 @@ export function projectClient(token, request = fetch) {
       return true
     }
     async function pump() {
+      receive(ready)
       while (!closed) {
-        const { value, done } = await reader.read()
+        const events = await (await post('/next', { id })).json()
         if (closed) return
-        if (done) throw new Error('Terminal connection closed')
-        pending += decoder.decode(value, { stream: true })
-        let i
-        while ((i = pending.indexOf('\n')) >= 0) {
-          const event = JSON.parse(pending.slice(0, i))
-          pending = pending.slice(i + 1)
+        for (const event of events) {
           receive(event)
           if (event.type === 'exit' || event.type === 'error') {
             closed = true
-            await reader.cancel()
             return
           }
         }
-        if (pending.length > 9 * 1024 * 1024) throw new Error('Frame too large')
       }
     }
     void pump().catch(fail)

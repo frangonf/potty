@@ -6,6 +6,8 @@
   "license": "UNLICENSED",
   "description": "A terminal workspace for an Obsidian client and a Node sidecar.",
   "scripts": {
+    "bench:desktop": "sh testbench/desktop-smoke.sh",
+    "build:desktop": "sh apps/desktop/build.sh",
     "potty": "node apps/cli/potty.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
