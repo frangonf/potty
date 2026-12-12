@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { displayCases, inputCases } from './engine-contract.mjs'
-import { loadWasm, verifyModule } from './wasm.mjs'
+import { loadWasm, verifyModule } from '../vt.mjs'
 
 const { createTerminal, version } = await loadWasm(process.env.POTTY_VT_WASM)
 displayCases('WASM ' + version, createTerminal)
@@ -34,4 +34,22 @@ test('reply bursts fail explicitly at the byte cap outside the WASM callback', (
     () => term.feed(Buffer.from('\x1b[6n'.repeat(12000))),
     /reply limit/,
   )
+})
+
+test('semantic keys, focus and scroll use the live terminal modes', (t) => {
+  const term = createTerminal({ cols: 30, rows: 4, scrollbackLimit: 100 })
+  t.after(() => term.dispose())
+  assert.equal(term.encodeKey('KeyC', 2).toString(), '\x03')
+  assert.equal(term.encodeKey('Enter').toString(), '\r')
+  assert.equal(term.encodeKey('F5').toString(), '\x1b[15~')
+  assert.equal(term.encodeKey('Tab', 1).toString(), '\x1b[Z')
+  assert.equal(term.focus(true), '')
+  term.feed(Buffer.from('\x1b[?1004h\x1b[?1000hfirst\r\n2\r\n3\r\n4\r\nlast'))
+  assert.equal(term.focus(true), '\x1b[I')
+  assert.equal(term.focus(false), '\x1b[O')
+  assert.equal(term.snapshot().mouseTracking, true)
+  term.scroll(-2)
+  assert.equal(term.snapshot().visibleLines[0].text, 'first')
+  term.bottom()
+  assert.equal(term.snapshot().visibleLines[3].text, 'last')
 })

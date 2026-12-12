@@ -1,6 +1,7 @@
 // Source files of the Obsidian plugin and their place inside the plugin folder.
 // The test-vault preparer and the release packager both use this list.
 export const PLUGIN_FILES = [
+  ['packages/sidecar/vt.mjs', 'bundle/sidecar/vt.mjs'],
   ['packages/sidecar/session.mjs', 'bundle/sidecar/session.mjs'],
   ['packages/sidecar/worker.mjs', 'bundle/sidecar/worker.mjs'],
   ['packages/sidecar/shell.mjs', 'bundle/sidecar/shell.mjs'],

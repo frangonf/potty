@@ -26,7 +26,7 @@ async function prepare(engine) {
   const { createTerminal } =
     engine === 'native'
       ? await import('@coder/libghostty-vt-node')
-      : await (await import('./wasm.mjs')).loadWasm(process.env.POTTY_VT_WASM)
+      : await (await import('../vt.mjs')).loadWasm(process.env.POTTY_VT_WASM)
   const term = createTerminal({ cols: 100, rows: 30, scrollbackLimit: 0 })
   const chunk = Buffer.from(
     ('\x1b[1;32mPotty café 界\x1b[0m ' + 'x'.repeat(65) + '\r\n').repeat(512),

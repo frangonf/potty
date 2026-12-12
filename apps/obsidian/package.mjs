@@ -26,6 +26,7 @@ const REQUIRED = [
   'runtime/node',
   'runtime/LICENSE',
   'node_modules/@lydell/node-pty',
+  'node_modules/@gkoreli/ghostty-vt-js',
   'node_modules/@coder/libghostty-vt-node',
 ]
 
@@ -58,7 +59,11 @@ function regularFiles(root, path = root) {
   return [relative(root, path)]
 }
 
-export function packageObsidian(bundle, output, { version = '0.0.0' } = {}) {
+export function packageObsidian(
+  bundle,
+  output,
+  { version = '0.0.0', wasm } = {},
+) {
   if (typeof output !== 'string' || !isAbsolute(output))
     throw new Error('Output must be an absolute path')
   const source = realpathSync(bundle)
@@ -88,6 +93,13 @@ export function packageObsidian(bundle, output, { version = '0.0.0' } = {}) {
     }
   }
 
+  const bytes = wasm && readFileSync(wasm)
+  if (
+    bytes &&
+    createHash('sha256').update(bytes).digest('hex') !==
+      '88a0576be140e0e2202b8308973f72dc4a218a0802f3223593fadcb816a2101b'
+  )
+    throw new Error('Unexpected WASM checksum')
   mkdirSync(target, { mode: 0o755 })
   const plugin = join(target, 'potty')
   mkdirSync(join(plugin, 'bundle'), { recursive: true, mode: 0o755 })
@@ -96,6 +108,10 @@ export function packageObsidian(bundle, output, { version = '0.0.0' } = {}) {
       recursive: true,
       verbatimSymlinks: true,
     })
+  if (bytes) {
+    mkdirSync(join(plugin, 'bundle/sidecar'))
+    writeFileSync(join(plugin, 'bundle/sidecar/ghostty-vt.wasm'), bytes)
+  }
   // A link can resolve in the source through a directory that is not copied.
   try {
     inspect(join(plugin, 'bundle'))
@@ -187,7 +203,10 @@ if (
       JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')).version
     console.log(
       JSON.stringify(
-        packageObsidian(process.argv[2], process.argv[3], { version }),
+        packageObsidian(process.argv[2], process.argv[3], {
+          version,
+          wasm: process.env.POTTY_VT_WASM,
+        }),
         null,
         2,
       ),

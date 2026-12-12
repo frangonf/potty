@@ -1,5 +1,4 @@
-// Probe only. The wrapper has no public low-level effects/paste exports.
-// Keep the two internal imports isolated from the packaged plugin.
+// The pinned wrapper has two private imports. Re-run the contract suite on every upgrade.
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import {
@@ -82,6 +81,7 @@ function snapshot(term) {
     cursorRow: cursor.y,
     cursorCol: cursor.x,
     cursorVisible: cursor.visible,
+    mouseTracking: term.hasMouseTracking(),
     isAltScreen: term.isAlternateScreen(),
     visibleLines,
     cells,
@@ -130,27 +130,43 @@ function adapter(engine, { cols, rows, scrollbackLimit }) {
       used = 0
       return result
     },
-    encodeKey(name) {
-      if (name !== 'ArrowUp') throw new Error('Unsupported key in probe')
+    scroll(delta) {
+      if (!term.isAlternateScreen()) term.scrollViewportDelta(delta)
+    },
+    bottom() {
+      term.scrollViewportBottom()
+    },
+    focus(focused) {
+      return term.focusReport(focused)
+    },
+    encodeKey(code, mods = 0, text = '', action = 'press') {
+      const name = code
+        .replace(/^Key([A-Z])$/, '$1')
+        .replace(/([a-z])([A-Z]|[0-9])/g, '$1_$2')
+        .toUpperCase()
+      if (!Object.hasOwn(Key, name)) throw new Error('Unsupported key')
       return Buffer.from(
         key.encodeFor(term, {
-          key: Key.ARROW_UP,
-          action: KeyAction.PRESS,
-          mods: 0,
+          key: Key[name],
+          action: KeyAction[action.toUpperCase()],
+          mods,
+          utf8: text,
+          unshiftedCodepoint: code.startsWith('Key')
+            ? code.slice(3).toLowerCase().codePointAt(0)
+            : undefined,
         }),
       )
     },
-    encodeMouse({ action, button, x, y }, { geometry }) {
-      if (button !== 'left' || !['press', 'release'].includes(action))
-        throw new Error('Unsupported mouse event in probe')
+    encodeMouse({ action, button, x, y, mods = 0 }, { geometry }) {
       mouse.syncFromTerminal(term.handle)
       mouse.setSize(geometry)
-      // GhosttyMouseAction press/release, GhosttyMouseButton left.
       return Buffer.from(
         mouse.encode({
-          action: action === 'press' ? 0 : 1,
-          button: 1,
-          mods: 0,
+          action: { press: 0, release: 1, motion: 2 }[action],
+          button: { none: 0, left: 1, right: 2, middle: 3, up: 4, down: 5 }[
+            button
+          ],
+          mods,
           x,
           y,
         }) ?? [],

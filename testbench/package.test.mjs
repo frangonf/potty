@@ -30,6 +30,7 @@ function bundle(t) {
     'probes',
     'node_modules/.pnpm/pty/node_modules/@lydell/node-pty',
     'node_modules/@lydell',
+    'node_modules/@gkoreli/ghostty-vt-js',
     'node_modules/@coder/libghostty-vt-node',
   ])
     mkdirSync(join(source, dir), { recursive: true })
@@ -208,7 +209,7 @@ test('preflight rejects unusable runtimes, licenses and package roots before cre
       },
     ],
     [
-      'node_modules/@coder/libghostty-vt-node',
+      'node_modules/@gkoreli/ghostty-vt-js',
       (file) => {
         rmSync(file, { recursive: true })
         writeFileSync(file, 'invalid')

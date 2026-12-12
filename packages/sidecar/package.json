@@ -13,9 +13,7 @@
   "dependencies": {
     "@coder/libghostty-vt-node": "0.1.0-beta.7",
     "@lydell/node-pty": "1.2.0-beta.18",
-    "@potty/protocol": "workspace:*"
-  },
-  "devDependencies": {
+    "@potty/protocol": "workspace:*",
     "@gkoreli/ghostty-vt-js": "1.8.1"
   }
 }

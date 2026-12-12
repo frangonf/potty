@@ -67,7 +67,7 @@ console.log(output)
 async function sessions(engine) {
   const args =
     engine === 'native'
-      ? undefined
+      ? [join(probes, 'native-session.mjs')]
       : [join(probes, 'wasm-session.mjs'), ...(wasm ? [wasm] : [])]
   const manager = await startManager(vault, runId, {}, args)
   const sockets = []

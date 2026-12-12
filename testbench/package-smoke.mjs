@@ -22,7 +22,9 @@ if (process.argv.length !== 3 || !isAbsolute(bundle))
   throw new Error('Usage: pnpm bench:package /absolute/trusted-bundle')
 const root = realpathSync(mkdtempSync('/tmp/potty-'))
 try {
-  const { plugin, checksums } = packageObsidian(bundle, join(root, 'build'))
+  const { plugin, checksums } = packageObsidian(bundle, join(root, 'build'), {
+    wasm: process.env.POTTY_VT_WASM,
+  })
   const { vault, directory, runId } = createFixture(root)
   const dir = '.obsidian/plugins/potty'
   const dest = join(vault, dir)
@@ -44,7 +46,7 @@ try {
   }
   assert.equal(
     existsSync(join(dest, 'bundle/node_modules/@gkoreli/ghostty-vt-js')),
-    false,
+    true,
   )
   process.env.XDG_STATE_HOME = join(directory, 'state')
   await exercise(vault, dir, directory)
