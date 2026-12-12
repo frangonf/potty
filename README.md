@@ -14,6 +14,10 @@ multiple devices.
 For a static Linux terminal on your private network, build the
 [NetBird workspace](docs/netbird.md) with `pnpm build:netbird`. The tab
 runs the peer. Your existing NetBird services handle connectivity.
+Embed [the browser socket client](packages/netbird/README.md) independently
+or [add networking to an Unkernel guest](packages/unkernel-netbird/README.md).
+The [architecture notes](docs/netbird-architecture.md) compare the socket
+adapter with Unkernel's packet tunnel.
 
 For browser coding agents, use the [host gateway](docs/react-workspace.md#use-the-host-connection-for-codex)
 to send model requests through the machine running Potty. The

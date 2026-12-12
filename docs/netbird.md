@@ -12,12 +12,14 @@ Trusted HTTPS origin ── static files ──► browser tab
                                         │
                            React workspace and sessions
                                         │
-                                  dedicated worker
-                           ┌────────────┴────────────┐
-                           │ Ghostty + Unkernel Linux │
-                           │      TCP / UDP / ping    │
-                           │     NetBird Go WASM      │
-                           └────────────┬────────────┘
+                             guest worker (session SDK)
+                             Ghostty + Unkernel Linux
+                                        │ NetBackend
+                               @potty/unkernel-netbird
+                                        │ browser socket API
+                                 @potty/netbird
+                                        │ worker messages
+                              NetBird Go WASM worker
                                         │ secure WebSockets
                        ┌────────────────┴─────────────────┐
                NetBird management + signal          NetBird relay
@@ -27,6 +29,9 @@ Trusted HTTPS origin ── static files ──► browser tab
                                                           │
                                             routed LAN or internet exit
 ```
+
+See the [integration decision](netbird-architecture.md) for the packet
+experiment and the boundary between the two libraries.
 
 ## Build and preview
 
