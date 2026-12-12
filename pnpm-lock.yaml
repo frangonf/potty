@@ -66,6 +66,8 @@ importers:
         specifier: workspace:*
         version: link:../protocol
 
+  packages/network: {}
+
   packages/protocol: {}
 
   packages/react:
