@@ -16,7 +16,8 @@ const help =
   '  potty replay FILE [--html FILE]      Replay locally or export an offline viewer\n' +
   '  potty history                Show opt-in session metadata\n' +
   '  potty serve                  Foreground manager, optional --journal\n' +
-  '  potty run --name TASK -- CMD [ARGS]  Launch a background job\n' +
+  '  potty run [--capture] --name TASK -- CMD [ARGS]  Launch a background job\n' +
+  '  potty result ID --json      Read one retained task transcript\n' +
   '  potty jobs [--json]          Running jobs and latest outcomes\n' +
   '  potty wait NAME|ID           Wait for a job and return its exit code\n' +
   '  potty ssh [user@]host        Start interactive OpenSSH\n' +
@@ -71,6 +72,7 @@ async function main() {
       output: { type: 'string' },
       html: { type: 'string' },
       journal: { type: 'boolean' },
+      capture: { type: 'boolean' },
       clean: { type: 'boolean' },
       json: { type: 'boolean' },
       yes: { type: 'boolean' },
@@ -91,6 +93,7 @@ async function main() {
       'shell',
       'run',
       'jobs',
+      'result',
       'record',
       'replay',
       'history',
@@ -114,12 +117,24 @@ async function main() {
   }
   if (
     args.length > 2 ||
-    ['attach', 'watch', 'kill', 'ssh', 'wait', 'record', 'replay'].includes(
-      cmd,
-    ) !==
+    [
+      'attach',
+      'watch',
+      'kill',
+      'ssh',
+      'wait',
+      'record',
+      'replay',
+      'result',
+    ].includes(cmd) !==
       (target !== undefined)
   )
     throw new Error('Unexpected or missing argument. Run potty --help.')
+  if (cmd === 'result') {
+    if (!v.json || v.obsidian)
+      throw Error('Use result ID --json on a standalone project')
+    wire.validateRequest({ type: 'transcript', sessionId: target })
+  }
   let webOptions
   if (
     v.port !== undefined ||
@@ -139,6 +154,7 @@ async function main() {
     const { validateGateway } = await import('../web/server.mjs')
     validateGateway(webOptions)
   }
+  if (v.capture && cmd !== 'run') throw Error('--capture requires run')
   if (v.journal && cmd !== 'serve') throw new Error('--journal requires serve')
   if ((cmd === 'record') !== !!v.output)
     throw new Error('Use record NAME --output FILE')
@@ -221,6 +237,12 @@ async function main() {
   try {
     const info = await manager.overview()
     const sessions = info.sessions
+    if (cmd === 'result') {
+      if (!info.history.some((job) => job.id === target))
+        throw Error('No retained job with that ID')
+      const transcript = await manager.transcript(target)
+      return console.log(JSON.stringify({ id: target, transcript }))
+    }
     if (cmd === 'jobs') {
       const items = jobs(info)
       if (v.json) return console.log(JSON.stringify(items))
@@ -308,6 +330,7 @@ async function main() {
     if (cmd === 'new' || cmd === 'run') {
       const s = await manager.open(() => {}, undefined, profile, {
         argv,
+        capture: v.capture,
         name: v.name || (argv ? basename(argv[0]).slice(0, 64) : undefined),
       })
       await s.detach()

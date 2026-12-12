@@ -105,6 +105,7 @@ test('independent CLI processes create, discover, attach in a PTY and stop a for
   assert.equal(JSON.parse(call('list', '--json').stdout)[0].attached, false)
   const job = call(
     'run',
+    '--capture',
     '--name',
     'check',
     '--',
@@ -123,6 +124,20 @@ test('independent CLI processes create, discover, attach in a PTY and stop a for
   assert.equal(history.status, 0, history.stderr)
   assert.ok(!history.stdout.includes('a b;test'))
   assert.equal(JSON.parse(history.stdout).find((j) => j.id === id).exitCode, 9)
+  assert.equal(
+    JSON.parse(history.stdout).find((j) => j.id === id).captured,
+    true,
+  )
+  const captured = call('result', id, '--json')
+  assert.equal(captured.status, 0, captured.stderr)
+  assert.deepEqual(JSON.parse(captured.stdout), {
+    id,
+    transcript: { text: '', truncated: false },
+  })
+  assert.notEqual(call('result', id).status, 0)
+  assert.notEqual(call('result', 'check', '--json').status, 0)
+  assert.notEqual(call('result', crypto.randomUUID(), '--json').status, 0)
+  assert.notEqual(call('new', '--capture').status, 0)
   assert.notEqual(call('ssh', '-oProxyCommand=test').status, 0)
   assert.equal(call('stop', '--yes').status, 0)
   assert.equal((await done)[0], 0)

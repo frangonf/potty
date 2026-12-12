@@ -162,12 +162,22 @@ export async function serveWeb(
             mode: profile.mode,
           })
         }
+        if (req.url === '/transcript') {
+          if (!allowTasks) return json(403)
+          validate(data, ['sessionId'])
+          wire.validateRequest({
+            type: 'transcript',
+            sessionId: data.sessionId,
+          })
+          const transcript = await manager.transcript(data.sessionId)
+          return json(200, { sessionId: data.sessionId, transcript })
+        }
         if (req.url === '/open') {
           validate(data, [
             'sessionId',
             'observe',
             'name',
-            ...(allowTasks ? ['argv'] : []),
+            ...(allowTasks ? ['argv', 'capture'] : []),
           ])
           if (
             data.sessionId !== undefined &&
@@ -175,6 +185,11 @@ export async function serveWeb(
           )
             return json(400)
           if (data.argv !== undefined) wire.validateArgv(data.argv)
+          if (
+            data.capture !== undefined &&
+            (data.capture !== true || !data.argv)
+          )
+            return json(400)
           if (data.name !== undefined)
             wire.validateRequest({ type: 'rename', name: data.name })
           if (data.sessionId !== undefined)
@@ -241,6 +256,7 @@ export async function serveWeb(
           session = await manager.open(receive, data.sessionId, profile, {
             observe: data.observe,
             argv: data.argv,
+            capture: data.capture,
             name: data.name,
           })
           if (res.destroyed) return void session.detach()

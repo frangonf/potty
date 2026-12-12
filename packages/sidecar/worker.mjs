@@ -2,6 +2,7 @@
 import { createRequire } from 'node:module'
 import { createShellLaunch } from './shell.mjs'
 import context from './context.cjs'
+import { TaskTranscript } from './transcript.mjs'
 import wire from '../protocol/wire.cjs'
 const { validateContext, validateEnvironment } = context
 const { spawn } = createRequire(import.meta.url)('@lydell/node-pty')
@@ -120,9 +121,12 @@ export function runSession(createTerminal) {
         env: shell.env,
       })
       clearTimeout(handshakeTimer)
+      const transcript =
+        m.argv && m.capture === true ? new TaskTranscript() : null
       pty.onData((bytes) => {
         if (terminal && !stopped) {
           try {
+            transcript?.push(bytes)
             terminal.feed(bytes)
             reply()
             schedule()
@@ -137,8 +141,14 @@ export function runSession(createTerminal) {
         // writable preserves order through end(), even before a drain event.
         blocked = false
         flush()
+        const captured = stopped ? null : transcript?.finish()
         stopped = true
-        send({ type: 'exit', exitCode: event.exitCode, signal: event.signal })
+        send({
+          type: 'exit',
+          exitCode: event.exitCode,
+          signal: event.signal,
+          transcript: captured,
+        })
         finish(process.exitCode || 0)
       })
       send({

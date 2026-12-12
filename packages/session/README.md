@@ -106,3 +106,30 @@ For a running standard Obsidian plugin use `potty web --obsidian --project
 the browser and select it again in Obsidian to take control. Closing the
 pane releases control. A standalone project and a vault have separate
 session lists. Browser-only guests remain in the owning tab.
+
+## Read a project job
+
+For a project gateway explicitly started with `--allow-tasks`, call
+`hostWorkspace(link)` with its private loopback link. The task option grants
+both execution and access to retained text, which can include sensitive data.
+Keep the link in memory. Running a job is an explicit user action.
+
+```js
+const workspace = hostWorkspace(link)
+const id = await workspace.start({
+  name: 'Check',
+  argv: ['/bin/echo', 'done'],
+  capture: true,
+})
+// Later, also from a fresh authorized client of this project
+const job = (await workspace.list()).history?.find((row) => row.id === id)
+if (job?.captured) {
+  const result = await workspace.transcript(id)
+  if (result !== null) showText(result.text, result.truncated)
+}
+```
+
+Check the job summary for its exit code and signal. A missing transcript
+does not indicate success or failure. Eviction can occur between listing
+and reading. The browser guest does not offer project transcript capture.
+See [retention and limitations](../../docs/specs/job-transcripts.md).

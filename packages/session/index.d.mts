@@ -16,6 +16,7 @@ export type Overview = {
     id: string
     name: string
     started: number
+    captured?: true
     ended: number
     exitCode: number
     signal?: number
@@ -49,17 +50,20 @@ export type Channel = {
   detach(): Promise<void>
 }
 export type Attachment = Channel & { sessionId: string; readOnly: boolean }
-export type LaunchOptions = { name?: string; argv?: string[] }
+export type Transcript = { text: string; truncated: boolean }
+export type LaunchOptions = { name?: string; argv?: string[]; capture?: true }
 export type OpenOptions = LaunchOptions & {
   sessionId?: string
   observe?: boolean
 }
 export interface Provider {
   list(): Promise<Overview>
+  transcript?(sessionId: string): Promise<Transcript | null>
   open(options: OpenOptions, receive: Listener): Promise<Channel>
   dispose?(): void | Promise<void>
 }
 export interface Workspace extends Provider {
+  transcript(sessionId: string): Promise<Transcript | null>
   open(options: OpenOptions, receive: Listener): Promise<Attachment>
   create(receive: Listener, options?: LaunchOptions): Promise<Attachment>
   start(options?: LaunchOptions): Promise<string>
