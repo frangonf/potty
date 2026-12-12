@@ -114,6 +114,8 @@ export async function startManager(
     const profile = m.profile || { mode: guarded ? 'clean' : 'user' }
     if (guarded && profile.mode !== 'clean')
       throw new Error('User shell is disabled in the guarded diagnostic')
+    if (configuration.cleanOnly && profile.mode !== 'clean')
+      throw new Error('Only clean shells allowed')
     context.shellFolder(vault, m.folder)
     const id = randomUUID()
     const child = spawn(process.execPath, workerArgs, {
@@ -382,6 +384,7 @@ export async function startManager(
           runId,
           pid: process.pid,
           persistent,
+          cleanOnly: configuration.cleanOnly === true,
         }),
         { flag: 'wx', mode: 0o600 },
       )
