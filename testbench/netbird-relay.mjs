@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 
 const root = join(repo, 'dist/netbird-lab')
 for (const scenario of [
+  'subnet',
   'device',
   'identity',
   'rejected',
@@ -85,6 +86,11 @@ async function check(scenario) {
       window.target = new Worker('/target.mjs', { type: 'module' })
     })
     await page.getByLabel('Management URL').fill(origin)
+    if (scenario === 'subnet') {
+      await page.getByText('Private DNS', { exact: true }).click()
+      await page.getByLabel('Domain suffix').fill('office.test')
+      await page.getByLabel('Private resolver').fill('10.44.0.53')
+    }
     const pass = 'synthetic local lab phrase'
     if (scenario === 'identity') {
       await page.getByLabel('Peer identity').selectOption('save')
@@ -133,6 +139,17 @@ async function check(scenario) {
       .waitFor()
     await see(scenario === 'empty' ? '0 peers visible' : '1 peer visible')
     if (scenario !== 'empty') await see('1 connected')
+    if (scenario === 'subnet') {
+      await see('10.44.0.0/24')
+      await input('busybox wget -T 10 -q -O - http://git.office.test:8080/')
+      await term
+        .filter({ hasText: 'netbird-relay-ok' })
+        .waitFor({ state: 'attached', timeout: 15000 })
+      console.log(
+        'NetBird split DNS and private subnet HTTP passed without an exit',
+      )
+      return
+    }
     if (scenario === 'device') {
       assert.equal(await page.getByText('TEST-JOIN').count(), 0)
       console.log('NetBird device code and token exchange passed')
@@ -167,7 +184,20 @@ async function check(scenario) {
           .filter({ hasText: '100% packet loss' })
           .waitFor({ state: 'attached' })
         await see('No active exit route')
-        console.log('An offered route without Auto Apply stays inactive')
+        const routes = panel.getByLabel('Exit route')
+        await routes.selectOption('test-exit')
+        await see('Exit via 100.99.0.2')
+        await input('ping -c 2 -W 2 203.0.113.42')
+        await term
+          .filter({ hasText: 'bytes from 203.0.113.42' })
+          .waitFor({ state: 'attached', timeout: 12000 })
+        await routes.selectOption('')
+        await see('Waiting for exit node')
+        await input('ping -c 1 -W 1 203.0.113.42')
+        await see('No route')
+        console.log(
+          'An offered exit stayed inactive until selected and blocked public traffic again after deselection',
+        )
         return
       }
       await see('Exit via 100.99.0.2')

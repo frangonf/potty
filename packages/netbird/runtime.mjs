@@ -32,7 +32,11 @@ async function handle(method, args) {
     if (method === 'close') sockets.delete(key)
     return socket[method](bytes)
   }
-  if (['lookup', 'resolve', 'ping', 'status', 'stop'].includes(method))
+  if (
+    ['lookup', 'resolve', 'ping', 'status', 'stop', 'selectExit'].includes(
+      method,
+    )
+  )
     return peer[method](...args)
   throw Error('Unknown operation')
 }

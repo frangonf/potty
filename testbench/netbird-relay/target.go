@@ -35,11 +35,16 @@ func serveDNS(c *embed.Client) {
 				return
 			}
 			var question, answer dns.Msg
-			if question.Unpack(buf[:n]) != nil || len(question.Question) != 1 || question.Question[0].Name != "www.example.com." {
+			if question.Unpack(buf[:n]) != nil || len(question.Question) != 1 {
 				continue
 			}
 			answer.SetReply(&question)
-			record, err := dns.NewRR("www.example.com. 30 IN A 203.0.113.42")
+			name := question.Question[0].Name
+			address := map[string]string{"www.example.com.": "203.0.113.42", "git.office.test.": "10.44.0.53"}[name]
+			if address == "" {
+				continue
+			}
+			record, err := dns.NewRR(name + " 30 IN A " + address)
 			if err != nil {
 				panic(err)
 			}

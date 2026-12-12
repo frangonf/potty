@@ -116,7 +116,9 @@ function Dashboard({
               </button>
             ))}
           </nav>
-          {privateNetwork && <NetbirdStatus status={netbirdStatus} />}
+          {privateNetwork && (
+            <NetbirdStatus status={netbirdStatus} workspace={workspace} />
+          )}
           {!!history.length && (
             <div id="recent">
               <div className="label">Recent tasks</div>

@@ -181,6 +181,7 @@ async function handle({ method, key, payload }) {
     await Promise.allSettled([provider?.dispose(), vpn?.backend.close()])
     return
   }
+  if (method === 'selectNetbirdExit' && vpn) return vpn.peer.selectExit(payload)
   if (method === 'netbirdStatus' && vpn) return vpn.peer.status()
   if (method === 'observeNetbird' && vpn) {
     unsubscribe?.()

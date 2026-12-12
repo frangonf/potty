@@ -96,6 +96,20 @@ NetBird removes an ephemeral peer after its offline grace period. A
 failed or cancelled join can consume a key. Check the dashboard before
 retrying and remove any unwanted peer there.
 
+## More sign-in and DNS options
+
+The default identity is temporary. For a trusted browser origin, use
+**Save on this browser** with a non-ephemeral registration. After disconnect,
+choose **Unlock saved peer** and use the same passphrase and management URL.
+Forgetting a saved peer removes only this browser's encrypted key. Remove the
+peer in the dashboard to revoke it. An alternative **Sign in with device code**
+requires a provider that accepts the browser's device grant requests. Check the
+verification domain before using a code. See [SDK limitations](../packages/netbird/README.md#interactive-login).
+
+For a routed LAN, distribute the subnet to the browser group. Check
+**Routed subnets** in the status panel. Set **Private DNS** before joining
+to resolve a domain through a private resolver on that network.
+
 ## Try an internet exit
 
 The static site can use an existing [NetBird exit node](https://docs.netbird.io/use-cases/remote-access/exit-nodes).
@@ -106,8 +120,8 @@ needs no Potty software. You can host the static files separately.
 1. Choose an authorized, always-on NetBird peer with internet access.
    In **Peers**, select that machine and choose **Add Exit Node**. Distribute
    the IPv4 default route (`0.0.0.0/0`) only to a dedicated browser group.
-   Leave **Masquerade** and **Auto Apply** on. This client has no manual
-   route selector. Use just one exit for the first test.
+   Leave **Masquerade** on. Enable **Auto Apply** or choose the offered
+   route in the status panel once connected. Select **Off** to stop public access.
 2. Allow ICMP from the browser group to the exit peer's group. Review
    existing policies. A default route can also expose networks reachable
    from the exit. For internet-only use, enable **Block LAN access** on a
@@ -210,7 +224,8 @@ Set `CHROME` to a JSPI-capable Chromium executable in the development shell.
   response when the synthetic certificate is trusted for that command.
   The test verifies access stops
   after route withdrawal and that an offered exit without Auto Apply
-  stays inactive. No account credentials or installed NetBird client
+  stays inactive until selected. A separate private network checks DNS
+  and HTTP behind an installed subnet route. No account credentials or installed NetBird client
   are used. The fixture never forwards traffic to the internet.
 
 Both tests build from pinned sources and need internet access at build

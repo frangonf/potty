@@ -39,10 +39,14 @@ export function createNetbird(options) {
     runtime?.terminate(new NetbirdError('CANCELLED'))
     void close()
   }
+  let sample = 0
   async function refresh() {
+    clearTimeout(tick)
+    const run = ++sample
     if (!network || closed || !subscribers.size) return
     try {
-      const value = await network.status()
+      const value = await network.status().catch(() => null)
+      if (run !== sample) return
       for (const listener of subscribers) {
         try {
           listener(value)
@@ -54,7 +58,7 @@ export function createNetbird(options) {
   async function start() {
     if (signal?.aborted) throw new NetbirdError('CANCELLED')
     signal?.addEventListener('abort', cancel, { once: true })
-    const exitNode = config.exitNode
+    const { exitNode, privateDNS } = config
     try {
       runtime = driver(
         new URL('netbird-worker.mjs', assets),
@@ -72,7 +76,7 @@ export function createNetbird(options) {
       config = undefined
       await pending
       if (closed) throw new NetbirdError('CLOSED')
-      network = bindPeer(runtime, exitNode)
+      network = bindPeer(runtime, exitNode, privateDNS)
       void refresh()
     } catch (e) {
       runtime?.terminate()
@@ -109,6 +113,13 @@ export function createNetbird(options) {
     },
     async ping(ip, timeout) {
       return current().ping(ip, timeout)
+    },
+    async selectExit(id) {
+      try {
+        await current().selectExit(id)
+      } finally {
+        void refresh()
+      }
     },
     async status() {
       return current().status()

@@ -26,6 +26,7 @@ export interface GuestOptions {
     identity?: { name: string; passphrase: string }
     managementURL?: string
     /** Allow public IPv4 via an active NetBird default route. Supply a public IPv4 resolver. */
+    privateDNS?: { suffix: string; dns: string }[]
     exitNode?: { dns: string }
   }
   internet?: { hosts: string[] }
@@ -40,7 +41,14 @@ export interface NetbirdStatus {
   peers: number
   connected: number
   /** Present on opt-in. The IP is null until a connected peer owns the default route. */
-  exitNode?: { ip: string | null; dns: string }
+  exitNode?: {
+    ip: string | null
+    dns: string
+    available: string[]
+    active: string | null
+    choice?: string | null
+  }
+  subnets: string[]
   ping: null | {
     ip: string
     result: 'waiting' | 'unanswered' | 'reply' | 'failed'
@@ -50,7 +58,8 @@ export interface NetbirdStatus {
 }
 export interface GuestWorkspace extends Workspace {
   /** Present for NetBird guests. Reports the latest guest ping without sending another. */
+  selectNetbirdExit?(id: string | null): Promise<void>
   netbirdStatus?(): Promise<NetbirdStatus>
-  onNetbirdStatus?(listener: (status: NetbirdStatus) => void): () => void
+  onNetbirdStatus?(listener: (status: NetbirdStatus | null) => void): () => void
 }
 export function createGuest(options?: GuestOptions): Promise<GuestWorkspace>

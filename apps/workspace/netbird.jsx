@@ -10,12 +10,12 @@ function guidance({ management, signal, synced, peers, ping, exitNode }) {
   if (!signal)
     return 'The signal service is disconnected. Check the NetBird connection.'
   if (exitNode && !exitNode.ip)
-    return 'No active exit route. Check the browser group, Auto Apply and the ICMP policy to the routing peer. Public traffic stays blocked.'
+    return 'No active exit route. Choose an offered exit or check group access, Auto Apply and ICMP permissions. Public traffic stays blocked.'
   if (ping?.result === 'reply') return 'The destination answered the last ping.'
   if (ping?.state === 'Routed')
     return ping.result === 'waiting'
       ? 'Waiting for an echo reply…'
-      : 'The exit route is active. The destination or network may block ICMP. Try an HTTPS request.'
+      : 'The route is active. The destination or network may block ICMP. Try an HTTPS request.'
   if (ping?.state === 'Absent')
     return 'This address is not in the peer map. For a NetBird peer, check the account, approval, groups and access policy. For a LAN address, check the route.'
   if (!peers)
@@ -60,7 +60,43 @@ export function networkLabel(status) {
   return 'NetBird · ' + status.ip
 }
 
-export function NetbirdStatus({ status }) {
+function ExitPicker({ route, workspace }) {
+  const [busy, working] = useState(false)
+  const [error, report] = useState('')
+  async function change(value) {
+    working(true)
+    report('')
+    try {
+      await workspace.selectNetbirdExit(value || null)
+    } catch {
+      report('Exit unavailable. Check the network map and try again.')
+    } finally {
+      working(false)
+    }
+  }
+  if (!route.available?.length) return null
+  return (
+    <>
+      <label>
+        Exit route
+        <select
+          disabled={busy}
+          value={route.active || route.choice || ''}
+          onChange={(event) => void change(event.target.value)}
+        >
+          <option value="">Off</option>
+          {route.available.map((id) => (
+            <option key={id} value={id}>
+              {id}
+            </option>
+          ))}
+        </select>
+      </label>
+      {error && <small role="alert">{error}</small>}
+    </>
+  )
+}
+export function NetbirdStatus({ status, workspace }) {
   const ping = status?.ping
   return (
     <div role="region" aria-label="NetBird status" className="peer-card">
@@ -86,8 +122,12 @@ export function NetbirdStatus({ status }) {
                     ? 'Exit via ' + status.exitNode.ip
                     : 'Waiting for exit node'}
                 </strong>
+                <ExitPicker route={status.exitNode} workspace={workspace} />
                 <div>DNS · {status.exitNode.dns}</div>
               </div>
+            )}
+            {!!status.subnets?.length && (
+              <small>Routed subnets · {status.subnets.join(', ')}</small>
             )}
             {ping && (
               <div className="ping-result">
@@ -169,6 +209,8 @@ export function NetbirdWorkspace({ Dashboard }) {
   const server = useRef(null)
   const [useExit, setUseExit] = useState(false)
   const resolver = useRef(null)
+  const zone = useRef(null)
+  const privateResolver = useRef(null)
   const secure =
     isSecureContext &&
     window.top === window.self &&
@@ -252,6 +294,15 @@ export function NetbirdWorkspace({ Dashboard }) {
       deviceLogin: device && mode !== 'restore' ? true : undefined,
       identity,
       managementURL: server.current.value.trim(),
+      privateDNS:
+        zone.current.value.trim() || privateResolver.current.value.trim()
+          ? [
+              {
+                suffix: zone.current.value.trim(),
+                dns: privateResolver.current.value.trim(),
+              },
+            ]
+          : undefined,
       exitNode: useExit ? { dns: resolver.current.value.trim() } : undefined,
     })
   }
@@ -376,8 +427,9 @@ export function NetbirdWorkspace({ Dashboard }) {
             {useExit && (
               <>
                 <small>
-                  Start Alpine Linux with curl (4 MB). Enable Auto Apply on the
-                  exit. Public DNS queries go through NetBird to this resolver.
+                  Start Alpine Linux with curl (4 MB). Select an offered exit
+                  after joining or use Auto Apply. Public DNS queries go through
+                  NetBird to this resolver.
                 </small>
                 <label>
                   Public DNS resolver (IPv4)
@@ -391,6 +443,30 @@ export function NetbirdWorkspace({ Dashboard }) {
                 </label>
               </>
             )}
+            <details>
+              <summary>Private DNS</summary>
+              <label>
+                Domain suffix
+                <input
+                  ref={zone}
+                  spellCheck={false}
+                  disabled={!!loading}
+                  placeholder="corp.example"
+                />
+              </label>
+              <label>
+                Private resolver (IPv4)
+                <input
+                  ref={privateResolver}
+                  disabled={!!loading}
+                  placeholder="10.1.0.53"
+                />
+              </label>
+              <small>
+                Only matching names go to this resolver via NetBird. No public
+                retry.
+              </small>
+            </details>
             {!loading && (
               <button type="submit" className="primary">
                 Join network

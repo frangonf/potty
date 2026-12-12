@@ -90,6 +90,9 @@ func ip(i int) string { return fmt.Sprintf("100.99.0.%d", i+1) }
 // so the documentation address is reachable solely through the latter.
 func (l *lab) peerConfig(i int) *pb.PeerConfig {
 	address := ip(i) + "/16"
+	if i == 1 && l.scenario == "subnet" {
+		address = "10.44.0.53/24"
+	}
 	if i == 1 && (l.scenario == "exit" || l.scenario == "offered") {
 		address = "203.0.113.42/24"
 	}
@@ -150,6 +153,9 @@ func (l *lab) network(i int, peers [2]string) *pb.NetworkMap {
 			ID: "test-default", NetID: "test-exit", Network: "0.0.0.0/0", NetworkType: 1,
 			Peer: peers[1], Metric: 100, Masquerade: true, SkipAutoApply: l.scenario == "offered",
 		}}
+	}
+	if i == 0 && l.scenario == "subnet" {
+		m.Routes = []*pb.Route{{ID: "lab-lan", NetID: "office", Network: "10.44.0.0/24", NetworkType: 1, Peer: peers[1], Metric: 100, Masquerade: true}}
 	}
 	direction := pb.RuleDirection_OUT
 	if i == 1 {

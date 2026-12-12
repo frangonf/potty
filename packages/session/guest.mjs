@@ -160,6 +160,7 @@ export async function createGuest(options) {
     },
   })
   if (hasNetbird) {
+    workspace.selectNetbirdExit = (id) => rpc('selectNetbirdExit', 0, id)
     workspace.netbirdStatus = () => rpc('netbirdStatus')
     workspace.onNetbirdStatus = (listener) => {
       if (failure) throw failure

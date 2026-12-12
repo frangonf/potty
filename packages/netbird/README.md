@@ -64,8 +64,7 @@ export async function connect(setupKey, managementURL) {
 Pass the returned workspace to the usual session API or React panel.
 Use `await workspace.netbirdStatus()` on NetBird guests for the overlay
 IP and name, management and signal state, map availability, peer counts
-and last ping result. This invokes the embedded client's management
-health check and reports the latest destination's peer state. It does
+and last ping result. This reads the embedded client’s latest status and reports the latest destination's peer state. It does
 not send a new echo request or return the peer inventory or setup key.
 Call `workspace.dispose()` to terminate the worker and all its sessions.
 Use a fresh one-off [ephemeral setup key](https://docs.netbird.io/manage/peers/register-machines-using-setup-keys)
@@ -112,7 +111,7 @@ setup key or passphrase is restored.
 
 For public IPv4, opt in explicitly at enrollment. Supply the numeric address
 of a trusted public resolver. The exit must be assigned to this guest in
-NetBird with Auto Apply enabled. See the [operator guide](../../docs/netbird.md#try-an-internet-exit).
+NetBird. Select a route at runtime or enable Auto Apply. See the [operator guide](../../docs/netbird.md#try-an-internet-exit).
 
 ```js
 const guest = await createGuest({
@@ -140,6 +139,23 @@ NetBird enforces its current WireGuard routes on each packet,
 including more specific routes. The resolver uses the embedded peer's
 UDP and TCP sockets. Only IPv4 answers are used. Public DNS requests
 can disclose queried names to the resolver and exit.
+
+### Route controls and split DNS
+
+For exit-enabled clients, read `(await peer.status()).exitNode.available`
+and call `await peer.selectExit(id)` or `await peer.selectExit(null)` to
+stop public access. Guests expose `workspace.selectNetbirdExit(id)`.
+Selection is asynchronous. Wait for `exitNode.active` and `exitNode.ip` to
+confirm installation. Switching closes existing public sockets. Private
+connections remain independent. `subnets` lists installed IPv4 prefixes on
+connected peers. Configure and distribute those routes in NetBird.
+
+Set `privateDNS: [{suffix: 'office.example', dns: '10.44.0.53'}]` in the
+enrollment options. Exact peer names take priority, then the longest matching
+suffix. Only private IPv4 answers are accepted for these zones. Failures never
+retry through public DNS. Configure private suffixes before opting into an
+exit. The SDK supports 32 rules, the workspace form supports one. These are
+explicit rules, separate from managed NetBird DNS settings.
 
 ## Design and verification
 

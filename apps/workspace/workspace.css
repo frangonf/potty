@@ -91,6 +91,7 @@ dialog p {
   margin-bottom: 0;
   letter-spacing: -0.02em;
 }
+.peer-card select,
 .enrollment select {
   color: inherit;
   font: inherit;
@@ -98,6 +99,7 @@ dialog p {
   border: 1px solid var(--line);
   border-radius: 6px;
 }
+.peer-card select,
 .enrollment select,
 .enrollment input {
   background: var(--base);

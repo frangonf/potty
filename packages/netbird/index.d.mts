@@ -7,6 +7,7 @@ export interface Enrollment {
   deviceLogin?: true
   identity?: { name: string; passphrase: string }
   managementURL?: string
+  privateDNS?: { suffix: string; dns: string }[]
   exitNode?: { dns: string }
 }
 export interface NetbirdOptions extends Enrollment {
@@ -48,8 +49,9 @@ export interface NetbirdClient {
   allows(ip: string): boolean
   lookup(name: string): Promise<string[]>
   ping(ip: string, timeoutMs?: number): Promise<boolean>
+  selectExit(id: string | null): Promise<void>
   status(): Promise<NetbirdStatus>
-  onStatus(listener: (status: NetbirdStatus) => void): () => void
+  onStatus(listener: (status: NetbirdStatus | null) => void): () => void
   close(): Promise<void>
 }
 export function createNetbird(options: NetbirdOptions): NetbirdClient
@@ -62,7 +64,14 @@ export interface NetbirdStatus {
   peers: number
   connected: number
   /** Present on opt-in. The IP is null until a connected peer owns the default route. */
-  exitNode?: { ip: string | null; dns: string }
+  exitNode?: {
+    ip: string | null
+    dns: string
+    available: string[]
+    active: string | null
+    choice?: string | null
+  }
+  subnets: string[]
   ping: null | {
     ip: string
     result: 'waiting' | 'unanswered' | 'reply' | 'failed'

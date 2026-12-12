@@ -31,6 +31,12 @@ export function publicIP(ip) {
   return addressKind(ip) === 'public'
 }
 
+export function validName(name) {
+  return (
+    name.length <= 253 &&
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z]{2,63}$/.test(name)
+  )
+}
 export function publicName(name, local) {
   const suffix = local
     ?.toLowerCase()
@@ -40,8 +46,8 @@ export function publicName(name, local) {
     .join('.')
   return (
     suffix &&
-    name.length <= 253 &&
-    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(name) &&
+    validName(name) &&
+    name.includes('.') &&
     ![
       suffix,
       'netbird.cloud',
@@ -103,6 +109,30 @@ export function enrollmentOptions(netbird, origin) {
       ...(identity && {
         identity: { name: identity.name, passphrase: identity.passphrase },
       }),
+    }
+    if (netbird.privateDNS !== undefined) {
+      if (!Array.isArray(netbird.privateDNS) || netbird.privateDNS.length > 32)
+        throw Error('Use up to 32 private DNS zones')
+      const names = new Set()
+      enrollment.privateDNS = netbird.privateDNS
+        .map((rule) => {
+          const suffix =
+            typeof rule?.suffix === 'string' &&
+            rule.suffix.toLowerCase().replace(/\.$/, '')
+          if (
+            !suffix ||
+            suffix.length > 253 ||
+            names.has(suffix) ||
+            !validName(suffix) ||
+            addressKind(rule.dns) !== 'private'
+          )
+            throw Error(
+              'Use distinct DNS suffixes with a private IPv4 resolver',
+            )
+          names.add(suffix)
+          return { suffix, dns: rule.dns }
+        })
+        .sort((a, b) => b.suffix.length - a.suffix.length)
     }
     if (netbird.exitNode !== undefined) {
       const dns = netbird.exitNode?.dns

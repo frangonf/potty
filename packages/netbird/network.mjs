@@ -1,10 +1,32 @@
 import { NetbirdError } from './errors.mjs'
-import { addressKind, publicIP, publicName } from './options.mjs'
+import { addressKind, publicIP, publicName, validName } from './options.mjs'
 
 const fail = (code) => {
   throw new NetbirdError(code)
 }
-export function bindPeer(peer, exitNode) {
+export function bindPeer(peer, exitNode, privateDNS = []) {
+  const publicSockets = new Set()
+  let switching = false,
+    revision = 0,
+    choice
+  async function selectExit(id) {
+    if (closed) fail('CLOSED')
+    if (!exitNode || (id !== null && (typeof id !== 'string' || !id)))
+      fail('DENIED')
+    if (switching) fail('BUSY')
+    switching = true
+    revision++
+    choice = null
+    for (const socket of publicSockets) socket.close()
+    try {
+      await peer.selectExit(id ?? '')
+      choice = id
+    } catch {
+      fail('NO_ROUTE')
+    } finally {
+      switching = false
+    }
+  }
   const sockets = new Set()
   let closed,
     pending = 0,
@@ -16,13 +38,21 @@ export function bindPeer(peer, exitNode) {
   function allows(ip) {
     return addressKind(ip) === 'private' || (!!exitNode && publicIP(ip))
   }
-  function selected({ management, synced, exitIP }) {
+  function selected({ management, synced, exitIP, exitID }) {
+    if (
+      switching ||
+      choice === null ||
+      (choice !== undefined && exitID !== choice)
+    )
+      return null
     return management && synced && addressKind(exitIP) === 'private'
       ? exitIP
       : null
   }
   async function throughExit() {
+    const version = revision
     const state = await peer.status('')
+    if (version !== revision) fail('NO_ROUTE')
     if (closed) fail('CLOSED')
     if (!selected(state)) fail('NO_ROUTE')
     return state
@@ -35,11 +65,23 @@ export function bindPeer(peer, exitNode) {
       const ip = await peer.lookup(name)
       if (closed) fail('CLOSED')
       if (addressKind(ip) === 'private') return [ip]
-      if (ip || !exitNode) fail('ENOTFOUND')
+      if (ip || !validName(name)) fail('ENOTFOUND')
+      const zone = privateDNS.find(
+        ({ suffix }) => name === suffix || name.endsWith('.' + suffix),
+      )
+      if (zone) {
+        const result = await peer.resolve(name, zone.dns)
+        if (closed) fail('CLOSED')
+        if (addressKind(result) !== 'private') fail('ENOTFOUND')
+        return [result]
+      }
+      if (!exitNode) fail('ENOTFOUND')
+      const version = revision
       const local = await throughExit()
       if (!publicName(name, local.name)) fail('ENOTFOUND')
       const result = await peer.resolve(name, exitNode.dns)
       if (closed) fail('CLOSED')
+      if (version !== revision) fail('NO_ROUTE')
       if (!publicIP(result)) fail('ENOTFOUND')
       return [result]
     } catch (error) {
@@ -74,14 +116,20 @@ export function bindPeer(peer, exitNode) {
       capacity()
       pending++
       try {
-        if (publicIP(host)) await throughExit()
+        const viaExit = publicIP(host)
+        const version = revision
+        if (viaExit) await throughExit()
         if (closed || signal?.aborted) fail('CANCELLED')
         const raw = await peer.dial(protocol + '4', host, port)
-        if (closed || signal?.aborted) {
+        if (closed || signal?.aborted || (viaExit && version !== revision)) {
           raw.close()
           fail('CANCELLED')
         }
-        const socket = wrapSocket(raw, () => sockets.delete(socket))
+        const socket = wrapSocket(raw, () => {
+          sockets.delete(socket)
+          publicSockets.delete(socket)
+        })
+        if (viaExit) publicSockets.add(socket)
         sockets.add(socket)
         return socket
       } finally {
@@ -101,7 +149,16 @@ export function bindPeer(peer, exitNode) {
     if (closed) fail('CLOSED')
     const ping = lastPing
     const state = await peer.status(ping?.ip || '')
-    const exit = exitNode && { ip: selected(state), dns: exitNode.dns }
+    const active = selected(state)
+    const exit = exitNode && {
+      ip: active,
+      dns: exitNode.dns,
+      ...(state.exits && {
+        available: state.exits,
+        active: active ? state.exitID || null : null,
+        choice,
+      }),
+    }
     const {
       ip,
       name,
@@ -120,6 +177,7 @@ export function bindPeer(peer, exitNode) {
       synced,
       peers,
       connected,
+      ...(state.subnets ? { subnets: state.subnets } : {}),
       ...(exit ? { exitNode: exit } : {}),
       ping: ping
         ? {
@@ -168,7 +226,7 @@ export function bindPeer(peer, exitNode) {
     }
     return closed
   }
-  return { dial, lookup, allows, status, ping, close }
+  return { dial, lookup, allows, status, ping, selectExit, close }
 }
 
 // Keep one pending read and one pending writer per socket. Callers apply

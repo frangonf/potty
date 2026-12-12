@@ -59,6 +59,7 @@ export function driver(url, onFailure, onAuth) {
   }
   return {
     start: (config) => rpc('join', config),
+    selectExit: (id) => rpc('selectExit', id),
     status: (target) => rpc('status', target),
     lookup: (name) => rpc('lookup', name),
     resolve: (name, dns) => rpc('resolve', name, dns),

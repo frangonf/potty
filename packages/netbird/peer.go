@@ -5,10 +5,13 @@ package main
 import (
 	"context"
 	"io"
+	"net/netip"
+	"sort"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/netbirdio/netbird/client/embed"
+	"github.com/netbirdio/netbird/route"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -58,10 +61,7 @@ func (p browserPeer) lookup(name string) string {
 	if name == "" {
 		return ""
 	}
-	status, err := p.Status()
-	if err != nil {
-		return ""
-	}
+	status := p.PottySnapshot()
 	for _, remote := range status.Peers {
 		if strings.EqualFold(name, strings.TrimSuffix(remote.FQDN, ".")) {
 			return remote.IP
@@ -73,10 +73,20 @@ func (p browserPeer) lookup(name string) string {
 // Expose only this identity, aggregate counts and the last guest ping's
 // destination state. The sync response and peer inventory stay in Go.
 func (p browserPeer) status(target string) (map[string]any, error) {
-	s, err := p.Status()
-	if err != nil {
-		return nil, err
+	s := p.PottySnapshot()
+	routes := p.PottyRoutes()
+	exits := make([]string, 0)
+	subnets := make([]string, 0)
+	for id, group := range routes {
+		for _, r := range group {
+			if r.Network.String() == "0.0.0.0/0" {
+				exits = append(exits, string(id))
+				break
+			}
+		}
 	}
+	activeID := ""
+	dest, _ := netip.ParseAddr(target)
 	addr, _, _ := strings.Cut(s.LocalPeerState.IP, "/")
 	connected := 0
 	state := "Absent"
@@ -88,11 +98,37 @@ func (p browserPeer) status(target string) (map[string]any, error) {
 			// installing the WireGuard allowed IP. Offered routes do not count.
 			if _, ok := remote.GetRoutes()["0.0.0.0/0"]; ok {
 				exitIP = remote.IP
+				for _, id := range exits {
+					for _, r := range routes[route.NetID(id)] {
+						if r.Peer == remote.PubKey && r.Network.String() == "0.0.0.0/0" {
+							activeID = id
+						}
+					}
+				}
+			}
+			for prefix := range remote.GetRoutes() {
+				subnet, err := netip.ParsePrefix(prefix)
+				if err != nil || !subnet.Addr().Is4() || subnet.Bits() == 0 {
+					continue
+				}
+				subnets = append(subnets, prefix)
+				if state == "Absent" && subnet.Contains(dest) {
+					state = "Routed"
+				}
 			}
 		}
 		if target != "" && remote.IP == target {
 			state = remote.ConnStatus.String()
 		}
+	}
+	sort.Strings(exits)
+	sort.Strings(subnets)
+	list := func(names []string) []any {
+		out := make([]any, len(names))
+		for i, s := range names {
+			out[i] = s
+		}
+		return out
 	}
 	// Startup can succeed before the first network map arrives.
 	synced := len(s.Peers) > 0
@@ -104,6 +140,6 @@ func (p browserPeer) status(target string) (map[string]any, error) {
 		"ip": addr, "name": s.LocalPeerState.FQDN,
 		"management": s.ManagementState.Connected, "signal": s.SignalState.Connected,
 		"synced": synced, "peers": len(s.Peers), "connected": connected,
-		"targetState": state, "exitIP": exitIP,
+		"targetState": state, "exitIP": exitIP, "exitID": activeID, "exits": list(exits), "subnets": list(subnets),
 	}, nil
 }

@@ -18,6 +18,7 @@ var errRejected = errors.New("enrollment rejected")
 
 type peer interface {
 	identity() (string, error)
+	PottySelectExit(string) error
 	Dial(context.Context, string, string) (net.Conn, error)
 	lookup(string) string
 	status(string) (map[string]any, error)
@@ -161,7 +162,8 @@ func join(a []js.Value) (any, error) {
 		return nil, err
 	}
 	return map[string]any{
-		"identity": async(func(_ []js.Value) (any, error) { return p.identity() }),
+		"selectExit": async(func(a []js.Value) (any, error) { return nil, p.PottySelectExit(a[0].String()) }),
+		"identity":   async(func(_ []js.Value) (any, error) { return p.identity() }),
 		"dial": async(func(a []js.Value) (any, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
