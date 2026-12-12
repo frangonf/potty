@@ -1,5 +1,5 @@
 import { networkOptions } from '../network/index.mjs'
-import { enrollmentOptions } from '../netbird/options.mjs'
+import { enrollmentOptions, allowedPorts } from '../netbird/options.mjs'
 export function guestOptions(
   {
     assets = '/potty/',
@@ -31,6 +31,15 @@ export function guestOptions(
   if ([proxy, network, internet, netbird].filter(Boolean).length > 1)
     throw Error('Choose a single network provider')
   const enrollment = enrollmentOptions(netbird, origin)
+  if (netbird?.publish !== undefined) {
+    const rules = netbird.publish
+    if (!Array.isArray(rules)) throw Error('Expected TCP guest port mappings')
+    allowedPorts(rules.map((rule) => rule?.port))
+    enrollment.publish = rules.map(({ port, guestPort }) => {
+      allowedPorts([guestPort])
+      return { port, guestPort }
+    })
+  }
   const validHosts = (hosts) =>
     Array.isArray(hosts) &&
     hosts.length > 0 &&

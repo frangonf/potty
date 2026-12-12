@@ -12,6 +12,7 @@ export interface Enrollment {
 }
 export interface NetbirdOptions extends Enrollment {
   assets: string
+  listenPorts?: number[]
   signal?: AbortSignal
   onAuth?: (request: { url: string; code: string; expiresIn: number }) => void
 }
@@ -40,6 +41,9 @@ export interface Socket {
 }
 export interface NetbirdClient {
   connect(): Promise<void>
+  listen(
+    port: number,
+  ): Promise<{ accept(): Promise<Socket>; close(): Promise<void> }>
   dial(options: {
     host: string
     port: number
@@ -71,6 +75,7 @@ export interface NetbirdStatus {
     active: string | null
     choice?: string | null
   }
+  listening?: number[]
   subnets: string[]
   ping: null | {
     ip: string

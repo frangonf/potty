@@ -59,6 +59,9 @@ export function driver(url, onFailure, onAuth) {
   }
   return {
     start: (config) => rpc('join', config),
+    listen: (port) => rpc('listen', port),
+    accept: (port) => rpc('accept', port).then(socket),
+    unlisten: (port) => rpc('unlisten', port),
     selectExit: (id) => rpc('selectExit', id),
     status: (target) => rpc('status', target),
     lookup: (name) => rpc('lookup', name),

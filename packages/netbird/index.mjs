@@ -1,6 +1,6 @@
 import { bindPeer } from './network.mjs'
 import { driver } from './driver.mjs'
-import { enrollmentOptions } from './options.mjs'
+import { enrollmentOptions, allowedPorts } from './options.mjs'
 import { NetbirdError } from './errors.mjs'
 export { forgetIdentity } from './identity.mjs'
 export { NetbirdError }
@@ -20,6 +20,7 @@ export function createNetbird(options) {
     )
       throw Error()
     config = enrollmentOptions(options, location.origin)
+    config.listenPorts = allowedPorts(options.listenPorts ?? [])
     if (config.deviceLogin && typeof options.onAuth !== 'function')
       throw Error()
   } catch {
@@ -58,7 +59,7 @@ export function createNetbird(options) {
   async function start() {
     if (signal?.aborted) throw new NetbirdError('CANCELLED')
     signal?.addEventListener('abort', cancel, { once: true })
-    const { exitNode, privateDNS } = config
+    const { exitNode, privateDNS, listenPorts } = config
     try {
       runtime = driver(
         new URL('netbird-worker.mjs', assets),
@@ -76,7 +77,7 @@ export function createNetbird(options) {
       config = undefined
       await pending
       if (closed) throw new NetbirdError('CLOSED')
-      network = bindPeer(runtime, exitNode, privateDNS)
+      network = bindPeer(runtime, exitNode, privateDNS, listenPorts)
       void refresh()
     } catch (e) {
       runtime?.terminate()
@@ -113,6 +114,9 @@ export function createNetbird(options) {
     },
     async ping(ip, timeout) {
       return current().ping(ip, timeout)
+    },
+    async listen(port) {
+      return current().listen(port)
     },
     async selectExit(id) {
       try {

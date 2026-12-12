@@ -4,7 +4,54 @@ import { addressKind, publicIP, publicName, validName } from './options.mjs'
 const fail = (code) => {
   throw new NetbirdError(code)
 }
-export function bindPeer(peer, exitNode, privateDNS = []) {
+export function bindPeer(peer, exitNode, privateDNS = [], listenPorts = []) {
+  const listeners = new Map()
+  async function listen(port) {
+    if (closed) fail('CLOSED')
+    if (!listenPorts.includes(port)) fail('DENIED')
+    if (listeners.has(port)) fail('BUSY')
+    let waiting = false,
+      stopped
+    const listener = {
+      async accept() {
+        if (stopped || closed) fail('CLOSED')
+        if (waiting) fail('BUSY')
+        capacity()
+        pending++
+        waiting = true
+        try {
+          const raw = await peer.accept(port)
+          if (closed || stopped) {
+            raw.close()
+            fail('CLOSED')
+          }
+          const socket = wrapSocket(raw, () => sockets.delete(socket))
+          sockets.add(socket)
+          return socket
+        } catch {
+          fail(closed || stopped ? 'CLOSED' : 'IO')
+        } finally {
+          pending--
+          waiting = false
+        }
+      },
+      close() {
+        return (stopped ??= peer
+          .unlisten(port)
+          .catch(() => {})
+          .finally(() => listeners.delete(port)))
+      },
+    }
+    listeners.set(port, listener)
+    try {
+      await peer.listen(port)
+      if (closed) fail('CLOSED')
+      return listener
+    } catch {
+      listeners.delete(port)
+      fail(closed ? 'CLOSED' : 'IO')
+    }
+  }
   const publicSockets = new Set()
   let switching = false,
     revision = 0,
@@ -177,6 +224,7 @@ export function bindPeer(peer, exitNode, privateDNS = []) {
       synced,
       peers,
       connected,
+      ...(listenPorts.length ? { listening: [...listeners.keys()] } : {}),
       ...(state.subnets ? { subnets: state.subnets } : {}),
       ...(exit ? { exitNode: exit } : {}),
       ping: ping
@@ -222,11 +270,12 @@ export function bindPeer(peer, exitNode, privateDNS = []) {
   function close() {
     if (!closed) {
       closed = Promise.resolve().then(() => peer.stop())
+      for (const listener of listeners.values()) void listener.close()
       for (const socket of sockets) socket.close()
     }
     return closed
   }
-  return { dial, lookup, allows, status, ping, selectExit, close }
+  return { listen, dial, lookup, allows, status, ping, selectExit, close }
 }
 
 // Keep one pending read and one pending writer per socket. Callers apply

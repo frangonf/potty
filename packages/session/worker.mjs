@@ -5,6 +5,7 @@ import {
   policyBackend,
   wispBackend,
 } from 'unkernel/web'
+import { publishGuest } from '@potty/unkernel-netbird'
 import { joinNetbird } from './netbird.mjs'
 import { internetBackend } from './internet.mjs'
 import { startBridge } from './bridge.mjs'
@@ -149,6 +150,9 @@ async function boot({
     net,
   })
   for (const tool of tools) await install(vm, tool)
+  const services = []
+  for (const rule of netbird?.publish ?? [])
+    services.push(await publishGuest(vpn.peer, vm, rule))
   if (network)
     await startBridge(vm, (body, signal) =>
       postResponses(network, body, signal),
@@ -165,7 +169,10 @@ async function boot({
         env: { TERM: 'xterm-256color', PS1: 'potty$ ' },
       })
     },
-    shutdown: () => vm.stop(),
+    async shutdown() {
+      await Promise.allSettled(services.map((service) => service.close()))
+      await vm.stop()
+    },
   })
 }
 

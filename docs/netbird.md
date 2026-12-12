@@ -199,7 +199,18 @@ IPv4 TCP, UDP, ping and exact peer DNS names. Use IPs for routed subnets.
 The guest reserves `10.0.2.0/24`. NetBird's browser connection uses
 [encrypted relayed traffic](https://docs.netbird.io/manage/peers/browser-client/architecture).
 Public IPv4 requires opting in at enrollment and an active NetBird exit.
-There is no host proxy, direct internet fallback or inbound guest listener.
+There is no host proxy or direct internet fallback. Inbound is off by default.
+
+### Publish a guest service
+
+Configure a NetBird TCP policy from a trusted source group to this browser
+peer on a single port. Open **Publish a guest service** before joining and
+enter the same port. Start your authenticated service on that port on Linux
+loopback. Connect from the authorized peer using the **NetBird** IP shown
+in the panel. This grants access to whichever process owns the guest port.
+Disconnect to stop publishing. Keep the port field blank for outbound-only
+guests. The [adapter](../packages/unkernel-netbird/README.md#publish-a-guest-service)
+also supports remapping and explicit listener shutdown.
 The Node internet preview and the static NetBird workspace are independent.
 A new browser tab cannot resume the previous tab's Linux processes.
 

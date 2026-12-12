@@ -24,7 +24,7 @@ func (p browserPeer) identity() (string, error) {
 	return cfg.PrivateKey, err
 }
 
-func start(ctx context.Context, managementURL, setupKey, privateKey string, show func(string, string, int)) (peer, error) {
+func start(ctx context.Context, managementURL, setupKey, privateKey string, show func(string, string, int), inbound bool) (peer, error) {
 	if show != nil {
 		generated, err := wgtypes.GeneratePrivateKey()
 		if err != nil {
@@ -35,7 +35,7 @@ func start(ctx context.Context, managementURL, setupKey, privateKey string, show
 	lazy := false
 	client, err := embed.New(embed.Options{
 		ManagementURL: managementURL, SetupKey: setupKey, PrivateKey: privateKey, DeviceName: "potty-" + uuid.NewString()[:8],
-		BlockInbound: true, DisableIPv6: true, LazyConnectionEnabled: &lazy, LogOutput: io.Discard,
+		BlockInbound: !inbound, BlockLANAccess: true, DisableIPv6: true, LazyConnectionEnabled: &lazy, LogOutput: io.Discard,
 	})
 	if err != nil {
 		return nil, err

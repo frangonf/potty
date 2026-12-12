@@ -62,6 +62,16 @@ export function publicName(name, local) {
   )
 }
 
+export function allowedPorts(ports) {
+  if (
+    !Array.isArray(ports) ||
+    ports.length > 8 ||
+    new Set(ports).size !== ports.length ||
+    !ports.every((p) => Number.isInteger(p) && p >= 1 && p <= 65535)
+  )
+    throw Error('Use up to eight distinct TCP ports')
+  return [...ports]
+}
 export function enrollmentOptions(netbird, origin) {
   let enrollment
   if (netbird !== undefined) {

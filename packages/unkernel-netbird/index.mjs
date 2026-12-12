@@ -1,3 +1,4 @@
+export { publishGuest } from './publish.mjs'
 // A guest borrows a connected client by default. Share it only between
 // mutually trusted guests. Unkernel calls close when its NetStack stops.
 export function netbirdBackend(peer, { owned = false } = {}) {

@@ -166,6 +166,13 @@ func (l *lab) network(i int, peers [2]string) *pb.NetworkMap {
 			continue
 		}
 		m.FirewallRules = append(m.FirewallRules, &pb.FirewallRule{PeerIP: remote, Direction: direction, Action: pb.RuleAction_ACCEPT, Protocol: proto})
+		if l.scenario == "publish" && proto == pb.RuleProtocol_TCP {
+			reverse := pb.RuleDirection_IN
+			if i == 1 {
+				reverse = pb.RuleDirection_OUT
+			}
+			m.FirewallRules = append(m.FirewallRules, &pb.FirewallRule{PeerIP: remote, Direction: reverse, Action: pb.RuleAction_ACCEPT, Protocol: proto, Port: "8081"})
+		}
 	}
 	return m
 }

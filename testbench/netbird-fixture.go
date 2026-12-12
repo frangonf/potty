@@ -47,9 +47,10 @@ func forward(src, dst tun.Device) {
 	}
 }
 
-func (fixture) PottySelectExit(_ string) error { return io.EOF }
-func (fixture) identity() (string, error)      { return "fixture-private", nil }
-func start(_ context.Context, _, _, _ string, _ func(string, string, int)) (peer, error) {
+func (fixture) ListenTCP(string) (net.Listener, error) { return nil, io.EOF }
+func (fixture) PottySelectExit(_ string) error         { return io.EOF }
+func (fixture) identity() (string, error)              { return "fixture-private", nil }
+func start(_ context.Context, _, _, _ string, _ func(string, string, int), _ bool) (peer, error) {
 	left, local, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr("100.99.0.1")}, nil, 1280)
 	if err != nil {
 		return nil, err

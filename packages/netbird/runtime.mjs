@@ -5,10 +5,13 @@ import { join } from './netbird.mjs'
 let peer,
   next = 0
 const sockets = new Map()
+const listeners = new Map()
+let ports = []
 async function handle(method, args) {
   if (method === 'join') {
     const [config] = args
     const vault = config.identity ? await unlock(config) : undefined
+    ports = config.listenPorts ?? []
     peer = await join(
       config.managementURL,
       config.setupKey ?? '',
@@ -17,12 +20,28 @@ async function handle(method, args) {
         ? (url, code, expiresIn) =>
             self.postMessage({ auth: { url, code, expiresIn } })
         : null,
+      ports.length > 0,
     )
     if (vault?.save) await vault.save(await peer.identity())
     return
   }
-  if (method === 'dial') {
-    const socket = await peer.dial(...args)
+  if (method === 'listen') {
+    const [port] = args
+    if (!ports.includes(port)) throw Error()
+    listeners.set(port, await peer.listen(port))
+    return
+  }
+  if (method === 'unlisten') {
+    const [port] = args
+    listeners.get(port)?.close()
+    listeners.delete(port)
+    return
+  }
+  if (method === 'dial' || method === 'accept') {
+    const socket =
+      method === 'dial'
+        ? await peer.dial(...args)
+        : await listeners.get(args[0]).accept()
     sockets.set(++next, socket)
     return next
   }

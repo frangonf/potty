@@ -21,6 +21,7 @@ export interface GuestOptions {
     | { kind: 'gateway'; endpoint: string; token: string }
   /** Requires the optional NetBird assets. Supply a one-off setup key at runtime. */
   netbird?: {
+    publish?: { port: number; guestPort: number }[]
     setupKey?: string
     deviceLogin?: true
     identity?: { name: string; passphrase: string }
@@ -48,6 +49,7 @@ export interface NetbirdStatus {
     active: string | null
     choice?: string | null
   }
+  listening?: number[]
   subnets: string[]
   ping: null | {
     ip: string

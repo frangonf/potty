@@ -1,6 +1,6 @@
 //go:build js && wasm
 
-// Only the synthetic target listens. The Potty worker stays outbound-only.
+// Test peer for outbound flows and opt-in reverse guest connections.
 package main
 
 import (
@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"net"
 	"net/http"
 	"syscall/js"
 	"time"
@@ -127,6 +128,20 @@ func main() {
 	fixtureCert := serveTLS(c)
 	fmt.Println("target listening")
 	http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/visit" {
+			transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return c.Dial(ctx, "tcp4", "100.99.0.1:8081")
+			}, DisableKeepAlives: true}
+			req, _ := http.NewRequestWithContext(r.Context(), "GET", "http://100.99.0.1:8081/", nil)
+			res, err := transport.RoundTrip(req)
+			if err != nil {
+				http.Error(w, "guest unreachable", 502)
+				return
+			}
+			defer res.Body.Close()
+			io.Copy(w, io.LimitReader(res.Body, 1024))
+			return
+		}
 		if r.URL.Path == "/fixture.pem" {
 			w.Write(fixtureCert)
 			return

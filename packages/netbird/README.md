@@ -157,6 +157,17 @@ retry through public DNS. Configure private suffixes before opting into an
 exit. The SDK supports 32 rules, the workspace form supports one. These are
 explicit rules, separate from managed NetBird DNS settings.
 
+## Inbound TCP
+
+The default peer blocks inbound traffic. Setting `listenPorts: [8081]`
+at client creation allows inbound traffic subject to NetBird policy and
+limits this library's TCP listeners to the specified ports. Limit the
+server-side policy to the source group and port you intend. Never configure
+this peer as a router. Use `const server = await peer.listen(8081)`, then
+`const socket = await server.accept()`. Allow one outstanding accept per
+listener. Close accepted sockets individually and call `await server.close()`
+to stop accepting. See [guest publishing](../unkernel-netbird/README.md#publish-a-guest-service).
+
 ## Design and verification
 
 [Unkernel's Tailscale integration](https://github.com/pithings/unkernel#join-a-tailnet)
@@ -167,7 +178,7 @@ RFC 1918 and 100.64.0.0/10, excluding the guest's 10.0.2.0/24.
 DNS matches fully qualified names in the peer map. Use private IPs for
 routed resources. Access requires existing NetBird policies and routes.
 All code in the guest shares the peer's access. No direct internet
-fallback, IPv6 or inbound service publishing. A browser
+fallback or IPv6. Inbound TCP requires explicit configuration. A browser
 [relays its encrypted traffic](https://docs.netbird.io/manage/peers/browser-client/architecture).
 
 The build uses Git, the pinned Go toolchain and upstream checksums. The

@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 
 const root = join(repo, 'dist/netbird-lab')
 for (const scenario of [
+  'publish',
   'subnet',
   'device',
   'identity',
@@ -91,6 +92,10 @@ async function check(scenario) {
       await page.getByLabel('Domain suffix').fill('office.test')
       await page.getByLabel('Private resolver').fill('10.44.0.53')
     }
+    if (scenario === 'publish') {
+      await page.getByText('Publish a guest service').click()
+      await page.getByLabel('Guest TCP port').fill('8081')
+    }
     const pass = 'synthetic local lab phrase'
     if (scenario === 'identity') {
       await page.getByLabel('Peer identity').selectOption('save')
@@ -139,6 +144,28 @@ async function check(scenario) {
       .waitFor()
     await see(scenario === 'empty' ? '0 peers visible' : '1 peer visible')
     if (scenario !== 'empty') await see('1 connected')
+    if (scenario === 'publish') {
+      await input(
+        'printf "HTTP/1.0 200 OK\\r\\nContent-Length: 12\\r\\n\\r\\nguest-%s-ok\\n" $((20+22)) | busybox nc -l -p 8081 >/tmp/visit &',
+      )
+      await input('busybox wget -T 12 -O - http://100.99.0.2:8080/visit')
+      await term
+        .filter({ hasText: 'guest-42-ok' })
+        .waitFor({ state: 'attached', timeout: 16000 })
+        .catch(async (e) => {
+          console.error((await term.textContent()).slice(-600))
+          throw e
+        })
+      await see('Published TCP · 8081')
+      await input("grep -q 'GET / HTTP' /tmp/visit && echo received-$((20+22))")
+      await term
+        .filter({ hasText: 'received-42' })
+        .waitFor({ state: 'attached', timeout: 5000 })
+      console.log(
+        'NetBird target exchanged HTTP with a published guest loopback service',
+      )
+      return
+    }
     if (scenario === 'subnet') {
       await see('10.44.0.0/24')
       await input('busybox wget -T 10 -q -O - http://git.office.test:8080/')

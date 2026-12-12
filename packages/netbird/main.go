@@ -18,6 +18,7 @@ var errRejected = errors.New("enrollment rejected")
 
 type peer interface {
 	identity() (string, error)
+	ListenTCP(string) (net.Listener, error)
 	PottySelectExit(string) error
 	Dial(context.Context, string, string) (net.Conn, error)
 	lookup(string) string
@@ -157,11 +158,32 @@ func join(a []js.Value) (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	p, err := start(ctx, a[0].String(), a[1].String(), a[2].String(), show)
+	p, err := start(ctx, a[0].String(), a[1].String(), a[2].String(), show, a[4].Bool())
 	if err != nil {
 		return nil, err
 	}
 	return map[string]any{
+		"listen": async(func(a []js.Value) (any, error) {
+			ln, err := p.ListenTCP(":" + strconv.Itoa(a[0].Int()))
+			if err != nil {
+				return nil, err
+			}
+			accept := async(func(_ []js.Value) (any, error) {
+				conn, err := ln.Accept()
+				if err != nil {
+					return nil, err
+				}
+				return stream(conn), nil
+			})
+			var stop js.Func
+			stop = js.FuncOf(func(_ js.Value, _ []js.Value) any {
+				go ln.Close()
+				accept.Release()
+				stop.Release()
+				return nil
+			})
+			return map[string]any{"accept": accept, "close": stop}, nil
+		}),
 		"selectExit": async(func(a []js.Value) (any, error) { return nil, p.PottySelectExit(a[0].String()) }),
 		"identity":   async(func(_ []js.Value) (any, error) { return p.identity() }),
 		"dial": async(func(a []js.Value) (any, error) {

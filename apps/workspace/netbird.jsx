@@ -115,6 +115,11 @@ export function NetbirdStatus({ status, workspace }) {
               {status.peers} {status.peers === 1 ? 'peer' : 'peers'} visible ·{' '}
               {status.connected} connected
             </div>
+            {status.listening && (
+              <strong>
+                Published TCP · {status.listening.join(', ') || 'Stopped'}
+              </strong>
+            )}
             {status.exitNode && (
               <div className="ping-result">
                 <strong>
@@ -208,6 +213,7 @@ export function NetbirdWorkspace({ Dashboard }) {
   }
   const server = useRef(null)
   const [useExit, setUseExit] = useState(false)
+  const publish = useRef(null)
   const resolver = useRef(null)
   const zone = useRef(null)
   const privateResolver = useRef(null)
@@ -294,6 +300,14 @@ export function NetbirdWorkspace({ Dashboard }) {
       deviceLogin: device && mode !== 'restore' ? true : undefined,
       identity,
       managementURL: server.current.value.trim(),
+      publish: publish.current.value
+        ? [
+            {
+              port: publish.current.valueAsNumber,
+              guestPort: publish.current.valueAsNumber,
+            },
+          ]
+        : undefined,
       privateDNS:
         zone.current.value.trim() || privateResolver.current.value.trim()
           ? [
@@ -465,6 +479,25 @@ export function NetbirdWorkspace({ Dashboard }) {
               <small>
                 Only matching names go to this resolver via NetBird. No public
                 retry.
+              </small>
+            </details>
+            <details>
+              <summary>Publish a guest service</summary>
+              <label>
+                Guest TCP port
+                <input
+                  ref={publish}
+                  type="number"
+                  min={1}
+                  max={65535}
+                  disabled={!!loading}
+                  placeholder="Off"
+                />
+              </label>
+              <small>
+                Allows authorized NetBird peers to connect to this port on Linux
+                loopback for this guest’s lifetime. Set a narrow inbound policy
+                first.
               </small>
             </details>
             {!loading && (
