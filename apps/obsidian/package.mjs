@@ -3,6 +3,9 @@
 // dependencies, as in docs/portable-runtime.md). It downloads nothing.
 // Usage: node apps/obsidian/package.mjs <trusted-portable-bundle> <new-output-dir>
 import {
+  accessSync,
+  constants,
+  statSync,
   cpSync,
   mkdirSync,
   writeFileSync,
@@ -68,10 +71,22 @@ export function packageObsidian(bundle, output, { version = '0.0.0' } = {}) {
   )
     throw new Error('Bundle and output overlap')
   if (existsSync(target)) throw new Error('Output already exists: ' + target)
-  for (const name of REQUIRED)
-    if (!existsSync(join(source, name)))
-      throw new Error('Bundle is missing ' + name)
   inspect(source)
+  for (const name of REQUIRED) {
+    const file = join(source, name)
+    if (!existsSync(file)) throw new Error('Bundle is missing ' + name)
+    if (name.startsWith('runtime/')) {
+      // The host refuses any symlink along the runtime path.
+      if (realpathSync(file) !== file || !lstatSync(file).isFile())
+        throw new Error('Expected a regular file at ' + name)
+      accessSync(
+        file,
+        name === 'runtime/node' ? constants.X_OK : constants.R_OK,
+      )
+    } else if (!statSync(file).isDirectory()) {
+      throw new Error('Expected a dependency directory at ' + name)
+    }
+  }
 
   mkdirSync(target, { mode: 0o755 })
   const plugin = join(target, 'potty')

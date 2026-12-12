@@ -16,6 +16,14 @@ The existing fixture already received the session manager, shell profiles, and
 font changes before this branch. All 13 runtime source/entry files were byte-compared
 with the installed normal plugin and match. See [deployment history](obsidian-local-dev.md).
 
+## December 12 follow-up
+
+The existing PR head at `33d3578` passed 97 headless tests on Linux x64 with
+Nix Node 26.13.0. The macOS evidence below predates the additional symlink test.
+Rebuild before testing the updated preflight. It checks the runtime executable,
+regular license file and dependency directories before creating output.
+See [engine decisions](decisions.md#runtime-and-engine) for the updated comparison.
+
 ## Local artifacts
 
 From this worktree:

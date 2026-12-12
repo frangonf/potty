@@ -192,9 +192,8 @@ Finish the approved keyboard, visual, resize, and pane-closure checks.
 Use the required approval and isolation for live persistent-session tests.
 Measure responsiveness, memory, and sustained-output behavior before production decisions.
 
-Wait for Coder to adopt a released `libghostty-vt` tag.
-Check its Node API coverage before an upgrade.
-Defer custom binding and WASM work until an API gap blocks an acceptance milestone.
+December 12 update. Mode-aware input and replies now block compatibility.
+Compare official WASM 1.1.0 in the sidecar while keeping the existing native baseline.
 Refer to the [engine release policy](session-prototype.md#engine-release-policy).
 
 ## Original next decision (before the host test)

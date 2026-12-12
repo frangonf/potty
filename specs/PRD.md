@@ -81,10 +81,9 @@ Reproduce and profile the behavior before attributing the hang to a particular c
 
 The original observations below come from the review on 2026-11-04.
 The 2026-11-11 review confirmed a stable C ABI and official WASM artifacts in `libghostty-vt` 1.0.
-As of 2026-12-04, upstream `libghostty-vt` 1.0.2 is the latest stable release.
-It was released on 2026-11-24.
+Upstream released `libghostty-vt` 1.1.0 on 2026-12-10.
 Potty's pinned Node binding still bundles the older Ghostty v1.4.0 engine and lacks required input/reply APIs.
-Keep the exact dependency versions. Wait for Coder to adopt a released library tag.
+Keep the exact dependency versions. Evaluate WASM separately while Coder tracks the older engine.
 A dependency update does not itself establish API coverage.
 Refer to the [engine release policy](../docs/session-prototype.md#engine-release-policy).
 Versions and availability can change.
@@ -261,17 +260,13 @@ Refer to the [shell selection policy](../docs/shell-policy.md).
 
 Evaluate the options behind a small engine interface. The interface must cover the behavior proven necessary by tests, not just the methods that are convenient to expose.
 
-- **E1 — retained candidate:** `@coder/libghostty-vt-node`, pinned at `0.1.0-beta.7`. Wait for Coder to adopt a released `libghostty-vt` tag. Then inspect and test its Node APIs for mode-aware keyboard input, paste, terminal-generated responses, snapshots, scrollback, and lifecycle. Do not build a custom binding or expand the basic JavaScript key mapper merely because upstream released a new version. Reconsider integration only when an API gap blocks the next acceptance milestone.
-- **E2 — deferred research option:** official `libghostty-vt` 1.0 WASM artifacts now provide a concrete upstream starting point. A JavaScript bridge and the same compatibility/performance tests as E1 are still required. If E1 blocks acceptance, compare a local binding extension with WASM inside the sidecar. Do not move live PTY parsing into the Obsidian renderer. `coder/ghostty-web` remains a reference, not a drop-in replacement.
-- **E2 — reference candidate (2026-12-04):** `@gkoreli/ghostty-vt-js` 1.1.0 is a JavaScript binding over the official `libghostty-vt` WASM module, under the MIT license. It is a reference to evaluate, not a selected dependency. Keep the E1 pin.
-  - **Verified facts:** The package ships `ghostty-vt-1.0.2-small.wasm` without changes. Its SHA-256 `db63f0ed3525b5b562bdc80158bdca2bbdc1e978f8db5baf28d0db56b3fbdc2a` is equal in upstream `SHA256SUMS`, in an independent download, and in the published npm archive. Its `release.json` records the tag, commit, URL, and minisign public key, and a weekly job reports new stable releases. Its runtime code calls the key encoder, `ghostty_terminal_paste`, the mouse encoder, and the reply handlers, including `GHOSTTY_TERMINAL_OPT_WRITE_PTY`. It runs headless on Node.js 22 or later and has no runtime dependencies.
-  - **Limits for Potty:**
-    - Its session host decodes PTY bytes and sends text to the client, where the engine parses them. This is the opposite of NFR-01 and conflicts with byte delivery in FR-03.
-    - Its headless entry point returns styled text lines, plain text, HTML, or ANSI, not a cell grid. The cell-level wrapper is part of the browser entry point and is not a public entry point.
-    - Reply callbacks run synchronously inside `ghostty_terminal_vt_write`, through a WASM function table. Test this path under sustained output, resize, and reattachment before use.
-    - The project is new. It was first published on 2026-09-20, has one npm maintainer, and its changelog reports one consumer. It released 1.0.0 on 2026-12-03 and 1.1.0 on 2026-12-04 with breaking changes in a minor version.
-    - No WASM build of `libghostty-vt` includes Kitty graphics, because it needs an operating-system clock. Any E2 path inherits this limit.
-  - **When to evaluate:** Evaluate the candidate at the milestone defined for E1, when an API gap blocks acceptance. Give it the same compatibility and performance tests as E1. Then compare three paths: a JavaScript key mapper on E1, this package's engine bridge inside the sidecar, and a local bridge over the official WASM module.
+- **E1 — native baseline.** Keep Coder beta.7 pinned. It can encode mouse input.
+  It lacks the mode-aware key, paste and PTY reply APIs needed for acceptance.
+- **E2 — active experiment, December 12.** Compare official libghostty-vt 1.1.0
+  WASM in the Node sidecar against E1. Test the same byte streams, rendering,
+  input, callback ordering, resizing and reconnect behavior. Keep the existing
+  production dependency pins during evaluation. See the [engine decision](../docs/decisions.md#runtime-and-engine)
+  for the distinction between the published wrapper and newer upstream code.
 
 `frangonf/shitty` is a reference for the required behaviors and test cases. Its Rust engine uses Ghostty's key encoder. A JavaScript implementation is not directly reusable from it. No upstream change or pull request is planned for either engine option.
 

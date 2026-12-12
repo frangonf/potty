@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   mkdtempSync,
   mkdirSync,
+  chmodSync,
   writeFileSync,
   readFileSync,
   rmSync,
@@ -187,4 +188,37 @@ test('packaging refuses existing output, incomplete bundles, and escaping symlin
   symlinkSync('/etc/hosts', join(c.source, 'node_modules/escape'))
   assert.throws(() => packageObsidian(c.source, join(c.root, 'r3')), /symlink/)
   assert.equal(existsSync(join(c.root, 'r3')), false)
+})
+
+test('preflight rejects unusable runtimes, licenses and package roots before creating output', (t) => {
+  for (const [name, invalidate] of [
+    ['runtime/node', (file) => chmodSync(file, 0o644)],
+    [
+      'runtime/node',
+      (file) => {
+        rmSync(file)
+        symlinkSync('LICENSE', file)
+      },
+    ],
+    [
+      'runtime/LICENSE',
+      (file) => {
+        rmSync(file)
+        mkdirSync(file)
+      },
+    ],
+    [
+      'node_modules/@coder/libghostty-vt-node',
+      (file) => {
+        rmSync(file, { recursive: true })
+        writeFileSync(file, 'invalid')
+      },
+    ],
+  ]) {
+    const { source, root } = bundle(t)
+    invalidate(join(source, name))
+    const output = join(root, 'release')
+    assert.throws(() => packageObsidian(source, output), /runtime|node_modules/)
+    assert.equal(existsSync(output), false)
+  }
 })

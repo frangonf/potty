@@ -39,7 +39,7 @@ devenv test
 `potty:check` checks formatting, Nix formatting, TypeScript configuration, harness
 tests, and native probe tests. `devenv test` checks the configured tool versions.
 `pnpm test` runs the harness and probe tests independently. They require Unix and
-available native prebuilds; only macOS arm64 has been tested. There are no production TypeScript build,
+available native prebuilds; headless checks have passed on macOS arm64 and Linux x64. There are no production TypeScript build,
 dev-server, or full-application tests yet. `pnpm package:obsidian` assembles the
 prototype JavaScript and trusted portable dependencies; it is not a production build.
 

@@ -168,7 +168,7 @@ Investigate this behavior before terminal-compatibility acceptance.
 ## Automated verification
 
 The earlier manager iteration's verification on 2026-11-12 passed on macOS arm64 with Node 26.13.0.
-For the latest 96-test suite and standalone package verification, see the [Phase 1 handoff](phase-1-testing.md#rebuild-and-checks).
+For the earlier 96-test suite and standalone package verification, see the [Phase 1 handoff](phase-1-testing.md#rebuild-and-checks).
 That earlier full suite passed 64 tests. The fresh core testbench passed 36 native/protocol/shell tests.
 The formatting, TypeScript, and tool-version checks also passed.
 After the character-counter correction, 15 consecutive slow-client test runs passed.
@@ -219,17 +219,7 @@ Never use the active vault as a fallback.
 
 Keep `@coder/libghostty-vt-node` at `0.1.0-beta.7`.
 Keep `@lydell/node-pty` at `1.2.0-beta.18`.
-As of 2026-11-21, upstream [libghostty-vt 1.0.1](https://lib.ghostty.org/vt/) is available.
-Coder's latest binding remains beta.7, built against Ghostty v1.4.0, not libghostty-vt 1.0.1.
-Wait for Coder to adopt a released `libghostty-vt` tag before custom integration work.
-
-At the next engine-compatibility milestone, review [Coder's releases](https://github.com/coder/libghostty-vt-node/releases).
-This is a manual review. No automatic update or polling service is installed.
-
-Check both the dependency version and the exposed Node APIs.
-A stable upstream ABI does not establish Node API coverage.
-Check keyboard encoding, mode-aware paste, terminal replies, source provenance, and native prebuilds.
-
-Consider a local binding extension or official WASM only if an API gap blocks the next acceptance milestone.
-The [libghostty 1.0 release](https://mitchellh.com/writing/libghostty-1-0) does not itself close these binding gaps.
-It does not keep live sessions after process failure.
+Review the [December 12 engine decision](decisions.md#runtime-and-engine).
+Compare the native baseline with official 1.1.0 WASM in a sidecar experiment.
+Keep live PTY parsing outside the Obsidian renderer. Check API coverage, native
+prebuilds, lifecycle, provenance and performance before any production change.

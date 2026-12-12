@@ -1,6 +1,6 @@
 # Prototype decisions
 
-Status: 2026-12-04. These decisions describe the current feasibility prototype,
+Status: 2026-12-12. These decisions describe the current feasibility prototype,
 not a finished terminal or a public release. See [the PRD](../specs/PRD.md) for
 product requirements and [the testing handoff](phase-1-testing.md) for open gates.
 
@@ -14,35 +14,22 @@ product requirements and [the testing handoff](phase-1-testing.md) for open gate
   The separately bundled runtime already passed the host diagnostic.
 - Keep `@coder/libghostty-vt-node` at `0.1.0-beta.7` and `@lydell/node-pty` at
   `1.2.0-beta.18`. Keep native prebuilds, spawn helpers, loaders, and license files.
-- As of 2026-12-04, upstream [libghostty-vt 1.0.2](https://lib.ghostty.org/vt/release-notes.html)
-  is the latest stable release, but Coder beta.7 still bundles the older Ghostty
-  v1.4.0 engine. Potty does not automatically receive the newer engine's changes.
-  Coder published no later tag, commit, or open pull request.
-- Wait for Coder to adopt a released `libghostty-vt` tag. Review actual Node APIs
-  at the next compatibility milestone. A stable upstream ABI alone does not
-  supply keyboard encoding, mode-aware paste, or terminal replies in this binding.
-  Consider a local extension or sidecar WASM only if an API gap blocks acceptance.
-- Record `@gkoreli/ghostty-vt-js` 1.1.0 as the E2 reference candidate. Do not add
-  it as a dependency now. It is a JavaScript binding over the official
-  `libghostty-vt` WASM module, with an MIT license. It ships the signed
-  `ghostty-vt-1.0.2-small.wasm` without changes. Its SHA-256 is equal in upstream
-  `SHA256SUMS`, in an independent download, and in the published npm archive.
-  Its runtime code calls the key encoder, paste, the mouse encoder, and reply
-  handlers, which E1 lacks.
-- Do not use its session host or its headless entry point as they are. The session
-  host decodes PTY bytes and sends text to the client for parsing. This conflicts
-  with NFR-01 and with byte delivery. The headless entry point returns styled text,
-  not cells. The cell-level wrapper is not a public entry point. Reply callbacks
-  run synchronously inside `ghostty_terminal_vt_write` through a WASM function table.
-- Treat the candidate as young. It was first published on 2026-09-20, has one npm
-  maintainer, and its changelog reports one consumer. It shipped breaking changes
-  in minor version 1.1.0. No WASM build includes Kitty graphics. Evaluate the
-  candidate only when an API gap blocks the next acceptance milestone. Give it the
-  same compatibility and performance tests as E1. Then compare a JavaScript key
-  mapper on E1, this package's engine bridge, and a local bridge over the official
-  module. The [PRD](../specs/PRD.md) lists the limits in Section 5.2.
-- The 2026-12-04 search found no other JavaScript binding that combines a released
-  `libghostty-vt` tag with key, paste, and reply APIs. The search was not exhaustive.
+- [libghostty-vt 1.1.0](https://lib.ghostty.org/vt/release-notes.html) shipped on
+  December 10 with reflow fixes and additional terminal replies. Coder beta.7
+  still embeds Ghostty v1.4.0 (83fb9562). Its [open build update](https://github.com/coder/libghostty-vt-node/pull/62)
+  leaves keyboard encoding, paste and reply handling unresolved. Mouse encoding works.
+  Keep the exact beta pin because npm latest resolves to beta.0.
+- Test the official WASM module in the sidecar against the native baseline now.
+  The published [JavaScript wrapper 1.8.1](https://www.npmjs.com/package/@gkoreli/ghostty-vt-js/v/1.8.1)
+  ships 1.0.2. [Upstream adopted 1.1.0](https://github.com/gkoreli/ghostty-vt-js/pull/63)
+  after publication. A Node smoke check with both modules read styled cells and
+  encoded mode-dependent keys using the browser entry without a DOM. Reply and
+  paste tests needed internal helpers. Require a supported integration, bounded
+  replies and measured performance before changing the default engine.
+- Keep Coder's web terminal as a reference. Both stable 0.4.0 and preview
+  0.4.0-next.25.g835eb27 pin Ghostty 5714ed0. Include OSC 8 and resize in
+  regression testing based on [issue 240](https://github.com/coder/ghostty-web/issues/240).
+  The cause of the originally reported Obsidian hang remains unknown.
 
 ## Ownership and transport
 
