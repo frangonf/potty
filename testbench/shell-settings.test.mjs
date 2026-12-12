@@ -7,6 +7,7 @@ import {
   rmSync,
   lstatSync,
   chmodSync,
+  symlinkSync,
   realpathSync,
   readdirSync,
   existsSync,
@@ -439,4 +440,21 @@ test('detected fonts become a dropdown with an automatic Nerd Font default appli
     'Removed Font (not found)',
   )
   assert.equal(again.control.value, 'Removed Font')
+})
+
+test('product state cannot enter the vault through direct or aliased parents', (t) => {
+  const { vault } = fixture(t)
+  const alias = join(stateRoot(t), 'alias')
+  mkdirSync(join(alias, '..'), { recursive: true })
+  symlinkSync(vault, alias)
+  for (const parent of [vault, alias]) {
+    assert.throws(
+      () =>
+        createProductBinding(owner(vault), {
+          stateRoot: join(parent, 'new-state', 'potty'),
+        }),
+      /vault/,
+    )
+    assert.equal(existsSync(join(vault, 'new-state')), false)
+  }
 })

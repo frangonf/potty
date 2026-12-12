@@ -58,6 +58,25 @@ function fontStack(family) {
 }
 const FONT_PROBE = 'M\ue0b0\uf015'
 
+function accessibleText(snapshot) {
+  // visibleLines contains the raw text even for SGR 8. Rebuild only affected
+  // rows using cell positions, since JS string offsets differ from columns.
+  const concealed = new Map()
+  for (const cell of snapshot.cells)
+    if (cell.invisible && !concealed.has(cell.row))
+      concealed.set(cell.row, Array(snapshot.cols).fill(' '))
+  if (concealed.size)
+    for (const cell of snapshot.cells) {
+      const row = concealed.get(cell.row)
+      if (!row || !cell.width) continue
+      row[cell.col] = cell.invisible ? ' '.repeat(cell.width) : cell.text
+      if (cell.width === 2) row[cell.col + 1] = ''
+    }
+  return snapshot.visibleLines
+    .map((line) => concealed.get(line.row)?.join('').trimEnd() ?? line.text)
+    .join('\n')
+}
+
 function mountTerminal(container, send, options = {}) {
   const doc = container.ownerDocument,
     win = doc.defaultView
@@ -186,8 +205,8 @@ function mountTerminal(container, send, options = {}) {
     )
     const size = cols + ':' + rows
     if (size !== lastSize) {
-      lastSize = size
-      send({ type: 'resize', cols, rows })
+      // Font loading and ResizeObserver can run before the session attaches.
+      if (send({ type: 'resize', cols, rows }) !== false) lastSize = size
     }
     draw()
   }
@@ -222,9 +241,7 @@ function mountTerminal(container, send, options = {}) {
   return {
     render(next) {
       snapshot = next
-      accessible.textContent = next.visibleLines
-        .map((line) => line.text)
-        .join('\n')
+      accessible.textContent = accessibleText(next)
       draw()
     },
     status(text) {

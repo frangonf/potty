@@ -110,20 +110,27 @@ An incompatible client does not cause a manager restart.
 
 These limits protect the prototype. They are not measured product acceptance targets.
 
-| Item                           | Limit                                  |
-| ------------------------------ | -------------------------------------- |
-| Sessions                       | 4                                      |
-| Client connections             | 8                                      |
-| Connection handshake           | 5 seconds                              |
-| Request frame                  | 64 KiB of UTF-8 data                   |
-| Input text                     | 16 KiB per request                     |
-| Input queue to each worker     | 64 KiB                                 |
-| Terminal dimensions            | 2–240 columns and 2–100 rows           |
-| Scrollback                     | Disabled                               |
-| Worker or client display frame | 4 MiB                                  |
-| Pending client snapshot        | One; a newer full snapshot replaces it |
-| Written client output          | 4 MiB plus 64 KiB of control traffic   |
-| Stderr tail                    | 4 KiB                                  |
+| Item                       | Limit                                           |
+| -------------------------- | ----------------------------------------------- |
+| Sessions                   | 4                                               |
+| Client connections         | 8                                               |
+| Connection handshake       | 5 seconds                                       |
+| Request frame              | 64 KiB of UTF-8 data                            |
+| Input text                 | 16 KiB per request                              |
+| Input queue to each worker | 64 KiB                                          |
+| Terminal dimensions        | 2–240 columns and 2–100 rows                    |
+| Scrollback                 | Disabled                                        |
+| Worker display frame       | 8 MiB                                           |
+| Client display frame       | 8 MiB plus 256 bytes for the envelope           |
+| Pending client snapshot    | One; a newer full snapshot replaces it          |
+| Written client output      | One client frame plus 64 KiB of control traffic |
+| Stderr tail                | 4 KiB                                           |
+
+The styled 240×100 regression exceeded the earlier 4 MiB frame limit. The new
+bound covers that grid, including a separate client envelope allowance.
+On natural shell exit the worker can enqueue one final dirty frame behind the
+in-flight frame, followed by the PTY exit status. It allows three seconds to drain.
+A nonzero worker exit or missing PTY result indicates worker failure.
 
 An oversized worker frame stops that worker with an error.
 The manager does not truncate the frame.

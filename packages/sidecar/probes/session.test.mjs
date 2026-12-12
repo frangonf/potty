@@ -265,3 +265,32 @@ test('closing the pipe ends the shell and its cooperative running job', async (t
   await new Promise((r) => setTimeout(r, 100))
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
 })
+
+test('worker drains the last dirty screen before exit under backpressure', async (t) => {
+  const s = launch(t)
+  s.send({
+    type: 'hello',
+    version: 1,
+    vault: s.fixture.vault,
+    runId: s.fixture.runId,
+    cols: 240,
+    rows: 100,
+  })
+  await s.wait((m) => m.type === 'ready')
+  s.child.stdout.pause()
+  s.send({
+    type: 'input',
+    text: "stty -echo; printf '%20000s' '' | tr ' ' x; printf '\\nFIRST_FRAME\\n'\r",
+  })
+  await new Promise((r) => setTimeout(r, 300))
+  s.send({ type: 'input', text: "printf '\\nLAST_FRAME\\n'; exit 7\r" })
+  await new Promise((r) => setTimeout(r, 300))
+  s.child.stdout.resume()
+  await s.closed
+  assert.equal(s.messages.at(-1).exitCode, 7)
+  assert.ok(
+    s.messages
+      .at(-2)
+      .snapshot.visibleLines.some((l) => l.text.trim() === 'LAST_FRAME'),
+  )
+})

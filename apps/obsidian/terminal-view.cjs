@@ -21,7 +21,7 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
       this.closed = false
       this.screen = mountTerminal(
         this.contentEl,
-        (message) => this.session?.send(message),
+        (message) => this.session?.send(message) ?? false,
         { fontFamily: owner.getFontFamily?.() },
       )
       const previous = owner.opening
@@ -59,9 +59,12 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
             this.screen.status('Terminal error: ' + message.message)
           if (message.type === 'exit') {
             owner.sessionId = null
+            const reason =
+              message.message ||
+              (message.signal ? 'signal ' + message.signal : message.exitCode)
             this.screen.status(
               'Shell exited (' +
-                message.exitCode +
+                reason +
                 '). Close and reopen to start another.',
             )
           }

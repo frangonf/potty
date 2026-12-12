@@ -365,3 +365,39 @@ test('bounds the number of live sessions and protects socket permissions', async
   fifth.send({ type: 'spawn', cols: 80, rows: 20 })
   assert.equal((await fifth.wait((m) => m.type === 'error')).code, 'LIMIT')
 })
+
+test('reports the shell status even when its worker exits normally', async (t) => {
+  const s = await setup(t)
+  const c = await s.connect()
+  await s.hello(c)
+  c.send({ type: 'spawn', cols: 80, rows: 24 })
+  await c.wait((m) => m.type === 'attached')
+  c.send({ type: 'input', text: 'exit 7\r' })
+  assert.equal((await c.wait((m) => m.type === 'exit')).exitCode, 7)
+})
+
+test('a fully styled maximum grid survives detach, attach and resize', async (t) => {
+  const s = await setup(t)
+  const c = await s.connect()
+  await s.hello(c)
+  c.send({ type: 'spawn', cols: 240, rows: 100 })
+  const { sessionId } = await c.wait((m) => m.type === 'attached')
+  c.send({
+    type: 'input',
+    text: "stty -echo; printf '\\033[H\\033[1;2;3;4;7;9;38;2;100;150;200;48;2;10;20;30m%24000s' '' | tr ' ' x; read -r line\r",
+  })
+  const full = (m) =>
+    m.type === 'snapshot' &&
+    m.snapshot.cells.filter((x) => x.text === 'x' && x.strikethrough && x.faint)
+      .length === 24000
+  const screen = await c.wait((m) => full(m) || m.type === 'exit')
+  assert.equal(screen.type, 'snapshot', screen.message)
+  c.send({ type: 'detach' })
+  await c.wait((m) => m.type === 'detached')
+  const second = await s.connect()
+  await s.hello(second)
+  second.send({ type: 'attach', sessionId })
+  await second.wait(full)
+  second.send({ type: 'resize', cols: 80, rows: 24 })
+  await second.wait((m) => m.type === 'snapshot' && m.snapshot.cols === 80)
+})

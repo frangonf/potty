@@ -58,9 +58,21 @@ function createProductBinding(owner, { stateRoot = defaultStateRoot() } = {}) {
     throw new Error('Unsafe plugin directory')
   if (typeof stateRoot !== 'string' || !isAbsolute(stateRoot))
     throw new Error('Invalid state root')
+  // Resolve the existing ancestor before recursive mkdir can write into a
+  // synced vault through XDG_STATE_HOME or a symlinked parent.
+  function outsideVault(path) {
+    if (path === vault || path.startsWith(vault + sep))
+      throw new Error('State must be outside the vault')
+  }
+  outsideVault(stateRoot)
+  let ancestor = dirname(stateRoot)
+  while (!lstatSync(ancestor, { throwIfNoEntry: false }))
+    ancestor = dirname(ancestor)
+  outsideVault(realpathSync(ancestor))
   // The parent (for example ~/.local/state) is shared; only Potty's own folders must be private.
   mkdirSync(dirname(stateRoot), { recursive: true, mode: 0o700 })
   const root = join(realpathSync(dirname(stateRoot)), basename(stateRoot))
+  outsideVault(root)
   const id = createHash('sha256')
     .update(vault + '\0' + plugin)
     .digest('hex')

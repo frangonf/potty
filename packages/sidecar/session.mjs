@@ -27,6 +27,8 @@ function finish(code = process.exitCode || 0) {
   terminal?.dispose()
   terminal = null
   process.stdin.pause()
+  // A dead reader must not strand a worker during shutdown.
+  setTimeout(() => process.exit(1), 3000).unref()
   process.stdout.end(() => process.exit(code))
 }
 function close() {
@@ -108,8 +110,12 @@ function receive(m) {
     })
     pty.onExit((event) => {
       pty = null
+      // A single final write may queue behind the in-flight snapshot. The
+      // writable preserves order through end(), even before a drain event.
+      blocked = false
       flush()
-      send({ type: 'exit', exitCode: event.exitCode })
+      stopped = true
+      send({ type: 'exit', exitCode: event.exitCode, signal: event.signal })
       finish(process.exitCode || 0)
     })
     send({

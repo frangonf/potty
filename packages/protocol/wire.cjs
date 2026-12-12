@@ -2,7 +2,10 @@
 const VERSION = 3
 const MAX_STARTUP_BYTES = 256 * 1024
 const MAX_REQUEST_BYTES = 65536
-const MAX_FRAME_BYTES = 4 * 1024 * 1024
+// A 240×100 grid with every style enabled takes ~4.75 MB before graphemes.
+// Reserve room for the manager to add its sequence, session ID and newline.
+const MAX_WORKER_FRAME_BYTES = 8 * 1024 * 1024
+const MAX_FRAME_BYTES = MAX_WORKER_FRAME_BYTES + 256
 const encoder = new TextEncoder()
 const bytes = (text) => encoder.encode(text).length
 const dimensions = (m) =>
@@ -149,6 +152,7 @@ module.exports = {
   MAX_STARTUP_BYTES,
   validateProfile,
   MAX_REQUEST_BYTES,
+  MAX_WORKER_FRAME_BYTES,
   MAX_FRAME_BYTES,
   bytes,
   dimensions,

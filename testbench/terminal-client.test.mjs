@@ -324,3 +324,40 @@ test('changing the font applies live, remeasures cells, and resizes the session 
   assert.match(text.font, /^16px "Wide Nerd Font"/)
   assert.equal(h.calls.find((c) => c.op === 'text' && c.text === 'x').x, 40)
 })
+
+test('a grid measured before attach is retried once the session accepts sends', async () => {
+  const h = canvasHarness()
+  let attached = false
+  const screen = mountTerminal(h.doc.createElement('container'), (m) => {
+    if (!attached) return false
+    h.sent.push(m)
+    return true
+  })
+  await Promise.resolve()
+  attached = true
+  screen.resize()
+  screen.resize()
+  assert.deepEqual(h.sent, [{ type: 'resize', cols: 10, rows: 4 }])
+  screen.dispose()
+})
+
+test('accessible output masks concealed wide cells while preserving adjacent text', () => {
+  const h = canvasHarness()
+  const container = h.doc.createElement('container')
+  const screen = mountTerminal(container, () => {})
+  screen.render({
+    ...nerdSnapshot,
+    visibleLines: [{ row: 0, text: 'A界B' }],
+    cells: [
+      { row: 0, col: 0, text: 'A', width: 1 },
+      { row: 0, col: 1, text: '界', width: 2, invisible: true },
+      { row: 0, col: 2, text: '', width: 0 },
+      { row: 0, col: 3, text: 'B', width: 1 },
+    ],
+  })
+  const accessible = container.children[0].children[1].children.find(
+    (n) => n.tag === 'pre',
+  )
+  assert.equal(accessible.textContent, 'A  B')
+  screen.dispose()
+})

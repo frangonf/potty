@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Writable } from 'node:stream'
 import { setImmediate } from 'node:timers/promises'
+import wire from '../../protocol/wire.cjs'
 import { createOutput } from '../output.mjs'
 
 test('blocked output retains only the newest full snapshot and sends it once on drain', async () => {
@@ -76,10 +77,10 @@ test('a blocked final snapshot reaches the client before its session exit', asyn
 test('oversized output and a control-message flood disconnect only the bounded writer', () => {
   const stream = () => new Writable({ highWaterMark: 1, write() {} })
   const large = stream()
-  createOutput(large).send({ text: 'x'.repeat(4 * 1024 * 1024) })
+  createOutput(large).send({ text: 'x'.repeat(wire.MAX_FRAME_BYTES) })
   assert.equal(large.destroyed, true)
   const flooded = stream()
   const output = createOutput(flooded)
-  for (let i = 0; i < 100; i++) output.send({ text: 'x'.repeat(65536) })
+  for (let i = 0; i < 150; i++) output.send({ text: 'x'.repeat(65536) })
   assert.equal(flooded.destroyed, true)
 })

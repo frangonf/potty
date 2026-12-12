@@ -19,7 +19,7 @@ const {
   VERSION,
   MAX_STARTUP_BYTES,
   MAX_REQUEST_BYTES,
-  MAX_FRAME_BYTES,
+  MAX_WORKER_FRAME_BYTES,
   bytes,
   validateRequest,
   validateSnapshot,
@@ -138,13 +138,17 @@ export async function startManager(vault, runId, configuration = {}) {
         if (s.peer) {
           const peer = s.peer
           s.stopping = true
+          const shellExited = code === 0 && s.result
           await peer.output.finish(
             s.pid
               ? {
                   type: 'exit',
                   sessionId: id,
-                  exitCode: code ?? 1,
-                  message: s.stderr.trim(),
+                  exitCode: shellExited ? s.result.exitCode : code || 1,
+                  signal: shellExited ? s.result.signal : undefined,
+                  message:
+                    s.stderr.trim() ||
+                    (shellExited ? '' : 'Session worker failed'),
                 }
               : {
                   type: 'error',
@@ -157,7 +161,7 @@ export async function startManager(vault, runId, configuration = {}) {
         resolve()
       }),
     )
-    const reader = lineReader(MAX_FRAME_BYTES, (message) => {
+    const reader = lineReader(MAX_WORKER_FRAME_BYTES, (message) => {
       if (
         message.type === 'ready' &&
         !s.pid &&
@@ -173,8 +177,18 @@ export async function startManager(vault, runId, configuration = {}) {
         s.latest = message.snapshot
         s.sequence++
         if (s.peer) snapshot(s.peer)
-      } else if (message.type !== 'exit')
-        throw new Error('Invalid worker message')
+      } else if (
+        message.type === 'exit' &&
+        s.pid &&
+        !s.result &&
+        Number.isInteger(message.exitCode) &&
+        message.exitCode >= 0 &&
+        message.exitCode <= 255 &&
+        (message.signal == null || Number.isInteger(message.signal))
+      ) {
+        s.result = { exitCode: message.exitCode, signal: message.signal }
+        s.stopping = true
+      } else throw new Error('Invalid worker message')
     })
     child.stdout.on('data', (chunk) => {
       try {
