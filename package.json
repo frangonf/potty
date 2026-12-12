@@ -20,6 +20,7 @@
     "bench:prepare": "node testbench/cli.mjs prepare",
     "check": "pnpm run format:check && pnpm run typecheck && pnpm test",
     "bench:obsidian:prepare": "node testbench/obsidian/prepare.mjs",
+    "package:sdk": "node packaging/sdk.mjs",
     "package:platform": "node packaging/platform.mjs",
     "package:linux": "sh packaging/linux.sh",
     "package:obsidian": "node apps/obsidian/package.mjs"
