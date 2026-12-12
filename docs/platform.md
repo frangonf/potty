@@ -68,6 +68,7 @@ potty jobs --json
 
 Expect exit code 7. Arguments after `--` go directly to the executable. The
 example explicitly requests a shell. Live jobs can be attached or watched.
+Use [opt-in task capture](specs/job-transcripts.md) for non-sensitive plain text.
 The manager keeps 32 recent job results in memory. The window shows the last
 five. Use a unique name or the ID printed by `run`.
 

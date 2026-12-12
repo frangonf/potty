@@ -174,6 +174,7 @@ function connectProject(
     bytes,
     validateRequest,
     validateSnapshot,
+    validateTranscript,
     lineReader,
   } = require(protocol)
   if (!guarded) {
@@ -404,11 +405,19 @@ function connectProject(
                   folder: options.folder,
                   name: options.name,
                   argv: options.argv,
+                  capture: options.capture,
                   scrollback: options.scrollback,
                 }),
         )
       } else if (command?.type === 'shutdown' && m?.type === 'stopped') {
         resolveOpen()
+        socket.destroy()
+        return false
+      } else if (command?.type === 'transcript' && m?.type === 'transcript') {
+        if (m.sessionId !== command.sessionId)
+          throw Error('Unexpected transcript')
+        validateTranscript(m.transcript)
+        resolveOpen(m.transcript)
         socket.destroy()
         return false
       } else if (command?.type === 'list' && m?.type === 'sessions') {
@@ -516,6 +525,14 @@ function connectProject(
     list,
     close,
     stop,
+    transcript: (sessionId) =>
+      open(
+        () => {},
+        undefined,
+        undefined,
+        {},
+        { type: 'transcript', sessionId },
+      ),
     overview: () =>
       open(
         () => {},

@@ -36,6 +36,23 @@ function validateProfile(p) {
     throw new Error('Invalid shell profile executable')
 }
 
+const TRANSCRIPT_LIMIT = 65536
+function isLinearText(value) {
+  return (
+    typeof value === 'string' && !/[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(value)
+  )
+}
+function validateTranscript(value) {
+  if (value === null) return
+  if (
+    !value ||
+    typeof value.truncated !== 'boolean' ||
+    !isLinearText(value.text) ||
+    value.text.length > TRANSCRIPT_LIMIT ||
+    Object.keys(value).length !== 2
+  )
+    throw Error('Invalid task transcript')
+}
 function validateArgv(argv) {
   if (
     !Array.isArray(argv) ||
@@ -62,11 +79,13 @@ function validateRequest(m) {
       'scrollback',
       'name',
       'argv',
+      'capture',
     ],
     rename: ['type', 'name'],
     attach: ['type', 'sessionId'],
     observe: ['type', 'sessionId'],
     list: ['type'],
+    transcript: ['type', 'sessionId'],
     shutdown: ['type'],
     detach: ['type'],
     kill: ['type'],
@@ -117,10 +136,12 @@ function validateRequest(m) {
   if (m.type === 'spawn') {
     if (m.name !== undefined) validateRequest({ type: 'rename', name: m.name })
     if (m.argv !== undefined) validateArgv(m.argv)
+    if (m.capture !== undefined && (m.capture !== true || !m.argv))
+      throw Error('Capture requires an explicit task')
   }
   if (m.type === 'spawn' && m.profile !== undefined) validateProfile(m.profile)
   if (
-    ['attach', 'observe'].includes(m.type) &&
+    ['attach', 'observe', 'transcript'].includes(m.type) &&
     (typeof m.sessionId !== 'string' || !/^[a-f0-9-]{36}$/.test(m.sessionId))
   )
     throw new Error('Invalid session ID')
@@ -237,6 +258,9 @@ module.exports = {
   MAX_STARTUP_BYTES,
   validateProfile,
   validateArgv,
+  validateTranscript,
+  isLinearText,
+  TRANSCRIPT_LIMIT,
   MAX_REQUEST_BYTES,
   MAX_WORKER_FRAME_BYTES,
   MAX_FRAME_BYTES,

@@ -81,6 +81,7 @@ export async function startManager(
       idleTimer = setTimeout(() => void manager.close(), 30000)
   }
   const history = []
+  const transcripts = new Map()
   const sessions = new Map(),
     peers = new Set()
   let stopping = false,
@@ -197,7 +198,9 @@ export async function startManager(
         }
         if (s.pid && s.task) {
           const result = code === 0 && s.result
+          if (result && s.transcript) transcripts.set(id, s.transcript)
           history.unshift({
+            ...(transcripts.has(id) ? { captured: true } : {}),
             id,
             name: s.name,
             started: s.started,
@@ -205,7 +208,7 @@ export async function startManager(
             exitCode: result ? result.exitCode : code || 1,
             signal: result ? result.signal : undefined,
           })
-          if (history.length > 32) history.pop()
+          if (history.length > 32) transcripts.delete(history.pop().id)
         }
         checkIdle()
         await Promise.all(
@@ -272,6 +275,10 @@ export async function startManager(
         message.exitCode <= 255 &&
         (message.signal == null || Number.isInteger(message.signal))
       ) {
+        if (m.capture === true) {
+          wire.validateTranscript(message.transcript)
+          s.transcript = message.transcript
+        }
         s.result = { exitCode: message.exitCode, signal: message.signal }
         s.stopping = true
       } else throw new Error('Invalid worker message')
@@ -297,6 +304,7 @@ export async function startManager(
         profile,
         folder: m.folder,
         argv: m.argv,
+        capture: m.capture,
         scrollback: m.scrollback,
         ...(profile.mode === 'user'
           ? { environment: configuration.environment }
@@ -347,6 +355,14 @@ export async function startManager(
         if (guarded || peer.session) return fail('Shutdown unavailable')
         void manager.close(peer)
         return false
+      } else if (m.type === 'transcript') {
+        if (guarded || configuration.tasks !== true || peer.session)
+          return fail('Transcript unavailable')
+        send(peer, {
+          type: 'transcript',
+          sessionId: m.sessionId,
+          transcript: transcripts.get(m.sessionId) ?? null,
+        })
       } else if (m.type === 'list') {
         send(peer, {
           type: 'sessions',
