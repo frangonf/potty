@@ -405,3 +405,51 @@ test('incompatible and stale discovery metadata never trigger a new launch or cl
     /guarded/,
   )
 })
+
+test('Obsidian pane watches a busy browser session, then takes control after detach', async (t) => {
+  const { binding } = deployment(t)
+  writeFileSync(
+    join(binding.plugin, 'terminal-client.cjs'),
+    'module.exports.mountTerminal=(_,send)=>({send,status(text){this.label=text},render(){},resize(){},focus(){},dispose(){}})',
+  )
+  const manager = createSessionManager(binding, binding.vault)
+  t.after(() => manager.close())
+  const { serveWeb } = await import('../apps/web/server.mjs')
+  const { hostWorkspace } = await import('../packages/session/index.mjs')
+  const web = await serveWeb(manager, {
+    root: binding.vault,
+    profile: { mode: 'clean' },
+  })
+  t.after(() => web.close())
+  const { origin } = new URL(web.url)
+  const browser = hostWorkspace(web.url, (url, o) =>
+    fetch(url, { ...o, headers: { ...o.headers, origin } }),
+  )
+  const lease = await browser.create(() => {})
+  const owner = { manager, requests: new WeakMap(), terminals: new Set() }
+  const View = require('../apps/obsidian/terminal-view.cjs')(
+    binding,
+    owner,
+    class {
+      constructor() {
+        this.leaf = {}
+      }
+    },
+  )
+  const view = new View()
+  owner.requests.set(view.leaf, { id: lease.sessionId, observe: true })
+  await view.onOpen()
+  assert.match(view.screen.label, /Watching/)
+  assert.equal(view.screen.send({ type: 'input', text: 'no' }), false)
+  assert.equal((await manager.list())[0].observers, 1)
+  await lease.detach()
+  const pid = view.shellPid
+  await view.takeControl()
+  assert.equal(view.shellPid, pid)
+  assert.equal(view.readOnly, false)
+  assert.equal((await manager.list())[0].attached, true)
+  await view.onClose()
+  const again = await browser.attach(lease.sessionId, () => {})
+  assert.equal(again.sessionId, lease.sessionId)
+  await browser.dispose()
+})

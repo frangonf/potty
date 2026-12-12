@@ -8,13 +8,13 @@ import host from '../packages/sidecar/host.cjs'
 import { serveWeb } from '../apps/web/server.mjs'
 import { projectClient } from '../apps/web/client.mjs'
 
-async function setup(t) {
+async function setup(t, { tasks = false } = {}) {
   const base = realpathSync(mkdtempSync('/tmp/pw-'))
   const root = join(base, 'demo')
   mkdirSync(root)
   const manager = host.connectProject(
     host.projectBinding(root, { stateRoot: join(base, 'state') }),
-    { cleanOnly: true },
+    { cleanOnly: true, tasks },
   )
   const web = await serveWeb(manager, { root, profile: { mode: 'clean' } })
   t.after(async () => {
@@ -162,4 +162,78 @@ test('session SDK hands off the same shell across host and browser without writi
   const returned = await workspace.attach(first.sessionId, () => {})
   assert.equal(returned.sessionId, first.sessionId)
   await workspace.dispose()
+})
+
+test('trusted React origin is explicit, still needs the capability and cannot launch tasks by default', async (t) => {
+  const { manager } = await setup(t)
+  const options = { root: '/demo', profile: { mode: 'clean' } }
+  for (const appOrigin of [
+    '*',
+    'null',
+    'http://example.org',
+    'https://demo.test/path',
+    'http://127.0.0.1:4333/',
+  ]) {
+    await assert.rejects(serveWeb(manager, { ...options, appOrigin }))
+  }
+  const appOrigin = 'http://127.0.0.1:5173'
+  const web = await serveWeb(manager, { ...options, appOrigin })
+  t.after(() => web.close())
+  const { hostWorkspace } = await import('../packages/session/index.mjs')
+  const { origin } = new URL(web.url)
+  const preflight = await fetch(origin + '/list', {
+    method: 'OPTIONS',
+    headers: { origin: appOrigin, 'access-control-request-method': 'POST' },
+  })
+  assert.equal(preflight.status, 204)
+  assert.equal(preflight.headers.get('access-control-allow-origin'), appOrigin)
+  for (const untrusted of ['https://elsewhere.test', 'null']) {
+    const res = await fetch(origin + '/list', {
+      method: 'OPTIONS',
+      headers: { origin: untrusted },
+    })
+    assert.equal(res.headers.get('access-control-allow-origin'), null)
+  }
+  assert.throws(() => hostWorkspace(web.url.replace('127.0.0.1', 'other.test')))
+  const send = (url, options) =>
+    fetch(url, {
+      ...options,
+      headers: { ...options.headers, origin: appOrigin },
+    })
+  const bad = hostWorkspace(origin + '/#' + 'a'.repeat(43), send)
+  await assert.rejects(bad.list(), /403/)
+  const workspace = hostWorkspace(web.url, send)
+  await assert.rejects(workspace.start({ argv: ['/bin/true'] }))
+  const id = await workspace.start({ name: 'React shell' })
+  const [shell] = (await workspace.list()).sessions
+  assert.equal(id, shell.id)
+  assert.equal(shell.name, 'React shell')
+  await workspace.dispose()
+})
+
+test('gateway launches separate PTY jobs only with explicit task support', async (t) => {
+  const { manager } = await setup(t, { tasks: true })
+  const web = await serveWeb(manager, {
+    root: '/demo',
+    profile: { mode: 'clean' },
+    allowTasks: true,
+  })
+  t.after(() => web.close())
+  const { hostWorkspace } = await import('../packages/session/index.mjs')
+  const { origin } = new URL(web.url)
+  const api = hostWorkspace(web.url, (url, opts) =>
+    fetch(url, { ...opts, headers: { ...opts.headers, origin } }),
+  )
+  const id = await api.start({
+    name: 'One',
+    argv: ['/bin/sh', '-c', 'sleep 0.3;exit 8'],
+  })
+  await api.start({ name: 'Two' })
+  for (let i = 0; i < 100 && !(await api.list()).history.length; i++)
+    await delay(25)
+  const overview = await api.list()
+  assert.equal(overview.history[0].id, id)
+  assert.equal(overview.history[0].exitCode, 8)
+  assert.equal(overview.sessions[0].name, 'Two')
+  await api.dispose()
 })

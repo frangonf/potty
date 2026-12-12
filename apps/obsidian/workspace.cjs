@@ -128,13 +128,17 @@ function install(plugin, api, View) {
       }
       renderSuggestion(s, el) {
         el.setText(
-          s.name + ' · ' + s.pid + (s.attached ? ' · open' : ' · detached'),
+          s.name +
+            ' · ' +
+            s.pid +
+            (s.attached ? ' · open or watch' : ' · detached'),
         )
       }
       onChooseSuggestion(s) {
         void handle(async () => {
           const view = [...plugin.terminals].find((v) => v.session?.id === s.id)
-          if (!view) return open({ id: s.id })
+          if (!view) return open({ id: s.id, observe: s.attached })
+          if (view.readOnly && !s.attached) await view.takeControl()
           await app.workspace.revealLeaf(view.leaf)
           view.screen.focus()
         })()
@@ -143,6 +147,7 @@ function install(plugin, api, View) {
   })
   command('rename-session', 'Rename terminal session', () => {
     const view = current()
+    if (view.readOnly) throw Error('This session is read-only.')
     dialog(
       'Rename terminal',
       'Use up to 64 characters.',
@@ -160,6 +165,7 @@ function install(plugin, api, View) {
   })
   command('end-session', 'End terminal session', () => {
     const view = current()
+    if (view.readOnly) throw Error('This session is read-only.')
     dialog(
       'End ' + view.sessionName + '?',
       'This ends the shell and may discard unsaved work.',

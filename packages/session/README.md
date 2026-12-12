@@ -65,3 +65,36 @@ agents, API accounts and hosted proxies are outside this private package.
 See [Unkernel](https://github.com/pithings/unkernel) for guest image and Wisp
 requirements. Retain all notices and review kernel source obligations before
 redistributing any build.
+
+## Connect a separate app or device
+
+Run `potty web --port 49152 --app-origin http://127.0.0.1:5173` on the
+execution host. Supply the exact trusted application origin. The gateway
+still listens only on 127.0.0.1. Authorizing an origin retains the token
+requirement. A browser may also prompt for local network access.
+
+For a separate device, use your existing SSH account from that device.
+Keep the same loopback port on both ends so the Host and Origin checks match.
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:49152:127.0.0.1:49152 user@host
+```
+
+Open the private link printed by the gateway in the device browser, or pass
+it privately to `hostWorkspace(link)` from `@potty/session` in the trusted
+app. Anyone with the link and gateway access can operate shells. Never
+store it in a build, address bar query, log or browser storage. Never
+expose the gateway listener to the LAN. Use the same user and project on
+the execution host to rejoin an existing manager. Run a separate manager
+with `potty serve` if it needs to outlive the gateway.
+
+On a standalone gateway add `--allow-tasks` to allow explicit argv launches
+such as `workspace.start({ name: 'Tests', argv: ['/usr/bin/make', 'test'] })`.
+Regular interactive shell access already permits running commands.
+
+For a running standard Obsidian plugin use `potty web --obsidian --project
+/absolute/vault --port 49152`. This joins only its existing manager. Select
+**Switch terminal session** to watch a busy browser session. Detach in
+the browser and select it again in Obsidian to take control. Closing the
+pane releases control. A standalone project and a vault have separate
+session lists. Browser-only guests remain in the owning tab.

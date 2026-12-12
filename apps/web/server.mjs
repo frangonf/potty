@@ -53,7 +53,27 @@ async function body(req) {
   }
   return JSON.parse(Buffer.concat(chunks).toString())
 }
-export async function serveWeb(manager, { root, profile }) {
+export function validateGateway({ port = 0, appOrigin }) {
+  if (!Number.isInteger(port) || port < 0 || port > 65535)
+    throw Error('Invalid loopback port')
+  if (appOrigin !== undefined) {
+    const url = new URL(appOrigin)
+    if (
+      url.origin !== appOrigin ||
+      !(
+        url.protocol === 'https:' ||
+        (url.protocol === 'http:' &&
+          ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
+      )
+    )
+      throw Error('Expected an exact HTTPS or localhost origin')
+  }
+}
+export async function serveWeb(
+  manager,
+  { root, profile, appOrigin, port = 0, allowTasks = false },
+) {
+  validateGateway({ appOrigin, port })
   const token = randomBytes(32).toString('base64url')
   const auth = Buffer.from('Bearer ' + token)
   const files = assets(),
@@ -81,10 +101,27 @@ export async function serveWeb(manager, { root, profile }) {
         res.writeHead(200, { 'Content-Type': asset[0] + '; charset=utf-8' })
         return res.end(asset[1])
       }
+      const trustedApp = !!appOrigin && req.headers.origin === appOrigin
+      if (trustedApp) {
+        res.setHeader('Access-Control-Allow-Origin', appOrigin)
+        res.setHeader('Vary', 'Origin')
+        if (
+          req.method === 'OPTIONS' &&
+          req.headers['access-control-request-method'] === 'POST'
+        ) {
+          res.setHeader('Access-Control-Allow-Methods', 'POST')
+          res.setHeader(
+            'Access-Control-Allow-Headers',
+            'authorization,content-type',
+          )
+          res.writeHead(204)
+          return res.end()
+        }
+      }
       const supplied = Buffer.from(req.headers.authorization || '')
       if (
         req.method !== 'POST' ||
-        req.headers.origin !== origin ||
+        (!trustedApp && req.headers.origin !== origin) ||
         supplied.length !== auth.length ||
         !timingSafeEqual(auth, supplied) ||
         req.headers['content-type'] !== 'application/json'
@@ -126,7 +163,20 @@ export async function serveWeb(manager, { root, profile }) {
           })
         }
         if (req.url === '/open') {
-          validate(data, ['sessionId', 'observe'])
+          validate(data, [
+            'sessionId',
+            'observe',
+            'name',
+            ...(allowTasks ? ['argv'] : []),
+          ])
+          if (
+            data.sessionId !== undefined &&
+            (data.name !== undefined || data.argv !== undefined)
+          )
+            return json(400)
+          if (data.argv !== undefined) wire.validateArgv(data.argv)
+          if (data.name !== undefined)
+            wire.validateRequest({ type: 'rename', name: data.name })
           if (data.sessionId !== undefined)
             wire.validateRequest({ type: 'attach', sessionId: data.sessionId })
           if (
@@ -190,9 +240,16 @@ export async function serveWeb(manager, { root, profile }) {
           }
           session = await manager.open(receive, data.sessionId, profile, {
             observe: data.observe,
+            argv: data.argv,
+            name: data.name,
           })
           if (res.destroyed) return void session.detach()
-          streams.set(id, { session, observe: data.observe, detach, next })
+          streams.set(id, {
+            session,
+            observe: data.observe,
+            detach,
+            next,
+          })
           expire()
           return json(200, { id, ready })
         }
@@ -226,7 +283,7 @@ export async function serveWeb(manager, { root, profile }) {
     },
   )
   server.maxConnections = 24
-  server.listen(0, '127.0.0.1')
+  server.listen(port, '127.0.0.1')
   await once(server, 'listening')
   authority = '127.0.0.1:' + server.address().port
   origin = 'http://' + authority

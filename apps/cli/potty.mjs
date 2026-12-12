@@ -11,6 +11,7 @@ const help =
   '  potty [directory]            Open a terminal here\n' +
   '  potty desktop                Open the Linux desktop window\n' +
   '  potty web                    Open a private local browser gateway\n' +
+  '    [--port N] [--app-origin ORIGIN] [--allow-tasks]\n' +
   '  potty record NAME|ID --output FILE   Record visible screens until Ctrl+C\n' +
   '  potty replay FILE [--html FILE]      Replay locally or export an offline viewer\n' +
   '  potty history                Show opt-in session metadata\n' +
@@ -74,6 +75,9 @@ async function main() {
       json: { type: 'boolean' },
       yes: { type: 'boolean' },
       obsidian: { type: 'boolean' },
+      port: { type: 'string' },
+      'app-origin': { type: 'string' },
+      'allow-tasks': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean' },
     },
@@ -116,6 +120,25 @@ async function main() {
       (target !== undefined)
   )
     throw new Error('Unexpected or missing argument. Run potty --help.')
+  let webOptions
+  if (
+    v.port !== undefined ||
+    v['app-origin'] !== undefined ||
+    v['allow-tasks']
+  ) {
+    if (cmd !== 'web') throw Error('Gateway options require web')
+    if (v.port !== undefined && !/^[1-9][0-9]{0,4}$/.test(v.port))
+      throw Error('Invalid port')
+    if (v.obsidian && v['allow-tasks'])
+      throw Error('Vault managers do not support tasks')
+    webOptions = {
+      port: Number(v.port || 0),
+      appOrigin: v['app-origin'],
+      allowTasks: v['allow-tasks'],
+    }
+    const { validateGateway } = await import('../web/server.mjs')
+    validateGateway(webOptions)
+  }
   if (v.journal && cmd !== 'serve') throw new Error('--journal requires serve')
   if ((cmd === 'record') !== !!v.output)
     throw new Error('Use record NAME --output FILE')
@@ -233,7 +256,7 @@ async function main() {
     }
     if (cmd === 'web' || cmd === 'desktop') {
       const { serveWeb } = await import('../web/server.mjs')
-      const gateway = await serveWeb(manager, { root, profile })
+      const gateway = await serveWeb(manager, { root, profile, ...webOptions })
       if (cmd === 'desktop') {
         try {
           const { launchWindow } = await import('../desktop/launch.mjs')

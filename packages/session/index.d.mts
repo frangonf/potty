@@ -10,7 +10,16 @@ export type SessionInfo = {
   rows: number
   task?: boolean
 }
+export function hostWorkspace(link: string, request?: typeof fetch): Workspace
 export type Overview = {
+  history?: Array<{
+    id: string
+    name: string
+    started: number
+    ended: number
+    exitCode: number
+    signal?: number
+  }>
   sessions: SessionInfo[]
   project: string
   mode: string

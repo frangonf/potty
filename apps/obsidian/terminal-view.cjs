@@ -24,12 +24,26 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
       this.closed = false
       this.screen = mountTerminal(
         this.contentEl,
-        (message) => this.session?.send(message) ?? false,
+        (message) =>
+          this.readOnly ? false : (this.session?.send(message) ?? false),
         { fontFamily: owner.getFontFamily?.(), ...owner.appearance?.() },
       )
       const previous = owner.opening
       owner.opening = this.attachSession(previous)
       await owner.opening
+    }
+    async takeControl() {
+      if (this.closed || !this.readOnly || this.taking) return
+      this.taking = true
+      try {
+        const id = this.session.id
+        await this.session.detach()
+        if (this.closed) return
+        owner.requests.set(this.leaf, { id })
+        await this.attachSession()
+      } finally {
+        this.taking = false
+      }
     }
     async attachSession(previous) {
       try {
@@ -51,16 +65,19 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
             : (await owner.manager.list()).find((s) => !s.attached && s.pid)
         const id = request.id || detached?.id
         const options = {
+          observe: !!request.observe,
           folder: request.folder,
           scrollback: Number(owner.settings?.scrollback ?? 5000),
         }
         const receive = (message) => {
           if (this.closed) return
           if (message.type === 'ready') {
+            this.failed = false
+            this.readOnly = message.readOnly === true
             this.shellPid = message.pid
             this.sessionName = message.name
             this.screen.status(
-              'Running · ' +
+              (this.readOnly ? 'Watching · input disabled · ' : 'Running · ') +
                 (message.shell.mode === 'user'
                   ? 'User shell'
                   : 'Clean environment') +
@@ -105,13 +122,19 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
             options,
           )
         } catch (error) {
-          if (request.id || error.code !== 'NO_SESSION') throw error
-          this.session = await owner.manager.open(
-            receive,
-            undefined,
-            owner.getShellProfile?.(),
-            options,
-          )
+          if (error.code === 'BUSY' && id && !options.observe) {
+            this.session = await owner.manager.open(receive, id, undefined, {
+              observe: true,
+            })
+          } else {
+            if (request.id || error.code !== 'NO_SESSION') throw error
+            this.session = await owner.manager.open(
+              receive,
+              undefined,
+              owner.getShellProfile?.(),
+              options,
+            )
+          }
         }
         this.leaf?.updateHeader?.()
         if (this.closed) await this.session.detach()

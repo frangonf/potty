@@ -1,5 +1,21 @@
 import wire from '../protocol/wire.cjs'
-export { projectClient } from '../../apps/web/client.mjs'
+import { projectClient } from '../../apps/web/client.mjs'
+export { projectClient }
+
+// The gateway stays on loopback. A remote host must be forwarded to the same port.
+export function hostWorkspace(link, request = fetch) {
+  if (
+    typeof link !== 'string' ||
+    !/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/#[-_a-zA-Z0-9]{43}$/.test(link)
+  )
+    throw Error('Expected a private Potty loopback link')
+  const { origin, hash } = new URL(link)
+  return sessions(
+    projectClient(hash.slice(1), (path, options) =>
+      request(origin + path, options),
+    ),
+  )
+}
 
 const actions = new Set([
   'input',
