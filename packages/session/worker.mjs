@@ -17,7 +17,53 @@ import { pasteText } from 'potty-vt-paste'
 import { ptyProvider } from './pty.mjs'
 import { networkPolicy } from './options.mjs'
 
-async function boot({ assets, distro, proxy, memoryMiB }) {
+async function install(vm, tool) {
+  const response = await fetch(tool.url, {
+    redirect: 'error',
+    credentials: 'omit',
+  })
+  if (!response.ok || !response.body)
+    throw Error('Cannot fetch guest tool ' + tool.name)
+  const target = '/tmp/potty-bin/' + tool.name
+  const process = await vm.spawn(
+    '/bin/sh',
+    [
+      '-c',
+      'umask 077 && mkdir -p /tmp/potty-bin && cat > "$1"',
+      'install',
+      target,
+    ],
+    { pty: false },
+  )
+  const hash = sha256.create()
+  let count = 0
+  const digest = new TransformStream({
+    transform(chunk, controller) {
+      count += chunk.length
+      if (count > 320 * 1024 * 1024) throw Error('Guest tool exceeds 320 MiB')
+      hash.update(chunk)
+      controller.enqueue(chunk)
+    },
+  })
+  const [result] = await Promise.all([
+    process.ended,
+    process.stdout.cancel(),
+    process.stderr.cancel(),
+    response.body.pipeThrough(digest).pipeTo(process.stdin),
+  ])
+  if (result.type !== 'exit' || result.code !== 0)
+    throw Error('Failed to install ' + tool.name)
+  if (
+    Array.from(hash.digest(), (b) => b.toString(16).padStart(2, '0')).join(
+      '',
+    ) !== tool.sha256
+  )
+    throw Error('Guest tool digest mismatch')
+  if ((await vm.exec('chmod', ['700', target])).exitCode !== 0)
+    throw Error('Cannot make guest tool executable')
+}
+
+async function boot({ assets, distro, proxy, memoryMiB, tools }) {
   const support = await checkSupport()
   if (!support.ok) throw Error(support.problems.join(' '))
   const response = await fetch(new URL('ghostty.wasm', assets))
@@ -44,12 +90,14 @@ async function boot({ assets, distro, proxy, memoryMiB }) {
     : undefined
   const vm = await createKernel({
     kernel: new URL('unkernel.wasm', assets).href,
-    worker: true,
+    // Already inside Potty’s worker. A policy callback cannot cross a second worker boundary.
+    worker: false,
     cpus: 1,
     memoryMiB,
     distro,
     net,
   })
+  for (const tool of tools) await install(vm, tool)
   return ptyProvider({
     project: 'Unkernel Linux',
     createTerminal: (size) =>

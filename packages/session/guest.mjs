@@ -56,7 +56,10 @@ export async function createGuest(options) {
       }
     })
   }
-  const timer = setTimeout(() => stop(Error('Guest startup timed out')), 60000)
+  const timer = setTimeout(
+    () => stop(Error('Guest startup timed out')),
+    config.tools.length ? 180000 : 60000,
+  )
   try {
     await rpc('boot', 0, config)
   } catch (e) {

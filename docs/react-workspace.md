@@ -1,0 +1,184 @@
+# Embed a Potty workspace
+
+A session belongs to its execution host. React owns a view. Each live session
+has one PTY, a Ghostty engine, a session ID and up to one controller.
+Watching, attaching, renaming, resizing and closing travel as separate
+messages. Potty does not insert a command prefix, screen multiplexer or
+status bar into a running terminal. Render tabs, panels and splits in the
+application. Let only the controller set PTY dimensions.
+
+## Try it locally
+
+In the [development shell](development.md), run the following.
+
+```sh
+pnpm build:workspace
+pnpm demo
+```
+
+Open [the workspace](http://127.0.0.1:5173) in a browser with WebAssembly
+JSPI. **New shell** creates a PTY. **Run** starts a program with a literal
+argument array, for example `["/bin/sh","-i"]`. Switch sessions in the
+sidebar. Run `echo $$`, detach, then select the same session and compare
+PIDs. Four sessions fit in each workspace. The most recent 32 task results
+stay in memory. An exit code describes the process, never an inferred
+completion based on a title, bell or prompt.
+
+| Execution host | Where the shell runs                                       | What survives a closed panel                                                                |
+| -------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Browser        | Linux ARM64 via Unkernel and Ghostty in a dedicated worker | Sessions and files while the page owns the guest. Reload ends it. No network by default.    |
+| Local project  | Node sidecar on the host                                   | Shells while that manager lives. The app can reattach after a reload with its private link. |
+| Obsidian       | Standard plugin's vault manager                            | The same PTY through the plugin, browser gateway or CLI. Closing a pane detaches.           |
+| Remote machine | Host manager with a loopback gateway reached through SSH   | Sessions while the remote manager lives, independently of the forwarding connection.        |
+
+Changing the backend selects a different session list. A browser-owned
+guest cannot migrate its running processes into an Obsidian sidecar.
+To move between devices, start the work on a shared execution host.
+
+## Use the private packages
+
+Build the matching pair of archives from the repo. Use an absolute output
+directory. Set `POTTY_VT_WASM` to the [verified 1.1.0 file](testbench.md#sidecar-wasm-experiment)
+to match the evaluation build. Otherwise the pinned wrapper supplies 1.0.2.
+
+```sh
+pnpm build:sdk
+mkdir -p dist/packages
+pnpm --filter @potty/session pack --pack-destination "$PWD/dist/packages"
+pnpm --filter @potty/react pack --pack-destination "$PWD/dist/packages"
+```
+
+In a React app with a bundler and a static public directory, install both
+archives together. The asset copy is needed only for a browser guest.
+
+```sh
+pnpm add /path/to/potty-session-1.0.0-rc.1.tgz /path/to/potty-react-1.0.0-rc.1.tgz
+mkdir -p public/potty
+cp -R node_modules/@potty/session/dist/guest/. public/potty/
+```
+
+```tsx
+import { PottyPanel } from '@potty/react'
+import type { Workspace } from '@potty/session'
+import { createGuest } from '@potty/session/guest'
+
+// Call once from a user action. Keep this object above panel navigation.
+export async function openGuest() {
+  const workspace = await createGuest({ assets: '/potty/' })
+  const sessionId = await workspace.start({ name: 'Development' })
+  return { workspace, sessionId }
+}
+
+export function Terminal(props: { workspace: Workspace; sessionId: string }) {
+  return <PottyPanel {...props} style={{ height: 480 }} />
+}
+```
+
+Use `observe` for a viewer. The [example application](../apps/workspace/workspace.jsx)
+uses `useSessions(workspace)` for the switcher. Handle application focus and
+mode shortcuts outside the terminal. Give the panel a defined height and
+release the workspace with `await workspace.dispose()` only at the end of
+its lifetime. The application can render on a server. Start guests on the
+client. Serve worker scripts as JavaScript and WASM as application/wasm.
+
+## Handoff across clients
+
+With a running standard plugin and a disposable test vault, the following
+command joins the plugin manager. To use a standalone project instead,
+omit `--obsidian` and point to a project directory.
+
+```sh
+potty web --obsidian --project /absolute/test-vault --port 49152 --app-origin http://127.0.0.1:5173
+```
+
+Keep the gateway on loopback. From another device, use your existing SSH
+access to forward the gateway port. Add the second forward only if the
+React demo is also running on the execution host.
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:49152:127.0.0.1:49152 -L 127.0.0.1:5173:127.0.0.1:5173 user@host
+```
+
+In the React demo, choose **Change backend** on localhost or HTTPS. Enter
+the private link printed by the gateway. A trusted app can instead call
+`hostWorkspace(link)` from `@potty/session`. Anyone with this link and
+access to the endpoint can operate shells. Keep the link out of storage,
+logs, screenshots and untrusted pages. The origin must match exactly.
+Use the same loopback ports on both machines. Closing the tunnel alone
+does not revoke the link. Stop the gateway to revoke it.
+
+Use **Switch terminal session** in Obsidian to watch an attached shell.
+Detach in the browser. Select the session again in Obsidian to take
+control. To reverse direction, close the pane and click **Take control**
+in the watching React app. Keep the manager running throughout.
+See [testing safety](testing-safety.md) for native and lifecycle tests.
+
+## Browser coding tools
+
+The base guest contains a small shell. A trusted deployment can supply
+a Linux ARM64 executable up to 320 MiB per tool and a compatible root
+filesystem. See [Unkernel's SDK](https://github.com/pithings/unkernel) for
+matching images. The private demo takes a verified Alpine image and the
+ARM64 Linux musl Codex executable. It serves only explicit assets over
+loopback and computes the digest before serving. Verify the sources of
+both inputs separately. The worker checks the executable digest before
+setting execute permission inside the guest.
+
+```sh
+pnpm demo /trusted/alpine.erofs /trusted/codex
+```
+
+Choose **Run → Codex**. This command boots offline. To enable outbound TLS
+for a trusted deployment, add your own authenticated Wisp endpoint and
+the exact hostnames needed by your provider and login flow. Replace every
+example domain below.
+
+```sh
+pnpm demo /trusted/alpine.erofs /trusted/codex wss://proxy.example.org/wisp/ api.example.org login.example.org
+```
+
+The proxy handles guest egress. SSH forwarding handles client access to a
+host. Use HTTPS or localhost. Set server-side destination and user policy.
+Keep credentials out of argv, URLs, build assets and logs. The endpoint
+and host list are visible to the app. No public proxy, account, model
+access or host directory is supplied. Sessions inside a guest share files
+and permissions. Treat the guest image and applications as trusted.
+
+For your own app, use the same-origin `distro` and `tools` options.
+The image server must support byte ranges. With a trusted SHA-256 digest
+from the application, the launch looks like this.
+
+```ts
+const workspace = await createGuest({
+  distro: '/images/alpine.erofs',
+  memoryMiB: 1024,
+  tools: [{ name: 'codex', url: '/tools/codex', sha256: expectedDigest }],
+  proxy: { url: trustedWispURL, hosts: allowedDomains },
+})
+const id = await workspace.start({
+  name: 'Review',
+  argv: ['/tmp/potty-bin/codex'],
+})
+```
+
+On a standalone host, enable explicit argv launches with `potty web
+--allow-tasks`. The plugin gateway does not support this option. Interactive
+shells can run installed programs directly. Each tool gets its own PTY.
+
+## Verification and release limits
+
+- `pnpm check` builds the packages and example and checks declarations and headless tests.
+- `pnpm bench:sdk` and `pnpm bench:workspace` need a matching Chromium headless
+  shell. Set `CHROME` to a trusted executable. These tests use synthetic state.
+- After `pnpm build:sdk`, run `pnpm bench:agent /trusted/alpine.erofs /trusted/codex`.
+  It checks the CLI version and simulates a Wisp endpoint in the worker.
+  It never sends a model request.
+
+Linux x64 with Chromium 159 ran the React workspace, an offline remount,
+a separate host origin, controller handoff and an Alpine guest with
+Codex CLI 0.177.3 up to sign-in. An authenticated agent task, real Wisp
+deployment, physical SSH handoff and native Obsidian acceptance remain open.
+The separate OpenCode experiments did not establish support. No Tauri or
+editor-specific integration is included. Keep packages private pending
+license, notices and corresponding source review for all redistributed
+binaries, including the Linux kernel. The CLI and distro are separate inputs.

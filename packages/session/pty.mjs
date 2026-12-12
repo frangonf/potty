@@ -2,6 +2,7 @@ import wire from '../protocol/wire.cjs'
 const { validateSnapshot, validateRequest } = wire
 
 export function ptyProvider({ spawn, createTerminal, project, shutdown }) {
+  const history = []
   const all = new Map()
   let disposed = false,
     starting = 0
@@ -10,6 +11,7 @@ export function ptyProvider({ spawn, createTerminal, project, shutdown }) {
     if (label !== undefined) validateRequest({ type: 'rename', name: label })
     if (all.size + starting >= 4) throw Error('Four sessions maximum')
     starting++
+    const started = Date.now()
     const id = uniqueId()
     const size = { cols: 80, rows: 24 }
     let vt, pty
@@ -68,6 +70,16 @@ export function ptyProvider({ spawn, createTerminal, project, shutdown }) {
     }
     function finish(event) {
       if (!all.delete(id)) return
+      if (argv && event.type === 'exit') {
+        history.unshift({
+          id,
+          started,
+          name,
+          ended: Date.now(),
+          exitCode: event.exitCode,
+        })
+        if (history.length > 32) history.pop()
+      }
       clearTimeout(timer)
       try {
         emit(event)
@@ -128,6 +140,9 @@ export function ptyProvider({ spawn, createTerminal, project, shutdown }) {
             )
           break
         case 'resize':
+          // Remounting a view at identical geometry must not trigger SIGWINCH
+          // or cause an interactive shell to redraw over its existing output.
+          if (size.cols === m.cols && size.rows === m.rows) return true
           size.cols = m.cols
           size.rows = m.rows
           pty.resize(m.cols, m.rows)
@@ -214,7 +229,7 @@ export function ptyProvider({ spawn, createTerminal, project, shutdown }) {
         mode: 'guest',
         project,
         sessions: [...all.values()].map((s) => s.info()),
-        history: [],
+        history: history.slice(),
       }
     },
     async open({ sessionId, observe = false, ...options }, receive) {

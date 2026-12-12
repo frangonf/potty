@@ -3,7 +3,13 @@
 Potty is a standalone terminal workspace. Open a shell in a project,
 detach, then pick it up in a Linux desktop window, browser or terminal.
 The same Node sidecar and Ghostty engine also power an Obsidian Desktop plugin.
-Browser apps can embed the [terminal component](packaging/SDK.md).
+Browser apps can embed the [React panel and session SDK](docs/react-workspace.md)
+or use the [framework-independent terminal component](packaging/SDK.md).
+
+Run `pnpm build:workspace` and `pnpm demo` in the development shell to
+try the React app with Linux running inside the browser. Use a JSPI-capable
+browser. Reloading discards this guest. Use a host manager for access from
+multiple devices.
 
 **[Platform 1.0.0-rc.1](docs/platform.md)** is a private Linux x64 candidate.
 For a first run with the extracted `bin` directory on your PATH, open two

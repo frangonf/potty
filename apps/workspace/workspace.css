@@ -1,0 +1,58 @@
+body {
+  display: block;
+}
+#root {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.mark {
+  font: bold 16px monospace;
+  color: #142124;
+  background: var(--green);
+  padding: 6px;
+  border-radius: 8px;
+}
+.placeholder {
+  grid-row: 1/4;
+  display: grid;
+  place-items: center;
+  line-height: 1.55;
+  padding: 20px;
+}
+.placeholder > div {
+  max-width: 440px;
+  width: 100%;
+}
+label {
+  display: block;
+  color: var(--dim);
+  margin-top: 16px;
+}
+input {
+  display: block;
+  margin: 6px 0 12px;
+  color: var(--light);
+  font: 13px monospace;
+}
+dialog {
+  width: min(490px, 92vw);
+}
+dialog p {
+  overflow-wrap: anywhere;
+}
+#message {
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  #project,
+  .slash {
+    display: none;
+  }
+  header {
+    gap: 4px;
+  }
+  header button {
+    padding: 7px;
+  }
+}

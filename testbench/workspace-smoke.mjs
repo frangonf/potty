@@ -1,0 +1,119 @@
+import { chromium } from 'playwright-core'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { mkdtempSync, readFileSync, mkdirSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { serveWeb } from '../apps/web/server.mjs'
+import host from '../packages/sidecar/host.cjs'
+import assert from 'node:assert/strict'
+const base = mkdtempSync('/tmp/pc-work-')
+const root = join(base, 'project')
+mkdirSync(root)
+const dist = resolve(process.argv[2] || 'dist/workspace')
+const files = new Map()
+for (const name of [
+  'index.html',
+  'config.mjs',
+  'workspace.mjs',
+  'workspace.css',
+  'potty/worker.mjs',
+  'potty/ghostty.wasm',
+  'potty/unkernel.wasm',
+]) {
+  const type = {
+    html: 'text/html',
+    mjs: 'text/javascript',
+    css: 'text/css',
+    wasm: 'application/wasm',
+  }[name.split('.').pop()]
+  files.set('/' + name, { type, bytes: readFileSync(join(dist, name)) })
+}
+const server = createServer((req, res) => {
+  const file = files.get(req.url)
+  if (!file || req.method !== 'GET') return res.writeHead(404).end()
+  res.writeHead(200, { 'Content-Type': file.type })
+  res.end(file.bytes)
+})
+let browser, manager, gateway
+try {
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const appOrigin = 'http://127.0.0.1:' + server.address().port
+  manager = host.connectProject(
+    host.projectBinding(root, { stateRoot: join(base, 'state') }),
+    { cleanOnly: true, tasks: true },
+  )
+  gateway = await serveWeb(manager, {
+    appOrigin,
+    root,
+    profile: { mode: 'clean' },
+    allowTasks: true,
+  })
+  browser = await chromium.launch({
+    executablePath: process.env.CHROME,
+    env: { HOME: base, TMPDIR: base, PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
+    args: ['--no-proxy-server'],
+  })
+  const page = await browser.newPage()
+  page.setDefaultTimeout(15000)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const check = async (text) =>
+    page.locator('pre').filter({ hasText: text }).waitFor({ state: 'attached' })
+  const input = async (cmd) => {
+    await page.locator('textarea').focus()
+    await page.keyboard.type(cmd, { delay: 10 })
+    await page.keyboard.press('Enter')
+  }
+  await page.goto(appOrigin + '/index.html')
+  await check('potty$')
+  await input('echo GUEST-$$')
+  await check(/GUEST-\d+/)
+  await button('Run…').click()
+  await page.getByLabel('Session name').fill('Review')
+  await button('Run').click()
+  await page.locator('#name').filter({ hasText: 'Review' }).waitFor()
+  await page.locator('nav button').nth(1).waitFor()
+  await button('Detach').click()
+  await page.locator('nav button').first().click()
+  await check(/GUEST-\d+/)
+  await button('Change backend').click()
+  await page.locator('[name=link]').fill(gateway.url)
+  await button('Connect to host').click()
+  await button('＋ New shell').click()
+  await check('potty$')
+  const [{ id, pid }] = await manager.list()
+  await input('echo HOST-$$')
+  await check('HOST-' + pid)
+  await button('Detach').click()
+  for (let n = 0; n < 100 && (await manager.list())[0].attached; n++)
+    await page.waitForTimeout(20)
+  const native = await manager.open(() => {}, id)
+  assert.equal(native.pid, pid)
+  await page.locator('nav button').filter({ hasText: 'Active' }).waitFor()
+  await page.locator('nav button').first().click()
+  await page
+    .locator('#message')
+    .filter({ hasText: 'Watching · input disabled' })
+    .waitFor()
+  native.send({ type: 'input', text: 'echo NATIVE-$$\r' })
+  await check('NATIVE-' + pid)
+  await native.detach()
+  await button('Take control').click()
+  await page.locator('#message').filter({ hasText: 'Connected' }).waitFor()
+  await input('echo RETURN-$$')
+  await check('RETURN-' + pid)
+  assert.deepEqual(errors, [])
+  console.log(
+    'React workspace: two guest shells, separate host origin, native handoff and observer promotion passed',
+    pid,
+  )
+} finally {
+  await browser?.close()
+  await gateway?.close()
+  await manager?.close()
+  server.close()
+  server.closeAllConnections()
+  rmSync(base, { recursive: true, force: true })
+}

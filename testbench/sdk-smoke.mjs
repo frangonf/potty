@@ -38,6 +38,9 @@ window.mount=()=>root.render(createElement(StrictMode,null,createElement(PottyPa
 window.unmount=()=>root.render(null)
 window.verify=async()=>{
  const task=await workspace.create(event=>{if(event.type==='exit')window.code=event.exitCode},{name:'agent',argv:['/bin/sh','-c','exit 9']})
+ for(let i=0;i<100&&!window.code;i++)await new Promise(r=>setTimeout(r,25))
+ const [job]=(await workspace.list()).history
+ if(job?.id!==task.sessionId||job.exitCode!==9)throw Error('Missing guest task result')
  await contract(workspace)
 }
 window.mount()
@@ -103,7 +106,10 @@ try {
   await page.evaluate(() => window.unmount())
   await page.locator('textarea').waitFor({ state: 'detached' })
   await page.evaluate(() => window.mount())
-  await check('FIRST-' + pid)
+  await check('FIRST-' + pid).catch(async (e) => {
+    console.error((await page.locator('body').textContent()).slice(0, 600))
+    throw e
+  })
   await send('echo SECOND-$$')
   await check('SECOND-' + pid)
   await page.evaluate(() => window.verify())

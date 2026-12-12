@@ -18,7 +18,7 @@
     "bench:package": "node testbench/package-smoke.mjs",
     "bench:perf": "node testbench/performance.mjs",
     "bench:prepare": "node testbench/cli.mjs prepare",
-    "check": "pnpm run format:check && pnpm run typecheck && pnpm test && pnpm check:sdk",
+    "check": "pnpm run format:check && pnpm run typecheck && pnpm test && pnpm check:sdk && node packaging/workspace.mjs",
     "bench:obsidian:prepare": "node testbench/obsidian/prepare.mjs",
     "package:sdk": "node packaging/sdk.mjs",
     "package:platform": "node packaging/platform.mjs",
@@ -26,7 +26,11 @@
     "package:obsidian": "node apps/obsidian/package.mjs",
     "build:sdk": "node packaging/libraries.mjs",
     "check:sdk": "pnpm build:sdk && tsc --strict --noEmit --module nodenext --target es2022 packages/react/index.d.mts packages/session/index.d.mts packages/session/guest.d.mts",
-    "bench:sdk": "pnpm build:sdk && node testbench/sdk-smoke.mjs"
+    "bench:sdk": "pnpm build:sdk && node testbench/sdk-smoke.mjs",
+    "bench:agent": "node testbench/agent-smoke.mjs",
+    "build:workspace": "pnpm build:sdk && node packaging/workspace.mjs",
+    "bench:workspace": "pnpm build:workspace && node testbench/workspace-smoke.mjs",
+    "demo": "node packaging/demo.mjs"
   },
   "devDependencies": {
     "prettier": "3.9.10",

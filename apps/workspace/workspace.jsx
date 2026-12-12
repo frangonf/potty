@@ -1,0 +1,294 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { PottyPanel, useSessions } from '@potty/react'
+import { createGuest } from '@potty/session/guest'
+import { hostWorkspace } from '@potty/session'
+import { guestOptions, tools } from './config.mjs'
+
+function Dashboard({ workspace, host, initial, leave }) {
+  const { sessions, error, history = [], project } = useSessions(workspace, 800)
+  const [selected, select] = useState(initial)
+  const [message, status] = useState('')
+  const [busy, working] = useState(false)
+  const launch = useRef(null)
+  const current = sessions.find((s) => s.id === selected?.id)
+  const choose = (id, observe = false) => {
+    status('Connecting…')
+    select({ id, observe })
+  }
+  async function start(options) {
+    if (busy) return
+    working(true)
+    try {
+      const id = await workspace.start(options)
+      choose(id)
+      launch.current.close()
+    } catch (e) {
+      status(e.message)
+    } finally {
+      working(false)
+    }
+  }
+  function handle(event) {
+    if (event.type === 'ready')
+      status(
+        event.readOnly
+          ? 'Watching · input disabled'
+          : 'Connected · PID ' + event.pid,
+      )
+    if (event.type === 'exit') status('Exited · ' + event.exitCode)
+    if (event.type === 'error' || event.type === 'notice') status(event.message)
+  }
+  function run(event) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    try {
+      const argv = JSON.parse(form.get('argv'))
+      void start({ name: form.get('name').trim(), argv })
+    } catch {
+      status('Use a JSON array with a program and its arguments.')
+    }
+  }
+  const full = busy || sessions.length >= 4
+  return (
+    <>
+      <header>
+        <span className="mark">&gt;_</span>
+        <strong>Potty</strong>
+        <span className="slash">/</span>
+        <span id="project">{project || 'Loading'}</span>
+        <span className="spacer" />
+        <span id="mode">{host ? 'Connected host' : 'Browser guest'}</span>
+        {isSecureContext && (
+          <button onClick={leave}>
+            {host ? 'Disconnect' : 'Change backend'}
+          </button>
+        )}
+        <button disabled={full} onClick={() => launch.current.showModal()}>
+          Run…
+        </button>
+        <button className="primary" disabled={full} onClick={() => start()}>
+          ＋ New shell
+        </button>
+      </header>
+      <main>
+        <aside>
+          <div className="label">
+            Sessions <span>{sessions.length} / 4</span>
+          </div>
+          <nav aria-label="Sessions">
+            {sessions.map((s) => (
+              <button
+                key={s.id}
+                aria-current={selected?.id === s.id}
+                onClick={() => {
+                  if (selected?.id !== s.id) choose(s.id, s.attached)
+                }}
+              >
+                {s.attached ? '●  ' : '○  '}
+                {s.name}
+                <small>
+                  {s.task ? 'Task · ' : ''}
+                  {s.attached ? 'Active' : 'Detached'} · {s.pid}
+                  {s.observers ? ' · ' + s.observers + ' watching' : ''}
+                </small>
+              </button>
+            ))}
+          </nav>
+          {!!history.length && (
+            <div id="recent">
+              <div className="label">Recent tasks</div>
+              <div id="jobs">
+                {history.slice(0, 5).map((job) => (
+                  <div key={job.id}>
+                    {job.name}
+                    <small>
+                      {job.signal
+                        ? 'Signal ' + job.signal
+                        : 'Exit ' + job.exitCode}
+                    </small>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="hint">
+            {host
+              ? 'Detach to switch clients. A busy session opens read-only.'
+              : 'Sessions share a Linux guest. Closing or reloading this tab discards its files and processes.'}
+          </div>
+        </aside>
+        <section>
+          <div className="bar">
+            <strong id="name">{current?.name || 'Workspace'}</strong>
+            <span className="spacer" />
+            {selected?.observe && current && !current.attached && (
+              <button onClick={() => choose(current.id)}>Take control</button>
+            )}
+            {selected && (
+              <button
+                onClick={() => {
+                  select(null)
+                  status('Detached')
+                }}
+              >
+                Detach
+              </button>
+            )}
+          </div>
+          {selected ? (
+            <PottyPanel
+              workspace={workspace}
+              sessionId={selected.id}
+              observe={selected.observe}
+              onEvent={handle}
+              style={{ flex: 1, minHeight: 0, padding: 4 }}
+            />
+          ) : (
+            <div id="empty">
+              <strong>Choose a session</strong>
+              <p>Open a running shell or create a new one.</p>
+            </div>
+          )}
+        </section>
+      </main>
+      <footer>
+        <span role="status" id="message">
+          {error?.message || message}
+        </span>
+        <span className="spacer" />
+        <span>React · Ghostty VT</span>
+      </footer>
+      <dialog ref={launch}>
+        <form onSubmit={run}>
+          <strong>Run a program</strong>
+          <p>
+            Use an installed executable and literal arguments. Keep secrets out
+            of the command.
+          </p>
+          <label>
+            Session name
+            <input name="name" required maxLength={64} defaultValue="Task" />
+          </label>
+          <label>
+            Arguments
+            <input name="argv" required defaultValue='["/bin/sh","-i"]' />
+          </label>
+          {!host &&
+            tools.map((tool) => (
+              <button
+                key={tool.name}
+                type="button"
+                disabled={busy}
+                onClick={() => start(tool)}
+              >
+                {tool.name}
+              </button>
+            ))}
+          <p role="status">{message}</p>
+          <div className="actions">
+            <button type="button" onClick={() => launch.current.close()}>
+              Cancel
+            </button>
+            <button className="primary" disabled={busy}>
+              Run
+            </button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  )
+}
+
+function App() {
+  const [active, set] = useState(null)
+  const [error, report] = useState('')
+  const [loading, busy] = useState(true)
+  const guest = useRef(null)
+  const remote = useRef(null)
+  async function connect(link) {
+    busy(true)
+    report('')
+    let workspace
+    try {
+      if (link) {
+        workspace = hostWorkspace(link)
+        await workspace.list()
+        remote.current = workspace
+        set({ workspace, host: true })
+      } else {
+        if (!guest.current) {
+          workspace = await createGuest(guestOptions)
+          const id = await workspace.start()
+          guest.current = { workspace, initial: { id, observe: false } }
+        }
+        set(guest.current)
+        guest.current = { workspace: guest.current.workspace }
+      }
+    } catch (e) {
+      await workspace?.dispose()
+      report(e.message)
+    } finally {
+      busy(false)
+    }
+  }
+  useEffect(() => {
+    void connect()
+    const stop = () => {
+      void guest.current?.workspace.dispose()
+      void remote.current?.dispose()
+    }
+    window.addEventListener('pagehide', stop, { once: true })
+    return () => window.removeEventListener('pagehide', stop)
+  }, [])
+  if (active)
+    return (
+      <Dashboard
+        {...active}
+        leave={async () => {
+          if (remote.current) {
+            await remote.current.dispose()
+            remote.current = null
+          }
+          set(null)
+        }}
+      />
+    )
+  return (
+    <div className="placeholder">
+      <div>
+        <h2>Potty workspace</h2>
+        <p role="status">
+          {error ||
+            (loading ? 'Connecting…' : 'Choose where your sessions run.')}
+        </p>
+        <button
+          className="primary"
+          disabled={loading}
+          onClick={() => connect()}
+        >
+          Browser guest
+        </button>
+        {isSecureContext && (
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const field = e.currentTarget.elements.link
+              const value = field.value.trim()
+              field.value = ''
+              void connect(value)
+            }}
+          >
+            <label>
+              Private Potty loopback link
+              <input name="link" type="password" autoComplete="off" required />
+            </label>
+            <button disabled={loading}>Connect to host</button>
+          </form>
+        )}
+      </div>
+    </div>
+  )
+}
+createRoot(document.getElementById('root')).render(<App />)

@@ -78,3 +78,27 @@ test('byte provider shares one engine per PTY across views, preserving output af
   await contract(sessions(provider))
   assert.equal(started, 1)
 })
+
+test('guest tools require safe names, exact digests and same-origin assets', () => {
+  const origin = 'https://demo.test'
+  const tool = {
+    name: 'opencode',
+    url: '/tools/opencode',
+    sha256: '1'.repeat(64),
+  }
+  assert.equal(
+    guestOptions({ tools: [tool] }, origin).tools[0].url,
+    origin + tool.url,
+  )
+  for (const change of [
+    { name: '../bad' },
+    { name: 'a b' },
+    { url: 'https://example.com/tool' },
+    { sha256: '' },
+  ]) {
+    assert.throws(() =>
+      guestOptions({ tools: [{ ...tool, ...change }] }, origin),
+    )
+  }
+  assert.throws(() => guestOptions({ tools: [tool, tool] }, origin))
+})

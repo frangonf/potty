@@ -1,0 +1,12 @@
+{
+  "name": "@potty/workspace",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "@potty/react": "workspace:*",
+    "@potty/session": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

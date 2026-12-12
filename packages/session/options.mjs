@@ -1,5 +1,5 @@
 export function guestOptions(
-  { assets = '/potty/', distro, proxy, memoryMiB = 384 } = {},
+  { assets = '/potty/', distro, proxy, tools = [], memoryMiB = 384 } = {},
   origin,
 ) {
   const local = (value) => {
@@ -41,10 +41,28 @@ export function guestOptions(
     )
       throw Error('Networking requires HTTPS or localhost')
   }
+  if (
+    !Array.isArray(tools) ||
+    tools.length > 8 ||
+    new Set(tools.map((t) => t.name)).size !== tools.length
+  )
+    throw Error('Expected up to eight distinct tools')
+  const binaries = tools.map(({ name, url, sha256 }) => {
+    if (
+      typeof name !== 'string' ||
+      !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(name) ||
+      typeof sha256 !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(sha256) ||
+      typeof url !== 'string'
+    )
+      throw Error('Invalid guest tool')
+    return { name, url: local(url), sha256 }
+  })
   const root = local(assets)
   if (!root.endsWith('/')) throw Error('Asset directory needs a trailing slash')
   return {
     assets: root,
+    tools: binaries,
     distro: distro === undefined ? undefined : local(distro),
     proxy,
     memoryMiB,

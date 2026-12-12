@@ -58,6 +58,7 @@ export function PottyPanel({
     }
   }, [workspace, sessionId, observe])
   useEffect(() => {
+    view.current?.setFont(appearance?.fontFamily || '')
     view.current?.setAppearance(appearance || {})
   }, [workspace, sessionId, observe, appearance])
   return createElement('div', {
