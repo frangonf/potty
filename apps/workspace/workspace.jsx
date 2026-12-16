@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { PottyPanel, useSessions } from '@potty/react'
 import { createGuest } from '@potty/session/guest'
 import { hostWorkspace } from '@potty/session'
+import { panelWorkspace } from './launch.mjs'
 import { NetbirdWorkspace, NetbirdStatus, networkLabel } from './netbird.jsx'
 import * as config from './config.mjs'
 const { guestOptions, tools, pairing = false } = config
@@ -20,6 +21,15 @@ function Dashboard({
   const [message, status] = useState('')
   const [busy, working] = useState(false)
   const launch = useRef(null)
+  const panels = useMemo(() => panelWorkspace(workspace), [workspace])
+  useEffect(
+    () => () => {
+      void panels
+        .discard()
+        .catch((error) => console.error('Potty detach failed', error))
+    },
+    [panels],
+  )
   const current = sessions.find((s) => s.id === selected?.id)
   const choose = (id, observe = false) => {
     status('Connecting…')
@@ -29,7 +39,8 @@ function Dashboard({
     if (busy) return
     working(true)
     try {
-      const id = await workspace.start(options)
+      const id = await panels.start(options)
+      if (!launch.current) return await panels.discard()
       choose(id)
       launch.current.close()
     } catch (e) {
@@ -45,7 +56,10 @@ function Dashboard({
           ? 'Watching · input disabled'
           : 'Connected · PID ' + event.pid,
       )
-    if (event.type === 'exit') status('Exited · ' + event.exitCode)
+    if (event.type === 'exit') {
+      status('Exited · ' + event.exitCode)
+      select((s) => (s && s.id === selected?.id ? { ...s, exited: true } : s))
+    }
     if (event.type === 'error' || event.type === 'notice') status(event.message)
   }
   function run(event) {
@@ -173,16 +187,16 @@ function Dashboard({
               <button
                 onClick={() => {
                   select(null)
-                  status('Detached')
+                  status(selected.exited ? '' : 'Detached')
                 }}
               >
-                Detach
+                {selected.exited ? 'Dismiss' : 'Detach'}
               </button>
             )}
           </div>
           {selected ? (
             <PottyPanel
-              workspace={workspace}
+              workspace={panels}
               sessionId={selected.id}
               observe={selected.observe}
               onEvent={handle}

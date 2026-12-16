@@ -66,6 +66,29 @@ try {
     await page.keyboard.type(cmd, { delay: 10 })
     await page.keyboard.press('Enter')
   }
+  async function quickTask(name, code) {
+    await button('Run…').click()
+    await page.getByLabel('Session name').fill(name)
+    await page
+      .getByLabel('Arguments')
+      .fill(
+        JSON.stringify(['/bin/sh', '-c', `echo ${name}-done; exit ${code}`]),
+      )
+    await button('Run').click()
+    await page
+      .locator('#jobs > div')
+      .filter({ hasText: name })
+      .getByText('Exit ' + code, { exact: true })
+      .waitFor()
+    await page
+      .locator('#message')
+      .filter({ hasText: /Exited|Unknown session/ })
+      .waitFor()
+    assert.equal(await page.locator('#message').innerText(), 'Exited · ' + code)
+    await check(name + '-done')
+    await button('Dismiss').click()
+    await page.locator('#empty').waitFor()
+  }
   await page.goto(appOrigin + '/index.html')
   await check('potty$')
   await input('echo GUEST-$$')
@@ -76,6 +99,10 @@ try {
   await page.locator('#name').filter({ hasText: 'Review' }).waitFor()
   await page.locator('nav button').nth(1).waitFor()
   await button('Detach').click()
+  await page.locator('nav button').first().click()
+  await check(/GUEST-\d+/)
+  await quickTask('Success', 0)
+  await quickTask('Failure', 7)
   await page.locator('nav button').first().click()
   await check(/GUEST-\d+/)
   await button('Change backend').click()
@@ -104,9 +131,10 @@ try {
   await page.locator('#message').filter({ hasText: 'Connected' }).waitFor()
   await input('echo RETURN-$$')
   await check('RETURN-' + pid)
+  await quickTask('Host', 7)
   assert.deepEqual(errors, [])
   console.log(
-    'React workspace: two guest shells, separate host origin, native handoff and observer promotion passed',
+    'React workspace: guest and host task exits, two guest shells, native handoff and observer promotion passed',
     pid,
   )
 } finally {
