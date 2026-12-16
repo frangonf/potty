@@ -4,9 +4,11 @@ import './element.mjs'
 const $ = (id) => document.getElementById(id)
 const client = projectClient(location.hash.slice(1))
 history.replaceState(null, '', '/')
-const term = document.querySelector('potty-terminal')
+const sessionLimit = 4
+let term = document.querySelector('potty-terminal')
 let lastJob,
   current,
+  full = false,
   loading = false,
   refreshing = false
 const status = (text) => ($('message').textContent = text)
@@ -15,7 +17,7 @@ function controls() {
     $(id).disabled = !term.view || loading
   for (const id of ['rename', 'end'])
     $(id).disabled = !current || current.readOnly || loading
-  $('new').disabled = loading
+  $('new').disabled = loading || full
 }
 function report(error) {
   status(error.message)
@@ -72,7 +74,9 @@ async function refresh() {
     $('project').textContent = project
     $('mode').textContent =
       mode === 'clean' ? 'Clean environment' : 'User shell'
-    $('count').textContent = sessions.length + ' / 4'
+    full = sessions.length >= sessionLimit
+    $('count').textContent = sessions.length + ' / ' + sessionLimit
+    controls()
     $('sessions').replaceChildren(
       ...sessions.map((s) => {
         const active = s.id === current?.sessionId
@@ -99,29 +103,37 @@ async function refresh() {
   }
 }
 async function connect(session) {
-  if (loading) return
+  if (loading || (!session && full)) return
   loading = true
   controls()
+  // Another client can take the last slot after refresh. Keep the current
+  // terminal attached until the gateway accepts its replacement.
+  const next = document.createElement('potty-terminal')
+  next.hidden = true
+  next.addEventListener('potty-message', onMessage)
+  term.after(next)
   try {
-    await term.disconnect()
-    current = null
-    $('empty').hidden = true
-    term.hidden = false
     status('Connecting…')
-    await term.connect(
+    await next.connect(
       client,
       session ? { sessionId: session.id, observe: session.attached } : {},
     )
-    await refresh()
   } catch (error) {
     report(error)
+    term.view?.focus()
   } finally {
+    if (next !== term) next.remove()
+    await refresh().catch(report)
     loading = false
     controls()
   }
 }
-term.addEventListener('potty-message', ({ detail: m }) => {
+function onMessage({ currentTarget, detail: m }) {
   if (m.type === 'ready') {
+    term.remove()
+    term = currentTarget
+    term.hidden = false
+    $('empty').hidden = true
     current = m
     document.title = m.name + ' · Potty'
     $('name').textContent = m.name
@@ -141,7 +153,7 @@ term.addEventListener('potty-message', ({ detail: m }) => {
     controls()
     void refresh().catch(report)
   }
-})
+}
 $('new').onclick = () => connect()
 $('detach').onclick = async () => {
   try {

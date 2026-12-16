@@ -132,9 +132,58 @@ try {
   await input('echo RETURN-$$')
   await check('RETURN-' + pid)
   await quickTask('Host', 7)
+
+  // Use the standalone gateway UI. Another client takes the last slot
+  // between the browser's list refresh and the manager's spawn decision.
+  await page.goto(gateway.url).catch(() => {
+    throw Error('Could not navigate to the private gateway')
+  })
+  await check('RETURN-' + pid)
+  await input('MARK=kept')
+  const extra = []
+  await page.route(
+    '**/open',
+    async (route) => {
+      for (let n = 0; n < 3; n++) extra.push(await manager.open(() => {}))
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  await page.locator('#new').click()
+  await page.getByText('Session limit reached', { exact: true }).waitFor()
+  const full = await manager.list()
+  assert.equal(full.length, 4)
+  assert.ok(full.some((s) => s.id === id && s.attached))
+  assert.equal(await page.locator('potty-terminal').count(), 1)
+  await check('RETURN-' + pid)
+  await input('echo AFTER-$$-$MARK')
+  await check('AFTER-' + pid + '-kept')
+  await page.locator('#count').filter({ hasText: '4 / 4' }).waitFor()
+  assert.ok(await page.locator('#new').isDisabled())
+  const last = extra.pop()
+  last.send({ type: 'kill' })
+  await last.closed
+  await page.locator('#new:enabled').waitFor()
+  await page.locator('#new').click()
+  await page
+    .locator('#sessions button')
+    .filter({ hasText: 'Detached · ' + pid })
+    .waitFor()
+  await check('potty$')
+  await page.locator('#count').filter({ hasText: '4 / 4' }).waitFor()
+  assert.ok(await page.locator('#new').isDisabled())
+  const replaced = await manager.list()
+  assert.equal(replaced.length, 4)
+  assert.equal(replaced.find((s) => s.id === id).attached, false)
+  await page
+    .locator('#sessions button')
+    .filter({ hasText: 'Detached · ' + pid })
+    .click()
+  await check('AFTER-' + pid + '-kept')
+  for (const shell of extra) await shell.detach()
   assert.deepEqual(errors, [])
   console.log(
-    'React workspace: guest and host task exits, two guest shells, native handoff and observer promotion passed',
+    'Workspace: guest and host task exits, handoff, observer promotion and standalone shell capacity passed',
     pid,
   )
 } finally {
