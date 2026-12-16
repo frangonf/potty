@@ -20,7 +20,11 @@ Open [the workspace](http://127.0.0.1:5173) in a browser with WebAssembly
 JSPI. **New shell** creates a PTY. **Run** starts a program with a literal
 argument array, for example `["/bin/sh","-i"]`. Switch sessions in the
 sidebar. Run `echo $$`, detach, then select the same session and compare
-PIDs. Four sessions fit in each workspace. The most recent 32 task results
+PIDs. The default is four sessions. Use the selector beside **Sessions**
+to change the browser guest limit from 1 to 8. A lower limit keeps existing
+sessions available. For a connected project the count follows the
+[host setting](platform.md#change-a-projects-session-limit).
+The most recent 32 task results
 stay in memory. An exit code describes the process, never an inferred
 completion based on a title, bell or prompt.
 

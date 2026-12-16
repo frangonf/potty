@@ -56,11 +56,19 @@ test('independent CLI processes create, discover, attach in a PTY and stop a for
       encoding: 'utf8',
       timeout: 8000,
     })
-  const server = spawn(process.execPath, [...args, 'serve'], {
-    env,
-    cwd,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
+  for (const bad of ['0', '2.5', '9', 'eight']) {
+    assert.match(call('serve', '--session-limit', bad).stderr, /session limit/i)
+  }
+  assert.notEqual(call('limit', '3').status, 0)
+  const server = spawn(
+    process.execPath,
+    [...args, 'serve', '--session-limit', '1'],
+    {
+      env,
+      cwd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  )
   const done = once(server, 'close')
   t.after(async () => {
     server.kill()
@@ -71,6 +79,9 @@ test('independent CLI processes create, discover, attach in a PTY and stop a for
   assert.match(String(first[0]), /Serving/)
   const result = call('new', '--name', 'build')
   assert.equal(result.status, 0, result.stderr)
+  assert.equal(call('limit').stdout.trim(), '1')
+  assert.match(call('new').stderr, /Session limit reached/)
+  assert.equal(call('limit', '5').stdout.trim(), '5')
   assert.equal(JSON.parse(call('list', '--json').stdout)[0].name, 'build')
   assert.notEqual(call('stop').status, 0)
   const terminal = pty.spawn(process.execPath, [...args, 'attach', 'build'], {
@@ -95,6 +106,18 @@ test('independent CLI processes create, discover, attach in a PTY and stop a for
     assert.fail('CLI terminal timeout ' + JSON.stringify(data.slice(-350)))
   }
   await waitFor('potty$')
+  for (let i = 0; i < 4; i++) assert.equal(call('new').status, 0)
+  const before = JSON.parse(call('list', '--json').stdout)
+  assert.equal(before.length, 5)
+  assert.equal(call('limit', '1').stdout.trim(), '1')
+  assert.notEqual(call('limit', '0').status, 0)
+  assert.equal(call('limit').stdout.trim(), '1')
+  assert.match(call('new').stderr, /Session limit reached/)
+  assert.deepEqual(
+    JSON.parse(call('list', '--json').stdout).map((s) => s.pid),
+    before.map((s) => s.pid),
+  )
+  assert.equal(call('limit', '6').stdout.trim(), '6')
   terminal.write("printf '\\nTEST_%s\\n' OK\r")
   await waitFor('TEST_OK')
   terminal.write('\x1d')

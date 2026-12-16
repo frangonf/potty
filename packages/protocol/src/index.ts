@@ -38,6 +38,7 @@ export type Request =
     } & Grid)
   | { type: 'attach' | 'observe'; sessionId: string }
   | { type: 'rename'; name: string }
+  | { type: 'setSessionLimit'; limit: number }
   | { type: 'list' | 'detach' | 'kill' | 'shutdown' }
 export type Cell = {
   row: number

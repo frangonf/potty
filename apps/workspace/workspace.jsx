@@ -16,7 +16,13 @@ function Dashboard({
   privateNetwork,
   netbirdStatus,
 }) {
-  const { sessions, error, history = [], project } = useSessions(workspace, 800)
+  const {
+    sessions,
+    error,
+    history = [],
+    project,
+    sessionLimit = 4,
+  } = useSessions(workspace, 800)
   const [selected, select] = useState(initial)
   const [message, status] = useState('')
   const [busy, working] = useState(false)
@@ -72,7 +78,7 @@ function Dashboard({
       status('Use a JSON array with a program and its arguments.')
     }
   }
-  const full = busy || sessions.length >= 4
+  const full = busy || sessions.length >= sessionLimit
   return (
     <>
       <header>
@@ -109,7 +115,28 @@ function Dashboard({
       <main>
         <aside>
           <div className="label">
-            Sessions <span>{sessions.length} / 4</span>
+            Sessions {sessions.length} /{' '}
+            {host ? (
+              sessionLimit
+            ) : (
+              <select
+                aria-label="Guest session limit"
+                title="Changing the limit keeps existing sessions running"
+                value={sessionLimit}
+                onChange={(e) => {
+                  const limit = Number(e.target.value)
+                  void workspace
+                    .setSessionLimit(limit)
+                    .catch((e) => status(e.message))
+                }}
+              >
+                {Array.from({ length: 8 }, (_, i) => (
+                  <option key={i + 1} value={i + 1}>
+                    {i + 1}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
           <nav aria-label="Sessions">
             {sessions.map((s) => (

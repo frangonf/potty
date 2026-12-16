@@ -12,6 +12,7 @@ export type SessionInfo = {
 }
 export function hostWorkspace(link: string, request?: typeof fetch): Workspace
 export type Overview = {
+  sessionLimit?: number
   history?: Array<{
     id: string
     name: string

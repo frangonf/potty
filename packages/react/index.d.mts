@@ -21,6 +21,7 @@ export function useSessions(
   interval?: number,
 ): {
   sessions: SessionInfo[]
+  sessionLimit?: number
   loading: boolean
   error?: unknown
   project?: string

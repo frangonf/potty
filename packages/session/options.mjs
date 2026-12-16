@@ -1,3 +1,4 @@
+import wire from '../protocol/wire.cjs'
 import { networkOptions } from '../network/index.mjs'
 import { enrollmentOptions, allowedPorts } from '../netbird/options.mjs'
 export function guestOptions(
@@ -10,9 +11,11 @@ export function guestOptions(
     netbird,
     tools = [],
     memoryMiB = 384,
+    sessionLimit = wire.DEFAULT_SESSION_LIMIT,
   } = {},
   origin,
 ) {
+  wire.validateSessionLimit(sessionLimit)
   const local = (value) => {
     const url = new URL(value, origin)
     if (
@@ -106,6 +109,7 @@ export function guestOptions(
     internet: internet ? { hosts: internet.hosts } : undefined,
     network: networkOptions(network, origin),
     memoryMiB,
+    sessionLimit,
   }
 }
 export function networkPolicy({ hosts }) {

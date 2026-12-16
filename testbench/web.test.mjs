@@ -76,6 +76,8 @@ test('loopback gateway pins host, origin and bearer and never serves the token o
   )
   assert.equal((await post('/open', { profile: { mode: 'user' } })).status, 400)
   assert.equal((await post('/shutdown', {})).status, 404)
+  assert.equal((await post('/setSessionLimit', { limit: 8 })).status, 404)
+  assert.equal((await (await post('/list', {})).json()).sessionLimit, 4)
   assert.equal((await post('/list', { pad: 'x'.repeat(70000) })).status, 413)
 })
 test('browser transport controls a clean shell, streams output and only allows bounded session input', async (t) => {
@@ -84,6 +86,17 @@ test('browser transport controls a clean shell, streams output and only allows b
   const conn = await client.open({}, (m) => events.push(m))
   const sessions = await client.list()
   assert.equal(sessions.sessions.length, 1)
+  assert.equal(
+    (
+      await post('/send', {
+        id: conn.id,
+        events: [{ type: 'setSessionLimit', limit: 8 }],
+      })
+    ).status,
+    400,
+  )
+  assert.equal(await manager.setSessionLimit(2), 2)
+  assert.equal((await client.list()).sessionLimit, 2)
   assert.equal(sessions.project, 'demo')
   assert.equal(
     (await post('/send', { id: conn.id, events: [{ type: 'shutdown' }] }))

@@ -159,6 +159,7 @@ export async function createGuest(options) {
       }
     },
   })
+  workspace.setSessionLimit = (limit) => rpc('setSessionLimit', 0, limit)
   if (hasNetbird) {
     workspace.selectNetbirdExit = (id) => rpc('selectNetbirdExit', 0, id)
     workspace.netbirdStatus = () => rpc('netbirdStatus')

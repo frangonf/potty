@@ -43,11 +43,14 @@ window.directCheck=async()=>{
  return await Promise.race([end.promise,new Promise((_,reject)=>setTimeout(()=>reject(Error("Direct request timed out")),15000))])
  }finally{await guest.dispose()}
 }
-const workspace=await createGuest()
+const workspace=await createGuest({sessionLimit:1})
 const sessionId=await workspace.start()
 window.mount=()=>root.render(createElement(StrictMode,null,createElement(PottyPanel,{workspace,sessionId,style:{height:510}})))
 window.unmount=()=>root.render(null)
 window.verify=async()=>{
+ if((await workspace.list()).sessionLimit!==1)throw Error('Missing guest startup limit')
+ await workspace.start().then(()=>{throw Error('Guest exceeded limit')},error=>{if(!error.message.includes('Session limit'))throw error})
+ if(await workspace.setSessionLimit(4)!==4)throw Error('Guest limit update failed')
  const task=await workspace.create(event=>{if(event.type==='exit')window.code=event.exitCode},{name:'agent',argv:['/bin/sh','-c','exit 9']})
  for(let i=0;i<100&&!window.code;i++)await new Promise(r=>setTimeout(r,25))
  const [job]=(await workspace.list()).history

@@ -1,7 +1,14 @@
 import wire from '../protocol/wire.cjs'
 const { validateSnapshot, validateRequest } = wire
 
-export function ptyProvider({ spawn, createTerminal, project, shutdown }) {
+export function ptyProvider({
+  spawn,
+  createTerminal,
+  project,
+  shutdown,
+  sessionLimit = wire.DEFAULT_SESSION_LIMIT,
+}) {
+  wire.validateSessionLimit(sessionLimit)
   const history = []
   const all = new Map()
   let disposed = false,
@@ -9,7 +16,8 @@ export function ptyProvider({ spawn, createTerminal, project, shutdown }) {
   async function create({ argv, name: label }) {
     if (argv !== undefined) wire.validateArgv(argv)
     if (label !== undefined) validateRequest({ type: 'rename', name: label })
-    if (all.size + starting >= 4) throw Error('Four sessions maximum')
+    if (all.size + starting >= sessionLimit)
+      throw Error('Session limit reached')
     starting++
     const started = Date.now()
     const id = uniqueId()
@@ -224,9 +232,16 @@ export function ptyProvider({ spawn, createTerminal, project, shutdown }) {
     return session
   }
   return {
+    async setSessionLimit(limit) {
+      if (disposed) throw Error('Workspace closed')
+      wire.validateSessionLimit(limit)
+      sessionLimit = limit
+      return limit
+    },
     async list() {
       return {
         mode: 'guest',
+        sessionLimit,
         project,
         sessions: [...all.values()].map((s) => s.info()),
         history: history.slice(),

@@ -98,6 +98,7 @@ async function boot({
   internet,
   netbird,
   memoryMiB,
+  sessionLimit,
   tools,
 }) {
   const support = await checkSupport()
@@ -159,6 +160,7 @@ async function boot({
     )
   return ptyProvider({
     project: 'Unkernel Linux',
+    sessionLimit,
     createTerminal: (size) =>
       adapter(Ghostty.fromInstance(new WebAssembly.Instance(module, {})), size),
     spawn: ({ cols, rows, argv }) => {
@@ -197,6 +199,7 @@ async function handle({ method, key, payload }) {
       : undefined
     return
   }
+  if (method === 'setSessionLimit') return provider.setSessionLimit(payload)
   if (method === 'list') return provider.list()
   if (method === 'open') {
     const peer = { busy: false, latest: null }

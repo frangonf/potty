@@ -15,7 +15,8 @@ const help =
   '  potty record NAME|ID --output FILE   Record visible screens until Ctrl+C\n' +
   '  potty replay FILE [--html FILE]      Replay locally or export an offline viewer\n' +
   '  potty history                Show opt-in session metadata\n' +
-  '  potty serve                  Foreground manager, optional --journal\n' +
+  '  potty serve [--session-limit N]   Foreground manager, optional --journal\n' +
+  '  potty limit [N]              Read or set the running project limit (1–8)\n' +
   '  potty run [--capture] --name TASK -- CMD [ARGS]  Launch a background job\n' +
   '  potty result ID --json      Read one retained task transcript\n' +
   '  potty jobs [--json]          Running jobs and latest outcomes\n' +
@@ -78,6 +79,7 @@ async function main() {
       yes: { type: 'boolean' },
       obsidian: { type: 'boolean' },
       port: { type: 'string' },
+      'session-limit': { type: 'string' },
       'app-origin': { type: 'string' },
       'allow-tasks': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
@@ -102,6 +104,7 @@ async function main() {
       'desktop',
       'web',
       'serve',
+      'limit',
       'new',
       'list',
       'attach',
@@ -117,19 +120,30 @@ async function main() {
   }
   if (
     args.length > 2 ||
-    [
-      'attach',
-      'watch',
-      'kill',
-      'ssh',
-      'wait',
-      'record',
-      'replay',
-      'result',
-    ].includes(cmd) !==
-      (target !== undefined)
+    (cmd !== 'limit' &&
+      [
+        'attach',
+        'watch',
+        'kill',
+        'ssh',
+        'wait',
+        'record',
+        'replay',
+        'result',
+      ].includes(cmd) !==
+        (target !== undefined))
   )
     throw new Error('Unexpected or missing argument. Run potty --help.')
+  if (v['session-limit'] !== undefined && cmd !== 'serve')
+    throw Error('--session-limit requires serve')
+  if (cmd === 'limit' && v.obsidian)
+    throw Error('Expected a standalone project')
+  const rawLimit = cmd === 'limit' ? target : v['session-limit']
+  let sessionLimit
+  if (rawLimit !== undefined) {
+    sessionLimit = /^[1-9][0-9]*$/.test(rawLimit) ? Number(rawLimit) : NaN
+    wire.validateSessionLimit(sessionLimit)
+  }
   if (cmd === 'result') {
     if (!v.json || v.obsidian)
       throw Error('Use result ID --json on a standalone project')
@@ -222,6 +236,7 @@ async function main() {
     cleanOnly: v.clean,
     tasks: !scope,
     journal: v.journal,
+    sessionLimit: cmd === 'serve' ? sessionLimit : undefined,
     persistent: ['run', 'ssh', 'new', 'shell', 'desktop'].includes(cmd),
     existingOnly: !!scope || !create,
   })
@@ -235,6 +250,13 @@ async function main() {
       ? { mode: 'clean' }
       : { mode: 'user', ...(v.shell ? { executable: v.shell } : {}) }
   try {
+    if (cmd === 'limit') {
+      const limit =
+        sessionLimit === undefined
+          ? (await manager.overview()).sessionLimit
+          : await manager.setSessionLimit(sessionLimit)
+      return console.log(limit)
+    }
     const info = await manager.overview()
     const sessions = info.sessions
     if (cmd === 'result') {

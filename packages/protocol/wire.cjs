@@ -1,5 +1,11 @@
 // Prototype wire helpers. No Node or host APIs.
 const VERSION = 6
+const DEFAULT_SESSION_LIMIT = 4
+const MAX_SESSION_LIMIT = 8
+function validateSessionLimit(limit) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_SESSION_LIMIT)
+    throw Error('Expected a session limit from 1 to ' + MAX_SESSION_LIMIT)
+}
 const MAX_STARTUP_BYTES = 256 * 1024
 const MAX_REQUEST_BYTES = 65536
 // A 240×100 grid with every style enabled takes ~4.75 MB before graphemes.
@@ -85,6 +91,7 @@ function validateRequest(m) {
     attach: ['type', 'sessionId'],
     observe: ['type', 'sessionId'],
     list: ['type'],
+    setSessionLimit: ['type', 'limit'],
     transcript: ['type', 'sessionId'],
     shutdown: ['type'],
     detach: ['type'],
@@ -106,6 +113,7 @@ function validateRequest(m) {
       typeof m.runId !== 'string')
   )
     throw new Error('Invalid handshake')
+  if (m.type === 'setSessionLimit') validateSessionLimit(m.limit)
   if (['spawn', 'resize'].includes(m.type) && !dimensions(m))
     throw new Error('Invalid dimensions')
   if (
@@ -254,6 +262,9 @@ function lineReader(limit, receive) {
   }
 }
 module.exports = {
+  DEFAULT_SESSION_LIMIT,
+  MAX_SESSION_LIMIT,
+  validateSessionLimit,
   VERSION,
   MAX_STARTUP_BYTES,
   validateProfile,

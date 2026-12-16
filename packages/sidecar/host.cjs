@@ -82,7 +82,7 @@ function projectBinding(path, { stateRoot = defaultStateRoot(), scope } = {}) {
     ),
   ])
     ensurePrivateDirectory(path)
-  return { root: project, directory, runId: randomUUID() }
+  return { root: project, directory, runId: randomUUID(), standalone: !scope }
 }
 // Never remove, replace or signal a discovered endpoint. Only an authenticated
 // protocol command may stop a manager started by a different host.
@@ -136,6 +136,7 @@ function connectProject(
     cleanOnly = false,
     tasks = false,
     journal = false,
+    sessionLimit,
     environment,
     persistent = false,
     existingOnly = false,
@@ -169,6 +170,9 @@ function connectProject(
     VERSION,
     MAX_STARTUP_BYTES,
     validateProfile,
+    validateSessionLimit,
+    DEFAULT_SESSION_LIMIT,
+    MAX_SESSION_LIMIT,
     MAX_FRAME_BYTES,
     MAX_REQUEST_BYTES,
     bytes,
@@ -185,12 +189,24 @@ function connectProject(
     }
     validateEnvironment(environment)
   }
+  if (sessionLimit !== undefined) {
+    validateSessionLimit(sessionLimit)
+    if (guarded || !binding.standalone) throw Error('Session limit unavailable')
+  }
   const configuration =
     JSON.stringify({
       guarded,
       directory: binding.directory,
       ...(!guarded
-        ? { environment, persistent, cleanOnly, tasks, journal }
+        ? {
+            environment,
+            persistent,
+            cleanOnly,
+            tasks,
+            journal,
+            standalone: binding.standalone,
+            sessionLimit,
+          }
         : {}),
     }) + '\n'
   if (bytes(configuration) > MAX_STARTUP_BYTES)
@@ -198,6 +214,10 @@ function connectProject(
   const socketPath = join(binding.directory, 'ipc/sidecar.sock')
   const existing = guarded ? null : discover(binding.directory, VERSION)
   if (existingOnly && !existing) return null
+  if (existing && sessionLimit !== undefined)
+    throw Error(
+      'Manager already running. Use potty limit to change the session limit.',
+    )
   const identity = existing?.runId ?? binding.runId
   if (existing && cleanOnly && !existing.cleanOnly)
     throw new Error('An existing manager is not clean-only')
@@ -420,8 +440,19 @@ function connectProject(
         resolveOpen(m.transcript)
         socket.destroy()
         return false
+      } else if (
+        command?.type === 'setSessionLimit' &&
+        m?.type === 'sessionLimit'
+      ) {
+        if (m.limit !== command.limit) throw Error('Unexpected session limit')
+        resolveOpen(m.limit)
+        socket.destroy()
+        return false
       } else if (command?.type === 'list' && m?.type === 'sessions') {
-        if (!Array.isArray(m.sessions) || m.sessions.length > 4)
+        const { sessionLimit = DEFAULT_SESSION_LIMIT } = m
+        validateSessionLimit(sessionLimit)
+        // A live reduction can leave more sessions than the new launch limit.
+        if (!Array.isArray(m.sessions) || m.sessions.length > MAX_SESSION_LIMIT)
           throw new Error('Invalid session list')
         for (const s of m.sessions) {
           validateRequest({ type: 'attach', sessionId: s.id })
@@ -446,7 +477,7 @@ function connectProject(
         }
         resolveOpen(
           options.overview
-            ? { sessions: m.sessions, history: m.history }
+            ? { sessions: m.sessions, history: m.history, sessionLimit }
             : m.sessions,
         )
         socket.destroy()
@@ -525,6 +556,14 @@ function connectProject(
     list,
     close,
     stop,
+    setSessionLimit: (limit) =>
+      open(
+        () => {},
+        undefined,
+        undefined,
+        {},
+        { type: 'setSessionLimit', limit },
+      ),
     transcript: (sessionId) =>
       open(
         () => {},

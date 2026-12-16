@@ -62,6 +62,16 @@ test('foreground project hosts share live shells without loading a vault or a us
   })
   t.after(() => second.close())
   assert.equal(second.pid, first.pid)
+  assert.equal(await second.setSessionLimit(1), 1)
+  assert.equal((await first.overview()).sessionLimit, 1)
+  await assert.rejects(
+    first.open(() => {}),
+    /Session limit reached/,
+  )
+  assert.throws(
+    () => host.connectProject(binding, { cleanOnly: true, sessionLimit: 2 }),
+    /already running/,
+  )
   assert.equal((await second.list())[0].id, connection.id)
   await assert.rejects(
     second.open(() => {}, undefined, { mode: 'user' }),

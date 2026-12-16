@@ -6,6 +6,12 @@ body {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
+.label select {
+  color: var(--light);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
 .mark {
   font: bold 16px monospace;
   color: #142124;

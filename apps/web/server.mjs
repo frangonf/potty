@@ -158,6 +158,7 @@ export async function serveWeb(
           return json(200, {
             sessions,
             history: info.history,
+            sessionLimit: info.sessionLimit,
             project: basename(root) || '/',
             mode: profile.mode,
           })

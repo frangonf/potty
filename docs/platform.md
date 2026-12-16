@@ -45,7 +45,8 @@ explicitly. Run `pnpm build:desktop` before trying the source window.
   starts its own foreground manager closes it on exit. Connecting to an existing
   manager preserves its lifetime. Running processes cannot survive a reboot.
 - `potty list --json` includes session IDs. Use an ID when names collide.
-  A manager accepts four sessions and eight concurrent client connections.
+  A standalone manager defaults to four sessions. It separately accepts up to
+  eight concurrent client connections, including viewers and CLI requests.
   One client controls each session. Observers cannot type, resize, rename or end
   it. Selecting a busy shell in the window opens a viewer. Once the controller
   detaches, select the session again to take control.
@@ -56,6 +57,23 @@ explicitly. Run `pnpm build:desktop` before trying the source window.
   `~/.local/state/potty/projects/<hash>`. The key uses the canonical directory.
   An incompatible or stale endpoint causes an error. Verify its owner before
   attempting recovery.
+
+## Change a project's session limit
+
+Start with `potty serve --clean --session-limit 6`. In another terminal in
+the same project, run `potty limit` to print the current value or
+`potty limit 2` to change it while the manager runs. Both commands need a
+running standalone manager and a free client connection. Use a matching CLI
+and manager. Older clients may reject lists with more than four sessions.
+
+Choose an integer from 1 to 8. Four is the default. Each shell or running
+job takes one slot, including detached sessions. A viewer uses a client
+connection without taking another session slot. Reducing the limit preserves
+running processes and allows reattachment. At or above the limit, the web
+client disables New shell and the manager rejects new launches.
+The setting lasts until manager shutdown. The web gateway reports the
+limit on refresh and exposes no management endpoint to change it.
+The Obsidian adapter and guarded test fixture keep their existing limits.
 
 ## Jobs and SSH
 

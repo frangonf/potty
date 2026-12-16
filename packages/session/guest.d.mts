@@ -22,6 +22,8 @@ export interface GuestOptions {
   distro?: string | { url: string; sha256: string }
   tools?: Array<{ name: string; url: string; sha256: string }>
   memoryMiB?: number
+  /** Maximum concurrent sessions, 1–8. Defaults to four. */
+  sessionLimit?: number
   network?:
     | { kind: 'direct'; endpoint: string }
     | { kind: 'gateway'; endpoint: string; token: string }
@@ -31,6 +33,8 @@ export interface GuestOptions {
   proxy?: { url: string; hosts: string[] }
 }
 export interface GuestWorkspace extends Workspace {
+  /** Change admission without ending existing sessions. */
+  setSessionLimit(limit: number): Promise<number>
   /** Choose a distributed exit, or pass null to stop public access. */
   selectNetbirdExit?(id: string | null): Promise<void>
   /** Reports the latest guest ping without sending another. */

@@ -41,6 +41,11 @@ export async function startManager(
   if (!guarded) validateEnvironment(configuration.environment)
   if (guarded && configuration.journal)
     throw new Error('Journal disabled for guarded sessions')
+  let { sessionLimit = wire.DEFAULT_SESSION_LIMIT } = configuration
+  wire.validateSessionLimit(sessionLimit)
+  const configurable = !guarded && configuration.standalone === true
+  if (!configurable && sessionLimit !== wire.DEFAULT_SESSION_LIMIT)
+    throw Error('Session limit unavailable')
   const journal = configuration.journal ? createJournal(directory) : null
   function commit(session, result) {
     if (journal && !journal(session, result))
@@ -363,9 +368,15 @@ export async function startManager(
           sessionId: m.sessionId,
           transcript: transcripts.get(m.sessionId) ?? null,
         })
+      } else if (m.type === 'setSessionLimit') {
+        if (!configurable || peer.session)
+          return fail('Session limit unavailable')
+        sessionLimit = m.limit
+        send(peer, { type: 'sessionLimit', limit: sessionLimit })
       } else if (m.type === 'list') {
         send(peer, {
           type: 'sessions',
+          sessionLimit,
           history,
           sessions: [...sessions.values()].map((s) => ({
             id: s.id,
@@ -388,7 +399,8 @@ export async function startManager(
       } else if (['spawn', 'attach', 'observe'].includes(m.type)) {
         if (peer.session) return fail('Already attached', 'BUSY')
         if (m.type === 'spawn') {
-          if (sessions.size >= 4) return fail('Session limit reached', 'LIMIT')
+          if (sessions.size >= sessionLimit)
+            return fail('Session limit reached', 'LIMIT')
           spawnSession(peer, m)
         } else {
           const s = sessions.get(m.sessionId)

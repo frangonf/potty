@@ -35,6 +35,13 @@ const workspace = await createGuest({ assets: '/potty/' })
 const id = await workspace.start({ name: 'Sandbox' })
 ```
 
+Set `sessionLimit` in `createGuest` or call `await workspace.setSessionLimit(6)`
+on a running guest. The default is 4 and the accepted range is 1–8.
+Read the effective value from `(await workspace.list()).sessionLimit`.
+Lowering the limit keeps live and detached sessions available and blocks
+new shells and jobs until fewer than that many remain. Each guest starts
+with its own setting. For a host workspace use `potty limit` on the host.
+
 By default the base image has a shell, 384 MiB of guest memory and no network.
 A reload ends the guest and discards files. Separate sessions share the guest
 filesystem. Run only trusted workloads. A browser tab does not expose a host

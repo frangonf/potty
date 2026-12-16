@@ -6,6 +6,54 @@ import { ptyProvider } from '../packages/session/pty.mjs'
 import { networkPolicy, guestOptions } from '../packages/session/options.mjs'
 import { contract } from './session-contract.mjs'
 
+test('guest limits count pending launches and preserve existing sessions when lowered', async (t) => {
+  for (const sessionLimit of [null, 0, 9, 2.5, '2'])
+    assert.throws(
+      () => guestOptions({ sessionLimit }, 'https://demo.test'),
+      /session limit/i,
+    )
+  const { createTerminal } = await loadWasm()
+  const provider = ptyProvider({
+    sessionLimit: 1,
+    createTerminal,
+    async spawn() {
+      let output
+      return {
+        pid: 123,
+        output: new ReadableStream({
+          start(c) {
+            output = c
+          },
+        }),
+        ended: Promise.resolve({ type: 'exit', code: 0 }),
+        close() {
+          output.close()
+        },
+      }
+    },
+  })
+  t.after(() => provider.dispose())
+  const start = () => provider.open({}, () => {})
+  const first = start()
+  await assert.rejects(start(), /Session limit reached/)
+  const shell = await first
+  await shell.detach()
+  await assert.rejects(provider.setSessionLimit(9), /session limit/i)
+  assert.equal((await provider.list()).sessionLimit, 1)
+  await provider.setSessionLimit(2)
+  await start()
+  const before = await provider.list()
+  assert.equal(before.sessions.length, 2)
+  await provider.setSessionLimit(1)
+  await assert.rejects(start(), /Session limit reached/)
+  assert.deepEqual((await provider.list()).sessions, before.sessions)
+  const attached = await provider.open(
+    { sessionId: before.sessions[0].id },
+    () => {},
+  )
+  await attached.detach()
+})
+
 test('guest requires explicit secure proxy, named HTTPS destinations and same-origin assets', () => {
   const origin = 'https://demo.test'
   const base = { assets: '/potty/' }

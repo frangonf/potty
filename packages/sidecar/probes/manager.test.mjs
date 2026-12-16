@@ -355,6 +355,13 @@ test('refuses an unsafe IPC directory and preserves an existing endpoint', async
 
 test('bounds the number of live sessions and protects socket permissions', async (t) => {
   const s = await setup(t)
+  const guarded = await s.connect()
+  await s.hello(guarded)
+  guarded.send({ type: 'setSessionLimit', limit: 8 })
+  assert.match(
+    (await guarded.wait((m) => m.type === 'error')).message,
+    /Session limit unavailable/,
+  )
   assert.equal(lstatSync(s.manager.socketPath).mode & 0o777, 0o600)
   assert.equal(lstatSync(join(s.fixture.directory, 'ipc')).mode & 0o777, 0o700)
   for (let i = 0; i < 4; i++) {

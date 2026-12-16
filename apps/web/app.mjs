@@ -4,7 +4,6 @@ import './element.mjs'
 const $ = (id) => document.getElementById(id)
 const client = projectClient(location.hash.slice(1))
 history.replaceState(null, '', '/')
-const sessionLimit = 4
 let term = document.querySelector('potty-terminal')
 let lastJob,
   current,
@@ -43,7 +42,13 @@ async function refresh() {
   if (refreshing) return
   refreshing = true
   try {
-    const { project, mode, sessions, history } = await client.list()
+    const {
+      project,
+      mode,
+      sessions,
+      history,
+      sessionLimit = 4,
+    } = await client.list()
     const result = (job) =>
       job.signal
         ? 'Signal ' + job.signal
