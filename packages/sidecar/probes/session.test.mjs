@@ -21,7 +21,12 @@ function launch(t, { forbidAccountLookup = false } = {}) {
     process.execPath,
     [
       ...(forbidAccountLookup ? ['--import', pathToFileURL(preload).href] : []),
-      fileURLToPath(new URL('../session.mjs', import.meta.url)),
+      fileURLToPath(
+        new URL(
+          '../../../dist/runtime/packages/sidecar/session.mjs',
+          import.meta.url,
+        ),
+      ),
     ],
     { stdio: ['pipe', 'pipe', 'pipe'] },
   )

@@ -93,7 +93,10 @@ test('packages a standalone potty plugin with checksums and no test probes', (t)
   assert.equal(
     readFileSync(join(plugin, 'main.js'), 'utf8'),
     readFileSync(
-      new URL('../apps/obsidian/product-entry.cjs', import.meta.url),
+      new URL(
+        '../dist/runtime/apps/obsidian/product-entry.cjs',
+        import.meta.url,
+      ),
       'utf8',
     ),
   )

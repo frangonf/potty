@@ -4,13 +4,13 @@ import {
   createGateway,
   openaiResponses,
   codexArgs,
-} from '../packages/network/server.mjs'
+} from '../dist/runtime/packages/network/server.mjs'
 import { createServer } from 'node:http'
 import { createReadStream, statSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join, extname } from 'node:path'
 import { repo } from './portable.mjs'
-import { guestOptions } from '../packages/session/options.mjs'
+import { guestOptions } from '../dist/runtime/packages/session/options.mjs'
 import { once } from 'node:events'
 
 export async function serveDemo({

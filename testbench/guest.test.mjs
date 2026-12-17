@@ -1,9 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { loadWasm } from '../packages/sidecar/vt.mjs'
-import { sessions } from '../packages/session/index.mjs'
-import { ptyProvider } from '../packages/session/pty.mjs'
-import { networkPolicy, guestOptions } from '../packages/session/options.mjs'
+import { loadWasm } from '../dist/runtime/packages/sidecar/vt.mjs'
+import { sessions } from '../dist/runtime/packages/session/index.mjs'
+import { ptyProvider } from '../dist/runtime/packages/session/pty.mjs'
+import {
+  networkPolicy,
+  guestOptions,
+} from '../dist/runtime/packages/session/options.mjs'
 import { contract } from './session-contract.mjs'
 
 test('guest limits count pending launches and preserve existing sessions when lowered', async (t) => {

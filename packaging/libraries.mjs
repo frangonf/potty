@@ -1,14 +1,14 @@
 import { build } from 'esbuild'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { repo } from './portable.mjs'
+import { repo, runtime } from './portable.mjs'
 import ts from 'typescript'
 import { sourceNotice } from './sources.mjs'
 
 for (const name of ['session', 'react']) {
   const root = join(repo, 'packages', name)
   await build({
-    entryPoints: [join(root, 'index.mjs')],
+    entryPoints: [join(runtime, 'packages', name, 'index.mjs')],
     outfile: join(root, 'dist/index.mjs'),
     bundle: true,
     format: 'esm',
@@ -34,7 +34,7 @@ import { createRequire } from 'node:module'
 import { cpSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { createHash } from 'node:crypto'
-import { verifyModule } from '../packages/sidecar/vt.mjs'
+import { verifyModule } from '../dist/runtime/packages/sidecar/vt.mjs'
 const sidecar = createRequire(join(repo, 'packages/sidecar/package.json'))
 const pkg = join(repo, 'packages/session')
 // Keep optional browser-only types self-contained for packed session consumers.
@@ -61,14 +61,14 @@ for (const [prefix, root, files] of [
     cpSync(join(root, name), join(assets, prefix + '-' + name))
 writeFileSync(join(assets, 'SOURCES.txt'), sourceNotice())
 await build({
-  entryPoints: [join(pkg, 'guest.mjs')],
+  entryPoints: [join(runtime, 'packages/session/guest.mjs')],
   outfile: join(pkg, 'dist/guest.mjs'),
   format: 'esm',
   bundle: true,
   external: ['./index.mjs'],
 })
 await build({
-  entryPoints: [join(pkg, 'worker.mjs')],
+  entryPoints: [join(runtime, 'packages/session/worker.mjs')],
   outfile: join(assets, 'worker.mjs'),
   format: 'esm',
   bundle: true,
@@ -95,5 +95,8 @@ for (const [name, modules] of Object.entries({
   const root = join(repo, 'packages', name)
   mkdirSync(join(root, 'dist'), { recursive: true })
   for (const module of modules)
-    cpSync(join(root, module + '.mjs'), join(root, 'dist', module + '.mjs'))
+    cpSync(
+      join(runtime, 'packages', name, module + '.mjs'),
+      join(root, 'dist', module + '.mjs'),
+    )
 }

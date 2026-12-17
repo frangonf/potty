@@ -1,6 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { direct, gateway, networkOptions } from '../packages/network/index.mjs'
+import {
+  direct,
+  gateway,
+  networkOptions,
+} from '../dist/runtime/packages/network/index.mjs'
 
 const origin = 'https://app.example'
 const token = 'a'.repeat(43)

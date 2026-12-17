@@ -18,8 +18,10 @@ import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { prepareObsidian } from './obsidian/prepare.mjs'
 const require = createRequire(import.meta.url)
-const createPlugin = require('../apps/obsidian/plugin.cjs')
-const { createProductBinding } = require('../apps/obsidian/terminal-host.cjs')
+const createPlugin = require('../dist/runtime/apps/obsidian/plugin.cjs')
+const {
+  createProductBinding,
+} = require('../dist/runtime/apps/obsidian/terminal-host.cjs')
 
 function api() {
   const rows = []
@@ -259,7 +261,9 @@ test('product state refuses unsafe existing directories and socket paths that ex
 })
 
 test('the default product state root follows XDG on every platform, never the vault', () => {
-  const { defaultStateRoot } = require('../apps/obsidian/terminal-host.cjs')
+  const {
+    defaultStateRoot,
+  } = require('../dist/runtime/apps/obsidian/terminal-host.cjs')
   for (const home of ['/Users/u', '/home/u']) {
     assert.equal(
       defaultStateRoot({ home, env: {} }),
@@ -485,7 +489,7 @@ test('appearance, scrollback and selected links stay within the supported subset
   await obsidian.rows.find((r) => r.name === 'Font size').control.change('20')
   assert.equal(plugin.appearance().fontSize, 20)
   assert.equal(plugin.settings.scrollback, undefined)
-  const { target } = require('../apps/obsidian/workspace.cjs')
+  const { target } = require('../dist/runtime/apps/obsidian/workspace.cjs')
   assert.equal(target('https://example.org/a').url, 'https://example.org/a')
   assert.equal(target('Folder/My note.md').path, 'Folder/My note.md')
   for (const text of [

@@ -4,9 +4,9 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import host from '../packages/sidecar/host.cjs'
-import { serveWeb } from '../apps/web/server.mjs'
-import { launchWindow } from '../apps/desktop/launch.mjs'
+import host from '../dist/runtime/packages/sidecar/host.cjs'
+import { serveWeb } from '../dist/runtime/apps/web/server.mjs'
+import { launchWindow } from '../dist/runtime/apps/desktop/launch.mjs'
 const base = realpathSync(mkdtempSync('/tmp/pd-'))
 const root = join(base, 'demo')
 mkdirSync(root)

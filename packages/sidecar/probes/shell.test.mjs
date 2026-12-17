@@ -4,7 +4,10 @@ import { spawnSync } from 'node:child_process'
 import os from 'node:os'
 import { mkdtempSync, rmSync, writeFileSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { resolveShell, createShellLaunch } from '../shell.mjs'
+import {
+  resolveShell,
+  createShellLaunch,
+} from '../../../dist/runtime/packages/sidecar/shell.mjs'
 
 function executable(t, name = 'account shell') {
   const directory = mkdtempSync(join(os.tmpdir(), 'potty-shell-'))

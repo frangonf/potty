@@ -15,5 +15,5 @@
       ]
     }
   },
-  "include": ["*.mts", "*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.mts"]
 }

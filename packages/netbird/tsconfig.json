@@ -3,5 +3,5 @@
   "compilerOptions": {
     "lib": ["ES2024", "DOM", "DOM.Iterable", "DOM.AsyncIterable"]
   },
-  "include": ["*.mts", "*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.mts"]
 }

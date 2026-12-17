@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
-import { htmlReplay } from '../apps/cli/replay.mjs'
-import { loadWasm } from '../packages/sidecar/vt.mjs'
+import { htmlReplay } from '../dist/runtime/apps/cli/replay.mjs'
+import { loadWasm } from '../dist/runtime/packages/sidecar/vt.mjs'
 
 const { createTerminal } = await loadWasm(process.env.POTTY_VT_WASM)
 const terminal = createTerminal({ cols: 40, rows: 8, scrollbackLimit: 0 })

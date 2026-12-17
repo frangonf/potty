@@ -18,7 +18,7 @@ import { once } from 'node:events'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { createFixture } from '../../../testbench/fixture.mjs'
-import { startManager } from '../manager.mjs'
+import { startManager } from '../../../dist/runtime/packages/sidecar/manager.mjs'
 
 async function setup(t, configure = () => ({}), workerArgs) {
   const root = mkdtempSync(join(tmpdir(), 'potty-manager-'))
@@ -172,7 +172,12 @@ test('malformed private startup input exits promptly without waiting for the hos
   const child = spawn(
     process.execPath,
     [
-      fileURLToPath(new URL('../manager.mjs', import.meta.url)),
+      fileURLToPath(
+        new URL(
+          '../../../dist/runtime/packages/sidecar/manager.mjs',
+          import.meta.url,
+        ),
+      ),
       s.fixture.vault,
       s.fixture.runId,
       '--configured',

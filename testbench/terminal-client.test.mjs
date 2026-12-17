@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createRequire } from 'node:module'
 const { keyEvent, mountTerminal } = createRequire(import.meta.url)(
-  '../packages/client-core/terminal.cjs',
+  '../dist/runtime/packages/client-core/terminal.cjs',
 )
 test('physical keys preserve modifiers and skip composition and host shortcuts', () => {
   assert.deepEqual(keyEvent({ key: 'c', code: 'KeyC', ctrlKey: true }), {
@@ -177,7 +177,7 @@ test('mounted input, click focus, resize, drawing, accessible text, and cleanup 
 })
 
 const { fontStack } = createRequire(import.meta.url)(
-  '../packages/client-core/terminal.cjs',
+  '../dist/runtime/packages/client-core/terminal.cjs',
 )
 
 test('the font stack puts the chosen family first and always falls back to Nerd Font symbols', () => {
@@ -376,7 +376,7 @@ test('mouse tracking, paste, composition, scroll and selection share one termina
 
 test('reject malformed semantic input at the protocol boundary', () => {
   const { validateRequest } = createRequire(import.meta.url)(
-    '../packages/protocol/wire.cjs',
+    '../dist/runtime/packages/protocol/wire.cjs',
   )
   for (const m of [
     { type: 'key', code: 'constructor', action: 'press', mods: 0 },

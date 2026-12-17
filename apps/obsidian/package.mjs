@@ -5,7 +5,7 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { prepare, checksums, repo } from '../../packaging/portable.mjs'
+import { prepare, checksums, repo, runtime } from '../../packaging/portable.mjs'
 import { PLUGIN_FILES } from './layout.mjs'
 
 export function packageObsidian(
@@ -19,9 +19,12 @@ export function packageObsidian(
   cpSync(join(repo, 'LICENSE'), join(plugin, 'LICENSE'))
   for (const [from, to] of PLUGIN_FILES) {
     mkdirSync(join(plugin, to, '..'), { recursive: true })
-    cpSync(join(repo, from), join(plugin, to))
+    cpSync(join(runtime, from), join(plugin, to))
   }
-  cpSync(join(repo, 'apps/obsidian/product-entry.cjs'), join(plugin, 'main.js'))
+  cpSync(
+    join(runtime, 'apps/obsidian/product-entry.cjs'),
+    join(plugin, 'main.js'),
+  )
   writeFileSync(
     join(plugin, 'manifest.json'),
     JSON.stringify(

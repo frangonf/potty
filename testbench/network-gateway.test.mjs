@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { createGateway } from '../packages/network/server.mjs'
-import { postResponses } from '../packages/network/fetch.mjs'
+import { createGateway } from '../dist/runtime/packages/network/server.mjs'
+import { postResponses } from '../dist/runtime/packages/network/fetch.mjs'
 
 async function setup(t, upstream, options = {}) {
   const server = createServer((req, res) => gw.handle(req, res))

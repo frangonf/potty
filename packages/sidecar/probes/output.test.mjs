@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Writable } from 'node:stream'
 import { setImmediate } from 'node:timers/promises'
-import wire from '../../protocol/wire.cjs'
-import { createOutput } from '../output.mjs'
+import wire from '../../../dist/runtime/packages/protocol/wire.cjs'
+import { createOutput } from '../../../dist/runtime/packages/sidecar/output.mjs'
 
 test('blocked output retains only the newest full snapshot and sends it once on drain', async () => {
   const frames = [],

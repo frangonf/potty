@@ -22,7 +22,8 @@ const report = {
 
 try {
   const require = createRequire(import.meta.url)
-  const { loadWasm } = await import('../vt.mjs')
+  const { loadWasm } =
+    await import('../../../dist/runtime/packages/sidecar/vt.mjs')
   const { spawn } = require('@lydell/node-pty')
   const { createTerminal, version } = await loadWasm(process.env.POTTY_VT_WASM)
   report.engine = { kind: 'wasm', version }

@@ -48,8 +48,8 @@ export function prepareObsidian(workspace, bundle) {
   )
   // Shared with the release packager; the diagnostic also keeps the normal entry for tests.
   for (const [source, destination] of [
-    ...PLUGIN_FILES.map(([from, to]) => ['../../' + from, to]),
-    ['../../apps/obsidian/product-entry.cjs', 'product-entry.cjs'],
+    ...PLUGIN_FILES.map(([from, to]) => ['../../dist/runtime/' + from, to]),
+    ['../../dist/runtime/apps/obsidian/product-entry.cjs', 'product-entry.cjs'],
   ]) {
     mkdirSync(join(plugin, destination, '..'), { recursive: true, mode: 0o700 })
     cpSync(new URL(source, import.meta.url), join(plugin, destination))

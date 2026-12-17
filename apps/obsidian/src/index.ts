@@ -1,2 +1,5 @@
-// The offline packager uses product-entry.cjs to resolve Obsidian's plugin path.
-export { default as createPlugin } from '../plugin.cjs'
+// The plugin resolves CommonJS helpers from the emitted directory.
+import { createRequire } from 'node:module'
+export const createPlugin: typeof import('./plugin.ts').default = createRequire(
+  import.meta.url,
+)('../../../dist/runtime/apps/obsidian/plugin.cjs')

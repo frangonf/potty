@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { guestOptions } from '../packages/session/options.mjs'
-import { netbirdBackend as adapt } from '../packages/unkernel-netbird/index.mjs'
-import { bindPeer } from '../packages/netbird/network.mjs'
+import { guestOptions } from '../dist/runtime/packages/session/options.mjs'
+import { netbirdBackend as adapt } from '../dist/runtime/packages/unkernel-netbird/index.mjs'
+import { bindPeer } from '../dist/runtime/packages/netbird/network.mjs'
 function netbirdBackend(raw, exitNode) {
   return adapt(bindPeer(raw, exitNode), { owned: true })
 }

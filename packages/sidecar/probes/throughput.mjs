@@ -3,8 +3,8 @@ import { once } from 'node:events'
 import { setImmediate } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
-import wire from '../../protocol/wire.cjs'
-import { loadWasm } from '../vt.mjs'
+import wire from '../../../dist/runtime/packages/protocol/wire.cjs'
+import { loadWasm } from '../../../dist/runtime/packages/sidecar/vt.mjs'
 
 export function stats(samples) {
   assert.ok(samples.length)

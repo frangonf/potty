@@ -14,11 +14,11 @@
   "exports": {
     ".": {
       "types": "./index.d.mts",
-      "import": "./index.ts"
+      "import": "./src/index.ts"
     },
     "./guest": {
       "types": "./guest.d.mts",
-      "import": "./guest.ts"
+      "import": "./src/guest.ts"
     }
   },
   "files": [

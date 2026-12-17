@@ -7,7 +7,7 @@ import {
 } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { checksums, prepare, repo } from './portable.mjs'
+import { checksums, prepare, repo, runtime } from './portable.mjs'
 import { coreFiles } from './layout.mjs'
 export function packagePlatform(
   bundle,
@@ -34,7 +34,7 @@ export function packagePlatform(
   for (const name of files) {
     const dest = join(target, 'lib', name)
     mkdirSync(dirname(dest), { recursive: true })
-    cpSync(join(repo, name), dest)
+    cpSync(join(name === window ? repo : runtime, name), dest)
   }
   mkdirSync(join(target, 'bin'))
   writeFileSync(

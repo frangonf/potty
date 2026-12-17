@@ -7,7 +7,7 @@ import { promisify } from 'node:util'
 import { lookup } from 'node:dns/promises'
 import { directBackend, policyBackend } from 'unkernel'
 import { WebSocketServer } from 'ws'
-import { networkPolicy } from '../packages/session/options.mjs'
+import { networkPolicy } from '../dist/runtime/packages/session/options.mjs'
 import { serveDemo } from './demo.mjs'
 
 export const hosts = [

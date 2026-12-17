@@ -1,4 +1,4 @@
-import core from '../terminal.cjs'
+import core from './terminal.ts'
 import type { Snapshot } from '@potty/protocol'
 
 export type Appearance = {

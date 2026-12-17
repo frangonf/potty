@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { sessions } from '../packages/session/index.mjs'
-import { PottyPanel } from '../packages/react/index.mjs'
+import { sessions } from '../dist/runtime/packages/session/index.mjs'
+import { PottyPanel } from '../dist/runtime/packages/react/index.mjs'
 
 const id = crypto.randomUUID()
 function fixture() {

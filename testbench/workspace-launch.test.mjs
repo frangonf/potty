@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { panelWorkspace } from '../apps/workspace/launch.mjs'
+import { panelWorkspace } from '../dist/runtime/apps/workspace/launch.mjs'
 
 test('a task that exits before mount hands its last screen and exit to exactly one panel', async () => {
   const channel = { sessionId: 'task' }

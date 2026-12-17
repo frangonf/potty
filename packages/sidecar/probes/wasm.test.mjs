@@ -1,7 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { displayCases, inputCases } from './engine-contract.mjs'
-import { loadWasm, verifyModule } from '../vt.mjs'
+import {
+  loadWasm,
+  verifyModule,
+} from '../../../dist/runtime/packages/sidecar/vt.mjs'
 
 const { createTerminal, version } = await loadWasm(process.env.POTTY_VT_WASM)
 displayCases('WASM ' + version, createTerminal)

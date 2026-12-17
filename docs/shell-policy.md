@@ -11,7 +11,7 @@ They do not create a test user or change process privileges.
 
 ## Current implementation
 
-`packages/sidecar/shell.mts` selects the executable and builds the launch policy.
+`packages/sidecar/src/shell.ts` selects the executable and builds the launch policy.
 The selector itself does not start a process or read shell configuration files.
 
 The source Obsidian plugin has two shell environments:
@@ -59,7 +59,7 @@ A GUI application's inherited environment can contain an old or unrelated shell 
 Examples of the selection API:
 
 ```js
-import { resolveShell } from './packages/sidecar/shell.mjs'
+import { resolveShell } from './dist/runtime/packages/sidecar/shell.mjs'
 
 resolveShell()
 resolveShell({ executable: '/bin/zsh' })
