@@ -1,7 +1,17 @@
 // Browser-only client: receives screen snapshots, never PTY bytes.
+/** @import { Cell, Snapshot, TerminalInput } from '@potty/protocol' */
+/** @import { Appearance, KeyInput, MountOptions, Screen } from './src/index.ts' */
+/** @typedef {Extract<TerminalInput, { type: 'mouse' }>} Mouse */
+/** @typedef {Extract<TerminalInput, { type: 'key' }>} Key */
+
+/** @param {Partial<Pick<MouseEvent, 'shiftKey' | 'ctrlKey' | 'altKey'>>} e */
 function modifiers(e) {
   return (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0)
 }
+/**
+ * @param {KeyInput} e
+ * @returns {Key | null}
+ */
 function keyEvent(e) {
   if (
     e.isComposing ||
@@ -55,6 +65,7 @@ const GENERIC_FONTS = new Set([
   'ui-sans-serif',
   'ui-rounded',
 ])
+/** @param {string | undefined} family */
 function fontStack(family) {
   if (typeof family !== 'string' || /[;{}<>\\\n\r]/.test(family)) family = ''
   const names = family
@@ -70,9 +81,11 @@ function fontStack(family) {
 }
 const FONT_PROBE = 'M\ue0b0\uf015'
 
+/** @param {Snapshot} snapshot */
 function accessibleText(snapshot) {
   // visibleLines contains the raw text even for SGR 8. Rebuild only affected
   // rows using cell positions, since JS string offsets differ from columns.
+  /** @type {Map<number, string[]>} */
   const concealed = new Map()
   for (const cell of snapshot.cells)
     if (cell.invisible && !concealed.has(cell.row))
@@ -89,9 +102,15 @@ function accessibleText(snapshot) {
     .join('\n')
 }
 
+/**
+ * @param {HTMLElement} container
+ * @param {(input: TerminalInput) => boolean | void} send
+ * @param {MountOptions} [options]
+ * @returns {Screen}
+ */
 function mountTerminal(container, send, options = {}) {
   const doc = container.ownerDocument,
-    win = doc.defaultView
+    win = /** @type {Window & typeof globalThis} */ (doc.defaultView)
   const root = doc.createElement('div')
   root.className = 'potty-terminal'
   root.style.cssText =
@@ -131,8 +150,20 @@ function mountTerminal(container, send, options = {}) {
   footer.style.cssText = 'font:11px system-ui;color:#8093a2;margin-top:10px;'
   root.append(status, area, footer)
   container.replaceChildren(root)
-  const context = canvas.getContext('2d')
-  let cellHeight, fontSize, background, foreground, cursor
+  const context = /** @type {CanvasRenderingContext2D} */ (
+    canvas.getContext('2d')
+  )
+  /** @type {number} */
+  let cellHeight
+  /** @type {number} */
+  let fontSize
+  /** @type {string} */
+  let background
+  /** @type {string} */
+  let foreground
+  /** @type {Appearance['cursor']} */
+  let cursor
+  /** @param {Appearance} config */
   function appearance(config) {
     fontSize = config.fontSize || 16
     cellHeight = fontSize + 7
@@ -170,7 +201,11 @@ function mountTerminal(container, send, options = {}) {
       paint()
     }
   })
-  let font, cellWidth
+  /** @type {string} */
+  let font
+  /** @type {number} */
+  let cellWidth
+  /** @param {string | undefined} family */
   function setFont(family) {
     options.fontFamily = family
     font = fontSize + 'px ' + fontStack(family)
@@ -188,31 +223,42 @@ function mountTerminal(container, send, options = {}) {
       .catch(() => {})
   }
   setFont(options.fontFamily)
-  let snapshot = null,
-    lastSize = '',
+  /** @type {Snapshot | null} */
+  let snapshot = null
+  let lastSize = '',
     alive = true
-  let start = null,
-    end = null,
-    drag = null,
-    painting = false
-  function range(row) {
-    const from = Math.min(start, end) - row * snapshot.cols,
-      to = Math.max(start, end) - row * snapshot.cols
-    return [Math.max(0, from), Math.min(snapshot.cols, to + 1)]
+  // A selection is a pair of cell indexes. Both are set or both are null.
+  /** @type {number | null} */
+  let start = null
+  /** @type {number | null} */
+  let end = null
+  /** @type {Mouse['button'] | 'select' | null} */
+  let drag = null
+  let painting = false
+  /**
+   * @param {number} row
+   * @param {number} cols
+   * @returns {[number, number]}
+   */
+  function range(row, cols) {
+    const from = Math.min(start ?? 0, end ?? 0) - row * cols,
+      to = Math.max(start ?? 0, end ?? 0) - row * cols
+    return [Math.max(0, from), Math.min(cols, to + 1)]
   }
   function selection() {
     if (start === null || !snapshot) return ''
+    const { cells, cols, rows } = snapshot
     const result = []
-    const lines = Array.from({ length: snapshot.rows }, () =>
-      Array(snapshot.cols).fill(' '),
-    )
-    for (const c of snapshot.cells) {
+    /** @type {string[][]} */
+    const lines = Array.from({ length: rows }, () => Array(cols).fill(' '))
+    for (const c of cells) {
       if (!c.width) continue
-      lines[c.row][c.col] = c.invisible ? ' ' : c.text
-      if (c.width === 2) lines[c.row][c.col + 1] = ''
+      const line = /** @type {string[]} */ (lines[c.row])
+      line[c.col] = c.invisible ? ' ' : c.text
+      if (c.width === 2) line[c.col + 1] = ''
     }
     for (const [row, line] of lines.entries()) {
-      const [a, b] = range(row)
+      const [a, b] = range(row, cols)
       if (b > a)
         result.push(
           line
@@ -243,16 +289,18 @@ function mountTerminal(container, send, options = {}) {
     context.fillStyle = background
     context.fillRect(0, 0, width, height)
     if (!snapshot) return
+    const { cols, rows } = snapshot
     const cells = (snapshot.cells || []).filter(
       (cell) =>
         Number.isInteger(cell.row) &&
         Number.isInteger(cell.col) &&
         cell.row >= 0 &&
         cell.col >= 0 &&
-        cell.row < snapshot.rows &&
-        cell.col < snapshot.cols &&
+        cell.row < rows &&
+        cell.col < cols &&
         typeof cell.text === 'string',
     )
+    /** @type {(cell: Cell) => [string, string]} */
     const colors = (cell) => {
       let fg = cell.foreground || foreground,
         bg = cell.background || background
@@ -285,8 +333,8 @@ function mountTerminal(container, send, options = {}) {
     }
     if (start !== null) {
       context.fillStyle = 'rgba(99,165,248,0.36)'
-      for (let row = 0; row < snapshot.rows; row++) {
-        const [a, b] = range(row)
+      for (let row = 0; row < rows; row++) {
+        const [a, b] = range(row, cols)
         if (b > a)
           context.fillRect(
             a * cellWidth,
@@ -299,7 +347,7 @@ function mountTerminal(container, send, options = {}) {
     if (search.value) {
       const query = search.value.toLowerCase()
       context.fillStyle = 'rgba(254,182,32,0.28)'
-      accessible.textContent.split('\n').forEach((line, i) => {
+      ;(accessible.textContent ?? '').split('\n').forEach((line, i) => {
         if (line.toLowerCase().includes(query))
           context.fillRect(0, i * cellHeight, width, cellHeight)
       })
@@ -342,6 +390,10 @@ function mountTerminal(container, send, options = {}) {
     }
     draw()
   }
+  /**
+   * @param {'input' | 'paste'} type
+   * @param {string | undefined} text
+   */
   function writeText(type, text) {
     if (!text) return
     if (
@@ -354,6 +406,7 @@ function mountTerminal(container, send, options = {}) {
     }
     send({ type, text })
   }
+  /** @type {Map<string, Key>} */
   const pressed = new Map()
   async function copy() {
     const text = selection()
@@ -423,7 +476,7 @@ function mountTerminal(container, send, options = {}) {
     writeText('input', text)
   }
   input.addEventListener('input', (e) => {
-    if (!e.isComposing) commit()
+    if (!(/** @type {InputEvent} */ (e).isComposing)) commit()
   })
   input.addEventListener('compositionend', commit)
   input.addEventListener('paste', (e) => {
@@ -435,7 +488,7 @@ function mountTerminal(container, send, options = {}) {
   input.addEventListener('copy', (e) => {
     if (start === null) return
     e.preventDefault()
-    e.clipboardData.setData('text/plain', selection())
+    e.clipboardData?.setData('text/plain', selection())
   })
   for (const name of ['focus', 'blur'])
     input.addEventListener(name, () => {
@@ -443,24 +496,44 @@ function mountTerminal(container, send, options = {}) {
       send({ type: 'focus', focused: name === 'focus' })
       paint()
     })
-  function position(e) {
+  /**
+   * @param {MouseEvent} e
+   * @param {Snapshot} frame
+   */
+  function position(e, frame) {
     return {
       x: Math.min(
-        snapshot.cols - 1,
+        frame.cols - 1,
         Math.max(0, Math.floor(e.offsetX / cellWidth)),
       ),
       y: Math.min(
-        snapshot.rows - 1,
+        frame.rows - 1,
         Math.max(0, Math.floor(e.offsetY / cellHeight)),
       ),
     }
   }
-  function mouse(e, action, button) {
-    send({ type: 'mouse', ...position(e), action, button, mods: modifiers(e) })
+  /**
+   * @param {MouseEvent} e
+   * @param {Snapshot} frame
+   * @param {Mouse['action']} action
+   * @param {Mouse['button']} button
+   */
+  function mouse(e, frame, action, button) {
+    send({
+      type: 'mouse',
+      ...position(e, frame),
+      action,
+      button,
+      mods: modifiers(e),
+    })
   }
-  function index(e) {
-    const { x, y } = position(e)
-    return y * snapshot.cols + x
+  /**
+   * @param {MouseEvent} e
+   * @param {Snapshot} frame
+   */
+  function index(e, frame) {
+    const { x, y } = position(e, frame)
+    return y * frame.cols + x
   }
   canvas.addEventListener('pointerdown', (e) => {
     if (!snapshot || e.button > 2) return
@@ -469,27 +542,36 @@ function mountTerminal(container, send, options = {}) {
     e.preventDefault()
     input.focus()
     canvas.setPointerCapture?.(e.pointerId)
-    drag = tracking ? ['left', 'middle', 'right'][e.button] : 'select'
     start = end = null
-    if (tracking) mouse(e, 'press', drag)
-    else start = end = index(e)
+    if (tracking) {
+      const button = /** @type {Mouse['button']} */ (
+        ['left', 'middle', 'right'][e.button]
+      )
+      drag = button
+      mouse(e, snapshot, 'press', button)
+    } else {
+      drag = 'select'
+      start = end = index(e, snapshot)
+    }
     paint()
   })
   canvas.addEventListener('pointermove', (e) => {
     if (!snapshot) return
     if (drag === 'select') {
-      end = index(e)
+      end = index(e, snapshot)
       paint()
     } else if (snapshot.mouseTracking && !e.shiftKey)
-      mouse(e, 'motion', drag || 'none')
+      mouse(e, snapshot, 'motion', drag || 'none')
   })
+  /** @param {PointerEvent} e */
   function release(e) {
-    if (!drag) return
+    // A drag only starts on a rendered frame, and frames are never cleared.
+    if (!drag || !snapshot) return
     if (drag === 'select') {
-      end = index(e)
+      end = index(e, snapshot)
       if (start === end) start = null
       paint()
-    } else mouse(e, 'release', drag)
+    } else mouse(e, snapshot, 'release', drag)
     drag = null
   }
   canvas.addEventListener('pointerup', release)
@@ -503,7 +585,7 @@ function mountTerminal(container, send, options = {}) {
       if (options.replay || !snapshot || !e.deltaY || e.ctrlKey) return
       e.preventDefault()
       if (snapshot.mouseTracking && !e.shiftKey)
-        mouse(e, 'press', e.deltaY < 0 ? 'up' : 'down')
+        mouse(e, snapshot, 'press', e.deltaY < 0 ? 'up' : 'down')
       else send({ type: 'scroll', delta: 3 * Math.sign(e.deltaY) })
     },
     { passive: false },
