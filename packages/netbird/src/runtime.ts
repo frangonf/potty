@@ -4,7 +4,7 @@ import { join } from './netbird.mjs'
 
 import type { Socket } from './index.ts'
 
-import type { EnrollmentConfig, GoListener, GoPeer } from './peer.ts'
+import type { WorkerRequest, GoListener, GoPeer } from './peer.ts'
 
 // TypeScript's DOM library describes a page, where postMessage takes an origin.
 const page = self as unknown as Pick<Worker, 'postMessage'>
@@ -18,9 +18,9 @@ const listeners: Map<number, GoListener> = new Map()
 
 let ports: number[] = []
 
-async function handle(method: string, args: any[]) {
+async function handle({ method, args }: WorkerRequest) {
   if (method === 'join') {
-    const config = args[0] as EnrollmentConfig
+    const config = args[0]
     const vault = config.identity
       ? await unlock({ ...config, identity: config.identity })
       : undefined
@@ -54,27 +54,43 @@ async function handle(method: string, args: any[]) {
     const socket =
       method === 'dial'
         ? await peer.dial(args[0], args[1], args[2])
-        : await (listeners.get(args[0]) as GoListener).accept()
+        : await listeners.get(args[0])?.accept()
+    if (!socket) throw Error()
     sockets.set(++next, socket)
     return next
   }
-  if (['read', 'write', 'end', 'close'].includes(method)) {
-    const [key, bytes] = args
-    const socket = sockets.get(key) as Socket
-    if (method === 'close') sockets.delete(key)
-    return socket[method as keyof Socket](bytes)
+  switch (method) {
+    case 'read':
+    case 'write':
+    case 'end':
+    case 'close': {
+      const socket = sockets.get(args[0])
+      if (!socket) throw Error()
+      if (method === 'write') return socket.write(args[1])
+      if (method === 'close') sockets.delete(args[0])
+      return socket[method]()
+    }
+    case 'lookup':
+      return peer.lookup(...args)
+    case 'resolve':
+      return peer.resolve(...args)
+    case 'ping':
+      return peer.ping(...args)
+    case 'status':
+      return peer.status(...args)
+    case 'selectExit':
+      return peer.selectExit(...args)
+    case 'stop':
+      await peer.stop()
+      return
+    default:
+      throw Error('Unknown operation')
   }
-  if (
-    ['lookup', 'resolve', 'ping', 'status', 'stop', 'selectExit'].includes(
-      method,
-    )
-  )
-    return (peer as Record<string, any>)[method](...args)
-  throw Error('Unknown operation')
 }
-self.onmessage = async ({ data: { id, method, args } }) => {
+self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
+  const { id, method } = data
   try {
-    const value = await handle(method, args)
+    const value = await handle(data)
     page.postMessage(
       { id, value },
       value instanceof Uint8Array ? [value.buffer] : [],

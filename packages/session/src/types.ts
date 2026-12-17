@@ -1,7 +1,8 @@
 // Internal contracts between the guest client, its worker and the PTY provider.
 import type { KernelHandle, Pty } from 'unkernel/web'
 import type { CreateTerminal } from '../../sidecar/src/types.ts'
-import type { Event, Listener } from './index.ts'
+import type { NetbirdStatus } from '../dist/netbird.mjs'
+import type { Action, OpenOptions, Overview, Event, Listener } from './index.ts'
 import type { guestOptions } from './options.ts'
 
 export type GuestConfig = ReturnType<typeof guestOptions>
@@ -27,3 +28,33 @@ type WithoutSession<E> = E extends { sessionId: string }
 /** An event before the provider adds its session ID. */
 export type SessionEvent = WithoutSession<Event>
 export type Viewer = { receive: Listener }
+
+// Arguments after the method name are the viewer key and optional payload.
+type GuestOperations = {
+  boot(key: number, config: GuestConfig): void
+  open(key: number, options: OpenOptions): string
+  detach(key: number): void
+  send(key: number, event: Action): void
+  list(): Overview
+  dispose(): void
+  setSessionLimit(key: number, limit: number): number
+  selectNetbirdExit(key: number, id: string | null): void
+  netbirdStatus(): NetbirdStatus
+  observeNetbird(key: number, enabled: boolean): void
+}
+export type GuestCalls = {
+  [M in keyof GuestOperations]: Parameters<GuestOperations[M]>
+}
+export type GuestResults = {
+  [M in keyof GuestOperations]: ReturnType<GuestOperations[M]>
+}
+export type GuestRequest =
+  | {
+      [M in keyof GuestCalls]: {
+        method: M
+        key: GuestCalls[M][0]
+        payload: GuestCalls[M][1]
+        request: number
+      }
+    }[keyof GuestCalls]
+  | { method: 'ack'; key: number; payload?: undefined; request?: undefined }

@@ -1,0 +1,117 @@
+import wire from '../../protocol/src/wire.ts'
+import { isStatus } from '../../netbird/src/replies.ts'
+import type { GuestResults } from './types.ts'
+import type { Event, Overview } from './index.ts'
+
+function invalid(): never {
+  throw Error('Invalid worker reply')
+}
+function done(value: unknown) {
+  if (value !== undefined) invalid()
+}
+function named(value: unknown): value is Record<string, unknown> {
+  return (
+    wire.isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.name === 'string'
+  )
+}
+function session(value: unknown) {
+  return (
+    named(value) &&
+    wire.dimensions(value) &&
+    (value.pid === null || wire.integer(value.pid)) &&
+    typeof value.attached === 'boolean' &&
+    wire.integer(value.observers) &&
+    (value.task === undefined || typeof value.task === 'boolean')
+  )
+}
+function history(value: unknown) {
+  return (
+    named(value) &&
+    wire.integer(value.started) &&
+    wire.integer(value.ended) &&
+    wire.integer(value.exitCode) &&
+    (value.signal === undefined || wire.integer(value.signal)) &&
+    (value.captured === undefined || value.captured === true)
+  )
+}
+function overview(value: unknown): value is Overview {
+  return (
+    wire.isRecord(value) &&
+    value.mode === 'guest' &&
+    typeof value.project === 'string' &&
+    Array.isArray(value.sessions) &&
+    value.sessions.every(session) &&
+    (value.history === undefined ||
+      (Array.isArray(value.history) && value.history.every(history))) &&
+    (value.sessionLimit === undefined || wire.integer(value.sessionLimit))
+  )
+}
+export const replies: {
+  [M in keyof GuestResults]: (value: unknown) => GuestResults[M]
+} = {
+  boot: done,
+  dispose: done,
+  observeNetbird: done,
+  selectNetbirdExit: done,
+  send: done,
+  detach: done,
+  open(value) {
+    if (typeof value !== 'string' || !value) invalid()
+    return value
+  },
+  setSessionLimit(value) {
+    wire.validateSessionLimit(value)
+    return value
+  },
+  list(value) {
+    if (!overview(value)) invalid()
+    if (value.sessionLimit !== undefined)
+      wire.validateSessionLimit(value.sessionLimit)
+    return value
+  },
+  netbirdStatus(value) {
+    if (!isStatus(value)) invalid()
+    return value
+  },
+}
+
+export function isEvent(value: unknown): value is Event {
+  if (!wire.isRecord(value)) return false
+  switch (value.type) {
+    case 'notice':
+    case 'error':
+      return typeof value.message === 'string'
+    case 'exit':
+      return (
+        wire.integer(value.exitCode) &&
+        (value.signal === undefined || wire.integer(value.signal)) &&
+        (value.message === undefined || typeof value.message === 'string')
+      )
+    case 'ready':
+      return (
+        typeof value.sessionId === 'string' &&
+        typeof value.name === 'string' &&
+        wire.integer(value.pid) &&
+        typeof value.readOnly === 'boolean' &&
+        (value.shell === undefined ||
+          (wire.isRecord(value.shell) &&
+            typeof value.shell.executable === 'string'))
+      )
+    case 'snapshot':
+      if (
+        typeof value.sessionId !== 'string' ||
+        !Number.isSafeInteger(value.sequence)
+      )
+        return false
+      try {
+        wire.validateSnapshot(value.snapshot)
+        return true
+      } catch {
+        return false
+      }
+    default:
+      return false
+  }
+}

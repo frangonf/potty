@@ -90,7 +90,15 @@ await build({
 // runtime dependencies, leaving the optional NetBird WASM assets in place.
 for (const [name, modules] of Object.entries({
   network: ['index', 'fetch', 'server', 'usage', 'codex', 'openai'],
-  netbird: ['index', 'options', 'network', 'driver', 'errors', 'identity'],
+  netbird: [
+    'index',
+    'options',
+    'network',
+    'driver',
+    'replies',
+    'errors',
+    'identity',
+  ],
   'unkernel-netbird': ['index', 'publish'],
 })) {
   const root = join(repo, 'packages', name)
