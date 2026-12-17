@@ -98,7 +98,9 @@ function mountTerminal(container, send, options = {}) {
     'height:100%;min-height:140px;display:flex;flex-direction:column;background:#111820;color:#d8e4ed;padding:12px;border-radius:8px;box-sizing:border-box;'
   const status = doc.createElement('div')
   status.style.cssText = 'font:12px system-ui;color:#8eb3c5;margin-bottom:10px;'
-  status.textContent = 'Connecting…'
+  status.textContent = options.replay
+    ? 'Offline replay · Read only'
+    : 'Connecting…'
   status.setAttribute('role', 'status')
   const area = doc.createElement('div')
   area.style.cssText =
@@ -107,7 +109,11 @@ function mountTerminal(container, send, options = {}) {
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;'
   canvas.setAttribute('aria-hidden', 'true')
   const input = doc.createElement('textarea')
-  input.setAttribute('aria-label', 'Potty terminal input')
+  input.setAttribute(
+    'aria-label',
+    options.replay ? 'Replay selection' : 'Potty terminal input',
+  )
+  if (options.replay) input.readOnly = true
   input.setAttribute('autocapitalize', 'off')
   input.setAttribute('autocomplete', 'off')
   input.spellcheck = false
@@ -119,8 +125,9 @@ function mountTerminal(container, send, options = {}) {
     'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);'
   area.append(canvas, input, accessible)
   const footer = doc.createElement('div')
-  footer.textContent =
-    'Shift-drag to select · Ctrl+Shift+C to copy · Ctrl+C interrupts'
+  footer.textContent = options.replay
+    ? 'Drag to select · Ctrl+Shift+C to copy'
+    : 'Shift-drag to select · Ctrl+Shift+C to copy · Ctrl+C interrupts'
   footer.style.cssText = 'font:11px system-ui;color:#8093a2;margin-top:10px;'
   root.append(status, area, footer)
   container.replaceChildren(root)
@@ -368,6 +375,7 @@ function mountTerminal(container, send, options = {}) {
       void copy()
       return
     }
+    if (options.replay) return
     if (
       (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'v') ||
       (e.shiftKey && e.key === 'Insert')
@@ -419,6 +427,7 @@ function mountTerminal(container, send, options = {}) {
   })
   input.addEventListener('compositionend', commit)
   input.addEventListener('paste', (e) => {
+    if (options.replay) return
     e.preventDefault()
     e.stopPropagation()
     writeText('paste', e.clipboardData?.getData('text/plain'))
@@ -491,7 +500,7 @@ function mountTerminal(container, send, options = {}) {
   canvas.addEventListener(
     'wheel',
     (e) => {
-      if (!snapshot || !e.deltaY || e.ctrlKey) return
+      if (options.replay || !snapshot || !e.deltaY || e.ctrlKey) return
       e.preventDefault()
       if (snapshot.mouseTracking && !e.shiftKey)
         mouse(e, 'press', e.deltaY < 0 ? 'up' : 'down')

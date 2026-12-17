@@ -146,14 +146,14 @@ export function htmlReplay(frames, path) {
     '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \x27none\x27; script-src \x27unsafe-inline\x27; style-src \x27unsafe-inline\x27"><title>Potty replay</title><style>body{background:#0c1219;color:#eff4f7;font:14px system-ui;margin:16px}input{width:60%}#screen{margin-top:12px;overflow:auto;height:85vh}</style><button id="play">Play</button> <input aria-label="Frame" id="seek" type="range" min="0" value="0"> <span id="time"></span><div id="screen"><div id="surface"></div></div><script>const module={exports:{}};\n'
   const script = `
  const surface=document.querySelector('#surface'),play=document.querySelector('#play'),seek=document.querySelector('#seek'),time=document.querySelector('#time')
- const view=mountTerminal(surface,()=>false)
+ const view=mountTerminal(surface,()=>false,{replay:true})
  let timer
  function show(){
   const {ms,snapshot}=frames[Number(seek.value)]
   surface.style.width=(snapshot.cols*11+45)+'px'
   surface.style.height=(snapshot.rows*23+110)+'px'
   time.textContent=(ms/1000).toFixed(2)+' s · '+snapshot.cols+' × '+snapshot.rows
-  view.render(snapshot)
+  view.render({...snapshot,mouseTracking:false})
  }
  function pause(){clearTimeout(timer);timer=null;play.textContent='Play'}
  function next(){
