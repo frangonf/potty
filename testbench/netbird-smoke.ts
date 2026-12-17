@@ -30,6 +30,7 @@ for (const name of [
   'options',
   'errors',
   'driver',
+  'replies',
   'identity',
 ])
   files.set(
