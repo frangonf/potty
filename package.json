@@ -14,6 +14,7 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm build:sdk && pnpm -r run typecheck && tsc --project apps/tsconfig.json && tsc --project testbench/tsconfig.json",
     "test": "pnpm build:runtime && node --test testbench/*.test.mjs testbench/*.test.ts && pnpm -r --if-present run test",
+    "coverage": "pnpm build:runtime && node --test --experimental-test-coverage --test-coverage-include-all --test-coverage-include=\"dist/runtime/**/*.{cjs,mjs}\" --test-reporter=spec \"testbench/*.test.{mjs,ts}\" \"packages/sidecar/probes/*.test.{mjs,ts}\"",
     "bench": "pnpm build:runtime && node testbench/cli.mjs run",
     "bench:package": "pnpm build:runtime && node testbench/package-smoke.mjs",
     "bench:clients": "pnpm build:runtime && sh testbench/clients.sh",

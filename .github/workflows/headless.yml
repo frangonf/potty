@@ -114,3 +114,35 @@ jobs:
         run: pnpm build:desktop
       - name: Exercise a clean PTY in WebKitGTK under Xvfb
         run: pnpm bench:desktop
+
+  coverage:
+    name: Node runtime coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # measure the runtime built from this checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: Install pinned tools and dependencies
+        run: |
+          nix-build --out-link "$RUNNER_TEMP/tools" nix/ci.nix
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+          PATH="$RUNNER_TEMP/tools/bin:$PATH" pnpm install --frozen-lockfile
+      - name: Measure testbench and sidecar coverage
+        shell: bash
+        env:
+          FORCE_COLOR: '0'
+        run: |
+          pnpm coverage | tee "$RUNNER_TEMP/coverage.log"
+          awk -F '[|]' '
+            /^ℹ all files +[|]/ {
+              printf "### Emitted runtime coverage\n\n"
+              printf "| Lines | Branches | Functions |\n| ---: | ---: | ---: |\n"
+              printf "| %.2f%% | %.2f%% | %.2f%% |\n", $2, $3, $4
+              found = 1
+            }
+            END { if (!found) exit 1 }
+          ' "$RUNNER_TEMP/coverage.log" >> "$GITHUB_STEP_SUMMARY"

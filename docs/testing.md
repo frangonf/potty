@@ -93,6 +93,13 @@ in all scopes. It compares PR commits with their base, and dispatched update
 branches with the default branch. The latter covers Dependabot and Nix
 updates created with the workflow token.
 
+Run `pnpm coverage` to reproduce the separate Linux coverage job. It runs the
+Node testbench and sidecar probes against the emitted JavaScript in
+`dist/runtime/`, including modules the tests never load. The job summary
+reports line, branch and function percentages without minimum thresholds.
+See the job log for uncovered lines in the generated files. The report
+excludes browser, desktop and live network runs.
+
 The NetBird relay workflow runs at 03:37 UTC nightly, on manual dispatch and
 on pull requests changing the NetBird packages, session or workspace sources,
 the relay lab or its build workflow. It uses the pinned
