@@ -1,24 +1,31 @@
 import { requestLimit, responseLimit } from '../network/fetch.mjs'
-/** @import { VsockConnection } from 'unkernel/web' */
-/** @import { Machine } from './types.ts' */
-/** @typedef {(body: Uint8Array<ArrayBuffer>, signal: AbortSignal) => Promise<Response>} Post */
+import type { VsockConnection } from 'unkernel/web'
+
+import type { Machine } from './types.ts'
+
+type Post = (
+  body: Uint8Array<ArrayBuffer>,
+  signal: AbortSignal,
+) => Promise<Response>
 
 // A single request per vsock. Only the body crosses this boundary. In
 // particular, the guest never selects the upstream URL, headers or method.
-/** @param {Pick<ReadableStreamDefaultReader<Uint8Array>, 'read'>} reader */
-export async function readRequest(reader) {
+
+export async function readRequest(
+  reader: Pick<ReadableStreamDefaultReader<Uint8Array>, 'read'>,
+) {
   const head = new Uint8Array(16384)
   let n = 0,
     offset = 0
-  /** @type {Uint8Array<ArrayBuffer> | undefined} */
-  let body
+
+  let body: Uint8Array<ArrayBuffer> | undefined
   while (true) {
     const { done, value } = await reader.read()
     if (done) throw Error('Short request')
     let i = 0
     while (!body && i < value.length) {
       if (n === head.length) throw Error('Headers too large')
-      head[n++] = /** @type {number} */ (value[i++])
+      head[n++] = value[i++] as number
       if (
         n < 4 ||
         head[n - 1] !== 10 ||
@@ -64,11 +71,7 @@ export async function readRequest(reader) {
   }
 }
 
-/**
- * @param {VsockConnection} conn
- * @param {Post} post
- */
-async function serve(conn, post) {
+async function serve(conn: VsockConnection, post: Post) {
   const controller = new AbortController()
   const abort = () => controller.abort()
   conn.closed.then(abort)
@@ -128,11 +131,7 @@ async function serve(conn, post) {
   }
 }
 
-/**
- * @param {Machine} vm
- * @param {Post} post
- */
-export async function startBridge(vm, post) {
+export async function startBridge(vm: Machine, post: Post) {
   if (!vm.vsock) throw Error('Guest needs a vsock device')
   let active = 0,
     connected = false

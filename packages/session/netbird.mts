@@ -1,13 +1,13 @@
 import { createNetbird } from '@potty/netbird'
 import { netbirdBackend } from '@potty/unkernel-netbird'
-/** @import { NetbirdOptions } from '@potty/netbird' */
-/** @import { EnrollmentConfig } from '../netbird/peer.ts' */
+import type { NetbirdOptions } from '@potty/netbird'
 
-/**
- * @param {string} assets
- * @param {EnrollmentConfig & Pick<NetbirdOptions, 'onAuth'>} config
- */
-export async function joinNetbird(assets, config) {
+import type { EnrollmentConfig } from '../netbird/peer.ts'
+
+export async function joinNetbird(
+  assets: string,
+  config: EnrollmentConfig & Pick<NetbirdOptions, 'onAuth'>,
+) {
   const peer = createNetbird({
     ...config,
     assets,

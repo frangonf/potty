@@ -1,19 +1,18 @@
-/** @import { NetBackend } from 'unkernel/web' */
+import type { NetBackend } from 'unkernel/web'
 
 // One WebSocket per TLS connection. The guest negotiates TLS with the
 // destination. The host resolves approved names for TLS and ICMP.
-/**
- * @param {string[]} hosts
- * @param {typeof fetch} [request]
- * @returns {NetBackend}
- */
-export function internetBackend(hosts, request = fetch) {
+
+export function internetBackend(
+  hosts: string[],
+  request: typeof fetch = fetch,
+): NetBackend {
   const addresses = new Map(
     hosts.map((host, i) => [host, '198.18.0.' + (i + 1)]),
   )
   const names = new Map(Array.from(addresses, ([name, ip]) => [ip, name]))
-  /** @type {Set<() => void>} */
-  const active = new Set()
+
+  const active: Set<() => void> = new Set()
   return {
     async lookup(name) {
       const ip = addresses.get(name.toLowerCase().replace(/\.$/, ''))
@@ -56,10 +55,10 @@ export function internetBackend(hosts, request = fetch) {
       let stopped = false,
         paused = false,
         buffered = 0
-      /** @type {ReturnType<typeof setInterval> | undefined} */
-      let timer
-      /** @type {(() => void)[]} */
-      const queue = []
+
+      let timer: ReturnType<typeof setInterval> | undefined
+
+      const queue: (() => void)[] = []
       function destroy() {
         if (stopped) return
         stopped = true
@@ -108,7 +107,7 @@ export function internetBackend(hosts, request = fetch) {
             socket.bufferedAmount + bytes.length > 2 * 1024 * 1024
           )
             return fail()
-          socket.send(/** @type {Uint8Array<ArrayBuffer>} */ (bytes))
+          socket.send(bytes as Uint8Array<ArrayBuffer>)
           if (!timer)
             timer = setInterval(() => {
               if (!socket.bufferedAmount) {

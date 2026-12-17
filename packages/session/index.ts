@@ -1,23 +1,24 @@
 import wire from '../protocol/wire.cjs'
 import { projectClient } from '../../apps/web/client.mjs'
 export { projectClient }
-/** @import { Attachment, Listener, OpenOptions } from './index.mjs' */
+import type { Attachment, Listener, OpenOptions } from './index.mjs'
 
 // The gateway stays on loopback. A remote host must be forwarded to the same port.
-/** @type {typeof import('./index.mjs').hostWorkspace} */
-export function hostWorkspace(link, request = fetch) {
-  if (
-    typeof link !== 'string' ||
-    !/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/#[-_a-zA-Z0-9]{43}$/.test(link)
-  )
-    throw Error('Expected a private Potty loopback link')
-  const { origin, hash } = new URL(link)
-  return sessions(
-    projectClient(hash.slice(1), (path, options) =>
-      request(origin + path, options),
-    ),
-  )
-}
+
+export const hostWorkspace: typeof import('./index.mjs').hostWorkspace =
+  function (link, request = fetch) {
+    if (
+      typeof link !== 'string' ||
+      !/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/#[-_a-zA-Z0-9]{43}$/.test(link)
+    )
+      throw Error('Expected a private Potty loopback link')
+    const { origin, hash } = new URL(link)
+    return sessions(
+      projectClient(hash.slice(1), (path, options) =>
+        request(origin + path, options),
+      ),
+    )
+  }
 
 const actions = new Set([
   'input',
@@ -32,25 +33,25 @@ const actions = new Set([
 ])
 
 // A channel is one disposable attachment. Only a session ID can be reattached.
-/** @type {typeof import('./index.mjs').sessions} */
-export function sessions(provider) {
-  /** @type {Set<Attachment>} */
-  const active = new Set()
-  /** @type {Set<Promise<unknown>>} */
-  const pending = new Set()
-  /** @type {Map<string, Promise<void>>} */
-  const releasing = new Map()
-  /** @type {Promise<void> | undefined} */
-  let closing
+
+export const sessions: typeof import('./index.mjs').sessions = function (
+  provider,
+) {
+  const active: Set<Attachment> = new Set()
+
+  const pending: Set<Promise<unknown>> = new Set()
+
+  const releasing: Map<string, Promise<void>> = new Map()
+
+  let closing: Promise<void> | undefined
   function check() {
     if (closing) throw Error('Workspace closed')
   }
-  /**
-   * @param {OpenOptions} options
-   * @param {Listener} receive
-   * @returns {Promise<Attachment>}
-   */
-  async function connect(options, receive) {
+
+  async function connect(
+    options: OpenOptions,
+    receive: Listener,
+  ): Promise<Attachment> {
     check()
     const { sessionId: target, observe = false } = options
     if (typeof receive !== 'function') throw Error('Missing listener')
@@ -76,9 +77,9 @@ export function sessions(provider) {
       check()
     }
     // The provider calls the listener before open resolves.
-    let id = /** @type {string | undefined} */ (undefined)
-    /** @type {Attachment | undefined} */
-    let lease
+    let id = undefined as string | undefined
+
+    let lease: Attachment | undefined
     let ended = false,
       readOnly = observe,
       sequence = 0
@@ -112,10 +113,10 @@ export function sessions(provider) {
       throw Error('Session unavailable')
     }
     const sessionId = id
-    /** @type {Promise<void> | undefined} */
-    let release
-    /** @type {Attachment} */
-    const attachment = {
+
+    let release: Promise<void> | undefined
+
+    const attachment: Attachment = {
       sessionId,
       id: channel.id,
       readOnly,
@@ -145,21 +146,15 @@ export function sessions(provider) {
     if (!ended) active.add(attachment)
     return attachment
   }
-  /**
-   * @template T
-   * @param {Promise<T>} promise
-   */
-  function track(promise) {
+
+  function track<T>(promise: Promise<T>) {
     pending.add(promise)
     const done = () => pending.delete(promise)
     promise.then(done, done)
     return promise
   }
-  /**
-   * @param {OpenOptions} options
-   * @param {Listener} receive
-   */
-  function open(options, receive) {
+
+  function open(options: OpenOptions, receive: Listener) {
     return track(connect(options, receive))
   }
   return {

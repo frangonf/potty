@@ -1,13 +1,10 @@
 import wire from '../protocol/wire.cjs'
 import { networkOptions } from '../network/index.mjs'
 import { enrollmentOptions, allowedPorts } from '../netbird/options.mjs'
-/** @import { NetPolicy } from 'unkernel/web' */
-/** @import { GuestOptions } from './guest.mjs' */
+import type { NetPolicy } from 'unkernel/web'
 
-/**
- * @param {GuestOptions | undefined} options
- * @param {string} origin
- */
+import type { GuestOptions } from './guest.mjs'
+
 export function guestOptions(
   {
     assets = '/potty/',
@@ -19,11 +16,11 @@ export function guestOptions(
     tools = [],
     memoryMiB = 384,
     sessionLimit = wire.DEFAULT_SESSION_LIMIT,
-  } = {},
-  origin,
+  }: GuestOptions | undefined = {},
+  origin: string,
 ) {
   wire.validateSessionLimit(sessionLimit)
-  const local = (/** @type {string} */ value) => {
+  const local = (value: string) => {
     const url = new URL(value, origin)
     if (
       url.origin !== origin ||
@@ -50,7 +47,7 @@ export function guestOptions(
       return { port, guestPort }
     })
   }
-  const validHosts = (/** @type {unknown} */ hosts) =>
+  const validHosts = (hosts: unknown) =>
     Array.isArray(hosts) &&
     hosts.length > 0 &&
     hosts.every(
@@ -94,8 +91,8 @@ export function guestOptions(
       throw Error('Invalid guest tool')
     return { name, url: local(url), sha256 }
   })
-  /** @type {GuestOptions['distro']} */
-  let image
+
+  let image: GuestOptions['distro']
   if (typeof distro === 'string') image = local(distro)
   else if (distro !== undefined) {
     if (
@@ -120,11 +117,8 @@ export function guestOptions(
     sessionLimit,
   }
 }
-/**
- * @param {{ hosts: string[] }} options
- * @returns {NetPolicy}
- */
-export function networkPolicy({ hosts }) {
+
+export function networkPolicy({ hosts }: { hosts: string[] }): NetPolicy {
   const allowed = new Set(hosts)
   return ({ transport, port, protocol, name }) =>
     transport === 'tcp' &&

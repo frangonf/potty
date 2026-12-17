@@ -14,16 +14,28 @@
   "exports": {
     ".": {
       "types": "./index.d.mts",
-      "import": "./dist/index.mjs"
+      "import": "./index.ts"
     },
     "./guest": {
       "types": "./guest.d.mts",
-      "import": "./dist/guest.mjs"
+      "import": "./guest.ts"
     }
   },
   "files": [
     "dist",
     "index.d.mts",
     "guest.d.mts"
-  ]
+  ],
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./index.d.mts",
+        "import": "./dist/index.mjs"
+      },
+      "./guest": {
+        "types": "./guest.d.mts",
+        "import": "./dist/guest.mjs"
+      }
+    }
+  }
 }
