@@ -83,11 +83,14 @@ function validateArgv(argv: unknown): asserts argv is [string, ...string[]] {
     !array(argv) ||
     !argv.length ||
     argv.length > 128 ||
-    argv.some((v: unknown) => typeof v !== 'string' || v.includes('\0')) ||
     typeof argv[0] !== 'string' ||
-    !argv[0].startsWith('/') ||
-    bytes(JSON.stringify(argv)) > 16384
+    !argv[0].startsWith('/')
   )
+    throw new Error('Invalid task arguments')
+  for (const arg of argv)
+    if (typeof arg !== 'string' || arg.includes('\0'))
+      throw new Error('Invalid task arguments')
+  if (bytes(JSON.stringify(argv)) > 16384)
     throw new Error('Invalid task arguments')
 }
 // Every request type and the fields it may carry.
@@ -225,14 +228,17 @@ function validateSnapshot(
     typeof s.isAltScreen !== 'boolean' ||
     !array(s.visibleLines) ||
     s.visibleLines.length > s.rows ||
-    s.visibleLines.some(
-      (l) =>
-        !isRecord(l) || !index(l.row, s.rows) || typeof l.text !== 'string',
-    ) ||
     !array(s.cells) ||
     s.cells.length > s.cols * s.rows
   )
     throw new Error('Invalid snapshot')
+  for (const line of s.visibleLines)
+    if (
+      !isRecord(line) ||
+      !index(line.row, s.rows) ||
+      typeof line.text !== 'string'
+    )
+      throw new Error('Invalid snapshot')
   for (const c of s.cells) {
     if (
       !isRecord(c) ||
