@@ -230,11 +230,24 @@ async function exercise(vault, dir, directory) {
     assert.equal((await plugin.manager.list()).length, 2)
     enter('printf "\\nSECOND:%s\\n" "$POTTY_SMOKE"')
     await waitFor('isolated shell', hasLine('SECOND:'))
+    const second = view.shellPid
     await view.onClose()
     assert.equal(
       (await plugin.manager.list()).filter((s) => !s.attached).length,
       1,
     )
+    await plugin.command.callback()
+    assert.equal(view.shellPid, second)
+    enter('echo FINAL; exit 7')
+    await waitFor(
+      'final screen and exit',
+      (frame) => view.exited && hasLine('FINAL')(frame),
+    )
+    assert.match(
+      view.contentEl.children[0].children[0].textContent,
+      /Shell exited \(7\)/,
+    )
+    await view.onClose()
     await original.onClose()
   } finally {
     plugin.onunload()

@@ -197,6 +197,52 @@ try {
     .filter({ hasText: 'Detached · ' + pid })
     .click()
   await check('AFTER-' + pid + '-kept')
+
+  // Use only an in-memory clipboard. Never read or replace the system clipboard.
+  await page.evaluate(() => {
+    let text = ''
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (value) => {
+          text = value
+        },
+        readText: async () => text,
+      },
+    })
+  })
+  await button('Find').click()
+  const search = page.getByLabel('Find on terminal screen')
+  await search.fill('after-')
+  await search.press('Escape')
+  await search.waitFor({ state: 'hidden' })
+  assert.equal(await search.inputValue(), '')
+  assert.ok(
+    await page
+      .locator('textarea')
+      .evaluate((el) => el === document.activeElement),
+  )
+  await input('clear; echo CLIPBOARD')
+  await check(/^CLIPBOARD\n/)
+  const canvas = page.locator('potty-terminal canvas')
+  const box = await canvas.boundingBox()
+  await page.keyboard.down('Shift')
+  await page.mouse.move(box.x + 2, box.y + 5)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2, box.y + 5)
+  await page.mouse.up()
+  await page.keyboard.up('Shift')
+  await button('Copy').click()
+  assert.equal(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    'CLIPBOARD',
+  )
+  await page.locator('textarea').focus()
+  await page.keyboard.type('echo PASTED-')
+  await page.keyboard.press('Control+Shift+v')
+  await check('echo PASTED-CLIPBOARD')
+  await page.keyboard.press('Enter')
+  await check(/\nPASTED-CLIPBOARD\n/)
+
   for (const shell of extra) await shell.detach()
   assert.deepEqual(errors, [])
   console.log(

@@ -16,6 +16,7 @@
     "test": "node --test testbench/*.test.mjs && pnpm -r --if-present run test",
     "bench": "node testbench/cli.mjs run",
     "bench:package": "node testbench/package-smoke.mjs",
+    "bench:clients": "sh testbench/clients.sh",
     "bench:perf": "node testbench/performance.mjs",
     "bench:prepare": "node testbench/cli.mjs prepare",
     "check:licenses": "node packaging/licenses.mjs",

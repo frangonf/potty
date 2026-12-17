@@ -49,7 +49,21 @@ review. NetBird, the Alpine image and the source pins are updated by hand.
 
 `pnpm test` runs the harness and probe tests independently. They require Unix and
 available native prebuilds. The current platform tests ran on Linux x64.
-The WebKit window and relocated package checks run separately from CI.
+Project checks also run `pnpm bench:clients` on each PR, including dependency
+updates. To repeat locally on macOS arm64 or Linux x64 after the locked install,
+set `CHROME` to a compatible Chromium executable or install the headless shell
+with `pnpm exec playwright-core install --only-shell chromium`.
+
+The client suite downloads the official Node archive or accepts a local
+`POTTY_NODE_ARCHIVE` tarball. Both paths check the archive hash before extraction.
+Update the pins in `testbench/clients.sh` with [the signed runtime checksums](portable-runtime.md#current-runtime-input)
+when changing Node. The suite deploys the sidecar from the pnpm store, tests
+the relocated plugin with a simulated Obsidian host and real PTYs, then runs
+the workspace, SDK and offline replay in isolated Chromium. The clipboard test
+uses memory only. Repeat physical input, IME, accessibility and installed-plugin
+checks separately in an approved test environment.
+
+The Linux WebKit window and clean-machine install checks run separately from CI.
 See [platform packaging](platform.md#build-and-check) for the commands.
 
 For performance runs, see [headless measurements](performance.md).
