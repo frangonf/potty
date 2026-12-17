@@ -76,7 +76,7 @@ function compile(out, provider) {
 
 try {
   const version = run('go', 'env', 'GOVERSION')
-  if (version !== 'go1.26.10') throw Error('Use Go 1.26.10 from devenv')
+  if (version !== 'go1.26.12') throw Error('Use Go 1.26.12 from devenv')
   run('git', 'init', '-q')
   run(
     'git',

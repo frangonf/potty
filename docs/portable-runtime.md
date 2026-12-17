@@ -27,6 +27,19 @@ establish Obsidian renderer launch, session persistence, clean-machine installat
 Gatekeeper acceptance of a downloaded Potty package, or support for another OS.
 The installed Obsidian `RunAsNode` fuse remains disabled and unchanged.
 
+## Current runtime input
+
+New packages use official Node 26.15.0, a security release. Its signed checksum
+document was verified on 2026-12-17 with the keyring revision below. Packages
+built earlier still contain 26.13.0 and need rebuilding.
+
+| Target       | Archive SHA-256                                                    | `bin/node` SHA-256                                                 |
+| ------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| darwin-arm64 | `6de622de10ad1bd66a25d6d5d9cef09aafc9b9985a79e83dfa0d52f0c93be406` | `01664f317e265db40aafb46abcc7c3800fda6f315a07349219d9041da0722e8b` |
+| linux-x64    | `a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0` | `8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6` |
+
+The LICENSE hash is unchanged. The measurements below are from 26.13.0.
+
 ## Provenance and observations
 
 | Item                          | Observed value                                                                                                 |
@@ -70,7 +83,7 @@ development toolchain authority.
 ```sh
 set -eu
 work=$(mktemp -d /tmp/potty-portable.XXXXXX)
-version=v26.13.0
+version=v26.15.0
 archive=node-$version-darwin-arm64.tar.gz
 base=https://nodejs.org/dist/$version
 key_revision=481637f813e912c4aa3622d7964ab426c97b8e8d
