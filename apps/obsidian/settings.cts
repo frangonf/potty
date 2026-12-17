@@ -1,21 +1,22 @@
 // Shell settings choose a new session's profile and never replace a running shell.
 // The font is display-only, so it applies to open terminals immediately.
-/** @import { ShellProfile } from '@potty/protocol' */
-/** @import { Appearance } from '@potty/client-core' */
-/** @import { Api, Choice, PluginOptions, PottyPlugin } from './src/types.ts' */
+import type { ShellProfile } from '@potty/protocol'
+import type { Appearance } from '@potty/client-core'
+import type { Api, Choice, PluginOptions, PottyPlugin } from './src/types.ts'
 
-/**
- * @param {PottyPlugin} plugin
- * @param {Api} api
- * @param {Pick<PluginOptions, 'guarded' | 'listFonts'> & { validateProfile(profile: unknown): void }} options
- */
-module.exports = async function installShellSettings(
-  plugin,
-  api,
-  { guarded = false, validateProfile, listFonts },
+export = async function installShellSettings(
+  plugin: PottyPlugin,
+  api: Api,
+  {
+    guarded = false,
+    validateProfile,
+    listFonts,
+  }: Pick<PluginOptions, 'guarded' | 'listFonts'> & {
+    validateProfile(profile: unknown): void
+  },
 ) {
   const { PluginSettingTab, Setting } = api
-  const fonts = require('./fonts.cjs')
+  const fonts: typeof import('./fonts.cjs') = require('./fonts.cjs')
   const data = await plugin.loadData()
   const fontFamily = typeof data?.fontFamily === 'string' ? data.fontFamily : ''
   plugin.settings = guarded
@@ -25,8 +26,8 @@ module.exports = async function installShellSettings(
         shellExecutable: data?.shellExecutable ?? '',
         fontFamily,
       }
-  /** @type {[key: Choice, label: string, values: string[]][]} */
-  const choices = [
+
+  const choices: [key: Choice, label: string, values: string[]][] = [
     ['fontSize', 'Font size', ['16', '12', '14', '18', '20', '24']],
     ['cursor', 'Cursor shape', ['outline', 'beam', 'underline']],
     ['palette', 'Colors', ['midnight', 'paper', 'obsidian']],
@@ -43,8 +44,8 @@ module.exports = async function installShellSettings(
   plugin.managerOptions.persistent = plugin.settings.lifetime === 'persistent'
   const appearance = () => ({
     fontSize: Number(plugin.settings.fontSize || 16),
-    cursor: /** @type {Appearance['cursor']} */ (plugin.settings.cursor),
-    palette: /** @type {Appearance['palette']} */ (plugin.settings.palette),
+    cursor: plugin.settings.cursor as Appearance['cursor'],
+    palette: plugin.settings.palette as Appearance['palette'],
   })
   plugin.appearance = appearance
   // Empty means automatic: the first installed Nerd Font Mono, else Obsidian's
@@ -91,7 +92,7 @@ module.exports = async function installShellSettings(
         : {}),
     }
     validateProfile(profile)
-    return /** @type {ShellProfile} */ (profile)
+    return profile as ShellProfile
   }
   plugin.addSettingTab(
     new (class extends PluginSettingTab {
@@ -138,7 +139,7 @@ module.exports = async function installShellSettings(
           .setDesc(
             'Applies to open terminals immediately. Nerd Fonts show icons. "Symbols Nerd Font Mono" is always tried as a fallback.',
           )
-        const save = async (/** @type {string} */ value) => {
+        const save = async (value: string) => {
           plugin.settings.fontFamily = value
           await plugin.saveData({ ...plugin.settings })
           applyFont()

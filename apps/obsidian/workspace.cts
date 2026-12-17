@@ -1,11 +1,21 @@
 // Commands use Obsidian leaves for tab placement. Session ownership stays in the broker.
-/** @import { Manager } from '../../packages/sidecar/src/types.ts' */
-/** @import { Api, ConfirmAction, ObsidianElement, OpenRequest, PottyPlugin, SessionInfo, TerminalViewClass } from './src/types.ts' */
-/**
- * @param {string} text
- * @returns {{ url: string, path?: undefined } | { path: string, url?: undefined } | undefined}
- */
-function target(text) {
+import type { Manager } from '../../packages/sidecar/src/types.ts'
+import type {
+  Api,
+  ConfirmAction,
+  ObsidianElement,
+  OpenRequest,
+  PottyPlugin,
+  SessionInfo,
+  TerminalViewClass,
+} from './src/types.ts'
+
+function target(
+  text: string,
+):
+  | { url: string; path?: undefined }
+  | { path: string; url?: undefined }
+  | undefined {
   text = text.trim()
   if (
     !text ||
@@ -27,19 +37,15 @@ function target(text) {
   )
     return { path: text }
 }
-/**
- * @param {PottyPlugin} plugin
- * @param {Api} api
- * @param {TerminalViewClass} View
- */
-function install(plugin, api, View) {
+
+function install(plugin: PottyPlugin, api: Api, View: TerminalViewClass) {
   const { Notice, Modal, SuggestModal, TFolder } = api
   const { app } = plugin
-  /** @type {WeakMap<object, OpenRequest>} */
-  const requests = new WeakMap()
+
+  const requests: WeakMap<object, OpenRequest> = new WeakMap()
   plugin.requests = requests
-  /** @param {() => unknown} fn */
-  function handle(fn) {
+
+  function handle(fn: () => unknown) {
     return async () => {
       try {
         await fn()
@@ -48,14 +54,14 @@ function install(plugin, api, View) {
       }
     }
   }
-  /** @type {(id: string, name: string, callback: () => unknown) => void} */
-  const command = (id, name, callback) =>
-    plugin.addCommand({ id, name, callback: handle(callback) })
-  /**
-   * @param {OpenRequest} request
-   * @param {string} [where]
-   */
-  async function open(request, where = 'tab') {
+
+  const command: (id: string, name: string, callback: () => unknown) => void = (
+    id,
+    name,
+    callback,
+  ) => plugin.addCommand({ id, name, callback: handle(callback) })
+
+  async function open(request: OpenRequest, where: string = 'tab') {
     if (plugin.unloading) return
     const leaf = app.workspace.getLeaf(where)
     requests.set(leaf, request)
@@ -72,25 +78,23 @@ function install(plugin, api, View) {
         { ...plugin.managerOptions, existingOnly },
       ))
   }
-  plugin.getManager = /** @type {NonNullable<PottyPlugin['getManager']>} */ (
-    getManager
-  )
-  const manager = () => /** @type {Manager} */ (getManager())
+  plugin.getManager = getManager as NonNullable<PottyPlugin['getManager']>
+  const manager = () => getManager() as Manager
   function current() {
     const view = app.workspace.getActiveViewOfType(View)
     if (!view?.session || view.exited)
       throw new Error('Focus a running terminal first.')
     return view
   }
-  /** @type {ConfirmAction} */
-  function dialog(title, detail, label, action, value) {
+
+  const dialog: ConfirmAction = function (title, detail, label, action, value) {
     const modal = new Modal(app)
     modal.onOpen = () => {
       const el = modal.contentEl
       el.createEl('h3', { text: title })
       el.createEl('p', { text: detail })
-      /** @type {HTMLInputElement | undefined} */
-      let field
+
+      let field: HTMLInputElement | undefined
       if (value !== undefined) {
         field = el.createEl('input', { type: 'text' })
         field.value = value
@@ -146,17 +150,13 @@ function install(plugin, api, View) {
     const sessions = (await manager().list()).filter((s) => s.pid)
     if (!sessions.length) return new Notice('No running terminals.')
     new (class extends SuggestModal {
-      /** @param {string} q */
-      getSuggestions(q) {
+      getSuggestions(q: string) {
         return sessions.filter((s) =>
           s.name.toLowerCase().includes(q.toLowerCase()),
         )
       }
-      /**
-       * @param {SessionInfo} s
-       * @param {ObsidianElement} el
-       */
-      renderSuggestion(s, el) {
+
+      renderSuggestion(s: SessionInfo, el: ObsidianElement) {
         el.setText(
           s.name +
             ' · ' +
@@ -164,8 +164,8 @@ function install(plugin, api, View) {
             (s.attached ? ' · open or watch' : ' · detached'),
         )
       }
-      /** @param {SessionInfo} s */
-      onChooseSuggestion(s) {
+
+      onChooseSuggestion(s: SessionInfo) {
         void handle(async () => {
           const view = [...plugin.terminals].find((v) => v.session?.id === s.id)
           if (!view) return open({ id: s.id, observe: s.attached })
@@ -243,4 +243,4 @@ function install(plugin, api, View) {
       }),
     )
 }
-module.exports = { target, install }
+export = { target, install }

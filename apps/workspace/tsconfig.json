@@ -1,10 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "checkJs": true,
     // esbuild reads this setting too.
     "jsx": "react",
     "lib": ["ES2024", "DOM", "DOM.Iterable"]
   },
-  "include": ["*.mjs", "*.jsx", "*.ts"]
+  "include": ["*.mts", "*.tsx", "*.ts"]
 }

@@ -1,41 +1,46 @@
 // Source prototype adapter. Packaging and live acceptance are separate steps.
-/** @import { Api, App, ManagerOptions, Manifest, PluginBinding, PluginOptions, PottyPlugin as Owner, Settings, TerminalView as Pane, TerminalViewClass } from './src/types.ts' */
+import type {
+  Api,
+  App,
+  ManagerOptions,
+  Manifest,
+  PluginBinding,
+  PluginOptions,
+  PottyPlugin as Owner,
+  Settings,
+  TerminalView as Pane,
+  TerminalViewClass,
+} from './src/types.ts'
 
-/**
- * @param {Api} api
- * @param {PluginOptions} [options]
- * @returns {new (app: App, manifest: Manifest) => Owner}
- */
-module.exports = function createPlugin(
-  api,
+export = function createPlugin(
+  api: Api,
   {
     binding: providedBinding,
     guarded = false,
     environment,
     stateRoot,
     listFonts,
-  } = {},
-) {
+  }: PluginOptions = {},
+): new (app: App, manifest: Manifest) => Owner {
   const { Plugin, Notice, ItemView } = api
   return class PottyPlugin extends Plugin {
     // onload sets these two before anything reads them.
-    binding = /** @type {PluginBinding} */ (/** @type {unknown} */ (undefined))
-    /** @type {ManagerOptions} */
-    managerOptions = {}
+    binding!: PluginBinding
+
+    managerOptions: ManagerOptions = {}
     viewType = ''
     unloading = false
-    /** @type {Set<Pane>} */
-    terminals = new Set()
-    /** @type {Owner['controller']} */
-    controller
-    /** @type {Owner['manager']} */
-    manager
-    settings = /** @type {Settings} */ (/** @type {unknown} */ (undefined))
-    /** @type {Promise<void>} */
-    fontsReady = Promise.resolve()
+
+    terminals: Set<Pane> = new Set()
+
+    controller: Owner['controller']
+
+    manager: Owner['manager']
+    settings!: Settings
+
+    fontsReady: Promise<void> = Promise.resolve()
     async onload() {
-      /** @type {PluginBinding} */
-      let binding
+      let binding: PluginBinding
       try {
         binding = this.binding =
           providedBinding ||
@@ -62,12 +67,10 @@ module.exports = function createPlugin(
       this.viewType = guarded ? 'potty-test-terminal' : 'potty-terminal'
       this.unloading = false
       this.terminals = new Set()
-      /** @type {TerminalViewClass} */
-      const TerminalView = require(binding.plugin + '/terminal-view.cjs')(
-        binding,
-        this,
-        ItemView,
-      )
+
+      const TerminalView: TerminalViewClass = require(
+        binding.plugin + '/terminal-view.cjs',
+      )(binding, this, ItemView)
       this.registerView(this.viewType, (leaf) => new TerminalView(leaf))
       if (!guarded) require('./workspace.cjs').install(this, api, TerminalView)
       this.addCommand({

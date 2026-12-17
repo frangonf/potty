@@ -4,13 +4,18 @@ import { PottyPanel, useSessions } from '@potty/react'
 import { createGuest } from '@potty/session/guest'
 import { hostWorkspace } from '@potty/session'
 import { panelWorkspace } from './launch.mjs'
-import { NetbirdWorkspace, NetbirdStatus, networkLabel } from './netbird.jsx'
+import { NetbirdWorkspace, NetbirdStatus, networkLabel } from './netbird.tsx'
 import * as config from './config.mjs'
-/** @import { Event, LaunchOptions } from '@potty/session' */
-/** @import { Active, AnyWorkspace, DashboardProps, Selection } from './types.ts' */
+import type { Event, LaunchOptions } from '@potty/session'
+import type {
+  Active,
+  AnyWorkspace,
+  DashboardProps,
+  Selection,
+} from './types.ts'
+
 const { guestOptions, tools, pairing = false } = config
 
-/** @param {DashboardProps} props */
 function Dashboard({
   workspace,
   host,
@@ -18,7 +23,7 @@ function Dashboard({
   leave,
   privateNetwork,
   netbirdStatus,
-}) {
+}: DashboardProps) {
   const {
     sessions,
     error,
@@ -26,12 +31,10 @@ function Dashboard({
     project,
     sessionLimit = 4,
   } = useSessions(workspace, 800)
-  const [selected, select] = useState(
-    /** @type {Selection | null | undefined} */ (initial),
-  )
+  const [selected, select] = useState<Selection | null | undefined>(initial)
   const [message, status] = useState('')
   const [busy, working] = useState(false)
-  const launch = useRef(/** @type {HTMLDialogElement | null} */ (null))
+  const launch = useRef<HTMLDialogElement | null>(null)
   const panels = useMemo(() => panelWorkspace(workspace), [workspace])
   useEffect(
     () => () => {
@@ -42,12 +45,12 @@ function Dashboard({
     [panels],
   )
   const current = sessions.find((s) => s.id === selected?.id)
-  const choose = (/** @type {string} */ id, observe = false) => {
+  const choose = (id: string, observe = false) => {
     status('Connecting…')
     select({ id, observe })
   }
-  /** @param {LaunchOptions} [options] */
-  async function start(options) {
+
+  async function start(options?: LaunchOptions) {
     if (busy) return
     working(true)
     try {
@@ -61,8 +64,8 @@ function Dashboard({
       working(false)
     }
   }
-  /** @param {Event} event */
-  function handle(event) {
+
+  function handle(event: Event) {
     if (event.type === 'ready')
       status(
         event.readOnly
@@ -75,8 +78,8 @@ function Dashboard({
     }
     if (event.type === 'error' || event.type === 'notice') status(event.message)
   }
-  /** @param {React.FormEvent<HTMLFormElement>} event */
-  function run(event) {
+
+  function run(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     try {
@@ -294,20 +297,17 @@ function Dashboard({
 }
 
 function App() {
-  const [active, set] = useState(/** @type {Active | null} */ (null))
+  const [active, set] = useState<Active | null>(null)
   const [error, report] = useState('')
   const [loading, busy] = useState(!pairing)
-  const guest = useRef(/** @type {Active | null} */ (null))
-  const remote = useRef(/** @type {AnyWorkspace | null} */ (null))
-  /**
-   * @param {string | null} [link]
-   * @param {string} [token]
-   */
-  async function connect(link, token) {
+  const guest = useRef<Active | null>(null)
+  const remote = useRef<AnyWorkspace | null>(null)
+
+  async function connect(link?: string | null, token?: string) {
     busy(true)
     report('')
-    /** @type {AnyWorkspace | undefined} */
-    let workspace
+
+    let workspace: AnyWorkspace | undefined
     try {
       if (link) {
         workspace = hostWorkspace(link)
@@ -372,9 +372,9 @@ function App() {
             autoComplete="off"
             onSubmit={(e) => {
               e.preventDefault()
-              const field = /** @type {HTMLInputElement} */ (
-                e.currentTarget.elements.namedItem('pairing')
-              )
+              const field = e.currentTarget.elements.namedItem(
+                'pairing',
+              ) as HTMLInputElement
               const token = field.value.trim()
               field.value = ''
               void connect(null, token)
@@ -412,9 +412,9 @@ function App() {
             autoComplete="off"
             onSubmit={(e) => {
               e.preventDefault()
-              const field = /** @type {HTMLInputElement} */ (
-                e.currentTarget.elements.namedItem('link')
-              )
+              const field = e.currentTarget.elements.namedItem(
+                'link',
+              ) as HTMLInputElement
               const value = field.value.trim()
               field.value = ''
               void connect(value)
@@ -431,6 +431,6 @@ function App() {
     </div>
   )
 }
-createRoot(/** @type {HTMLElement} */ (document.getElementById('root'))).render(
+createRoot(document.getElementById('root') as HTMLElement).render(
   NETBIRD_BUILD ? <NetbirdWorkspace Dashboard={Dashboard} /> : <App />,
 )

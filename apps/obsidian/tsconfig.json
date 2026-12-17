@@ -1,10 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "checkJs": true,
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
   // layout.mjs and package.mjs are packaging scripts, not plugin code.
-  "include": ["*.cjs", "src/**/*.ts"]
+  "include": ["*.cts", "src/**/*.ts"]
 }

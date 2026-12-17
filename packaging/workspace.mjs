@@ -60,7 +60,7 @@ writeFileSync(
     .join('\n'),
 )
 await build({
-  entryPoints: [join(app, 'workspace.jsx')],
+  entryPoints: [join(app, 'workspace.tsx')],
   format: 'esm',
   external: ['./config.mjs'],
   bundle: true,

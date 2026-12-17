@@ -15,6 +15,7 @@ import { repo } from './portable.mjs'
 export function emit(sourcefile, source) {
   return transformSync(source, {
     sourcefile,
+    banner: banner.trimEnd(),
     loader: 'ts',
     target: 'es2022',
     charset: 'utf8',
@@ -33,16 +34,19 @@ function buildRuntime() {
       /\.(c|m)?ts$/,
       file.endsWith('.cts') ? '.cjs' : '.mjs',
     )
-    const code = banner + emit(file, readFileSync(input, 'utf8'))
+    const code = emit(file, readFileSync(input, 'utf8'))
     if (existsSync(output)) {
       const old = readFileSync(output, 'utf8')
       if (old === code) continue
-      if (!old.startsWith(banner))
+      if (!old.replace(/^#!.*\n/, '').startsWith(banner))
         throw Error('Refusing to overwrite ' + output)
     }
     // devenv can start tests and type checking concurrently.
     const temp = output + '.' + process.pid + '.tmp'
-    writeFileSync(temp, code, { flag: 'wx' })
+    writeFileSync(temp, code, {
+      flag: 'wx',
+      mode: code.startsWith('#!') ? 0o755 : 0o644,
+    })
     renameSync(temp, output)
   }
 }

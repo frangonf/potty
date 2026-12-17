@@ -1,19 +1,28 @@
-const { join, sep, isAbsolute } = require('node:path')
-const { realpathSync, existsSync } = require('node:fs')
-/** @import { ManagerOptions, PluginBase, PluginBinding } from './src/types.ts' */
-/** @import { Manager } from '../../packages/sidecar/src/types.ts' */
+const {
+  join,
+  sep,
+  isAbsolute,
+}: typeof import('node:path') = require('node:path')
+const {
+  realpathSync,
+  existsSync,
+}: typeof import('node:fs') = require('node:fs')
+import type { ManagerOptions, PluginBase, PluginBinding } from './src/types.ts'
+import type { Manager } from '../../packages/sidecar/src/types.ts'
+
 const source = join(__dirname, 'bundle/sidecar/host.cjs')
-/** @type {typeof import('../../packages/sidecar/host.cjs')} */
-const { defaultStateRoot, projectBinding } = require(
+
+const {
+  defaultStateRoot,
+  projectBinding,
+}: typeof import('../../packages/sidecar/host.cjs') = require(
   existsSync(source) ? source : '../../packages/sidecar/host.cjs',
 )
 
-/**
- * @param {Pick<PluginBase, 'app' | 'manifest'>} owner
- * @param {{ stateRoot?: string }} [options]
- * @returns {PluginBinding}
- */
-function createProductBinding(owner, { stateRoot = defaultStateRoot() } = {}) {
+function createProductBinding(
+  owner: Pick<PluginBase, 'app' | 'manifest'>,
+  { stateRoot = defaultStateRoot() }: { stateRoot?: string } = {},
+): PluginBinding {
   const vault = realpathSync(owner.app.vault.adapter.getBasePath())
   const dir = owner.manifest.dir
   if (typeof dir !== 'string' || isAbsolute(dir))
@@ -32,13 +41,11 @@ function createProductBinding(owner, { stateRoot = defaultStateRoot() } = {}) {
   return { vault, plugin, directory, runId }
 }
 
-/**
- * @param {PluginBinding} binding
- * @param {string} actualVault
- * @param {ManagerOptions} [options]
- * @returns {Manager | undefined}
- */
-function createSessionManager(binding, actualVault, options = {}) {
+function createSessionManager(
+  binding: PluginBinding,
+  actualVault: string,
+  options: ManagerOptions = {},
+): Manager | undefined {
   const guarded = options.guarded ?? true
   function validate() {
     if (guarded)
@@ -61,7 +68,7 @@ function createSessionManager(binding, actualVault, options = {}) {
     },
   )
 }
-module.exports = {
+export = {
   createSessionManager,
   createProductBinding,
   defaultStateRoot,

@@ -14,7 +14,6 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "forceConsistentCasingInFileNames": true,
-    "allowJs": true,
     "allowImportingTsExtensions": true,
     "noEmit": true
   }

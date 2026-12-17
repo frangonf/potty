@@ -1,17 +1,14 @@
 // Prototype entry for normal deployment. The diagnostic does not load this file.
 // Obsidian evaluates main.js without a file path, so relative requires cannot resolve.
 // The constructor finds this plugin's folder from its manifest and returns the real plugin.
-/** @import { App, Manifest } from './src/types.ts' */
-const obsidian = require('obsidian')
-const { join, isAbsolute, sep } = require('path')
-const { realpathSync } = require('fs')
+import type { App, Manifest } from './src/types.ts'
 
-module.exports = class PottyEntry extends obsidian.Plugin {
-  /**
-   * @param {App} app
-   * @param {Manifest} manifest
-   */
-  constructor(app, manifest) {
+const obsidian: typeof import('obsidian') = require('obsidian')
+const { join, isAbsolute, sep }: typeof import('path') = require('path')
+const { realpathSync }: typeof import('fs') = require('fs')
+
+export = class PottyEntry extends obsidian.Plugin {
+  constructor(app: App, manifest: Manifest) {
     super(app, manifest)
     const vault = realpathSync(app.vault.adapter.getBasePath())
     const dir = manifest.dir
@@ -22,7 +19,7 @@ module.exports = class PottyEntry extends obsidian.Plugin {
       throw new Error('Unsafe plugin directory')
     // Obsidian's reload re-runs main.js, but cached modules would keep the old code.
     // Obsidian's plugin require has no .cache, so use Node's shared module cache.
-    const cache = require.cache || /** @type {any} */ (require('module'))._cache
+    const cache = require.cache || (require('module') as any)._cache
     for (const key of Object.keys(cache))
       if (
         key.startsWith(plugin + sep) &&
