@@ -70,10 +70,15 @@ editor configuration, account shell startup files or production credentials.
 
 ## Test record
 
+See the [17 December platform freeze results](../reports/acceptance/2026-12-17-platform-freeze.md).
+For each new acceptance round, add a dated summary under `reports/acceptance/`
+using `YYYY-MM-DD-<scope>.md`. Keep earlier reports intact and raw evidence
+local in the ignored `.potty-dev/` directory.
+
 Use one row per scenario. Include OS, architecture, browser or device,
 commit, reproduction steps and expected versus actual behavior. Use pass,
-fail, blocked or untested. Keep the report free of secrets, private paths
-and raw session data.
+fail, blocked or untested. Omit personal details, IP addresses, private paths,
+credentials and raw session data.
 
 | Commit | Environment | Scenario | Expected and observed | Result   | Issue or retest |
 | ------ | ----------- | -------- | --------------------- | -------- | --------------- |
