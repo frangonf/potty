@@ -6,8 +6,11 @@ import { hostWorkspace } from '@potty/session'
 import { panelWorkspace } from './launch.mjs'
 import { NetbirdWorkspace, NetbirdStatus, networkLabel } from './netbird.jsx'
 import * as config from './config.mjs'
+/** @import { Event, LaunchOptions } from '@potty/session' */
+/** @import { Active, AnyWorkspace, DashboardProps, Selection } from './types.ts' */
 const { guestOptions, tools, pairing = false } = config
 
+/** @param {DashboardProps} props */
 function Dashboard({
   workspace,
   host,
@@ -23,10 +26,12 @@ function Dashboard({
     project,
     sessionLimit = 4,
   } = useSessions(workspace, 800)
-  const [selected, select] = useState(initial)
+  const [selected, select] = useState(
+    /** @type {Selection | null | undefined} */ (initial),
+  )
   const [message, status] = useState('')
   const [busy, working] = useState(false)
-  const launch = useRef(null)
+  const launch = useRef(/** @type {HTMLDialogElement | null} */ (null))
   const panels = useMemo(() => panelWorkspace(workspace), [workspace])
   useEffect(
     () => () => {
@@ -37,10 +42,11 @@ function Dashboard({
     [panels],
   )
   const current = sessions.find((s) => s.id === selected?.id)
-  const choose = (id, observe = false) => {
+  const choose = (/** @type {string} */ id, observe = false) => {
     status('Connecting…')
     select({ id, observe })
   }
+  /** @param {LaunchOptions} [options] */
   async function start(options) {
     if (busy) return
     working(true)
@@ -55,6 +61,7 @@ function Dashboard({
       working(false)
     }
   }
+  /** @param {Event} event */
   function handle(event) {
     if (event.type === 'ready')
       status(
@@ -68,12 +75,13 @@ function Dashboard({
     }
     if (event.type === 'error' || event.type === 'notice') status(event.message)
   }
+  /** @param {React.FormEvent<HTMLFormElement>} event */
   function run(event) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     try {
-      const argv = JSON.parse(form.get('argv'))
-      void start({ name: form.get('name').trim(), argv })
+      const argv = JSON.parse(String(form.get('argv')))
+      void start({ name: String(form.get('name')).trim(), argv })
     } catch {
       status('Use a JSON array with a program and its arguments.')
     }
@@ -105,7 +113,7 @@ function Dashboard({
                 : 'Change backend'}
           </button>
         )}
-        <button disabled={full} onClick={() => launch.current.showModal()}>
+        <button disabled={full} onClick={() => launch.current?.showModal()}>
           Run…
         </button>
         <button className="primary" disabled={full} onClick={() => start()}>
@@ -126,7 +134,7 @@ function Dashboard({
                 onChange={(e) => {
                   const limit = Number(e.target.value)
                   void workspace
-                    .setSessionLimit(limit)
+                    .setSessionLimit?.(limit)
                     .catch((e) => status(e.message))
                 }}
               >
@@ -239,7 +247,7 @@ function Dashboard({
       </main>
       <footer>
         <span role="status" id="message">
-          {error?.message || message}
+          {(error instanceof Error && error.message) || message}
         </span>
         <span className="spacer" />
         <span>React · Ghostty VT</span>
@@ -272,7 +280,7 @@ function Dashboard({
             ))}
           <p role="status">{message}</p>
           <div className="actions">
-            <button type="button" onClick={() => launch.current.close()}>
+            <button type="button" onClick={() => launch.current?.close()}>
               Cancel
             </button>
             <button className="primary" disabled={busy}>
@@ -286,14 +294,19 @@ function Dashboard({
 }
 
 function App() {
-  const [active, set] = useState(null)
+  const [active, set] = useState(/** @type {Active | null} */ (null))
   const [error, report] = useState('')
   const [loading, busy] = useState(!pairing)
-  const guest = useRef(null)
-  const remote = useRef(null)
+  const guest = useRef(/** @type {Active | null} */ (null))
+  const remote = useRef(/** @type {AnyWorkspace | null} */ (null))
+  /**
+   * @param {string | null} [link]
+   * @param {string} [token]
+   */
   async function connect(link, token) {
     busy(true)
     report('')
+    /** @type {AnyWorkspace | undefined} */
     let workspace
     try {
       if (link) {
@@ -305,7 +318,10 @@ function App() {
         if (!guest.current) {
           workspace = await createGuest(
             pairing
-              ? { ...guestOptions, network: { kind: 'gateway', token } }
+              ? {
+                  ...guestOptions,
+                  network: { kind: 'gateway', token: token ?? '' },
+                }
               : guestOptions,
           )
           const id = await workspace.start()
@@ -356,7 +372,9 @@ function App() {
             autoComplete="off"
             onSubmit={(e) => {
               e.preventDefault()
-              const field = e.currentTarget.elements.pairing
+              const field = /** @type {HTMLInputElement} */ (
+                e.currentTarget.elements.namedItem('pairing')
+              )
               const token = field.value.trim()
               field.value = ''
               void connect(null, token)
@@ -394,7 +412,9 @@ function App() {
             autoComplete="off"
             onSubmit={(e) => {
               e.preventDefault()
-              const field = e.currentTarget.elements.link
+              const field = /** @type {HTMLInputElement} */ (
+                e.currentTarget.elements.namedItem('link')
+              )
               const value = field.value.trim()
               field.value = ''
               void connect(value)
@@ -411,6 +431,6 @@ function App() {
     </div>
   )
 }
-createRoot(document.getElementById('root')).render(
+createRoot(/** @type {HTMLElement} */ (document.getElementById('root'))).render(
   NETBIRD_BUILD ? <NetbirdWorkspace Dashboard={Dashboard} /> : <App />,
 )

@@ -9,16 +9,25 @@ import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import wire from '../../packages/protocol/wire.cjs'
 import { paint } from './tty.mjs'
+/** @import { Snapshot } from '../../packages/protocol/src/index.ts' */
+/** @import { Connection, Listener, Manager } from '../../packages/sidecar/src/types.ts' */
+/** @typedef {{ ms: number, snapshot: Snapshot }} Frame */
 
 const limit = 32 * 1024 * 1024
+/**
+ * @param {Snapshot} snapshot
+ * @returns {Snapshot}
+ */
 function visible(snapshot) {
   const { cols, rows } = snapshot
+  /** @type {string[][]} */
   const lines = Array.from({ length: rows }, () => Array(cols).fill(' '))
   const cells = snapshot.cells.filter((cell) => !cell.invisible)
   for (const c of cells) {
     if (!c.width) continue
-    lines[c.row][c.col] = c.text
-    if (c.width === 2) lines[c.row][c.col + 1] = ''
+    const line = /** @type {string[]} */ (lines[c.row])
+    line[c.col] = c.text
+    if (c.width === 2) line[c.col + 1] = ''
   }
   return {
     ...snapshot,
@@ -26,13 +35,21 @@ function visible(snapshot) {
     visibleLines: lines.map((l, row) => ({ row, text: l.join('').trimEnd() })),
   }
 }
+/**
+ * @param {Manager} manager
+ * @param {string} id
+ * @param {string} file
+ */
 export async function record(manager, id, file) {
   const fd = openSync(file, 'wx', 0o600)
   const start = performance.now()
-  let bytes = 0,
-    session,
-    failure,
-    done = false
+  /** @type {Connection | undefined} */
+  let session
+  // The listener and signal handlers set these while the recording is open.
+  let failure = /** @type {Error | undefined} */ (undefined)
+  let done = /** @type {boolean} */ (false)
+  let bytes = 0
+  /** @param {object} data */
   function append(data) {
     const line = JSON.stringify(data) + '\n'
     bytes += Buffer.byteLength(line)
@@ -40,6 +57,7 @@ export async function record(manager, id, file) {
       throw new Error('Recording reached 32 MiB. File is incomplete.')
     writeFileSync(fd, line)
   }
+  /** @type {Listener} */
   function receive(m) {
     if (done || failure) return
     try {
@@ -67,7 +85,7 @@ export async function record(manager, id, file) {
         failure = error
       }
     }
-    void session.detach()
+    void session?.detach()
   }
   try {
     append({ format: 'potty-visible', version: 1 })
@@ -84,19 +102,23 @@ export async function record(manager, id, file) {
     closeSync(fd)
   }
 }
+/**
+ * @param {string} file
+ * @returns {Frame[]}
+ */
 export function readRecording(file) {
   const stat = statSync(file)
   if (!stat.isFile() || stat.size > limit)
     throw new Error('Invalid recording size')
   const lines = readFileSync(file, 'utf8').trimEnd().split('\n')
-  const header = JSON.parse(lines.shift())
+  const header = JSON.parse(lines.shift() ?? '')
   if (
     header?.format !== 'potty-visible' ||
     header.version !== 1 ||
     lines.length < 2
   )
     throw new Error('Invalid recording')
-  if (!['exit', 'stopped'].includes(JSON.parse(lines.pop())?.end))
+  if (!['exit', 'stopped'].includes(JSON.parse(lines.pop() ?? '')?.end))
     throw new Error('Incomplete recording')
   let previous = 0
   return lines.map((line) => {
@@ -108,6 +130,7 @@ export function readRecording(file) {
     return { ms: frame.ms, snapshot: visible(frame.snapshot) }
   })
 }
+/** @param {Frame[]} frames */
 export async function replay(frames) {
   const out = process.stdout
   if (!out.isTTY) throw new Error('Use an interactive terminal or --html FILE')
@@ -136,6 +159,10 @@ export async function replay(frames) {
 }
 // A self-contained, offline viewer. Data is JSON escaped for script text.
 // Terminal content is drawn by the same client without a transport.
+/**
+ * @param {Frame[]} frames
+ * @param {string} path
+ */
 export function htmlReplay(frames, path) {
   const core = readFileSync(
     new URL('../../packages/client-core/terminal.cjs', import.meta.url),

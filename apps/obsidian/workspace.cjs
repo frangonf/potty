@@ -1,4 +1,10 @@
 // Commands use Obsidian leaves for tab placement. Session ownership stays in the broker.
+/** @import { Manager } from '../../packages/sidecar/src/types.ts' */
+/** @import { Api, ConfirmAction, ObsidianElement, OpenRequest, PottyPlugin, SessionInfo, TerminalViewClass } from './src/types.ts' */
+/**
+ * @param {string} text
+ * @returns {{ url: string, path?: undefined } | { path: string, url?: undefined } | undefined}
+ */
 function target(text) {
   text = text.trim()
   if (
@@ -21,30 +27,43 @@ function target(text) {
   )
     return { path: text }
 }
+/**
+ * @param {PottyPlugin} plugin
+ * @param {Api} api
+ * @param {TerminalViewClass} View
+ */
 function install(plugin, api, View) {
   const { Notice, Modal, SuggestModal, TFolder } = api
   const { app } = plugin
-  plugin.requests = new WeakMap()
+  /** @type {WeakMap<object, OpenRequest>} */
+  const requests = new WeakMap()
+  plugin.requests = requests
+  /** @param {() => unknown} fn */
   function handle(fn) {
-    return async (...args) => {
+    return async () => {
       try {
-        await fn(...args)
+        await fn()
       } catch (e) {
         new Notice('Potty · ' + e.message)
       }
     }
   }
+  /** @type {(id: string, name: string, callback: () => unknown) => void} */
   const command = (id, name, callback) =>
     plugin.addCommand({ id, name, callback: handle(callback) })
+  /**
+   * @param {OpenRequest} request
+   * @param {string} [where]
+   */
   async function open(request, where = 'tab') {
     if (plugin.unloading) return
     const leaf = app.workspace.getLeaf(where)
-    plugin.requests.set(leaf, request)
+    requests.set(leaf, request)
     await leaf.setViewState({ type: plugin.viewType, active: true })
     await app.workspace.revealLeaf(leaf)
     leaf.view.screen?.focus()
   }
-  plugin.getManager = (existingOnly = false) => {
+  const getManager = (existingOnly = false) => {
     if (plugin.manager?.ended) plugin.manager = null
     return (plugin.manager ||=
       require('./terminal-host.cjs').createSessionManager(
@@ -53,18 +72,24 @@ function install(plugin, api, View) {
         { ...plugin.managerOptions, existingOnly },
       ))
   }
+  plugin.getManager = /** @type {NonNullable<PottyPlugin['getManager']>} */ (
+    getManager
+  )
+  const manager = () => /** @type {Manager} */ (getManager())
   function current() {
     const view = app.workspace.getActiveViewOfType(View)
     if (!view?.session || view.exited)
       throw new Error('Focus a running terminal first.')
     return view
   }
+  /** @type {ConfirmAction} */
   function dialog(title, detail, label, action, value) {
     const modal = new Modal(app)
     modal.onOpen = () => {
       const el = modal.contentEl
       el.createEl('h3', { text: title })
       el.createEl('p', { text: detail })
+      /** @type {HTMLInputElement | undefined} */
       let field
       if (value !== undefined) {
         field = el.createEl('input', { type: 'text' })
@@ -89,21 +114,21 @@ function install(plugin, api, View) {
       restart ? 'restart-sidecar' : 'stop-sidecar',
       label + ' sidecar',
       async () => {
-        const manager = plugin.getManager(true)
-        if (!manager && !restart) return new Notice('No running sidecar.')
-        const sessions = manager ? await manager.list() : []
+        const running = getManager(true)
+        if (!running && !restart) return new Notice('No running sidecar.')
+        const sessions = running ? await running.list() : []
         dialog(
           label + ' sidecar?',
           sessions.length +
             ' sessions are running. This ends every shell, including detached sessions and any work started before confirmation. Unsaved work may be lost.',
           label,
           async () => {
-            if (plugin.manager !== manager)
+            if (plugin.manager !== running)
               throw new Error('The active sidecar changed.')
-            await manager?.stop()
+            await running?.stop()
             plugin.manager = null
             if (restart) {
-              await plugin.getManager().list()
+              await manager().list()
               new Notice(
                 'Sidecar restarted. Open a new terminal tab to start a shell.',
               )
@@ -118,14 +143,19 @@ function install(plugin, api, View) {
     open({ fresh: true }, 'split'),
   )
   command('switch-session', 'Switch terminal session', async () => {
-    const sessions = (await plugin.getManager().list()).filter((s) => s.pid)
+    const sessions = (await manager().list()).filter((s) => s.pid)
     if (!sessions.length) return new Notice('No running terminals.')
     new (class extends SuggestModal {
+      /** @param {string} q */
       getSuggestions(q) {
         return sessions.filter((s) =>
           s.name.toLowerCase().includes(q.toLowerCase()),
         )
       }
+      /**
+       * @param {SessionInfo} s
+       * @param {ObsidianElement} el
+       */
       renderSuggestion(s, el) {
         el.setText(
           s.name +
@@ -134,13 +164,14 @@ function install(plugin, api, View) {
             (s.attached ? ' · open or watch' : ' · detached'),
         )
       }
+      /** @param {SessionInfo} s */
       onChooseSuggestion(s) {
         void handle(async () => {
           const view = [...plugin.terminals].find((v) => v.session?.id === s.id)
           if (!view) return open({ id: s.id, observe: s.attached })
           if (view.readOnly && !s.attached) await view.takeControl()
           await app.workspace.revealLeaf(view.leaf)
-          view.screen.focus()
+          view.screen?.focus()
         })()
       }
     })(app).open()
@@ -155,7 +186,7 @@ function install(plugin, api, View) {
       (name) => {
         if (!name || /[\x00-\x1f\x7f]/.test(name))
           throw new Error('Enter a session name.')
-        if (!view.session.send({ type: 'rename', name }))
+        if (!view.session?.send({ type: 'rename', name }))
           throw new Error('Session unavailable.')
         view.sessionName = name
         view.leaf.updateHeader?.()
@@ -170,15 +201,17 @@ function install(plugin, api, View) {
       'End ' + view.sessionName + '?',
       'This ends the shell and may discard unsaved work.',
       'End session',
-      () => view.session.send({ type: 'kill' }),
+      () => view.session?.send({ type: 'kill' }),
     )
   })
   command('copy-selection', 'Copy terminal selection', () =>
-    current().screen.copy(),
+    current().screen?.copy(),
   )
-  command('find-text', 'Find on terminal screen', () => current().screen.find())
+  command('find-text', 'Find on terminal screen', () =>
+    current().screen?.find(),
+  )
   command('open-selection', 'Open selected URL or vault note', () => {
-    const selection = target(current().screen.selection())
+    const selection = target(current().screen?.selection() ?? '')
     if (selection?.url)
       return dialog('Open in browser?', selection.url, 'Open', () =>
         globalThis.window.open(selection.url, '_blank', 'noopener,noreferrer'),

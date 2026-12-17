@@ -20,7 +20,7 @@ export function direct({ endpoint }) {
 }
 /**
  * @param {{ endpoint?: string, token: string }} options
- * @returns {GatewayNetwork}
+ * @returns {Required<GatewayNetwork>}
  */
 export function gateway({ endpoint = '/potty/v1/responses', token }) {
   if (
@@ -35,7 +35,7 @@ export function gateway({ endpoint = '/potty/v1/responses', token }) {
 /**
  * @param {Network | undefined} options
  * @param {string} origin
- * @returns {Network | undefined}
+ * @returns {Required<Network> | undefined}
  */
 export function networkOptions(options, origin) {
   if (options === undefined) return undefined

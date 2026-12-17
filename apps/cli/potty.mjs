@@ -5,6 +5,9 @@ import { realpathSync, statSync } from 'node:fs'
 import host from '../../packages/sidecar/host.cjs'
 import wire from '../../packages/protocol/wire.cjs'
 import { interactive, safe } from './tty.mjs'
+/** @import { ShellProfile } from '../../packages/protocol/src/index.ts' */
+/** @import { Overview } from '../../packages/sidecar/src/types.ts' */
+/** @typedef {{ id: string, name: string, started: number, ended?: number, exitCode?: number, signal?: number }} Task A running task has no end. */
 
 const help =
   'Potty · Ghostty terminal workspace\n\n' +
@@ -30,16 +33,27 @@ const help =
   '  potty stop --yes             Stop the manager and all its sessions\n\n' +
   'Options: --project DIR, --clean, --shell /absolute/path, --obsidian\n' +
   'Ctrl+] detaches. Default shells load your startup files.'
+/**
+ * @template {{ id: string, name: string }} T
+ * @param {T[]} list
+ * @param {string} query
+ * @returns {T}
+ */
 function select(list, query) {
   const matches = list.filter((s) => s.id === query || s.name === query)
-  if (matches.length !== 1)
+  const [match] = matches
+  if (!match || matches.length !== 1)
     throw new Error(
       matches.length
         ? 'Ambiguous name. Use the session ID.'
         : 'Unknown session',
     )
-  return matches[0]
+  return match
 }
+/**
+ * @param {string[]} command
+ * @param {string} root
+ */
 function taskArgs(command, root) {
   const [exe, ...args] = command
   if (!exe) throw new Error('Expected run -- command [args]')
@@ -57,6 +71,10 @@ function taskArgs(command, root) {
   wire.validateArgv(argv)
   return argv
 }
+/**
+ * @param {Overview} overview
+ * @returns {Task[]}
+ */
 function jobs({ sessions, history }) {
   return [...sessions.filter((s) => s.task), ...history]
 }
@@ -88,8 +106,10 @@ async function main() {
   })
   if (v.help) return console.log(help)
   if (v.version) return console.log('1.0.0-rc.1')
-  let [cmd = 'shell', target] = args,
+  let [cmd = 'shell'] = args,
     project = v.project || process.cwd()
+  // Commands that take a target are checked below before they use it.
+  const target = /** @type {string} */ (args[1])
   if (
     ![
       'shell',
@@ -149,6 +169,7 @@ async function main() {
       throw Error('Use result ID --json on a standalone project')
     wire.validateRequest({ type: 'transcript', sessionId: target })
   }
+  /** @type {{ port: number, appOrigin?: string, allowTasks?: boolean } | undefined} */
   let webOptions
   if (
     v.port !== undefined ||
@@ -245,6 +266,7 @@ async function main() {
       return console.log(v.json ? '[]' : 'No running sessions.')
     throw new Error('No running manager for this project')
   }
+  /** @type {ShellProfile} */
   const profile =
     v.clean || manager.cleanOnly
       ? { mode: 'clean' }
@@ -352,8 +374,9 @@ async function main() {
     if (cmd === 'new' || cmd === 'run') {
       const s = await manager.open(() => {}, undefined, profile, {
         argv,
-        capture: v.capture,
-        name: v.name || (argv ? basename(argv[0]).slice(0, 64) : undefined),
+        capture: v.capture || undefined,
+        name:
+          v.name || (argv?.[0] ? basename(argv[0]).slice(0, 64) : undefined),
       })
       await s.detach()
       return console.log(s.id)
@@ -364,7 +387,7 @@ async function main() {
       console.error(
         'Recording visible output. It may contain secrets. Ctrl+C stops the recording.',
       )
-      return await record(manager, session.id, v.output)
+      return await record(manager, session.id, /** @type {string} */ (v.output))
     }
     if (cmd === 'attach' || cmd === 'watch')
       return await interactive(manager, session.id, profile, {

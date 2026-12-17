@@ -3,6 +3,9 @@
   "private": true,
   "license": "MIT",
   "type": "module",
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  },
   "dependencies": {
     "@potty/react": "workspace:*",
     "@potty/session": "workspace:*",

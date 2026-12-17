@@ -28,7 +28,7 @@ export function createGateway({
   )
     throw Error('Invalid gateway configuration')
   const host = new URL(origin).host
-  const network = /** @type {GatewayNetwork} */ (
+  const network = /** @type {Required<GatewayNetwork>} */ (
     networkOptions(
       gateway({ token: randomBytes(32).toString('base64url') }),
       origin,

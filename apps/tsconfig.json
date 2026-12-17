@@ -1,0 +1,10 @@
+{
+  // The CLI, desktop launcher and web client have no package of their own.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "checkJs": true,
+    "lib": ["ES2024", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "types": ["node"]
+  },
+  "include": ["cli/*.mjs", "desktop/*.mjs", "web/*.mjs", "web/*.d.mts"]
+}

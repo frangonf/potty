@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createGuest, forgetIdentity } from '@potty/session/guest'
 import { alpine } from './alpine.mjs'
+/** @import { DeviceChallenge, GuestOptions, NetbirdStatus as Status } from '@potty/session/guest' */
+/** @import { Active, AnyWorkspace, DashboardProps, PeerStatus } from './types.ts' */
 
+/** @param {Status} status */
 function guidance({ management, signal, synced, peers, ping, exitNode }) {
   if (!management)
     return 'Management is disconnected. The displayed map may be stale.'
@@ -32,15 +35,18 @@ function guidance({ management, signal, synced, peers, ping, exitNode }) {
   return 'The peer is visible. Check that it is online and both peers can reach a relay.'
 }
 
+/** @param {AnyWorkspace | null | undefined} workspace */
 function usePeerStatus(workspace) {
-  const [status, setStatus] = useState()
+  const [status, setStatus] = useState(/** @type {PeerStatus} */ (undefined))
   useEffect(() => {
     setStatus(undefined)
     if (!workspace) return
+    const { onNetbirdStatus } = workspace
+    /** @type {(() => void) | undefined} */
     let unsubscribe
     function update() {
       unsubscribe?.()
-      if (!document.hidden) unsubscribe = workspace.onNetbirdStatus(setStatus)
+      if (!document.hidden) unsubscribe = onNetbirdStatus?.(setStatus)
     }
     document.addEventListener('visibilitychange', update)
     update()
@@ -52,6 +58,7 @@ function usePeerStatus(workspace) {
   return status
 }
 
+/** @param {PeerStatus} status */
 export function networkLabel(status) {
   if (status === undefined) return 'NetBird · Checking…'
   if (!status) return 'NetBird · Status unavailable'
@@ -60,14 +67,16 @@ export function networkLabel(status) {
   return 'NetBird · ' + status.ip
 }
 
+/** @param {{ route: NonNullable<Status['exitNode']>, workspace: AnyWorkspace }} props */
 function ExitPicker({ route, workspace }) {
   const [busy, working] = useState(false)
   const [error, report] = useState('')
+  /** @param {string} value */
   async function change(value) {
     working(true)
     report('')
     try {
-      await workspace.selectNetbirdExit(value || null)
+      await workspace.selectNetbirdExit?.(value || null)
     } catch {
       report('Exit unavailable. Check the network map and try again.')
     } finally {
@@ -96,6 +105,7 @@ function ExitPicker({ route, workspace }) {
     </>
   )
 }
+/** @param {{ status: PeerStatus, workspace: AnyWorkspace }} props */
 export function NetbirdStatus({ status, workspace }) {
   const ping = status?.ping
   return (
@@ -188,17 +198,21 @@ export function NetbirdStatus({ status, workspace }) {
   )
 }
 
+/** @param {{ Dashboard: React.ComponentType<DashboardProps> }} props */
 export function NetbirdWorkspace({ Dashboard }) {
-  const [active, setActive] = useState(null)
+  const [active, setActive] = useState(/** @type {Active | null} */ (null))
   const status = usePeerStatus(active?.privateNetwork ? active.workspace : null)
   const [loading, setLoading] = useState('')
   const [error, report] = useState('')
-  const current = useRef(null)
-  const secret = useRef(null)
-  const passphrase = useRef(null)
-  const [auth, setAuth] = useState(null)
+  /** @typedef {{ controller: AbortController, workspace?: AnyWorkspace }} Attempt */
+  const current = useRef(/** @type {Attempt | null} */ (null))
+  const secret = useRef(/** @type {HTMLInputElement | null} */ (null))
+  const passphrase = useRef(/** @type {HTMLInputElement | null} */ (null))
+  const [auth, setAuth] = useState(/** @type {DeviceChallenge | null} */ (null))
   const [device, setDevice] = useState(false)
   const [mode, setMode] = useState('temporary')
+  /** @param {React.RefObject<HTMLInputElement | null>} field */
+  const text = (field) => field.current?.value.trim() ?? ''
   async function forget() {
     if (
       !window.confirm(
@@ -208,7 +222,7 @@ export function NetbirdWorkspace({ Dashboard }) {
       return
     try {
       await forgetIdentity({
-        managementURL: server.current.value.trim(),
+        managementURL: text(server),
         name: 'workspace',
       })
       setMode('temporary')
@@ -219,12 +233,12 @@ export function NetbirdWorkspace({ Dashboard }) {
       )
     }
   }
-  const server = useRef(null)
+  const server = useRef(/** @type {HTMLInputElement | null} */ (null))
   const [useExit, setUseExit] = useState(false)
-  const publish = useRef(null)
-  const resolver = useRef(null)
-  const zone = useRef(null)
-  const privateResolver = useRef(null)
+  const publish = useRef(/** @type {HTMLInputElement | null} */ (null))
+  const resolver = useRef(/** @type {HTMLInputElement | null} */ (null))
+  const zone = useRef(/** @type {HTMLInputElement | null} */ (null))
+  const privateResolver = useRef(/** @type {HTMLInputElement | null} */ (null))
   const secure =
     isSecureContext &&
     window.top === window.self &&
@@ -255,8 +269,10 @@ export function NetbirdWorkspace({ Dashboard }) {
     window.addEventListener('pagehide', close)
     return () => window.removeEventListener('pagehide', close)
   }, [])
+  /** @param {GuestOptions['netbird']} [netbird] */
   async function boot(netbird) {
     if (current.current) return
+    /** @type {Attempt} */
     const attempt = { controller: new AbortController() }
     current.current = attempt
     setLoading(
@@ -294,6 +310,7 @@ export function NetbirdWorkspace({ Dashboard }) {
       report(e.message)
     }
   }
+  /** @param {React.FormEvent<HTMLFormElement>} event */
   function submit(event) {
     event.preventDefault()
     if (!secure || current.current) return
@@ -307,8 +324,8 @@ export function NetbirdWorkspace({ Dashboard }) {
       setupKey,
       deviceLogin: device && mode !== 'restore' ? true : undefined,
       identity,
-      managementURL: server.current.value.trim(),
-      publish: publish.current.value
+      managementURL: text(server),
+      publish: publish.current?.value
         ? [
             {
               port: publish.current.valueAsNumber,
@@ -317,15 +334,15 @@ export function NetbirdWorkspace({ Dashboard }) {
           ]
         : undefined,
       privateDNS:
-        zone.current.value.trim() || privateResolver.current.value.trim()
+        text(zone) || text(privateResolver)
           ? [
               {
-                suffix: zone.current.value.trim(),
-                dns: privateResolver.current.value.trim(),
+                suffix: text(zone),
+                dns: text(privateResolver),
               },
             ]
           : undefined,
-      exitNode: useExit ? { dns: resolver.current.value.trim() } : undefined,
+      exitNode: useExit ? { dns: text(resolver) } : undefined,
     })
   }
   if (active)

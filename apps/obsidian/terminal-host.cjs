@@ -1,10 +1,18 @@
 const { join, sep, isAbsolute } = require('node:path')
 const { realpathSync, existsSync } = require('node:fs')
+/** @import { ManagerOptions, PluginBase, PluginBinding } from './src/types.ts' */
+/** @import { Manager } from '../../packages/sidecar/src/types.ts' */
 const source = join(__dirname, 'bundle/sidecar/host.cjs')
+/** @type {typeof import('../../packages/sidecar/host.cjs')} */
 const { defaultStateRoot, projectBinding } = require(
   existsSync(source) ? source : '../../packages/sidecar/host.cjs',
 )
 
+/**
+ * @param {Pick<PluginBase, 'app' | 'manifest'>} owner
+ * @param {{ stateRoot?: string }} [options]
+ * @returns {PluginBinding}
+ */
 function createProductBinding(owner, { stateRoot = defaultStateRoot() } = {}) {
   const vault = realpathSync(owner.app.vault.adapter.getBasePath())
   const dir = owner.manifest.dir
@@ -24,6 +32,12 @@ function createProductBinding(owner, { stateRoot = defaultStateRoot() } = {}) {
   return { vault, plugin, directory, runId }
 }
 
+/**
+ * @param {PluginBinding} binding
+ * @param {string} actualVault
+ * @param {ManagerOptions} [options]
+ * @returns {Manager | undefined}
+ */
 function createSessionManager(binding, actualVault, options = {}) {
   const guarded = options.guarded ?? true
   function validate() {
