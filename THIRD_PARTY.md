@@ -27,12 +27,14 @@ Apply the following checks before sharing packages or hosting a browser build.
 ## Testing tools
 
 The root development dependencies include fast-check (MIT) for generated
-tests and StrykerJS (Apache-2.0) for mutation tests. The latter brings in
+tests and StrykerJS (Apache-2.0) for mutation tests. StrykerJS uses
 [caniuse-lite](https://github.com/browserslist/caniuse-lite) under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and
-[minimatch](https://github.com/isaacs/minimatch) under the
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+[minimatch](https://github.com/isaacs/minimatch) and its dependency
+[@isaacs/nonrecursive-glob-match](https://www.npmjs.com/package/@isaacs/nonrecursive-glob-match)
+both use the
 [Blue Oak Model License 1.0.0](https://blueoakcouncil.org/license/1.0.0).
-The two package-specific license reviews cover local and CI tooling only.
+These package-specific license reviews cover local and CI tooling only.
 Keep these tools out of shipped builds. Review attribution and notices
 again before distributing any of them.
 

@@ -17,6 +17,7 @@ const reviewed = {
   unkernel: 'MIT AND GPL-2.0-only',
   'caniuse-lite': 'CC-BY-4.0',
   minimatch: 'BlueOak-1.0.0',
+  '@isaacs/nonrecursive-glob-match': 'BlueOak-1.0.0',
 }
 
 export function unreviewed(report) {
