@@ -6,7 +6,10 @@ import { once } from 'node:events'
 import wire from '../../../packages/protocol/src/wire.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { ShellProfile } from '../../../packages/protocol/src/index.ts'
+import type {
+  Request,
+  ShellProfile,
+} from '../../../packages/protocol/src/index.ts'
 import type {
   Connection,
   HostEvent,
@@ -53,17 +56,15 @@ const allowed = new Set([
   'kill',
 ])
 
-function validate(data: any, keys: string[]) {
-  if (
-    !data ||
-    typeof data !== 'object' ||
-    Array.isArray(data) ||
-    Object.keys(data).some((k) => !keys.includes(k))
-  )
+function validate(
+  data: unknown,
+  keys: string[],
+): asserts data is Record<string, unknown> {
+  if (!wire.isRecord(data) || Object.keys(data).some((k) => !keys.includes(k)))
     throw new Error('Invalid request')
 }
 
-async function body(req: IncomingMessage): Promise<any> {
+async function body(req: IncomingMessage): Promise<unknown> {
   const chunks = []
   let size = 0
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
@@ -200,11 +201,9 @@ export async function serveWeb(
         if (req.url === '/transcript') {
           if (!allowTasks) return json(403)
           validate(data, ['sessionId'])
-          wire.validateRequest({
-            type: 'transcript',
-            sessionId: data.sessionId,
-          })
-          const transcript = await manager.transcript(data.sessionId)
+          const request = { type: 'transcript', sessionId: data.sessionId }
+          wire.validateRequest(request)
+          const transcript = await manager.transcript(request.sessionId)
           return json(200, { sessionId: data.sessionId, transcript })
         }
         if (req.url === '/open') {
@@ -223,6 +222,13 @@ export async function serveWeb(
           if (
             data.capture !== undefined &&
             (data.capture !== true || !data.argv)
+          )
+            return json(400)
+          if (data.name !== undefined && typeof data.name !== 'string')
+            return json(400)
+          if (
+            data.sessionId !== undefined &&
+            typeof data.sessionId !== 'string'
           )
             return json(400)
           if (data.name !== undefined)
@@ -324,6 +330,7 @@ export async function serveWeb(
         }
         if (['/send', '/detach', '/next'].includes(req.url ?? '')) {
           validate(data, req.url === '/send' ? ['id', 'events'] : ['id'])
+          if (typeof data.id !== 'string') return json(404)
           const channel = streams.get(data.id)
           if (!channel) return json(404)
           if (req.url === '/next') return channel.next(res, json)
@@ -334,11 +341,14 @@ export async function serveWeb(
           if (channel.observe) return json(403)
           if (!Array.isArray(data.events) || data.events.length > 128)
             return json(400)
-          for (const event of data.events) {
+          const input: unknown[] = data.events
+          const events: Request[] = []
+          for (const event of input) {
             wire.validateRequest(event)
             if (!allowed.has(event.type)) return json(400)
+            events.push(event)
           }
-          for (const event of data.events) channel.session.send(event)
+          for (const event of events) channel.session.send(event)
           return json(200)
         }
         json(404)

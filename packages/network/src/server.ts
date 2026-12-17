@@ -1,5 +1,5 @@
 /// <reference types="node" preserve="true" />
-import { openaiResponses as responses } from './openai.ts'
+import { openaiResponses as responses, isRecord } from './openai.ts'
 import { codexArgs as args } from './codex.ts'
 
 import { randomBytes, timingSafeEqual } from 'node:crypto'
@@ -130,9 +130,8 @@ export function createGateway({
     try {
       const parts = []
       for await (const part of req) parts.push(part)
-      const data = JSON.parse(Buffer.concat(parts).toString('utf8'))
-      if (!data || typeof data !== 'object' || Array.isArray(data))
-        return reject(400)
+      const data: unknown = JSON.parse(Buffer.concat(parts).toString('utf8'))
+      if (!isRecord(data)) return reject(400)
       if (signal.aborted) return
       // Recheck after body upload so simultaneous clients cannot overbook.
       if (counts.requests >= maxRequests) return reject(429)

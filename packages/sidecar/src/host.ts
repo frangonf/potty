@@ -322,7 +322,8 @@ function connectProject(
     })
     const reader = lineReader(MAX_REQUEST_BYTES, (m) => {
       if (
-        m?.type !== 'listening' ||
+        !wire.isRecord(m) ||
+        m.type !== 'listening' ||
         m.version !== VERSION ||
         m.socketPath !== socketPath
       )
@@ -462,13 +463,20 @@ function connectProject(
       },
     }
     const messages = lineReader(MAX_FRAME_BYTES, (m) => {
-      if (m?.type === 'error') {
+      if (!wire.isRecord(m) || typeof m.type !== 'string')
+        throw Error('Invalid sidecar message')
+      if (m.type === 'error') {
+        if (
+          typeof m.message !== 'string' ||
+          (m.code !== undefined && typeof m.code !== 'string')
+        )
+          throw Error('Invalid sidecar error')
         const error: NodeJS.ErrnoException = new Error(m.message)
         error.code = m.code
         fail(error)
         return false
       }
-      if (!attached && m?.type === 'ready' && m.version === VERSION) {
+      if (!attached && m.type === 'ready' && m.version === VERSION) {
         send(
           command ||
             (sessionId
@@ -485,11 +493,11 @@ function connectProject(
                   scrollback: options.scrollback,
                 }),
         )
-      } else if (command?.type === 'shutdown' && m?.type === 'stopped') {
+      } else if (command?.type === 'shutdown' && m.type === 'stopped') {
         resolveOpen()
         socket.destroy()
         return false
-      } else if (command?.type === 'transcript' && m?.type === 'transcript') {
+      } else if (command?.type === 'transcript' && m.type === 'transcript') {
         if (m.sessionId !== command.sessionId)
           throw Error('Unexpected transcript')
         wire.validateTranscript(m.transcript)
@@ -498,13 +506,13 @@ function connectProject(
         return false
       } else if (
         command?.type === 'setSessionLimit' &&
-        m?.type === 'sessionLimit'
+        m.type === 'sessionLimit'
       ) {
         if (m.limit !== command.limit) throw Error('Unexpected session limit')
         resolveOpen(m.limit)
         socket.destroy()
         return false
-      } else if (command?.type === 'list' && m?.type === 'sessions') {
+      } else if (command?.type === 'list' && m.type === 'sessions') {
         const { sessionLimit = DEFAULT_SESSION_LIMIT } = m
         wire.validateSessionLimit(sessionLimit)
         // A live reduction can leave more sessions than the new launch limit.
@@ -540,9 +548,11 @@ function connectProject(
         return false
       } else if (
         !attached &&
-        m?.type === 'attached' &&
+        m.type === 'attached' &&
         typeof m.sessionId === 'string' &&
-        Number.isInteger(m.pid)
+        wire.integer(m.pid) &&
+        typeof m.name === 'string' &&
+        context.isShell(m.shell)
       ) {
         attached = true
         id = m.sessionId
@@ -558,22 +568,43 @@ function connectProject(
           readOnly: m.readOnly === true,
         })
         resolveOpen(connection)
-      } else if (
-        attached &&
-        ['snapshot', 'notice', 'exit', 'detached'].includes(m?.type) &&
-        m.sessionId === id
-      ) {
+      } else if (attached && m.sessionId === id) {
+        const sessionId = id
         if (m.type === 'snapshot') {
-          if (!Number.isSafeInteger(m.sequence) || m.sequence <= sequence)
-            throw new Error('Invalid snapshot sequence')
+          if (
+            !wire.integer(m.sequence) ||
+            !Number.isSafeInteger(m.sequence) ||
+            m.sequence <= sequence
+          )
+            throw Error('Invalid snapshot sequence')
           sequence = m.sequence
           wire.validateSnapshot(m.snapshot)
-        }
-        onMessage(m)
-        if (m.type === 'exit') {
+          onMessage({
+            type: 'snapshot',
+            sessionId,
+            sequence,
+            snapshot: m.snapshot,
+          })
+        } else if (m.type === 'notice' && typeof m.message === 'string') {
+          onMessage({ type: 'notice', sessionId, message: m.message })
+        } else if (m.type === 'detached') {
+          onMessage({ type: 'detached', sessionId })
+        } else if (
+          m.type === 'exit' &&
+          wire.integer(m.exitCode) &&
+          (m.signal === undefined || wire.integer(m.signal)) &&
+          (m.message === undefined || typeof m.message === 'string')
+        ) {
+          onMessage({
+            type: 'exit',
+            sessionId,
+            exitCode: m.exitCode,
+            signal: m.signal,
+            message: m.message,
+          })
           finishing = true
           socket.end()
-        }
+        } else throw Error('Invalid sidecar message')
       } else throw new Error('Invalid sidecar message')
     })
     socket.on('connect', () =>

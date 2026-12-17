@@ -1,4 +1,4 @@
-import type { Configuration } from './types.ts'
+import type { Configuration, Shell } from './types.ts'
 
 import { lstatSync, realpathSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -45,7 +45,7 @@ function validateContext(
 }
 
 function validateEnvironment(
-  environment: any,
+  environment: unknown,
 ): asserts environment is import('./types.ts').Environment {
   if (
     !environment ||
@@ -59,6 +59,7 @@ function validateEnvironment(
         typeof value !== 'string' ||
         value.includes('\0'),
     ) ||
+    !('HOME' in environment) ||
     typeof environment.HOME !== 'string' ||
     !environment.HOME.startsWith('/') ||
     Buffer.byteLength(JSON.stringify(environment)) > 192 * 1024
@@ -77,9 +78,22 @@ function shellFolder(vault: string, folder: string | undefined) {
     throw new Error('Unsafe shell folder')
   return path
 }
+function isShell(value: unknown): value is Shell {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'mode' in value &&
+    (value.mode === 'clean' || value.mode === 'user') &&
+    'executable' in value &&
+    typeof value.executable === 'string' &&
+    'source' in value &&
+    typeof value.source === 'string'
+  )
+}
 const context: {
+  isShell: typeof isShell
   validateContext: typeof validateContext
   validateEnvironment: typeof validateEnvironment
   shellFolder: typeof shellFolder
-} = { validateContext, validateEnvironment, shellFolder }
+} = { isShell, validateContext, validateEnvironment, shellFolder }
 export default context
