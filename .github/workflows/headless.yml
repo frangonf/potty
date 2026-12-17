@@ -78,23 +78,10 @@ jobs:
           node --version
           pnpm --version
           pnpm install --frozen-lockfile
-      - name: Verify TypeScript CLI and packaging API
-        run: pnpm check:compilers
-      # Keep the following steps in sync with pnpm check.
-      - name: Check formatting
-        run: |
-          nixfmt --check devenv.nix nix/*.nix
-          pnpm run format:check
-      - name: Review installed licenses
-        run: pnpm check:licenses
-      - name: Type-check workspaces and protocol contracts
-        run: pnpm typecheck
-      - name: Run testbench and sidecar tests
-        run: pnpm test
-      - name: Check packed SDK contracts
-        run: pnpm check:sdk
-      - name: Build browser workspace
-        run: node packaging/workspace.mjs
+      - name: Check Nix formatting
+        run: nixfmt --check devenv.nix nix/*.nix
+      - name: Run project checks
+        run: pnpm check
       - name: Run isolated PTY and engine probes
         run: pnpm bench
       - name: Install Chromium
