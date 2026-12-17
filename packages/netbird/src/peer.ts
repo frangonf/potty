@@ -1,5 +1,5 @@
 // Internal contracts between the client, its worker and the Go runtime.
-import type { DeviceChallenge, Enrollment, NetbirdStatus } from '../types.mjs'
+import type { Enrollment, NetbirdStatus } from '../types.mjs'
 import type { Socket } from './index.ts'
 
 /** A validated enrollment with its defaults filled in. */
@@ -50,9 +50,18 @@ export type Join = (
   onAuth: ((url: string, code: string, expiresIn: number) => void) | null,
   listen: boolean,
 ) => Promise<GoPeer>
-export type WorkerReply = {
-  id: number
-  value?: unknown
-  error?: string
-  auth?: DeviceChallenge
+type Operations = Omit<Peer, 'dial' | 'accept'> & {
+  join(config: EnrollmentConfig): Promise<void>
+  dial(...args: Parameters<Peer['dial']>): Promise<number>
+  accept(port: number): Promise<number>
+  read(id: number): Promise<Uint8Array | null>
+  write(id: number, bytes: Uint8Array): Promise<void>
+  end(id: number): Promise<void>
+  close(id: number): Promise<void>
 }
+export type Operation = keyof Operations
+export type Arguments = { [M in Operation]: Parameters<Operations[M]> }
+export type WorkerRequest = {
+  [M in Operation]: { id: number; method: M; args: Arguments[M] }
+}[Operation]
+export type Results = { [M in Operation]: Awaited<ReturnType<Operations[M]>> }

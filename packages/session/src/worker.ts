@@ -26,7 +26,7 @@ import type { KernelHandle } from 'unkernel/web'
 
 import type { Channel, Event } from './index.ts'
 
-import type { GuestConfig } from './types.ts'
+import type { GuestConfig, GuestRequest } from './types.ts'
 
 import type { EngineInstance } from '../../sidecar/src/engine-types.ts'
 
@@ -218,15 +218,7 @@ function guest() {
   return provider
 }
 
-async function handle({
-  method,
-  key,
-  payload,
-}: {
-  method: string
-  key: number
-  payload: any
-}) {
+async function handle({ method, key, payload }: GuestRequest) {
   if (method === 'boot') {
     provider = await boot(payload)
     return
@@ -236,9 +228,14 @@ async function handle({
     await Promise.allSettled([provider?.dispose(), vpn?.backend.close()])
     return
   }
-  if (method === 'selectNetbirdExit' && vpn) return vpn.peer.selectExit(payload)
-  if (method === 'netbirdStatus' && vpn) return vpn.peer.status()
-  if (method === 'observeNetbird' && vpn) {
+  if (
+    method === 'selectNetbirdExit' ||
+    method === 'netbirdStatus' ||
+    method === 'observeNetbird'
+  ) {
+    if (!vpn) throw Error('Guest network unavailable')
+    if (method === 'selectNetbirdExit') return vpn.peer.selectExit(payload)
+    if (method === 'netbirdStatus') return vpn.peer.status()
     unsubscribe?.()
     unsubscribe = payload
       ? vpn.peer.onStatus((networkStatus) => postMessage({ networkStatus }))
@@ -248,10 +245,11 @@ async function handle({
   if (method === 'setSessionLimit') return guest().setSessionLimit(payload)
   if (method === 'list') return guest().list()
   if (method === 'open') {
+    const viewerKey = key
     const peer: Viewer = { busy: false, latest: null, deliver }
 
     function deliver(event: Event) {
-      if (!peers.has(key)) return
+      if (!peers.has(viewerKey)) return
       if (event.type === 'snapshot') {
         if (peer.busy) {
           peer.latest = event
@@ -260,10 +258,10 @@ async function handle({
         peer.busy = true
       }
       if (event.type === 'exit' || event.type === 'error') {
-        if (peer.latest) postMessage({ key, event: peer.latest })
-        peers.delete(key)
+        if (peer.latest) postMessage({ key: viewerKey, event: peer.latest })
+        peers.delete(viewerKey)
       }
-      postMessage({ key, event })
+      postMessage({ key: viewerKey, event })
     }
     peers.set(key, peer)
     try {
@@ -291,7 +289,7 @@ async function handle({
   if (method === 'send' && peer?.channel?.send(payload)) return
   throw Error('Session no longer writable')
 }
-self.onmessage = async ({ data }) => {
+self.onmessage = async ({ data }: MessageEvent<GuestRequest>) => {
   try {
     const value = await handle(data)
     if (data.request) postMessage({ request: data.request, value })

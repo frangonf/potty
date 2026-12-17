@@ -1,8 +1,9 @@
 import { NetbirdError } from './errors.ts'
 import type { Socket } from './index.ts'
 
-import type { EnrollmentConfig, Peer, WorkerReply } from './peer.ts'
+import type { EnrollmentConfig, Peer, Operation, Arguments } from './peer.ts'
 
+import { record, isChallenge, replies } from './replies.ts'
 import type { DeviceChallenge } from '../types.mjs'
 
 // A Go runtime and its exported callbacks live for exactly one worker.
@@ -18,7 +19,7 @@ export function driver(
 } {
   const worker = new Worker(url, { type: 'module' })
 
-  const pending: Map<number, PromiseWithResolvers<any>> = new Map()
+  const pending: Map<number, PromiseWithResolvers<unknown>> = new Map()
 
   let failure: NetbirdError | undefined
   let next = 0
@@ -32,25 +33,29 @@ export function driver(
   }
   worker.onerror = worker.onmessageerror = () =>
     terminate(new NetbirdError('START'))
-  worker.onmessage = ({ data }) => {
-    const { id, value, error, auth } = data as WorkerReply
-    if (auth) {
+  worker.onmessage = ({ data }: MessageEvent<unknown>) => {
+    if (!record(data)) return terminate(new NetbirdError('IO'))
+    const { id, value, error, auth } = data
+    if (auth !== undefined) {
       try {
-        if (!onAuth) throw new NetbirdError('DEVICE')
+        if (!onAuth || !isChallenge(auth)) throw new NetbirdError('DEVICE')
         onAuth(auth)
       } catch {
         terminate(new NetbirdError('DEVICE'))
       }
       return
     }
+    if (typeof id !== 'number' || !Number.isSafeInteger(id))
+      return terminate(new NetbirdError('IO'))
     const job = pending.get(id)
     if (!job) return
     pending.delete(id)
-    if (error) job.reject(new NetbirdError(error))
+    if (error !== undefined)
+      job.reject(new NetbirdError(typeof error === 'string' ? error : 'IO'))
     else job.resolve(value)
   }
 
-  async function rpc(method: string, ...args: unknown[]): Promise<any> {
+  async function rpc<M extends Operation>(method: M, ...args: Arguments[M]) {
     if (failure) throw failure
     if (pending.size >= 512 && !['stop', 'close'].includes(method))
       throw new NetbirdError('BUSY')
@@ -63,7 +68,7 @@ export function driver(
       pending.delete(id)
       throw new NetbirdError('IO')
     }
-    return job.promise
+    return replies[method](await job.promise)
   }
 
   function socket(id: number): Socket {

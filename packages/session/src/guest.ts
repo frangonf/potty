@@ -1,3 +1,6 @@
+import { isChallenge, isStatus, record } from '../../netbird/src/replies.ts'
+import { isEvent, replies } from './replies.ts'
+import type { GuestCalls, GuestResults } from './types.ts'
 import { forgetIdentity as forget } from '../../netbird/src/identity.ts'
 import { sessions, type Listener, type Workspace } from './index.ts'
 import { guestOptions } from './options.ts'
@@ -64,7 +67,7 @@ export async function createGuest(
 
   const pending: Map<
     number,
-    { resolve(value: any): void; reject(error: Error): void }
+    { resolve(value: unknown): void; reject(error: Error): void }
   > = new Map()
 
   const listeners: Map<number, Listener> = new Map()
@@ -84,19 +87,22 @@ export async function createGuest(
   }
   worker.onerror = (e) =>
     stop(Error(e.message || 'Could not load Potty worker'))
-  worker.onmessageerror = () => stop(Error('Invalid worker message'))
-  worker.onmessage = ({
-    data: { request, value, error, key, event, networkStatus, auth },
-  }) => {
-    if (auth) {
+  const invalid = () => stop(Error('Invalid worker message'))
+  worker.onmessageerror = invalid
+  worker.onmessage = ({ data }: MessageEvent<unknown>) => {
+    if (!record(data)) return invalid()
+    const { request, value, error, key, event, networkStatus, auth } = data
+    if (auth !== undefined) {
+      if (!onAuth || !isChallenge(auth)) return invalid()
       try {
-        ;(onAuth as (request: DeviceChallenge) => void)(auth)
+        onAuth(auth)
       } catch {
         stop(Error('Device login cancelled'))
       }
       return
     }
     if (networkStatus !== undefined) {
+      if (networkStatus !== null && !isStatus(networkStatus)) return invalid()
       for (const listener of subscriptions) {
         try {
           listener(networkStatus)
@@ -104,7 +110,13 @@ export async function createGuest(
       }
       return
     }
-    if (event) {
+    if (event !== undefined) {
+      if (
+        typeof key !== 'number' ||
+        !Number.isSafeInteger(key) ||
+        !isEvent(event)
+      )
+        return invalid()
       const receive = listeners.get(key)
       if (event.type === 'error' || event.type === 'exit') listeners.delete(key)
       try {
@@ -115,18 +127,27 @@ export async function createGuest(
       }
       return
     }
+    if (
+      typeof request !== 'number' ||
+      !Number.isSafeInteger(request) ||
+      (error !== undefined && typeof error !== 'string')
+    )
+      return invalid()
     const job = pending.get(request)
     if (!job) return
     pending.delete(request)
-    if (error) job.reject(Error(error))
+    if (error !== undefined) job.reject(Error(error))
     else job.resolve(value)
   }
 
-  function rpc(method: string, key?: number, payload?: unknown): Promise<any> {
-    if (failure) return Promise.reject(failure)
-    if (pending.size >= 256) return Promise.reject(Error('Worker queue full'))
+  async function rpc<M extends keyof GuestCalls>(
+    method: M,
+    ...[key, payload]: GuestCalls[M]
+  ): Promise<GuestResults[M]> {
+    if (failure) throw failure
+    if (pending.size >= 256) throw Error('Worker queue full')
     const request = ++next
-    return new Promise((resolve, reject) => {
+    const value = await new Promise<unknown>((resolve, reject) => {
       pending.set(request, { resolve, reject })
       try {
         worker.postMessage({ method, key, payload, request })
@@ -135,6 +156,7 @@ export async function createGuest(
         reject(error)
       }
     })
+    return replies[method](value)
   }
   const cancel = () => stop(Error('Guest startup cancelled'))
   signal?.addEventListener('abort', cancel, { once: true })
