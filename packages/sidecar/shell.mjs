@@ -1,8 +1,14 @@
 import os from 'node:os'
 import { accessSync, constants, statSync } from 'node:fs'
 import { isAbsolute, basename, join } from 'node:path'
+/** @import { ShellProfile } from '@potty/protocol' */
+/** @import { Environment, Shell } from './src/types.ts' */
 
 // Selection does not execute a shell or read its startup files.
+/**
+ * @param {any} [options] An untrusted shell profile.
+ * @returns {Shell}
+ */
 export function resolveShell(options = {}) {
   if (!options || typeof options !== 'object' || Array.isArray(options))
     throw new Error('Invalid shell configuration')
@@ -10,8 +16,8 @@ export function resolveShell(options = {}) {
     throw new Error('Unknown shell option')
   const { mode = 'user' } = options
   if (!['user', 'clean'].includes(mode)) throw new Error('Invalid shell mode')
-  let executable = options.executable,
-    source
+  let executable = options.executable
+  let source
   if (mode === 'clean') {
     if (executable !== undefined)
       throw new Error('Executable override is not allowed in clean mode')
@@ -67,7 +73,12 @@ const DROPPED = new Set([
 ])
 const LOCALE_KEYS = ['LC_ALL', 'LC_CTYPE', 'LANG']
 
+/**
+ * @param {Environment} environment
+ * @param {NodeJS.Platform} [platform]
+ */
 export function userEnvironment(environment, platform = process.platform) {
+  /** @type {Environment} */
   const env = {}
   for (const [key, value] of Object.entries(environment))
     if (!DROPPED.has(key) && !DROPPED_PREFIXES.some((p) => key.startsWith(p)))
@@ -78,6 +89,10 @@ export function userEnvironment(environment, platform = process.platform) {
   return env
 }
 
+/**
+ * @param {ShellProfile} profile
+ * @param {{ directory: string, environment?: Environment, platform?: NodeJS.Platform }} options
+ */
 export function createShellLaunch(
   profile,
   { directory, environment, platform },
@@ -106,7 +121,7 @@ export function createShellLaunch(
             PS1: 'potty$ ',
             HISTFILE: '/dev/null',
           }
-        : userEnvironment(environment, platform)),
+        : userEnvironment(/** @type {Environment} */ (environment), platform)),
       SHELL: shell.executable,
       // A baseline every system has, with no padding in drawing capabilities.
       // Capabilities are advertised through the environment, not a custom terminfo entry.

@@ -10,9 +10,12 @@ const {
   dirname,
   basename,
 } = require('node:path')
+/** @import { Request, ShellProfile } from '@potty/protocol' */
+/** @import { Binding, Command, Connection, ConnectOptions, Listener, Manager, OpenOptions } from './src/types.ts' */
 
 // Per-user state, following XDG on every platform. Never inside the vault, where sync services would see it.
 // A relative XDG_STATE_HOME is invalid per the spec and is ignored.
+/** @param {{ home?: string, env?: NodeJS.ProcessEnv }} [options] */
 function defaultStateRoot({
   home = require('node:os').userInfo().homedir,
   env = process.env,
@@ -29,6 +32,7 @@ function defaultStateRoot({
 // sun_path limits, excluding the terminating NUL. Clients connect by this path.
 const MAX_SOCKET_PATH = process.platform === 'darwin' ? 103 : 107
 
+/** @param {string} path */
 function ensurePrivateDirectory(path) {
   try {
     mkdirSync(path, { mode: 0o700 })
@@ -38,12 +42,16 @@ function ensurePrivateDirectory(path) {
   const stat = lstatSync(path)
   if (
     !stat.isDirectory() ||
-    stat.uid !== process.getuid() ||
+    stat.uid !== process.getuid?.() ||
     (stat.mode & 0o777) !== 0o700
   )
     throw new Error('Unsafe state directory: ' + path)
 }
 
+/**
+ * @param {string} path
+ * @param {{ stateRoot?: string, scope?: string }} [options]
+ */
 function projectBinding(path, { stateRoot = defaultStateRoot(), scope } = {}) {
   const project = realpathSync(path)
   if (!lstatSync(project).isDirectory())
@@ -53,6 +61,7 @@ function projectBinding(path, { stateRoot = defaultStateRoot(), scope } = {}) {
     throw new Error('Invalid state root')
   // Resolve the existing ancestor before recursive mkdir can write into a
   // synced vault through XDG_STATE_HOME or a symlinked parent.
+  /** @param {string} path */
   function checkLocation(path) {
     if (scope && (path === project || path.startsWith(project + sep)))
       throw new Error('State must be outside the vault')
@@ -86,17 +95,28 @@ function projectBinding(path, { stateRoot = defaultStateRoot(), scope } = {}) {
 }
 // Never remove, replace or signal a discovered endpoint. Only an authenticated
 // protocol command may stop a manager started by a different host.
+/**
+ * @param {string} directory
+ * @param {number} version
+ * @returns {{ version: number, runId: string, pid: number, persistent: boolean, cleanOnly?: boolean } | undefined}
+ */
 function discover(directory, version) {
   const ipc = join(directory, 'ipc')
   const socket = join(ipc, 'sidecar.sock')
   const path = join(ipc, 'manager.json')
+  /** @param {string} file */
   const stat = (file) => lstatSync(file, { throwIfNoEntry: false })
+  /**
+   * @param {string} file
+   * @param {'isDirectory' | 'isFile' | 'isSocket'} kind
+   * @param {number} mode
+   */
   function check(file, kind, mode) {
     const info = stat(file)
     if (!info) return false
     if (
       !info[kind]() ||
-      info.uid !== process.getuid() ||
+      info.uid !== process.getuid?.() ||
       (info.mode & 0o777) !== mode
     )
       throw new Error('Unsafe sidecar endpoint')
@@ -129,6 +149,23 @@ function discover(directory, version) {
     throw new Error('Invalid sidecar descriptor')
   return info
 }
+/**
+ * @overload
+ * @param {Binding} binding
+ * @param {ConnectOptions & { existingOnly?: false }} [options]
+ * @returns {Manager}
+ */
+/**
+ * @overload
+ * @param {Binding} binding
+ * @param {ConnectOptions} [options]
+ * @returns {Manager | null}
+ */
+/**
+ * @param {Binding} binding
+ * @param {ConnectOptions} [options]
+ * @returns {Manager | null}
+ */
 function connectProject(
   binding,
   {
@@ -146,11 +183,11 @@ function connectProject(
 ) {
   if (guarded && persistent)
     throw new Error('Persistence disabled for guarded sessions')
-  const { validateContext, validateEnvironment } = require('./context.cjs')
+  const context = require('./context.cjs')
   const project = binding.root
   const validate = () => {
     validateHost()
-    validateContext(project, binding.runId, {
+    context.validateContext(project, binding.runId, {
       guarded,
       directory: binding.directory,
     })
@@ -166,31 +203,28 @@ function connectProject(
   ]) {
     if (realpathSync(path) !== path) throw new Error('Unsafe terminal path')
   }
+  /** @type {typeof import('../protocol/wire.cjs')} */
+  const wire = require(protocol)
   const {
     VERSION,
     MAX_STARTUP_BYTES,
-    validateProfile,
-    validateSessionLimit,
     DEFAULT_SESSION_LIMIT,
     MAX_SESSION_LIMIT,
     MAX_FRAME_BYTES,
     MAX_REQUEST_BYTES,
     bytes,
-    validateRequest,
-    validateSnapshot,
-    validateTranscript,
     lineReader,
-  } = require(protocol)
+  } = wire
   if (!guarded) {
     if (cleanOnly) environment = { HOME: join(binding.directory, 'home') }
     environment ||= {
       ...process.env,
       HOME: require('node:os').userInfo().homedir,
     }
-    validateEnvironment(environment)
+    context.validateEnvironment(environment)
   }
   if (sessionLimit !== undefined) {
-    validateSessionLimit(sessionLimit)
+    wire.validateSessionLimit(sessionLimit)
     if (guarded || !binding.standalone) throw Error('Session limit unavailable')
   }
   const configuration =
@@ -237,11 +271,16 @@ function connectProject(
   child?.stdin.write(configuration)
   let stopping = false,
     ended = false,
-    stderr = '',
-    termTimer,
-    killTimer,
-    resolveReady,
-    rejectReady
+    stderr = ''
+  /** @type {NodeJS.Timeout | undefined} */
+  let termTimer
+  /** @type {NodeJS.Timeout | undefined} */
+  let killTimer
+  /** @type {() => void} */
+  let resolveReady = () => {}
+  /** @type {(error: Error) => void} */
+  let rejectReady = () => {}
+  /** @type {Promise<void>} */
   const ready = new Promise((resolve, reject) => {
     resolveReady = resolve
     rejectReady = reject
@@ -254,7 +293,8 @@ function connectProject(
         rejectReady(new Error('Sidecar startup timed out'))
         void close()
       }, 5000)
-  const closed = existing
+  /** @type {Promise<void>} */
+  const closed = !child
     ? Promise.resolve()
     : new Promise((resolve) =>
         child.once('close', () => {
@@ -266,7 +306,7 @@ function connectProject(
           resolve()
         }),
       )
-  if (existing) resolveReady()
+  if (!child) resolveReady()
   else {
     child.on('error', rejectReady)
     child.stdin.on('error', () => {
@@ -303,14 +343,23 @@ function connectProject(
     child.stdin.end()
     if (lifetime) {
       child.unref()
-      child.stdout.unref?.()
-      child.stderr.unref?.()
+      // Piped output is a socket, which can outlive the host without holding it.
+      for (const output of [child.stdout, child.stderr])
+        /** @type {import('node:net').Socket} */ (output).unref?.()
       return Promise.resolve()
     }
     termTimer = setTimeout(() => child.kill('SIGTERM'), 4500)
     killTimer = setTimeout(() => child.kill('SIGKILL'), 6500)
     return closed
   }
+  /**
+   * @param {Listener} onMessage
+   * @param {string} [sessionId]
+   * @param {ShellProfile} [profile]
+   * @param {OpenOptions & { overview?: boolean }} [options]
+   * @param {Command} [command]
+   * @returns {Promise<any>} A connection, or the reply to a command.
+   */
   async function open(
     onMessage,
     sessionId,
@@ -320,7 +369,7 @@ function connectProject(
   ) {
     validate()
     if (!sessionId && !command) {
-      validateProfile(profile)
+      wire.validateProfile(profile)
       if (cleanOnly && profile.mode !== 'clean')
         throw new Error('Only clean shells allowed')
       if (guarded && profile.mode !== 'clean')
@@ -328,14 +377,16 @@ function connectProject(
     }
     await ready
     if (stopping || ended) throw new Error('Sidecar stopped')
-    for (const [path, mode, kind] of [
+    /** @type {[string, number, 'isDirectory' | 'isSocket'][]} */
+    const endpoints = [
       [join(binding.directory, 'ipc'), 0o700, 'isDirectory'],
       [socketPath, 0o600, 'isSocket'],
-    ]) {
+    ]
+    for (const [path, mode, kind] of endpoints) {
       const stat = lstatSync(path)
       if (
         !stat[kind]() ||
-        stat.uid !== process.getuid() ||
+        stat.uid !== process.getuid?.() ||
         (stat.mode & 0o777) !== mode
       )
         throw new Error('Unsafe sidecar endpoint')
@@ -346,10 +397,13 @@ function connectProject(
     )
     let sequence = 0,
       attached = false,
-      id,
-      pid,
+      id = '',
+      pid = 0,
       finishing = false
-    let resolveOpen, rejectOpen
+    /** @type {(value?: unknown) => void} */
+    let resolveOpen = () => {}
+    /** @type {(error: Error) => void} */
+    let rejectOpen = () => {}
     const opened = new Promise((resolve, reject) => {
       resolveOpen = resolve
       rejectOpen = reject
@@ -358,6 +412,7 @@ function connectProject(
       () => fail(new Error('Session handshake timed out')),
       command?.type === 'shutdown' ? 10000 : 5000,
     )
+    /** @type {Promise<void>} */
     const connectionClosed = new Promise((resolve) =>
       socket.once('close', () => {
         clearTimeout(timeout)
@@ -366,6 +421,7 @@ function connectProject(
         resolve()
       }),
     )
+    /** @param {NodeJS.ErrnoException} error */
     function fail(error) {
       if (finishing) return
       finishing = true
@@ -373,10 +429,11 @@ function connectProject(
       onMessage({ type: 'error', message: error.message, code: error.code })
       socket.destroy()
     }
+    /** @param {Request} message */
     function send(message) {
       if (finishing || socket.destroyed) return false
       try {
-        validateRequest(message)
+        wire.validateRequest(message)
         const frame = JSON.stringify(message) + '\n'
         if (socket.writableLength + bytes(frame) > MAX_REQUEST_BYTES)
           throw new Error('Input queue limit exceeded')
@@ -386,6 +443,7 @@ function connectProject(
         return false
       }
     }
+    /** @type {Connection} */
     const connection = {
       get id() {
         return id
@@ -407,6 +465,7 @@ function connectProject(
     }
     const messages = lineReader(MAX_FRAME_BYTES, (m) => {
       if (m?.type === 'error') {
+        /** @type {NodeJS.ErrnoException} */
         const error = new Error(m.message)
         error.code = m.code
         fail(error)
@@ -436,7 +495,7 @@ function connectProject(
       } else if (command?.type === 'transcript' && m?.type === 'transcript') {
         if (m.sessionId !== command.sessionId)
           throw Error('Unexpected transcript')
-        validateTranscript(m.transcript)
+        wire.validateTranscript(m.transcript)
         resolveOpen(m.transcript)
         socket.destroy()
         return false
@@ -450,13 +509,13 @@ function connectProject(
         return false
       } else if (command?.type === 'list' && m?.type === 'sessions') {
         const { sessionLimit = DEFAULT_SESSION_LIMIT } = m
-        validateSessionLimit(sessionLimit)
+        wire.validateSessionLimit(sessionLimit)
         // A live reduction can leave more sessions than the new launch limit.
         if (!Array.isArray(m.sessions) || m.sessions.length > MAX_SESSION_LIMIT)
           throw new Error('Invalid session list')
         for (const s of m.sessions) {
-          validateRequest({ type: 'attach', sessionId: s.id })
-          validateRequest({ type: 'rename', name: s.name })
+          wire.validateRequest({ type: 'attach', sessionId: s.id })
+          wire.validateRequest({ type: 'rename', name: s.name })
           if (
             typeof s.attached !== 'boolean' ||
             (s.pid !== null && !Number.isInteger(s.pid))
@@ -467,8 +526,8 @@ function connectProject(
         if (!Array.isArray(m.history) || m.history.length > 32)
           throw new Error('Invalid job history')
         for (const job of m.history) {
-          validateRequest({ type: 'attach', sessionId: job.id })
-          validateRequest({ type: 'rename', name: job.name })
+          wire.validateRequest({ type: 'attach', sessionId: job.id })
+          wire.validateRequest({ type: 'rename', name: job.name })
           if (
             !Number.isInteger(job.exitCode) ||
             !Number.isSafeInteger(job.ended)
@@ -511,7 +570,7 @@ function connectProject(
           if (!Number.isSafeInteger(m.sequence) || m.sequence <= sequence)
             throw new Error('Invalid snapshot sequence')
           sequence = m.sequence
-          validateSnapshot(m.snapshot)
+          wire.validateSnapshot(m.snapshot)
         }
         onMessage(m)
         if (m.type === 'exit') {
@@ -528,7 +587,7 @@ function connectProject(
         runId: identity,
       }),
     )
-    socket.on('data', (chunk) => {
+    socket.on('data', (/** @type {Buffer} */ chunk) => {
       try {
         messages.write(chunk)
       } catch (e) {
@@ -583,7 +642,7 @@ function connectProject(
     owned: !existing,
     cleanOnly: existing?.cleanOnly ?? cleanOnly,
     persistent: lifetime,
-    pid: child?.pid ?? existing.pid,
+    pid: child?.pid ?? existing?.pid,
     closed,
     get ended() {
       return (

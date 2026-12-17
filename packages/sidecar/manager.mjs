@@ -9,36 +9,77 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
-  realpathSync,
 } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import wire from '../protocol/wire.cjs'
 import { createJournal } from './journal.mjs'
 import { createOutput } from './output.mjs'
 import context from './context.cjs'
-const { validateContext, validateEnvironment } = context
 const {
   VERSION,
   MAX_STARTUP_BYTES,
   MAX_REQUEST_BYTES,
   MAX_WORKER_FRAME_BYTES,
   bytes,
-  validateRequest,
-  validateSnapshot,
   lineReader,
 } = wire
+/** @import { ChildProcessWithoutNullStreams } from 'node:child_process' */
+/** @import { Socket } from 'node:net' */
+/** @import { Grid, Snapshot, Transcript } from '@potty/protocol' */
+/** @import { Configuration, Job, JournalEntry, Shell } from './src/types.ts' */
+/** @typedef {Extract<import('@potty/protocol').Request, { type: 'spawn' }>} Spawn */
+/**
+ * @typedef {object} Peer One connected client.
+ * @property {Socket} socket
+ * @property {ReturnType<typeof createOutput>} output
+ * @property {Session | null} session
+ * @property {boolean} ready
+ * @property {boolean} [failed]
+ */
+/**
+ * @typedef {object} SessionState
+ * @property {string} id
+ * @property {number} started
+ * @property {boolean} task
+ * @property {string} name
+ * @property {ChildProcessWithoutNullStreams} child
+ * @property {number} sequence
+ * @property {Snapshot | null} latest
+ * @property {Peer | null} peer The controller. Observers are read-only.
+ * @property {Set<Peer>} observers
+ * @property {number | null} pid Null until the worker reports a running shell.
+ * @property {string} stderr
+ * @property {Shell} [shell]
+ * @property {boolean} [stopping]
+ * @property {{ exitCode: number, signal?: number }} [result]
+ * @property {Transcript | null} [transcript]
+ * @property {NodeJS.Timeout} [termTimer]
+ * @property {NodeJS.Timeout} [killTimer]
+ * @property {Promise<void>} [closed]
+ */
+/** @typedef {SessionState & Grid} Session */
 
 // The in-process test harness can supply its worker entry. The CLI and
 // private launch configuration always start the packaged native worker.
+/**
+ * @param {string} vault
+ * @param {string} runId
+ * @param {Configuration} [configuration]
+ * @param {string[]} [workerArgs]
+ */
 export async function startManager(
   vault,
   runId,
   configuration = {},
   workerArgs = [fileURLToPath(new URL('./session.mjs', import.meta.url))],
 ) {
-  const { guarded, directory } = validateContext(vault, runId, configuration)
-  if (!guarded) validateEnvironment(configuration.environment)
+  const { guarded, directory } = context.validateContext(
+    vault,
+    runId,
+    configuration,
+  )
+  if (!guarded) context.validateEnvironment(configuration.environment)
   if (guarded && configuration.journal)
     throw new Error('Journal disabled for guarded sessions')
   let { sessionLimit = wire.DEFAULT_SESSION_LIMIT } = configuration
@@ -47,6 +88,10 @@ export async function startManager(
   if (!configurable && sessionLimit !== wire.DEFAULT_SESSION_LIMIT)
     throw Error('Session limit unavailable')
   const journal = configuration.journal ? createJournal(directory) : null
+  /**
+   * @param {Session} session
+   * @param {Partial<JournalEntry>} [result]
+   */
   function commit(session, result) {
     if (journal && !journal(session, result))
       for (const peer of viewers(session))
@@ -60,7 +105,7 @@ export async function startManager(
   if (guarded && persistent)
     throw new Error('Persistence disabled for guarded sessions')
   const validateFixture = () =>
-    validateContext(vault, runId, { guarded, directory })
+    context.validateContext(vault, runId, { guarded, directory })
   const ipc = join(directory, 'ipc')
   try {
     mkdirSync(ipc, { mode: 0o700 })
@@ -70,7 +115,7 @@ export async function startManager(
   const stat = lstatSync(ipc)
   if (
     !stat.isDirectory() ||
-    stat.uid !== process.getuid() ||
+    stat.uid !== process.getuid?.() ||
     (stat.mode & 0o777) !== 0o700
   )
     throw new Error('Unsafe socket directory')
@@ -79,20 +124,28 @@ export async function startManager(
   if (lstatSync(socketPath, { throwIfNoEntry: false }))
     throw new Error('Sidecar endpoint already exists; refusing to remove it')
   const descriptor = join(ipc, 'manager.json')
-  let orphaned = false,
-    idleTimer
+  let orphaned = false
+  /** @type {NodeJS.Timeout | undefined} */
+  let idleTimer
   function checkIdle() {
     if (orphaned && !sessions.size && !peers.size && !stopping && !idleTimer)
       idleTimer = setTimeout(() => void manager.close(), 30000)
   }
+  /** @type {Job[]} */
   const history = []
+  /** @type {Map<string, Transcript>} */
   const transcripts = new Map()
-  const sessions = new Map(),
-    peers = new Set()
-  let stopping = false,
-    closing
+  /** @type {Map<string, Session>} */
+  const sessions = new Map()
+  /** @type {Set<Peer>} */
+  const peers = new Set()
+  let stopping = false
+  /** @type {Promise<void> | undefined} */
+  let closing
 
+  /** @type {(peer: Peer, message: object) => boolean} */
   const send = (peer, message) => peer.output.send(message)
+  /** @param {Peer} peer */
   function snapshot(peer) {
     const s = peer.session
     if (s?.latest)
@@ -103,15 +156,22 @@ export async function startManager(
         snapshot: s.latest,
       })
   }
+  /** @param {Peer} peer */
   function detach(peer) {
     if (peer.session?.peer === peer) peer.session.peer = null
     peer.session?.observers.delete(peer)
     peer.session = null
     peer.output.clear()
   }
+  /** @param {Session} s */
   function viewers(s) {
     return s.peer ? [s.peer, ...s.observers] : [...s.observers]
   }
+  /**
+   * @param {Peer} peer
+   * @param {Session} s
+   * @param {boolean} [readOnly]
+   */
   function attach(peer, s, readOnly = false) {
     peer.session = s
     if (readOnly) s.observers.add(peer)
@@ -126,6 +186,7 @@ export async function startManager(
     })
     snapshot(peer)
   }
+  /** @param {Session} s */
   function stopSession(s) {
     if (!s.stopping) {
       s.stopping = true
@@ -135,6 +196,10 @@ export async function startManager(
     }
     return s.closed
   }
+  /**
+   * @param {Peer} peer
+   * @param {Spawn} m
+   */
   function spawnSession(peer, m) {
     validateFixture()
     const profile = m.profile || { mode: guarded ? 'clean' : 'user' }
@@ -155,6 +220,7 @@ export async function startManager(
       },
       stdio: ['pipe', 'pipe', 'pipe'],
     })
+    /** @type {Session} */
     const s = {
       id,
       started: Date.now(),
@@ -213,23 +279,23 @@ export async function startManager(
             exitCode: result ? result.exitCode : code || 1,
             signal: result ? result.signal : undefined,
           })
-          if (history.length > 32) transcripts.delete(history.pop().id)
+          if (history.length > 32)
+            transcripts.delete(/** @type {Job} */ (history.pop()).id)
         }
         checkIdle()
         await Promise.all(
           viewers(s).map(async (peer) => {
             s.stopping = true
-            const shellExited = code === 0 && s.result
+            const exit = code === 0 ? s.result : undefined
             await peer.output.finish(
               s.pid
                 ? {
                     type: 'exit',
                     sessionId: id,
-                    exitCode: shellExited ? s.result.exitCode : code || 1,
-                    signal: shellExited ? s.result.signal : undefined,
+                    exitCode: exit ? exit.exitCode : code || 1,
+                    signal: exit?.signal,
                     message:
-                      s.stderr.trim() ||
-                      (shellExited ? '' : 'Session worker failed'),
+                      s.stderr.trim() || (exit ? '' : 'Session worker failed'),
                   }
                 : {
                     type: 'error',
@@ -267,7 +333,7 @@ export async function startManager(
             message: message.message,
           })
       } else if (message.type === 'snapshot' && s.pid) {
-        validateSnapshot(message.snapshot)
+        wire.validateSnapshot(message.snapshot)
         s.latest = message.snapshot
         s.sequence++
         for (const peer of viewers(s)) snapshot(peer)
@@ -319,6 +385,7 @@ export async function startManager(
   }
   const server = createServer((socket) => {
     if (stopping || peers.size >= 8) return socket.destroy()
+    /** @type {Peer} */
     const peer = {
       socket,
       output: createOutput(socket),
@@ -326,7 +393,7 @@ export async function startManager(
       ready: false,
     }
     clearTimeout(idleTimer)
-    idleTimer = null
+    idleTimer = undefined
     peers.add(peer)
     const timeout = setTimeout(() => socket.destroy(), 5000)
     socket.on('error', () => {})
@@ -336,6 +403,10 @@ export async function startManager(
       peers.delete(peer)
       checkIdle()
     })
+    /**
+     * @param {string} message
+     * @param {string} [code]
+     */
     function fail(message, code = 'INVALID_REQUEST') {
       if (peer.failed) return false
       peer.failed = true
@@ -347,7 +418,7 @@ export async function startManager(
     }
     const reader = lineReader(MAX_REQUEST_BYTES, (m) => {
       if (stopping || peer.failed || socket.destroyed) return false
-      validateRequest(m)
+      wire.validateRequest(m)
       if (!peer.ready) {
         if (m.type !== 'hello' || m.version !== VERSION)
           return fail('Incompatible protocol', 'INCOMPATIBLE')
@@ -396,7 +467,11 @@ export async function startManager(
         const sessionId = peer.session.id
         detach(peer)
         send(peer, { type: 'detached', sessionId })
-      } else if (['spawn', 'attach', 'observe'].includes(m.type)) {
+      } else if (
+        m.type === 'spawn' ||
+        m.type === 'attach' ||
+        m.type === 'observe'
+      ) {
         if (peer.session) return fail('Already attached', 'BUSY')
         if (m.type === 'spawn') {
           if (sessions.size >= sessionLimit)
@@ -444,7 +519,7 @@ export async function startManager(
         else return fail('Unexpected request')
       }
     })
-    socket.on('data', (chunk) => {
+    socket.on('data', (/** @type {Buffer} */ chunk) => {
       if (peer.failed) return
       try {
         reader.write(chunk)
@@ -453,14 +528,16 @@ export async function startManager(
       }
     })
   })
-  await new Promise((resolve, reject) => {
-    server.once('error', reject)
-    const shorter = relative(process.cwd(), socketPath)
-    server.listen(
-      shorter.length < socketPath.length ? shorter : socketPath,
-      resolve,
-    )
-  })
+  await /** @type {Promise<void>} */ (
+    new Promise((resolve, reject) => {
+      server.once('error', reject)
+      const shorter = relative(process.cwd(), socketPath)
+      server.listen(
+        shorter.length < socketPath.length ? shorter : socketPath,
+        resolve,
+      )
+    })
+  )
   try {
     chmodSync(socketPath, 0o600)
     if (!guarded)
@@ -486,6 +563,10 @@ export async function startManager(
       orphaned = true
       checkIdle()
     },
+    /**
+     * @param {Peer} [requester]
+     * @returns {Promise<void>}
+     */
     close(requester) {
       if (closing) return closing
       stopping = true
@@ -522,10 +603,12 @@ if (
       (process.argv.length === 5 && process.argv[4] !== '--configured')
     )
       throw new Error('Usage: manager.mjs <vault> <run-id> [--configured]')
+    /** @type {Configuration} */
     let configuration = {}
     if (process.argv[4] === '--configured') {
       configuration = await new Promise((resolve, reject) => {
         // Every outcome detaches the reader so a failed launch cannot keep the process alive.
+        /** @type {(error: Error | null, message?: Configuration) => void} */
         const settle = (error, message) => {
           clearTimeout(timer)
           process.stdin.off('data', onData)
@@ -549,6 +632,7 @@ if (
           settle(null, message)
           return false
         })
+        /** @param {Buffer} chunk */
         function onData(chunk) {
           try {
             reader.write(chunk)
@@ -561,8 +645,8 @@ if (
       })
     }
     const manager = await startManager(
-      process.argv[2],
-      process.argv[3],
+      /** @type {string} */ (process.argv[2]),
+      /** @type {string} */ (process.argv[3]),
       configuration,
     )
     const stop = () => {

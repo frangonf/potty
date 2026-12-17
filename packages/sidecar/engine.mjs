@@ -1,4 +1,14 @@
 // Shared between the Node PTY worker and a browser Worker.
+/** @import { Ghostty, RenderCell, RGB, VtTerminal } from '@gkoreli/ghostty-vt-js/browser-terminal' */
+/** @import { Cell, Snapshot } from '@potty/protocol' */
+/** @import { Engine } from './src/engine.ts' */
+/** @import { Terminal, TerminalOptions } from './src/types.ts' */
+/** @typedef {'bold' | 'italic' | 'underline' | 'strikethrough' | 'faint' | 'inverse' | 'invisible'} Style */
+
+/**
+ * @param {Engine} engine
+ * @returns {(engine: Ghostty, options: TerminalOptions) => Terminal}
+ */
 export function makeAdapter({
   CellFlags,
   Key,
@@ -7,7 +17,8 @@ export function makeAdapter({
   pasteText,
   Bytes = Uint8Array,
 }) {
-  const flags = [
+  /** @type {Style[]} */
+  const styles = [
     'bold',
     'italic',
     'underline',
@@ -15,31 +26,48 @@ export function makeAdapter({
     'faint',
     'inverse',
     'invisible',
-  ].map((name) => [name, CellFlags[name.toUpperCase()]])
+  ]
+  const flags = styles.map((name) => ({
+    name,
+    mask: CellFlags[/** @type {Uppercase<Style>} */ (name.toUpperCase())],
+  }))
+  /** @param {RGB} color */
   const hex = ({ r, g, b }) =>
     '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')
+  /**
+   * @param {VtTerminal} term
+   * @returns {Snapshot}
+   */
   function snapshot(term) {
     term.update()
     const { cols, rows, renderState } = term
     const cursor = renderState.cursor
-    const cells = [],
-      visibleLines = []
+    /** @type {Cell[]} */
+    const cells = []
+    /** @type {Snapshot['visibleLines']} */
+    const visibleLines = []
     for (let row = 0; row < rows; row++) {
       let text = ''
-      const line = renderState.getRow(row)
+      const line = /** @type {RenderCell[]} */ (renderState.getRow(row))
       for (let col = 0; col < cols; col++) {
         const c = line[col]
-        if (!c.width) continue
+        if (!c?.width) continue
         const value = c.graphemeLen
           ? term.getGraphemeString(row, col)
           : String.fromCodePoint(c.codepoint || 32)
         text += value
         if (!c.codepoint && !c.flags && !c.fg && !c.bg) continue
-        const cell = { row, col, width: c.width, text: value }
+        /** @type {Cell} */
+        const cell = {
+          row,
+          col,
+          width: /** @type {Cell['width']} */ (c.width),
+          text: value,
+        }
         if (c.fg) cell.foreground = hex(c.fg)
         if (c.bg) cell.background = hex(c.bg)
         if (c.flags)
-          for (const [name, mask] of flags)
+          for (const { name, mask } of flags)
             if (c.flags & mask) cell[name] = true
         cells.push(cell)
       }
@@ -58,6 +86,11 @@ export function makeAdapter({
     }
   }
 
+  /**
+   * @param {Ghostty} engine
+   * @param {TerminalOptions} options
+   * @returns {Terminal}
+   */
   function adapter(engine, { cols, rows, scrollbackLimit }) {
     const term = engine.createTerminal({
       cols,
@@ -110,15 +143,20 @@ export function makeAdapter({
         return term.focusReport(focused)
       },
       encodeKey(code, mods = 0, text = '', action = 'press') {
-        const name = code
-          .replace(/^Key([A-Z])$/, '$1')
-          .replace(/([a-z])([A-Z]|[0-9])/g, '$1_$2')
-          .toUpperCase()
+        const name = /** @type {keyof typeof Key} */ (
+          code
+            .replace(/^Key([A-Z])$/, '$1')
+            .replace(/([a-z])([A-Z]|[0-9])/g, '$1_$2')
+            .toUpperCase()
+        )
         if (!Object.hasOwn(Key, name)) throw new Error('Unsupported key')
         return Bytes.from(
           key.encodeFor(term, {
             key: Key[name],
-            action: KeyAction[action.toUpperCase()],
+            action:
+              KeyAction[
+                /** @type {Uppercase<typeof action>} */ (action.toUpperCase())
+              ],
             mods,
             utf8: text,
             unshiftedCodepoint: code.startsWith('Key')
@@ -135,15 +173,8 @@ export function makeAdapter({
         )
         return Bytes.from(
           mouse.encode({
-            action: { press: 0, release: 1, motion: 2 }[action],
-            button: {
-              none: null,
-              left: 1,
-              right: 2,
-              middle: 3,
-              up: 4,
-              down: 5,
-            }[button],
+            action: mouseActions[action],
+            button: mouseButtons[button],
             mods,
             x,
             y,
@@ -170,3 +201,13 @@ export function makeAdapter({
 
   return adapter
 }
+
+const mouseActions = /** @type {const} */ ({ press: 0, release: 1, motion: 2 })
+const mouseButtons = /** @type {const} */ ({
+  none: null,
+  left: 1,
+  right: 2,
+  middle: 3,
+  up: 4,
+  down: 5,
+})

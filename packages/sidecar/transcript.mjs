@@ -3,11 +3,13 @@ import wire from '../protocol/wire.cjs'
 // One opt-in task per worker. Observe the PTY without changing what Ghostty
 // receives. Any non-linear or malformed output invalidates the entire copy.
 export class TaskTranscript {
+  /** @type {TextDecoder | null} */
   #decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
   #cr = false
   #text = ''
   #truncated = false
 
+  /** @param {Uint8Array} chunk */
   push(chunk) {
     if (!this.#decoder) return
     try {
