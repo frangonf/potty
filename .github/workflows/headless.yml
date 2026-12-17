@@ -77,3 +77,19 @@ jobs:
         run: pnpm exec playwright-core install --only-shell chromium
       - name: Exercise packaged Obsidian plugin and browser clients
         run: pnpm bench:clients
+
+  dependencies:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # compare dependency graphs for the PR head and base
+    steps:
+      - name: Reject new high and critical vulnerabilities
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown
+          # pnpm check:licenses reviews the installed dependency tree.
+          license-check: false
