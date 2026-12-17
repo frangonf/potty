@@ -1,5 +1,12 @@
+/** @import { Action, Event, Listener, OpenOptions } from '../../packages/session/index.mjs' */
+
 // Browser transport. The launch capability lives only in this page's memory.
+/** @type {typeof import('../../packages/session/index.mjs').projectClient} */
 export function projectClient(token, request = fetch) {
+  /**
+   * @param {string} url
+   * @param {object} data
+   */
   async function post(url, data) {
     const response = await request(url, {
       method: 'POST',
@@ -13,27 +20,34 @@ export function projectClient(token, request = fetch) {
     })
     if (!response.ok) {
       const detail = await response.json().catch(() => ({}))
-      const error = new Error(
-        detail.message || 'Connection refused (' + response.status + ')',
+      throw Object.assign(
+        new Error(
+          detail.message || 'Connection refused (' + response.status + ')',
+        ),
+        { status: response.status },
       )
-      error.status = response.status
-      throw error
     }
     return response
   }
+  /**
+   * @param {OpenOptions} options
+   * @param {Listener} receive
+   */
   async function open(options, receive) {
     const response = await post('/open', options)
     const { id, ready } = await response.json()
     let closed = false,
       inputClosed = false,
-      queue = [],
       bytes = 0,
       sending = false
+    /** @type {Action[]} */
+    let queue = []
     async function detach() {
       if (closed) return
       closed = true
       await post('/detach', { id })
     }
+    /** @param {Error} error */
     function fail(error) {
       if (closed) return
       receive({ type: 'error', message: error.message })
@@ -60,6 +74,7 @@ export function projectClient(token, request = fetch) {
         sending = false
       }
     }
+    /** @param {Action} m */
     function send(m) {
       if (closed || inputClosed || options.observe) return false
       const size = new TextEncoder().encode(JSON.stringify(m)).length + 1
@@ -75,6 +90,7 @@ export function projectClient(token, request = fetch) {
     async function pump() {
       receive(ready)
       while (!closed) {
+        /** @type {Event[]} */
         const events = await (await post('/next', { id })).json()
         if (closed) return
         for (const event of events) {
@@ -89,6 +105,7 @@ export function projectClient(token, request = fetch) {
     void pump().catch(fail)
     return { id, send, detach }
   }
+  /** @param {string} sessionId */
   async function transcript(sessionId) {
     const value = await (await post('/transcript', { sessionId })).json()
     if (value.sessionId !== sessionId) throw Error('Unexpected transcript')

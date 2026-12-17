@@ -1,8 +1,11 @@
 export { forgetIdentity } from '../netbird/identity.mjs'
 import { sessions } from './index.mjs'
 import { guestOptions } from './options.mjs'
+/** @import { DeviceChallenge, GuestWorkspace, NetbirdStatus } from './guest.mjs' */
+/** @import { Listener } from './index.mjs' */
 
 // A dedicated module worker owns the guest, PTYs, VT parsing and all screen state.
+/** @type {typeof import('./guest.mjs').createGuest} */
 export async function createGuest(options) {
   const config = guestOptions(options, location.origin)
   const hasNetbird = !!config.netbird
@@ -14,11 +17,16 @@ export async function createGuest(options) {
   const worker = new Worker(new URL('worker.mjs', config.assets), {
     type: 'module',
   })
-  let next = 0,
-    failure
-  const pending = new Map(),
-    listeners = new Map()
+  let next = 0
+  /** @type {Error | undefined} */
+  let failure
+  /** @type {Map<number, { resolve(value: any): void, reject(error: Error): void }>} */
+  const pending = new Map()
+  /** @type {Map<number, Listener>} */
+  const listeners = new Map()
+  /** @type {Set<(status: NetbirdStatus | null) => void>} */
   const subscriptions = new Set()
+  /** @param {Error} error */
   function stop(error) {
     if (failure) return
     failure = error
@@ -38,7 +46,7 @@ export async function createGuest(options) {
   }) => {
     if (auth) {
       try {
-        onAuth(auth)
+        ;/** @type {(request: DeviceChallenge) => void} */ (onAuth)(auth)
       } catch {
         stop(Error('Device login cancelled'))
       }
@@ -69,6 +77,12 @@ export async function createGuest(options) {
     if (error) job.reject(Error(error))
     else job.resolve(value)
   }
+  /**
+   * @param {string} method
+   * @param {number} [key]
+   * @param {unknown} [payload]
+   * @returns {Promise<any>}
+   */
   function rpc(method, key, payload) {
     if (failure) return Promise.reject(failure)
     if (pending.size >= 256) return Promise.reject(Error('Worker queue full'))
@@ -105,7 +119,7 @@ export async function createGuest(options) {
     clearTimeout(timer)
     signal?.removeEventListener('abort', cancel)
   }
-  const workspace = sessions({
+  const provider = sessions({
     list: () => rpc('list'),
     async open(options, receive) {
       const key = ++next
@@ -159,6 +173,7 @@ export async function createGuest(options) {
       }
     },
   })
+  const workspace = /** @type {GuestWorkspace} */ (provider)
   workspace.setSessionLimit = (limit) => rpc('setSessionLimit', 0, limit)
   if (hasNetbird) {
     workspace.selectNetbirdExit = (id) => rpc('selectNetbirdExit', 0, id)

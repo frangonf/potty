@@ -5,9 +5,13 @@ import { once } from 'node:events'
 import { gateway, networkOptions } from './index.mjs'
 import { usageObserver } from './usage.mjs'
 import { requestLimit, responseLimit } from './fetch.mjs'
+/** @import { IncomingMessage, ServerResponse } from 'node:http' */
+/** @import { GatewayNetwork } from './index.mjs' */
+/** @import { GatewayOptions } from './server.mjs' */
 
 // One capability per trusted application session. Only the operator supplies
 // the provider. There is deliberately no general URL, CONNECT or CORS handler.
+/** @param {GatewayOptions} options */
 export function createGateway({
   origin,
   upstream,
@@ -24,11 +28,14 @@ export function createGateway({
   )
     throw Error('Invalid gateway configuration')
   const host = new URL(origin).host
-  const network = networkOptions(
-    gateway({ token: randomBytes(32).toString('base64url') }),
-    origin,
+  const network = /** @type {GatewayNetwork} */ (
+    networkOptions(
+      gateway({ token: randomBytes(32).toString('base64url') }),
+      origin,
+    )
   )
   const expected = Buffer.from('Bearer ' + network.token)
+  /** @type {Set<AbortController>} */
   const active = new Set()
   let closed = false
   const counts = {
@@ -46,13 +53,18 @@ export function createGateway({
     for (const controller of active) controller.abort()
   }
   const expiry = setTimeout(close, lifetimeMs).unref()
+  /**
+   * @param {IncomingMessage} req
+   * @param {ServerResponse} res
+   * @returns {Promise<void>}
+   */
   async function handle(req, res) {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
-    const reject = (status) => {
-      if (res.destroyed || res.headersSent) return res.destroy()
-      res.writeHead(status).end()
+    const reject = (/** @type {number} */ status) => {
+      if (res.destroyed || res.headersSent) res.destroy()
+      else res.writeHead(status).end()
     }
     const headers = req.headers
     const key = Buffer.from(headers.authorization || '')
@@ -97,7 +109,7 @@ export function createGateway({
       counts.bytesIn += length
       received = true
       const response = await upstream(data, signal)
-      const type = response.headers.get('content-type')?.split(';')[0]
+      const type = response.headers.get('content-type')?.split(';')[0] ?? ''
       if (
         !response.ok ||
         !response.body ||

@@ -1,5 +1,11 @@
+/** @import { DirectNetwork, GatewayNetwork, Network } from './index.mjs' */
+
 // One operation, one destination. Reconstruct the descriptor after the
 // structured-clone boundary so callers cannot supply custom request options.
+/**
+ * @param {{ endpoint: string }} options
+ * @returns {DirectNetwork}
+ */
 export function direct({ endpoint }) {
   const url = new URL(endpoint)
   if (
@@ -12,6 +18,10 @@ export function direct({ endpoint }) {
     throw Error('Use an HTTPS endpoint without credentials, query or fragment')
   return { kind: 'direct', endpoint: url.href }
 }
+/**
+ * @param {{ endpoint?: string, token: string }} options
+ * @returns {GatewayNetwork}
+ */
 export function gateway({ endpoint = '/potty/v1/responses', token }) {
   if (
     typeof endpoint !== 'string' ||
@@ -22,8 +32,13 @@ export function gateway({ endpoint = '/potty/v1/responses', token }) {
     throw Error('Expected a local service path and a private gateway token')
   return { kind: 'gateway', endpoint, token }
 }
+/**
+ * @param {Network | undefined} options
+ * @param {string} origin
+ * @returns {Network | undefined}
+ */
 export function networkOptions(options, origin) {
-  if (options === undefined) return
+  if (options === undefined) return undefined
   const page = new URL(origin)
   if (
     page.protocol !== 'https:' &&

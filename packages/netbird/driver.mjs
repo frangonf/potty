@@ -1,12 +1,23 @@
 import { NetbirdError } from './errors.mjs'
+/** @import { Socket } from './index.mjs' */
+/** @import { EnrollmentConfig, Peer, WorkerReply } from './peer.ts' */
+/** @import { DeviceChallenge } from './types.mjs' */
 
 // A Go runtime and its exported callbacks live for exactly one worker.
 // Bound outstanding reads, writes and control requests across all consumers.
+/**
+ * @param {URL} url
+ * @param {(error: NetbirdError) => void} onFailure
+ * @param {((request: DeviceChallenge) => void) | undefined} onAuth
+ * @returns {Peer & { start(config: EnrollmentConfig): Promise<void>, terminate(error?: NetbirdError): void }}
+ */
 export function driver(url, onFailure, onAuth) {
   const worker = new Worker(url, { type: 'module' })
+  /** @type {Map<number, PromiseWithResolvers<any>>} */
   const pending = new Map()
-  let failure,
-    next = 0
+  /** @type {NetbirdError | undefined} */
+  let failure
+  let next = 0
   function terminate(error = new NetbirdError('CLOSED')) {
     if (failure) return
     failure = error
@@ -17,9 +28,11 @@ export function driver(url, onFailure, onAuth) {
   }
   worker.onerror = worker.onmessageerror = () =>
     terminate(new NetbirdError('START'))
-  worker.onmessage = ({ data: { id, value, error, auth } }) => {
+  worker.onmessage = ({ data }) => {
+    const { id, value, error, auth } = /** @type {WorkerReply} */ (data)
     if (auth) {
       try {
+        if (!onAuth) throw new NetbirdError('DEVICE')
         onAuth(auth)
       } catch {
         terminate(new NetbirdError('DEVICE'))
@@ -32,6 +45,11 @@ export function driver(url, onFailure, onAuth) {
     if (error) job.reject(new NetbirdError(error))
     else job.resolve(value)
   }
+  /**
+   * @param {string} method
+   * @param {unknown[]} args
+   * @returns {Promise<any>}
+   */
   async function rpc(method, ...args) {
     if (failure) throw failure
     if (pending.size >= 512 && !['stop', 'close'].includes(method))
@@ -47,6 +65,10 @@ export function driver(url, onFailure, onAuth) {
     }
     return job.promise
   }
+  /**
+   * @param {number} id
+   * @returns {Socket}
+   */
   function socket(id) {
     return {
       read: () => rpc('read', id),

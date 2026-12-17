@@ -4,9 +4,18 @@ import { enrollmentOptions, allowedPorts } from './options.mjs'
 import { NetbirdError } from './errors.mjs'
 export { forgetIdentity } from './identity.mjs'
 export { NetbirdError }
+/** @import { NetbirdClient, NetbirdOptions } from './index.mjs' */
+/** @import { EnrollmentConfig } from './peer.ts' */
 
+/**
+ * @param {NetbirdOptions} options
+ * @returns {NetbirdClient}
+ */
 export function createNetbird(options) {
-  let assets, config
+  /** @type {URL} */
+  let assets
+  /** @type {EnrollmentConfig | undefined} */
+  let config
   try {
     if (!globalThis.isSecureContext) throw Error()
     assets = new URL(options.assets, location.origin)
@@ -19,7 +28,9 @@ export function createNetbird(options) {
       assets.password
     )
       throw Error()
-    config = enrollmentOptions(options, location.origin)
+    config = /** @type {EnrollmentConfig} */ (
+      enrollmentOptions(options, location.origin)
+    )
     config.listenPorts = allowedPorts(options.listenPorts ?? [])
     if (config.deviceLogin && typeof options.onAuth !== 'function')
       throw Error()
@@ -27,7 +38,19 @@ export function createNetbird(options) {
     throw new NetbirdError('CONFIG')
   }
   const { signal, onAuth } = options
-  let runtime, network, boot, closed, timer, tick
+  /** @type {ReturnType<typeof driver> | undefined} */
+  let runtime
+  /** @type {ReturnType<typeof bindPeer> | undefined} */
+  let network
+  /** @type {Promise<void> | undefined} */
+  let boot
+  /** @type {Promise<void> | undefined} */
+  let closed
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let tick
+  /** @type {Set<Parameters<NetbirdClient['onStatus']>[0]>} */
   const subscribers = new Set()
   function clear() {
     signal?.removeEventListener('abort', cancel)
@@ -59,25 +82,26 @@ export function createNetbird(options) {
   async function start() {
     if (signal?.aborted) throw new NetbirdError('CANCELLED')
     signal?.addEventListener('abort', cancel, { once: true })
-    const { exitNode, privateDNS, listenPorts } = config
+    const enrollment = /** @type {EnrollmentConfig} */ (config)
+    const { exitNode, privateDNS, listenPorts } = enrollment
     try {
-      runtime = driver(
+      const peer = (runtime = driver(
         new URL('netbird-worker.mjs', assets),
         () => {
           clear()
           closed ??= Promise.resolve()
         },
         onAuth,
-      )
+      ))
       timer = setTimeout(
-        () => runtime.terminate(new NetbirdError('TIMEOUT')),
-        config.deviceLogin ? 610000 : 60000,
+        () => peer.terminate(new NetbirdError('TIMEOUT')),
+        enrollment.deviceLogin ? 610000 : 60000,
       )
-      const pending = runtime.start(config)
+      const pending = peer.start(enrollment)
       config = undefined
       await pending
       if (closed) throw new NetbirdError('CLOSED')
-      network = bindPeer(runtime, exitNode, privateDNS, listenPorts)
+      network = bindPeer(peer, exitNode, privateDNS, listenPorts)
       void refresh()
     } catch (e) {
       runtime?.terminate()
@@ -87,6 +111,7 @@ export function createNetbird(options) {
       clearTimeout(timer)
     }
   }
+  /** @returns {Promise<void>} */
   function close() {
     if (!closed) {
       clear()

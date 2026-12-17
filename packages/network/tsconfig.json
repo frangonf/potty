@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "checkJs": true,
+    "lib": ["ES2024", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "types": ["node"]
+  },
+  // A glob skips a .mjs file that has a .d.mts file beside it.
+  "files": ["index.mjs", "server.mjs"],
+  "include": ["*.mjs", "*.d.mts", "*.ts"]
+}

@@ -1,19 +1,24 @@
 import { requestLimit, responseLimit } from '../network/fetch.mjs'
+/** @import { VsockConnection } from 'unkernel/web' */
+/** @import { Machine } from './types.ts' */
+/** @typedef {(body: Uint8Array<ArrayBuffer>, signal: AbortSignal) => Promise<Response>} Post */
 
 // A single request per vsock. Only the body crosses this boundary. In
 // particular, the guest never selects the upstream URL, headers or method.
+/** @param {Pick<ReadableStreamDefaultReader<Uint8Array>, 'read'>} reader */
 export async function readRequest(reader) {
   const head = new Uint8Array(16384)
   let n = 0,
-    body,
     offset = 0
+  /** @type {Uint8Array<ArrayBuffer> | undefined} */
+  let body
   while (true) {
     const { done, value } = await reader.read()
     if (done) throw Error('Short request')
     let i = 0
     while (!body && i < value.length) {
       if (n === head.length) throw Error('Headers too large')
-      head[n++] = value[i++]
+      head[n++] = /** @type {number} */ (value[i++])
       if (
         n < 4 ||
         head[n - 1] !== 10 ||
@@ -29,9 +34,11 @@ export async function readRequest(reader) {
         throw Error('Unsupported request')
       let length
       for (const h of headers) {
-        const match = /^([a-z0-9_-]+):[ \t]*([^\r\n\0]*)$/i.exec(h)
-        if (!match) throw Error('Invalid header')
-        const key = match[1].toLowerCase()
+        const [, field, text] =
+          /^([a-z0-9_-]+):[ \t]*([^\r\n\0]*)$/i.exec(h) ?? []
+        if (field === undefined || text === undefined)
+          throw Error('Invalid header')
+        const key = field.toLowerCase()
         if (
           [
             'transfer-encoding',
@@ -42,9 +49,9 @@ export async function readRequest(reader) {
         )
           throw Error('Unsupported encoding')
         if (key !== 'content-length') continue
-        if (length !== undefined || !/^[1-9]\d*$/.test(match[2]))
+        if (length !== undefined || !/^[1-9]\d*$/.test(text))
           throw Error('Invalid size')
-        length = Number(match[2])
+        length = Number(text)
       }
       if (!length || length > requestLimit) throw Error('Invalid body')
       body = new Uint8Array(length)
@@ -57,6 +64,10 @@ export async function readRequest(reader) {
   }
 }
 
+/**
+ * @param {VsockConnection} conn
+ * @param {Post} post
+ */
 async function serve(conn, post) {
   const controller = new AbortController()
   const abort = () => controller.abort()
@@ -80,7 +91,7 @@ async function serve(conn, post) {
       await response.body?.cancel()
       throw Error('Upstream error')
     }
-    const type = response.headers.get('content-type')?.split(';')[0]
+    const type = response.headers.get('content-type')?.split(';')[0] ?? ''
     if (!['application/json', 'text/event-stream'].includes(type)) {
       await response.body.cancel()
       throw Error('Unsupported response')
@@ -117,7 +128,12 @@ async function serve(conn, post) {
   }
 }
 
+/**
+ * @param {Machine} vm
+ * @param {Post} post
+ */
 export async function startBridge(vm, post) {
+  if (!vm.vsock) throw Error('Guest needs a vsock device')
   let active = 0,
     connected = false
   const listener = vm.vsock.listen(6789, (conn) => {

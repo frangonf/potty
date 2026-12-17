@@ -1,9 +1,17 @@
 import { networkOptions } from './index.mjs'
+/** @import { Network } from './index.mjs' */
 export const requestLimit = 4 * 1024 * 1024
 export const responseLimit = 32 * 1024 * 1024
 
 // The caller consumes the streaming response and owns its cancellation signal.
 // Neither a guest URL nor any guest headers cross into the browser request.
+/**
+ * @param {Network | undefined} options
+ * @param {Uint8Array<ArrayBuffer>} body
+ * @param {AbortSignal} signal
+ * @param {string} [origin]
+ * @param {typeof fetch} [send]
+ */
 export async function postResponses(
   options,
   body,
@@ -20,6 +28,7 @@ export async function postResponses(
   )
     throw Error('Invalid model request')
   const trusted = route.kind === 'gateway'
+  /** @type {Record<string, string>} */
   const headers = {
     'Content-Type': 'application/json',
     Accept: 'text/event-stream, application/json',

@@ -1,11 +1,15 @@
-export type Network =
-  | { kind: 'direct'; endpoint: string }
-  | { kind: 'gateway'; endpoint: string; token: string }
-export declare function direct(options: { endpoint: string }): Network
+export type DirectNetwork = { kind: 'direct'; endpoint: string }
+export type GatewayNetwork = {
+  kind: 'gateway'
+  endpoint: string
+  token: string
+}
+export type Network = DirectNetwork | GatewayNetwork
+export declare function direct(options: { endpoint: string }): DirectNetwork
 export declare function gateway(options: {
   endpoint?: string
   token: string
-}): Network
+}): GatewayNetwork
 export declare function networkOptions(
   options: Network | undefined,
   origin: string,

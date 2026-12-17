@@ -1,7 +1,12 @@
 import { codexArgs } from './codex.mjs'
+/** @import { GatewayOptions } from './server.mjs' */
 
 // Support local tool calls and inline text only. Never accept remote tools,
 // stored item references, file IDs, image URLs or caller-selected destinations.
+/**
+ * @param {any} value
+ * @returns {boolean}
+ */
 function textContent(value) {
   return (
     typeof value === 'string' ||
@@ -13,6 +18,10 @@ function textContent(value) {
       ))
   )
 }
+/**
+ * @param {any} item
+ * @returns {boolean}
+ */
 function allowedItem(item) {
   switch (item?.type) {
     case 'message':
@@ -29,9 +38,17 @@ function allowedItem(item) {
       return false
   }
 }
+/**
+ * @param {any} tool
+ * @returns {boolean}
+ */
 function localTool(tool) {
   return ['function', 'custom'].includes(tool?.type)
 }
+/**
+ * @param {any} tool
+ * @returns {boolean}
+ */
 function allowedTool(tool) {
   return (
     localTool(tool) ||
@@ -40,11 +57,16 @@ function allowedTool(tool) {
       tool.tools.every(localTool))
   )
 }
+/**
+ * @param {{ apiKey: string, model: string }} options
+ * @param {typeof fetch} [send]
+ * @returns {GatewayOptions['upstream']}
+ */
 export function openaiResponses({ apiKey, model }, send = fetch) {
   codexArgs(model)
   if (typeof apiKey !== 'string' || !/^[\x21-\x7e]{1,1024}$/.test(apiKey))
     throw Error('Expected a provider API key')
-  return async (data, signal) => {
+  return async (/** @type {any} */ data, signal) => {
     const {
       input,
       tools = [],

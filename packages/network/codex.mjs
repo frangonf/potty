@@ -1,3 +1,4 @@
+/** @param {string} model */
 export function codexArgs(model) {
   if (
     typeof model !== 'string' ||

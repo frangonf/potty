@@ -1,6 +1,13 @@
 import wire from '../protocol/wire.cjs'
 import { networkOptions } from '../network/index.mjs'
 import { enrollmentOptions, allowedPorts } from '../netbird/options.mjs'
+/** @import { NetPolicy } from 'unkernel/web' */
+/** @import { GuestOptions } from './guest.mjs' */
+
+/**
+ * @param {GuestOptions | undefined} options
+ * @param {string} origin
+ */
 export function guestOptions(
   {
     assets = '/potty/',
@@ -16,7 +23,7 @@ export function guestOptions(
   origin,
 ) {
   wire.validateSessionLimit(sessionLimit)
-  const local = (value) => {
+  const local = (/** @type {string} */ value) => {
     const url = new URL(value, origin)
     if (
       url.origin !== origin ||
@@ -34,7 +41,7 @@ export function guestOptions(
   if ([proxy, network, internet, netbird].filter(Boolean).length > 1)
     throw Error('Choose a single network provider')
   const enrollment = enrollmentOptions(netbird, origin)
-  if (netbird?.publish !== undefined) {
+  if (enrollment && netbird?.publish !== undefined) {
     const rules = netbird.publish
     if (!Array.isArray(rules)) throw Error('Expected TCP guest port mappings')
     allowedPorts(rules.map((rule) => rule?.port))
@@ -43,7 +50,7 @@ export function guestOptions(
       return { port, guestPort }
     })
   }
-  const validHosts = (hosts) =>
+  const validHosts = (/** @type {unknown} */ hosts) =>
     Array.isArray(hosts) &&
     hosts.length > 0 &&
     hosts.every(
@@ -87,6 +94,7 @@ export function guestOptions(
       throw Error('Invalid guest tool')
     return { name, url: local(url), sha256 }
   })
+  /** @type {GuestOptions['distro']} */
   let image
   if (typeof distro === 'string') image = local(distro)
   else if (distro !== undefined) {
@@ -112,11 +120,16 @@ export function guestOptions(
     sessionLimit,
   }
 }
+/**
+ * @param {{ hosts: string[] }} options
+ * @returns {NetPolicy}
+ */
 export function networkPolicy({ hosts }) {
   const allowed = new Set(hosts)
   return ({ transport, port, protocol, name }) =>
     transport === 'tcp' &&
     port === 443 &&
     protocol === 'tls' &&
+    name !== undefined &&
     allowed.has(name)
 }

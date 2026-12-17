@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  },
   "exports": {
     ".": {
       "types": "./index.d.mts",
@@ -17,7 +20,8 @@
     "driver.mjs",
     "errors.mjs",
     "identity.mjs",
-    "*.d.mts",
+    "index.d.mts",
+    "types.d.mts",
     "dist"
   ]
 }

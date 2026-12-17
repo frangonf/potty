@@ -22,7 +22,15 @@ import { installEffects } from 'potty-vt-effects'
 import { pasteText } from 'potty-vt-paste'
 import { ptyProvider } from './pty.mjs'
 import { networkPolicy } from './options.mjs'
+/** @import { KernelHandle } from 'unkernel/web' */
+/** @import { Channel, Event } from './index.mjs' */
+/** @import { GuestConfig } from './types.ts' */
+/** @import { EngineInstance } from '../sidecar/src/engine.ts' */
 
+/**
+ * @param {KernelHandle} vm
+ * @param {GuestConfig['tools'][number]} tool
+ */
 async function install(vm, tool) {
   const response = await fetch(tool.url, {
     redirect: 'error',
@@ -71,6 +79,7 @@ async function install(vm, tool) {
 
 // Small, pinned images also work on simple static hosts without Range support.
 // Verify the image before attempting enrollment with a one-off key.
+/** @param {{ url: string, sha256: string }} image */
 async function verifiedImage({ url, sha256: expected }) {
   const response = await fetch(url, {
     mode: 'same-origin',
@@ -90,6 +99,7 @@ async function verifiedImage({ url, sha256: expected }) {
   })
 }
 
+/** @param {GuestConfig} config */
 async function boot({
   assets,
   distro,
@@ -120,13 +130,14 @@ async function boot({
     installEffects,
     pasteText,
   })
-  if (typeof distro === 'object') distro = await verifiedImage(distro)
+  const image =
+    typeof distro === 'object' ? await verifiedImage(distro) : distro
   if (netbird)
     vpn = await joinNetbird(assets, {
       ...netbird,
       onAuth: (auth) => postMessage({ auth }),
     })
-  const net = netbird
+  const net = vpn
     ? vpn.backend
     : internet
       ? policyBackend(
@@ -147,13 +158,15 @@ async function boot({
     worker: false,
     cpus: 1,
     memoryMiB,
-    distro,
+    distro: image,
     net,
   })
   for (const tool of tools) await install(vm, tool)
+  /** @type {Awaited<ReturnType<typeof publishGuest>>[]} */
   const services = []
-  for (const rule of netbird?.publish ?? [])
-    services.push(await publishGuest(vpn.peer, vm, rule))
+  if (vpn)
+    for (const rule of netbird?.publish ?? [])
+      services.push(await publishGuest(vpn.peer, vm, rule))
   if (network)
     await startBridge(vm, (body, signal) =>
       postResponses(network, body, signal),
@@ -162,9 +175,16 @@ async function boot({
     project: 'Unkernel Linux',
     sessionLimit,
     createTerminal: (size) =>
-      adapter(Ghostty.fromInstance(new WebAssembly.Instance(module, {})), size),
+      adapter(
+        Ghostty.fromInstance(
+          /** @type {EngineInstance} */ (
+            /** @type {unknown} */ (new WebAssembly.Instance(module, {}))
+          ),
+        ),
+        size,
+      ),
     spawn: ({ cols, rows, argv }) => {
-      const [program, ...args] = argv || ['/bin/sh', '-i']
+      const [program, ...args] = argv ?? ['/bin/sh', '-i']
       return vm.spawn(program, args, {
         cols,
         rows,
@@ -178,8 +198,20 @@ async function boot({
   })
 }
 
-let provider, vpn, unsubscribe
+/** @type {ReturnType<typeof ptyProvider> | undefined} */
+let provider
+/** @type {Awaited<ReturnType<typeof joinNetbird>> | undefined} */
+let vpn
+/** @type {(() => void) | undefined} */
+let unsubscribe
+/** @typedef {{ busy: boolean, latest: Event | null, deliver(event: Event): void, channel?: Channel }} Viewer */
+/** @type {Map<number, Viewer>} */
 const peers = new Map()
+function guest() {
+  if (!provider) throw Error('Guest has not started')
+  return provider
+}
+/** @param {{ method: string, key: number, payload: any }} message */
 async function handle({ method, key, payload }) {
   if (method === 'boot') {
     provider = await boot(payload)
@@ -199,10 +231,12 @@ async function handle({ method, key, payload }) {
       : undefined
     return
   }
-  if (method === 'setSessionLimit') return provider.setSessionLimit(payload)
-  if (method === 'list') return provider.list()
+  if (method === 'setSessionLimit') return guest().setSessionLimit(payload)
+  if (method === 'list') return guest().list()
   if (method === 'open') {
-    const peer = { busy: false, latest: null }
+    /** @type {Viewer} */
+    const peer = { busy: false, latest: null, deliver }
+    /** @param {Event} event */
     function deliver(event) {
       if (!peers.has(key)) return
       if (event.type === 'snapshot') {
@@ -218,10 +252,9 @@ async function handle({ method, key, payload }) {
       }
       postMessage({ key, event })
     }
-    peer.deliver = deliver
     peers.set(key, peer)
     try {
-      peer.channel = await provider.open(payload, deliver)
+      peer.channel = await guest().open(payload, deliver)
       return peer.channel.id
     } catch (e) {
       peers.delete(key)
@@ -231,7 +264,7 @@ async function handle({ method, key, payload }) {
   const peer = peers.get(key)
   if (method === 'detach') {
     peers.delete(key)
-    await peer?.channel.detach()
+    await peer?.channel?.detach()
     return
   }
   if (method === 'ack') {
@@ -242,7 +275,7 @@ async function handle({ method, key, payload }) {
     if (frame) peer.deliver(frame)
     return
   }
-  if (method === 'send' && peer?.channel.send(payload)) return
+  if (method === 'send' && peer?.channel?.send(payload)) return
   throw Error('Session no longer writable')
 }
 self.onmessage = async ({ data }) => {
