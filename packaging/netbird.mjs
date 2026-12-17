@@ -34,6 +34,8 @@ const run = (bin, ...args) =>
       ...environment,
       GOOS: 'js',
       GOARCH: 'wasm',
+      // Nix on Linux can enable host cgo, which drops the JS os/user stubs.
+      CGO_ENABLED: '0',
     },
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
