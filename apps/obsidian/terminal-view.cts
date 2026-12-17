@@ -1,20 +1,32 @@
 // Obsidian-specific view; renderer and input live in the browser-compatible core.
-/** @import { Connection, Listener, Manager } from '../../packages/sidecar/src/types.ts' */
-/** @import { Screen } from '@potty/client-core' */
-/** @import { Snapshot } from '@potty/protocol' */
-/** @import { Api, PluginBinding, PottyPlugin, TerminalViewClass } from './src/types.ts' */
+import type {
+  Connection,
+  Listener,
+  Manager,
+} from '../../packages/sidecar/src/types.ts'
+import type { Screen } from '@potty/client-core'
+import type { Snapshot } from '@potty/protocol'
+import type {
+  Api,
+  PluginBinding,
+  PottyPlugin,
+  TerminalViewClass,
+} from './src/types.ts'
 
-/**
- * @param {PluginBinding} binding
- * @param {PottyPlugin} owner
- * @param {Api['ItemView']} ItemView
- * @returns {TerminalViewClass}
- */
-module.exports = function createTerminalViewClass(binding, owner, ItemView) {
-  /** @type {typeof import('../../packages/client-core/terminal.cjs')} */
-  const { mountTerminal } = require(binding.plugin + '/terminal-client.cjs')
-  /** @type {typeof import('./terminal-host.cjs')} */
-  const { createSessionManager } = require(
+export = function createTerminalViewClass(
+  binding: PluginBinding,
+  owner: PottyPlugin,
+  ItemView: Api['ItemView'],
+): TerminalViewClass {
+  const {
+    mountTerminal,
+  }: typeof import('../../packages/client-core/terminal.cjs') = require(
+    binding.plugin + '/terminal-client.cjs',
+  )
+
+  const {
+    createSessionManager,
+  }: typeof import('./terminal-host.cjs') = require(
     binding.plugin + '/terminal-host.cjs',
   )
   return class PottyTerminalView extends ItemView {
@@ -23,16 +35,12 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
     failed = false
     taking = false
     readOnly = false
-    /** @type {number | undefined} */
-    shellPid
-    /** @type {string | undefined} */
-    sessionName
-    /** @type {Snapshot | undefined} */
-    latestSnapshot
-    /** @type {Connection | undefined} */
-    session
-    /** @type {Screen | undefined} */
-    screen
+
+    shellPid: number | undefined
+    sessionName: string | undefined
+    latestSnapshot: Snapshot | undefined
+    session: Connection | undefined
+    screen: Screen | undefined
     getViewType() {
       return owner.viewType
     }
@@ -74,20 +82,18 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
         this.taking = false
       }
     }
-    /** @param {Promise<void>} [previous] */
-    async attachSession(previous) {
+
+    async attachSession(previous?: Promise<void>) {
       try {
         await previous
         if (owner.unloading) return
-        const manager = /** @type {Manager} */ (
-          owner.getManager?.() ||
-            owner.manager ||
-            createSessionManager(
-              binding,
-              this.app.vault.adapter.getBasePath(),
-              owner.managerOptions,
-            )
-        )
+        const manager = (owner.getManager?.() ||
+          owner.manager ||
+          createSessionManager(
+            binding,
+            this.app.vault.adapter.getBasePath(),
+            owner.managerOptions,
+          )) as Manager
         owner.manager = manager
         const request = owner.requests?.get(this.leaf) || {}
         owner.requests?.delete(this.leaf)
@@ -101,8 +107,8 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
           folder: request.folder,
           scrollback: Number(owner.settings?.scrollback ?? 5000),
         }
-        /** @type {Listener} */
-        const receive = (message) => {
+
+        const receive: Listener = (message) => {
           if (this.closed) return
           if (message.type === 'ready') {
             this.failed = false

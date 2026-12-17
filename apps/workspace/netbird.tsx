@@ -1,11 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createGuest, forgetIdentity } from '@potty/session/guest'
 import { alpine } from './alpine.mjs'
-/** @import { DeviceChallenge, GuestOptions, NetbirdStatus as Status } from '@potty/session/guest' */
-/** @import { Active, AnyWorkspace, DashboardProps, PeerStatus } from './types.ts' */
+import type {
+  DeviceChallenge,
+  GuestOptions,
+  NetbirdStatus as Status,
+} from '@potty/session/guest'
+import type {
+  Active,
+  AnyWorkspace,
+  DashboardProps,
+  PeerStatus,
+} from './types.ts'
 
-/** @param {Status} status */
-function guidance({ management, signal, synced, peers, ping, exitNode }) {
+function guidance({
+  management,
+  signal,
+  synced,
+  peers,
+  ping,
+  exitNode,
+}: Status) {
   if (!management)
     return 'Management is disconnected. The displayed map may be stale.'
   if (!synced)
@@ -35,15 +50,14 @@ function guidance({ management, signal, synced, peers, ping, exitNode }) {
   return 'The peer is visible. Check that it is online and both peers can reach a relay.'
 }
 
-/** @param {AnyWorkspace | null | undefined} workspace */
-function usePeerStatus(workspace) {
-  const [status, setStatus] = useState(/** @type {PeerStatus} */ (undefined))
+function usePeerStatus(workspace: AnyWorkspace | null | undefined) {
+  const [status, setStatus] = useState<PeerStatus>(undefined)
   useEffect(() => {
     setStatus(undefined)
     if (!workspace) return
     const { onNetbirdStatus } = workspace
-    /** @type {(() => void) | undefined} */
-    let unsubscribe
+
+    let unsubscribe: (() => void) | undefined
     function update() {
       unsubscribe?.()
       if (!document.hidden) unsubscribe = onNetbirdStatus?.(setStatus)
@@ -58,8 +72,7 @@ function usePeerStatus(workspace) {
   return status
 }
 
-/** @param {PeerStatus} status */
-export function networkLabel(status) {
+export function networkLabel(status: PeerStatus) {
   if (status === undefined) return 'NetBird · Checking…'
   if (!status) return 'NetBird · Status unavailable'
   if (!status.management || !status.signal) return 'NetBird · Disconnected'
@@ -67,12 +80,17 @@ export function networkLabel(status) {
   return 'NetBird · ' + status.ip
 }
 
-/** @param {{ route: NonNullable<Status['exitNode']>, workspace: AnyWorkspace }} props */
-function ExitPicker({ route, workspace }) {
+function ExitPicker({
+  route,
+  workspace,
+}: {
+  route: NonNullable<Status['exitNode']>
+  workspace: AnyWorkspace
+}) {
   const [busy, working] = useState(false)
   const [error, report] = useState('')
-  /** @param {string} value */
-  async function change(value) {
+
+  async function change(value: string) {
     working(true)
     report('')
     try {
@@ -105,8 +123,14 @@ function ExitPicker({ route, workspace }) {
     </>
   )
 }
-/** @param {{ status: PeerStatus, workspace: AnyWorkspace }} props */
-export function NetbirdStatus({ status, workspace }) {
+
+export function NetbirdStatus({
+  status,
+  workspace,
+}: {
+  status: PeerStatus
+  workspace: AnyWorkspace
+}) {
   const ping = status?.ping
   return (
     <div role="region" aria-label="NetBird status" className="peer-card">
@@ -198,21 +222,26 @@ export function NetbirdStatus({ status, workspace }) {
   )
 }
 
-/** @param {{ Dashboard: React.ComponentType<DashboardProps> }} props */
-export function NetbirdWorkspace({ Dashboard }) {
-  const [active, setActive] = useState(/** @type {Active | null} */ (null))
+export function NetbirdWorkspace({
+  Dashboard,
+}: {
+  Dashboard: React.ComponentType<DashboardProps>
+}) {
+  const [active, setActive] = useState<Active | null>(null)
   const status = usePeerStatus(active?.privateNetwork ? active.workspace : null)
   const [loading, setLoading] = useState('')
   const [error, report] = useState('')
-  /** @typedef {{ controller: AbortController, workspace?: AnyWorkspace }} Attempt */
-  const current = useRef(/** @type {Attempt | null} */ (null))
-  const secret = useRef(/** @type {HTMLInputElement | null} */ (null))
-  const passphrase = useRef(/** @type {HTMLInputElement | null} */ (null))
-  const [auth, setAuth] = useState(/** @type {DeviceChallenge | null} */ (null))
+  type Attempt = { controller: AbortController; workspace?: AnyWorkspace }
+
+  const current = useRef<Attempt | null>(null)
+  const secret = useRef<HTMLInputElement | null>(null)
+  const passphrase = useRef<HTMLInputElement | null>(null)
+  const [auth, setAuth] = useState<DeviceChallenge | null>(null)
   const [device, setDevice] = useState(false)
   const [mode, setMode] = useState('temporary')
-  /** @param {React.RefObject<HTMLInputElement | null>} field */
-  const text = (field) => field.current?.value.trim() ?? ''
+
+  const text = (field: React.RefObject<HTMLInputElement | null>) =>
+    field.current?.value.trim() ?? ''
   async function forget() {
     if (
       !window.confirm(
@@ -233,12 +262,12 @@ export function NetbirdWorkspace({ Dashboard }) {
       )
     }
   }
-  const server = useRef(/** @type {HTMLInputElement | null} */ (null))
+  const server = useRef<HTMLInputElement | null>(null)
   const [useExit, setUseExit] = useState(false)
-  const publish = useRef(/** @type {HTMLInputElement | null} */ (null))
-  const resolver = useRef(/** @type {HTMLInputElement | null} */ (null))
-  const zone = useRef(/** @type {HTMLInputElement | null} */ (null))
-  const privateResolver = useRef(/** @type {HTMLInputElement | null} */ (null))
+  const publish = useRef<HTMLInputElement | null>(null)
+  const resolver = useRef<HTMLInputElement | null>(null)
+  const zone = useRef<HTMLInputElement | null>(null)
+  const privateResolver = useRef<HTMLInputElement | null>(null)
   const secure =
     isSecureContext &&
     window.top === window.self &&
@@ -269,11 +298,11 @@ export function NetbirdWorkspace({ Dashboard }) {
     window.addEventListener('pagehide', close)
     return () => window.removeEventListener('pagehide', close)
   }, [])
-  /** @param {GuestOptions['netbird']} [netbird] */
-  async function boot(netbird) {
+
+  async function boot(netbird?: GuestOptions['netbird']) {
     if (current.current) return
-    /** @type {Attempt} */
-    const attempt = { controller: new AbortController() }
+
+    const attempt: Attempt = { controller: new AbortController() }
     current.current = attempt
     setLoading(
       netbird
@@ -310,8 +339,8 @@ export function NetbirdWorkspace({ Dashboard }) {
       report(e.message)
     }
   }
-  /** @param {React.FormEvent<HTMLFormElement>} event */
-  function submit(event) {
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!secure || current.current) return
     const setupKey = secret.current?.value.trim()

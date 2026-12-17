@@ -1,27 +1,36 @@
 import { stdin, stdout } from 'node:process'
-/** @import { Cell, ShellProfile, Snapshot } from '../../packages/protocol/src/index.ts' */
-/** @import { Connection, Listener, Manager, OpenOptions } from '../../packages/sidecar/src/types.ts' */
-/** @typedef {{ type: 'input' | 'paste', text: string } | { type: 'detach' }} Keystroke */
+import type {
+  Cell,
+  ShellProfile,
+  Snapshot,
+} from '../../packages/protocol/src/index.ts'
+import type {
+  Connection,
+  Listener,
+  Manager,
+  OpenOptions,
+} from '../../packages/sidecar/src/types.ts'
+
+type Keystroke = { type: 'input' | 'paste'; text: string } | { type: 'detach' }
 
 const esc = '\x1b['
-export const safe = (/** @type {string} */ text) =>
-  text.replace(/[\x00-\x1f\x7f-\x9f]/g, '')
-/** @param {Cell} cell */
-function style(cell) {
+export const safe = (text: string) => text.replace(/[\x00-\x1f\x7f-\x9f]/g, '')
+
+function style(cell: Cell) {
   const parts = [0]
-  for (const [key, value] of /** @type {const} */ ([
+  for (const [key, value] of [
     ['bold', 1],
     ['faint', 2],
     ['italic', 3],
     ['underline', 4],
     ['inverse', 7],
     ['strikethrough', 9],
-  ]))
+  ] as const)
     if (cell[key]) parts.push(value)
-  for (const [color, value] of /** @type {const} */ ([
+  for (const [color, value] of [
     [cell.foreground, 38],
     [cell.background, 48],
-  ]))
+  ] as const)
     if (color) {
       const n = parseInt(color.slice(1), 16)
       parts.push(value, 2, n >> 16, (n >> 8) & 255, n & 255)
@@ -29,8 +38,8 @@ function style(cell) {
   return esc + parts.join(';') + 'm'
 }
 // Only emit SGR and positions constructed here. PTY text is untrusted.
-/** @param {Snapshot} frame */
-export function paint(frame) {
+
+export function paint(frame: Snapshot) {
   let out = esc + '?25l' + esc + '0m' + esc + '2J',
     row = -1,
     col = -1,
@@ -58,14 +67,14 @@ export function paint(frame) {
       '?25h'
   return out
 }
-/** @param {(event: Keystroke) => void} send */
-export function keyboard(send) {
+
+export function keyboard(send: (event: Keystroke) => void) {
   const start = esc + '200~',
     end = esc + '201~'
   let pending = '',
     pasting = false
-  /** @type {NodeJS.Timeout | undefined} */
-  let timer
+
+  let timer: NodeJS.Timeout | undefined
   function flush() {
     clearTimeout(timer)
     if (pending && !pasting) {
@@ -73,7 +82,7 @@ export function keyboard(send) {
       pending = ''
     }
   }
-  return (/** @type {string} */ chunk) => {
+  return (chunk: string) => {
     clearTimeout(timer)
     pending += chunk
     while (pending) {
@@ -119,19 +128,19 @@ export function keyboard(send) {
     }
   }
 }
-/**
- * @param {Manager} manager
- * @param {string | undefined} id
- * @param {ShellProfile} profile
- * @param {OpenOptions} [options]
- */
-export async function interactive(manager, id, profile, options = {}) {
+
+export async function interactive(
+  manager: Manager,
+  id: string | undefined,
+  profile: ShellProfile,
+  options: OpenOptions = {},
+) {
   if (!stdin.isTTY || !stdout.isTTY)
     throw new Error('An interactive terminal is required')
-  /** @type {Snapshot | null} */
-  let latest = null
-  /** @type {Connection | undefined} */
-  let opened
+
+  let latest: Snapshot | null = null
+
+  let opened: Connection | undefined
   let blocked = false,
     ended = false,
     reason = '',
@@ -146,8 +155,8 @@ export async function interactive(manager, id, profile, options = {}) {
       stdout.once('drain', draw)
     }
   }
-  /** @type {Listener} */
-  const receive = (m) => {
+
+  const receive: Listener = (m) => {
     if (m.type === 'snapshot') {
       latest = m.snapshot
       if (opened && !blocked) draw()
@@ -178,7 +187,7 @@ export async function interactive(manager, id, profile, options = {}) {
     if (m.type === 'detach') detach()
     else if (!options.observe) session.send(m)
   })
-  const input = (/** @type {string} */ data) => {
+  const input = (data: string) => {
     try {
       feed(data)
     } catch (error) {

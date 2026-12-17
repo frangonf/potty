@@ -17,3 +17,11 @@ test('runtime emit preserves module boundaries and the browser wrapper', async (
   )
   assert.match(emit('manager.mts', "import './worker.mjs'"), /worker\.mjs/)
 })
+
+test('the CLI keeps its interpreter on the first line', () => {
+  const script = emit(
+    'potty.mts',
+    '#!/usr/bin/env node\nexport const version:number=6',
+  )
+  assert.ok(script.startsWith('#!/usr/bin/env node\n'))
+})

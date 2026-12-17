@@ -1,27 +1,31 @@
 import { projectClient } from './client.mjs'
 import './element.mjs'
-/** @import { Event, SessionInfo } from '../../packages/session/index.mjs' */
-/** @import { PottyTerminal } from './element.mjs' */
-/** @typedef {NonNullable<import('../../packages/session/index.mjs').Overview['history']>[number]} Job */
-/**
- * The page's own elements. Only a few need more than a button's properties.
- * @typedef {{ (id: 'dialog'): HTMLDialogElement, (id: 'value'): HTMLInputElement, (id: string): HTMLButtonElement }} Lookup
- */
+import type { Event, SessionInfo } from '../../packages/session/index.mjs'
+import type { PottyTerminal } from './element.mjs'
 
-const $ = /** @type {Lookup} */ ((id) => document.getElementById(id))
+type Job = NonNullable<
+  import('../../packages/session/index.mjs').Overview['history']
+>[number]
+
+/** The page's own elements. Only a few need more than a button's properties. */
+type Lookup = {
+  (id: 'dialog'): HTMLDialogElement
+  (id: 'value'): HTMLInputElement
+  (id: string): HTMLButtonElement
+}
+
+const $ = ((id) => document.getElementById(id)) as Lookup
 const client = projectClient(location.hash.slice(1))
 history.replaceState(null, '', '/')
-let term = /** @type {PottyTerminal} */ (
-  document.querySelector('potty-terminal')
-)
-/** @type {string | null | undefined} */
-let lastJob
-/** @type {Extract<Event, { type: 'ready' }> | null} */
-let current = null
+let term = document.querySelector('potty-terminal') as PottyTerminal
+
+let lastJob: string | null | undefined
+
+let current: Extract<Event, { type: 'ready' }> | null = null
 let full = false,
   loading = false,
   refreshing = false
-const status = (/** @type {string} */ text) => ($('message').textContent = text)
+const status = (text: string) => ($('message').textContent = text)
 function controls() {
   for (const id of ['copy', 'find', 'detach'])
     $(id).disabled = !term.view || loading
@@ -29,19 +33,18 @@ function controls() {
     $(id).disabled = !current || current.readOnly || loading
   $('new').disabled = loading || full
 }
-/** @param {Error} error */
-function report(error) {
+
+function report(error: Error) {
   status(error.message)
   controls()
 }
-/**
- * @param {string} title
- * @param {string} detail
- * @param {string} action
- * @param {string} [value]
- * @returns {Promise<string | null>}
- */
-function ask(title, detail, action, value) {
+
+function ask(
+  title: string,
+  detail: string,
+  action: string,
+  value?: string,
+): Promise<string | null> {
   const dialog = $('dialog')
   $('question').textContent = title
   $('detail').textContent = detail
@@ -68,7 +71,7 @@ async function refresh() {
       history = [],
       sessionLimit = 4,
     } = await client.list()
-    const result = (/** @type {Job} */ job) =>
+    const result = (job: Job) =>
       job.signal
         ? 'Signal ' + job.signal
         : job.exitCode
@@ -127,16 +130,14 @@ async function refresh() {
     refreshing = false
   }
 }
-/** @param {SessionInfo} [session] */
-async function connect(session) {
+
+async function connect(session?: SessionInfo) {
   if (loading || (!session && full)) return
   loading = true
   controls()
   // Another client can take the last slot after refresh. Keep the current
   // terminal attached until the gateway accepts its replacement.
-  const next = /** @type {PottyTerminal} */ (
-    document.createElement('potty-terminal')
-  )
+  const next = document.createElement('potty-terminal') as PottyTerminal
   next.hidden = true
   next.addEventListener('potty-message', onMessage)
   term.after(next)
@@ -156,13 +157,13 @@ async function connect(session) {
     controls()
   }
 }
-/** @param {globalThis.Event} event */
-function onMessage(event) {
-  const { currentTarget, detail } = /** @type {CustomEvent<Event>} */ (event)
+
+function onMessage(event: globalThis.Event) {
+  const { currentTarget, detail } = event as CustomEvent<Event>
   const m = detail
   if (m.type === 'ready') {
     term.remove()
-    term = /** @type {PottyTerminal} */ (currentTarget)
+    term = currentTarget as PottyTerminal
     term.hidden = false
     $('empty').hidden = true
     current = m
@@ -242,10 +243,9 @@ $('end').onclick = async () => {
 controls()
 $('new').disabled = true
 try {
-  const { sessions, mode } =
-    /** @type {NonNullable<Awaited<ReturnType<typeof refresh>>>} */ (
-      await refresh()
-    )
+  const { sessions, mode } = (await refresh()) as NonNullable<
+    Awaited<ReturnType<typeof refresh>>
+  >
   controls()
   if (sessions.length || mode === 'clean')
     await connect(sessions.find((s) => !s.attached) || sessions[0])

@@ -1,11 +1,18 @@
-/** @import { Attachment, Event, LaunchOptions, Listener, Workspace } from '@potty/session' */
+import type {
+  Attachment,
+  Event,
+  LaunchOptions,
+  OpenOptions,
+  Listener,
+  Workspace,
+} from '@potty/session'
 
 // Keep the original attachment between a user launch and the panel's first
 // open. A fast task can leave the live session list before React mounts.
-/** @param {Workspace} workspace */
-export function panelWorkspace(workspace) {
-  /** @type {{ channel: Attachment, connect(receive: Listener): void } | undefined} */
-  let pending
+
+export function panelWorkspace(workspace: Workspace) {
+  let pending:
+    { channel: Attachment; connect(receive: Listener): void } | undefined
   async function discard() {
     const unused = pending
     pending = undefined
@@ -14,13 +21,13 @@ export function panelWorkspace(workspace) {
   return {
     ...workspace,
     discard,
-    /** @param {LaunchOptions} [options] */
-    async start(options) {
+
+    async start(options?: LaunchOptions) {
       await discard()
-      /** @type {Map<string, Event>} */
-      const events = new Map()
-      /** @type {Listener | undefined} */
-      let listener
+
+      const events: Map<string, Event> = new Map()
+
+      let listener: Listener | undefined
       const channel = await workspace.create((event) => {
         if (listener) listener(event)
         // Snapshots are complete screens. Keep just the latest of each kind.
@@ -36,8 +43,8 @@ export function panelWorkspace(workspace) {
       }
       return channel.sessionId
     },
-    /** @type {Workspace['open']} */
-    async open(request, receive) {
+
+    async open(request: OpenOptions, receive: Listener) {
       if (!pending) return workspace.open(request, receive)
       if (request.observe || request.sessionId !== pending.channel.sessionId) {
         await discard()

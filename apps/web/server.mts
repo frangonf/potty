@@ -4,22 +4,28 @@ import { basename } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { once } from 'node:events'
 import wire from '../../packages/protocol/wire.cjs'
-/** @import { IncomingMessage, ServerResponse } from 'node:http' */
-/** @import { AddressInfo } from 'node:net' */
-/** @import { ShellProfile } from '../../packages/protocol/src/index.ts' */
-/** @import { Connection, HostEvent, Manager } from '../../packages/sidecar/src/types.ts' */
-/** @typedef {(code: number, payload?: object) => void} Respond */
-/** @typedef {{ port?: number, appOrigin?: string }} Address */
-/**
- * One browser attachment.
- * @typedef {object} Stream
- * @property {Connection} session
- * @property {boolean} [observe]
- * @property {() => Promise<void>} detach
- * @property {(res: ServerResponse, respond: Respond) => void} next
- */
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import type { ShellProfile } from '../../packages/protocol/src/index.ts'
+import type {
+  Connection,
+  HostEvent,
+  Manager,
+} from '../../packages/sidecar/src/types.ts'
 
-const read = (/** @type {string} */ file) =>
+type Respond = (code: number, payload?: object) => void
+
+type Address = { port?: number; appOrigin?: string }
+
+/** One browser attachment. */
+type Stream = {
+  session: Connection
+  observe?: boolean
+  detach: () => Promise<void>
+  next: (res: ServerResponse, respond: Respond) => void
+}
+
+const read = (file: string) =>
   readFileSync(new URL(file, import.meta.url), 'utf8')
 function assets() {
   const core = read('../../packages/client-core/terminal.cjs')
@@ -46,11 +52,8 @@ const allowed = new Set([
   'rename',
   'kill',
 ])
-/**
- * @param {any} data
- * @param {string[]} keys
- */
-function validate(data, keys) {
+
+function validate(data: any, keys: string[]) {
   if (
     !data ||
     typeof data !== 'object' ||
@@ -59,11 +62,8 @@ function validate(data, keys) {
   )
     throw new Error('Invalid request')
 }
-/**
- * @param {IncomingMessage} req
- * @returns {Promise<any>}
- */
-async function body(req) {
+
+async function body(req: IncomingMessage): Promise<any> {
   const chunks = []
   let size = 0
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
@@ -76,8 +76,8 @@ async function body(req) {
   }
   return JSON.parse(Buffer.concat(chunks).toString())
 }
-/** @param {Address} address */
-export function validateGateway({ port = 0, appOrigin }) {
+
+export function validateGateway({ port = 0, appOrigin }: Address) {
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw Error('Invalid loopback port')
   if (appOrigin !== undefined) {
@@ -93,20 +93,23 @@ export function validateGateway({ port = 0, appOrigin }) {
       throw Error('Expected an exact HTTPS or localhost origin')
   }
 }
-/**
- * @param {Manager} manager
- * @param {Address & { root: string, profile: ShellProfile, allowTasks?: boolean }} options
- */
+
 export async function serveWeb(
-  manager,
-  { root, profile, appOrigin, port = 0, allowTasks = false },
+  manager: Manager,
+  {
+    root,
+    profile,
+    appOrigin,
+    port = 0,
+    allowTasks = false,
+  }: Address & { root: string; profile: ShellProfile; allowTasks?: boolean },
 ) {
   validateGateway({ appOrigin, port })
   const token = randomBytes(32).toString('base64url')
   const auth = Buffer.from('Bearer ' + token)
   const files = assets()
-  /** @type {Map<string, Stream>} */
-  const streams = new Map()
+
+  const streams: Map<string, Stream> = new Map()
   let origin = '',
     authority = ''
   const server = createServer(
@@ -120,8 +123,8 @@ export async function serveWeb(
         'Content-Security-Policy',
         "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
       )
-      /** @type {Respond} */
-      function json(code, payload = {}) {
+
+      const json: Respond = function (code, payload = {}) {
         res.writeHead(code, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify(payload))
       }
@@ -235,20 +238,20 @@ export async function serveWeb(
           const id = randomUUID()
           // WebKit can buffer the tail of a streaming response indefinitely.
           // Keep one current screen per channel and complete each pending read.
-          /** @type {Connection | undefined} */
-          let session
-          /** @type {HostEvent | undefined} */
-          let ready
-          /** @type {Respond | null | undefined} */
-          let waiting
-          /** @type {NodeJS.Timeout | undefined} */
-          let expiry
-          /** @type {NodeJS.Timeout | undefined} */
-          let heartbeat
-          /** @type {Map<string, HostEvent>} */
-          const pending = new Map()
-          /** @param {HostEvent} event */
-          function receive(event) {
+
+          let session: Connection | undefined
+
+          let ready: HostEvent | undefined
+
+          let waiting: Respond | null | undefined
+
+          let expiry: NodeJS.Timeout | undefined
+
+          let heartbeat: NodeJS.Timeout | undefined
+
+          const pending: Map<string, HostEvent> = new Map()
+
+          function receive(event: HostEvent) {
             if (event.type === 'ready') {
               ready = event
               return
@@ -286,8 +289,8 @@ export async function serveWeb(
             waiting = null
             await session?.detach()
           }
-          /** @type {Stream['next']} */
-          function next(res, respond) {
+
+          const next: Stream['next'] = function (res, respond) {
             if (waiting) return respond(409)
             clearTimeout(expiry)
             waiting = respond
@@ -351,7 +354,7 @@ export async function serveWeb(
   server.maxConnections = 24
   server.listen(port, '127.0.0.1')
   await once(server, 'listening')
-  authority = '127.0.0.1:' + /** @type {AddressInfo} */ (server.address()).port
+  authority = '127.0.0.1:' + (server.address() as AddressInfo).port
   origin = 'http://' + authority
   return {
     url: origin + '/#' + token,

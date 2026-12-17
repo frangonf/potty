@@ -1,19 +1,25 @@
 import { mountTerminal } from './core.mjs'
-/** @import { Channel, OpenOptions, Provider } from '../../packages/session/index.mjs' */
-/** @import { Appearance, Screen } from '../../packages/client-core/src/index.ts' */
+import type {
+  Channel,
+  OpenOptions,
+  Provider,
+} from '../../packages/session/index.mjs'
+import type {
+  Appearance,
+  Screen,
+} from '../../packages/client-core/src/index.ts'
 
 // A host supplies the transport. No credential or session output goes in attributes.
 export class PottyTerminal extends HTMLElement {
-  /** @type {Screen | null} */
-  view = null
-  /** @type {Channel | null} */
-  channel = null
-  /**
-   * @param {Provider} client
-   * @param {OpenOptions} [options]
-   * @param {Appearance} [appearance]
-   */
-  async connect(client, options = {}, appearance = {}) {
+  view: Screen | null = null
+
+  channel: Channel | null = null
+
+  async connect(
+    client: Provider,
+    options: OpenOptions = {},
+    appearance: Appearance = {},
+  ) {
     await this.disconnect()
     if (!this.isConnected) return
     const view = (this.view = mountTerminal(

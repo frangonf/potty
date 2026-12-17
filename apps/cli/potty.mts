@@ -5,9 +5,17 @@ import { realpathSync, statSync } from 'node:fs'
 import host from '../../packages/sidecar/host.cjs'
 import wire from '../../packages/protocol/wire.cjs'
 import { interactive, safe } from './tty.mjs'
-/** @import { ShellProfile } from '../../packages/protocol/src/index.ts' */
-/** @import { Overview } from '../../packages/sidecar/src/types.ts' */
-/** @typedef {{ id: string, name: string, started: number, ended?: number, exitCode?: number, signal?: number }} Task A running task has no end. */
+import type { ShellProfile } from '../../packages/protocol/src/index.ts'
+import type { Overview } from '../../packages/sidecar/src/types.ts'
+
+type Task = {
+  id: string
+  name: string
+  started: number
+  ended?: number
+  exitCode?: number
+  signal?: number
+}
 
 const help =
   'Potty · Ghostty terminal workspace\n\n' +
@@ -33,13 +41,11 @@ const help =
   '  potty stop --yes             Stop the manager and all its sessions\n\n' +
   'Options: --project DIR, --clean, --shell /absolute/path, --obsidian\n' +
   'Ctrl+] detaches. Default shells load your startup files.'
-/**
- * @template {{ id: string, name: string }} T
- * @param {T[]} list
- * @param {string} query
- * @returns {T}
- */
-function select(list, query) {
+
+function select<T extends { id: string; name: string }>(
+  list: T[],
+  query: string,
+): T {
   const matches = list.filter((s) => s.id === query || s.name === query)
   const [match] = matches
   if (!match || matches.length !== 1)
@@ -50,11 +56,8 @@ function select(list, query) {
     )
   return match
 }
-/**
- * @param {string[]} command
- * @param {string} root
- */
-function taskArgs(command, root) {
+
+function taskArgs(command: string[], root: string) {
   const [exe, ...args] = command
   if (!exe) throw new Error('Expected run -- command [args]')
   const paths = exe.includes('/')
@@ -71,11 +74,8 @@ function taskArgs(command, root) {
   wire.validateArgv(argv)
   return argv
 }
-/**
- * @param {Overview} overview
- * @returns {Task[]}
- */
-function jobs({ sessions, history }) {
+
+function jobs({ sessions, history }: Overview): Task[] {
   return [...sessions.filter((s) => s.task), ...history]
 }
 async function main() {
@@ -109,7 +109,7 @@ async function main() {
   let [cmd = 'shell'] = args,
     project = v.project || process.cwd()
   // Commands that take a target are checked below before they use it.
-  const target = /** @type {string} */ (args[1])
+  const target = args[1] as string
   if (
     ![
       'shell',
@@ -169,8 +169,9 @@ async function main() {
       throw Error('Use result ID --json on a standalone project')
     wire.validateRequest({ type: 'transcript', sessionId: target })
   }
-  /** @type {{ port: number, appOrigin?: string, allowTasks?: boolean } | undefined} */
-  let webOptions
+
+  let webOptions:
+    { port: number; appOrigin?: string; allowTasks?: boolean } | undefined
   if (
     v.port !== undefined ||
     v['app-origin'] !== undefined ||
@@ -266,8 +267,8 @@ async function main() {
       return console.log(v.json ? '[]' : 'No running sessions.')
     throw new Error('No running manager for this project')
   }
-  /** @type {ShellProfile} */
-  const profile =
+
+  const profile: ShellProfile =
     v.clean || manager.cleanOnly
       ? { mode: 'clean' }
       : { mode: 'user', ...(v.shell ? { executable: v.shell } : {}) }
@@ -387,7 +388,7 @@ async function main() {
       console.error(
         'Recording visible output. It may contain secrets. Ctrl+C stops the recording.',
       )
-      return await record(manager, session.id, /** @type {string} */ (v.output))
+      return await record(manager, session.id, v.output as string)
     }
     if (cmd === 'attach' || cmd === 'watch')
       return await interactive(manager, session.id, profile, {
