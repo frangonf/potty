@@ -94,7 +94,8 @@ branches with the default branch. The latter covers Dependabot and Nix
 updates created with the workflow token.
 
 The NetBird relay workflow runs at 03:37 UTC nightly, on manual dispatch and
-on pull requests that change the lab or its build workflow. It uses the pinned
+on pull requests changing the NetBird packages, session or workspace sources,
+the relay lab or its build workflow. It uses the pinned
 Go toolchain, two WASM peers, local management and disposable Chromium profiles.
 To reproduce it, run `pnpm bench:netbird-relay` in the development shell with
 Chromium installed. No tenant credentials or live setup key are needed.

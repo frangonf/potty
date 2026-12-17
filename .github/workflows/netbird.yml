@@ -3,11 +3,18 @@ on:
   schedule:
     - cron: '37 3 * * *'
   workflow_dispatch:
-  # Exercise changes to the lab before they reach the default branch.
+  # Exercise changes to the peers and the lab before they reach the default branch.
   pull_request:
     paths:
       - .github/workflows/netbird.yml
       - nix/ci.nix
+      - packages/netbird/**
+      - packages/unkernel-netbird/**
+      - packages/session/src/**
+      - apps/workspace/src/**
+      - packaging/go-notices.mjs
+      - packaging/libraries.mjs
+      - packaging/workspace.mjs
       - packaging/netbird.mjs
       - testbench/netbird-relay.mjs
       - testbench/netbird-relay/**
