@@ -3,6 +3,8 @@ import { mkdirSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { repo } from './portable.mjs'
 import { createHash } from 'node:crypto'
+import { readInventory, renderInventory } from './alpine-inventory.mjs'
+import { sourceNotice } from './sources.mjs'
 import { alpine } from '../apps/workspace/alpine.mjs'
 const app = join(repo, 'apps/workspace')
 const netbird = process.argv.includes('--netbird')
@@ -26,6 +28,10 @@ if (netbird) {
     throw Error('Unexpected Unkernel Alpine image')
   mkdirSync(join(out, 'potty'), { recursive: true })
   writeFileSync(join(out, 'potty', alpine.file), image)
+  writeFileSync(
+    join(out, 'potty/alpine-PACKAGES.txt'),
+    renderInventory(readInventory()),
+  )
   for (const name of [
     'netbird.mjs',
     'netbird-worker.mjs',
@@ -34,6 +40,7 @@ if (netbird) {
     'go-LICENSE',
     'netbird-LICENSE',
     'netbird-modules.txt',
+    'netbird-THIRD-PARTY.txt',
   ])
     cpSync(join(repo, 'dist/netbird-assets', name), join(out, 'potty', name))
 }

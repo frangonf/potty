@@ -171,7 +171,7 @@ a fresh build and checksum before testing the combined source.
 | Packaging           | Extracted tarball, unpacked Debian payload and local Nix build started a shell and completed a job. Browser modules loaded in tests. | Clean-machine install, upgrade, removal, signing and an independent SDK consumer                                   |
 | Obsidian            | Relocated simulated host with clean PTYs, session reattach and tmux                                                                  | Current plugin in the approved synthetic vault with a physical keyboard                                            |
 | Lifetime and remote | Foreground manager tests and local command execution                                                                                 | Persistent lifecycle, restart and crash tests on an approved isolated machine. Live SSH with an approved test host |
-| Distribution        | Private local artifacts and checksums                                                                                                | License and provenance review, dependency update policy, target decisions and validation beyond Linux x64          |
+| Distribution        | Private local artifacts and checksums                                                                                                | Legal review of bundled licenses, dependency update policy, target decisions and validation beyond Linux x64       |
 
 Keep the candidate private until review. No installer ran on the development
 machine. The automated checks use synthetic state and do not open Obsidian.

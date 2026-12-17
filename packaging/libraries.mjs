@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { repo } from './portable.mjs'
 import ts from 'typescript'
+import { sourceNotice } from './sources.mjs'
 
 for (const name of ['session', 'react']) {
   const root = join(repo, 'packages', name)
@@ -58,6 +59,7 @@ for (const [prefix, root, files] of [
 ])
   for (const name of files)
     cpSync(join(root, name), join(assets, prefix + '-' + name))
+writeFileSync(join(assets, 'SOURCES.txt'), sourceNotice())
 await build({
   entryPoints: [join(pkg, 'guest.mjs')],
   outfile: join(pkg, 'dist/guest.mjs'),

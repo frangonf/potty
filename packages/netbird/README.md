@@ -199,7 +199,8 @@ fallback or IPv6. Inbound TCP requires explicit configuration. A browser
 
 The build uses Git, the pinned Go toolchain and upstream checksums. The
 optional binary is about 57 MiB before compression. Keep the notices and
-module inventory. Review third-party redistribution terms before publication.
+module inventory. See [third-party software](../../THIRD_PARTY.md) before
+distributing a build.
 
 Run `CHROME=/path/to/chromium pnpm bench:netbird` for the synthetic browser
 test. It intercepts the real client's first management dial. A separate

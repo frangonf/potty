@@ -23,6 +23,30 @@ keeps its own license. Anyone who redistributes a build must follow them.
 talks to. Its GPL terms apply to that file and to the Alpine packages that
 carry the GPL, not to Potty's own source.
 
+## Distribute a browser guest build
+
+Sharing or publicly hosting `dist/workspace/`, `dist/netbird/` or a packed
+`@potty/session` distributes GPL binaries. Publish the matching source from
+the same place, for as long as the build is available:
+
+```sh
+pnpm package:sources /absolute/new/directory
+```
+
+This downloads about 230 MB: Unkernel with its Linux patches, Linux itself,
+and the recipe and inputs for both BusyBox builds and every Alpine package.
+Git objects and checksums are verified against the pins in
+`packaging/sources.mjs`. Update them together with the `unkernel` version.
+
+Keep the notice files in the build. The NetBird workspace adds
+`netbird-THIRD-PARTY.txt` with the license of each linked Go module and
+`alpine-PACKAGES.txt` with the image contents. The build stops on a module
+with an unreviewed license, or if an AGPL NetBird directory is linked in.
+After changing the Alpine pin, run `node packaging/alpine-inventory.mjs
+ALPINE_EROFS` and review the diff.
+
+This describes how the project handles these licenses. It is not legal advice.
+
 ## Development and tests only
 
 TypeScript and Playwright are Apache-2.0. esbuild, Prettier, ws and the

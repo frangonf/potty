@@ -15,6 +15,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { repo } from './portable.mjs'
+import { goNotices, rejectCopyleftImports } from './go-notices.mjs'
 
 const revision = '6dc02fd5dc4a5d092b94c35e94ccb9aeed4e17e6'
 const src = join(repo, 'packages/netbird')
@@ -98,11 +99,24 @@ try {
     '-mod=readonly',
     '-deps',
     '-f',
-    '{{if .Module}}{{.Module.String}}{{end}}',
+    '{{with .Module}}{{$.ImportPath}}\t{{.String}}\t{{.Path}}\t{{with .Replace}}{{.Path}}{{else}}{{.Path}}{{end}}\t{{with .Replace}}{{.Version}}{{else}}{{.Version}}{{end}}\t{{.Dir}}{{end}}',
     'main.go',
     'peer.go',
   )
-  const modules = [...new Set(deps.split('\n'))].sort().join('\n')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => line.split('\t'))
+  rejectCopyleftImports(deps.map(([path]) => path))
+  const modules = [...new Set(deps.map(([, name]) => name))].sort().join('\n')
+  const linked = new Map(
+    deps
+      .filter(([, , path]) => path !== 'github.com/netbirdio/netbird')
+      .map(([, , , path, version, dir]) => [path, { path, version, dir }]),
+  )
+  writeFileSync(
+    join(dest, 'netbird-THIRD-PARTY.txt'),
+    goNotices([...linked.values()].sort((a, b) => (a.path < b.path ? -1 : 1))),
+  )
   const goRoot = run('go', 'env', 'GOROOT')
   // Nix omits the top-level copy. Its bundled x/sys carries the same license.
   const license = readFileSync(

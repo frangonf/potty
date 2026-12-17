@@ -314,6 +314,6 @@ Codex CLI 0.177.3, a sandboxed command and a synthetic model reply through
 an authenticated gateway. A live paid API turn, real Wisp
 deployment, physical SSH handoff and native Obsidian acceptance remain open.
 The separate OpenCode experiments did not establish support. No Tauri or
-editor-specific integration is included. Keep packages private pending
-license, notices and corresponding source review for all redistributed
-binaries, including the Linux kernel. The CLI and distro are separate inputs.
+editor-specific integration is included. Publish the
+[corresponding source](../THIRD_PARTY.md#distribute-a-browser-guest-build) with
+any guest build you distribute, because it includes the Linux kernel. The CLI and distro are separate inputs.
