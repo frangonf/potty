@@ -13,9 +13,11 @@ export function projectClient(token, request = fetch) {
     })
     if (!response.ok) {
       const detail = await response.json().catch(() => ({}))
-      throw new Error(
+      const error = new Error(
         detail.message || 'Connection refused (' + response.status + ')',
       )
+      error.status = response.status
+      throw error
     }
     return response
   }
@@ -23,6 +25,7 @@ export function projectClient(token, request = fetch) {
     const response = await post('/open', options)
     const { id, ready } = await response.json()
     let closed = false,
+      inputClosed = false,
       queue = [],
       bytes = 0,
       sending = false
@@ -47,13 +50,18 @@ export function projectClient(token, request = fetch) {
           await post('/send', { id, events })
         }
       } catch (error) {
-        fail(error)
+        // The gateway removes the stream as it replies to the final /next.
+        // Let that poll deliver the exit (or report a missing stream itself).
+        if (error.status === 404) {
+          inputClosed = true
+          queue = []
+        } else fail(error)
       } finally {
         sending = false
       }
     }
     function send(m) {
-      if (closed || options.observe) return false
+      if (closed || inputClosed || options.observe) return false
       const size = new TextEncoder().encode(JSON.stringify(m)).length + 1
       if (size + bytes > 65000 || queue.length >= 128) {
         fail(new Error('Input queue full. Reconnect to continue.'))

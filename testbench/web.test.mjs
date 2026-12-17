@@ -8,6 +8,40 @@ import host from '../packages/sidecar/host.cjs'
 import { serveWeb } from '../apps/web/server.mjs'
 import { projectClient } from '../apps/web/client.mjs'
 
+async function lateSend() {
+  const poll = Promise.withResolvers()
+  const events = []
+  const client = projectClient('test', async (path) => {
+    if (path === '/open')
+      return Response.json({ id: 'one', ready: { type: 'ready' } })
+    if (path === '/next') return poll.promise
+    return Response.json({}, { status: 404 })
+  })
+  const channel = await client.open({}, (m) => events.push(m))
+  channel.send({ type: 'resize', cols: 90, rows: 24 })
+  await delay(0)
+  assert.equal(channel.send({ type: 'focus', focused: true }), false)
+  return { poll, events }
+}
+
+test('a late send cannot discard a final poll already in transit', async () => {
+  const { poll, events } = await lateSend()
+  const exit = { type: 'exit', exitCode: 7 }
+  poll.resolve(Response.json([exit]))
+  await delay(0)
+  assert.deepEqual(events, [{ type: 'ready' }, exit])
+})
+
+test('a missing stream still reports a failed poll after a late send', async () => {
+  const { poll, events } = await lateSend()
+  poll.resolve(Response.json({ message: 'Stream expired' }, { status: 404 }))
+  await delay(0)
+  assert.deepEqual(events, [
+    { type: 'ready' },
+    { type: 'error', message: 'Stream expired' },
+  ])
+})
+
 async function setup(t, { tasks = false } = {}) {
   const base = realpathSync(mkdtempSync('/tmp/pw-'))
   const root = join(base, 'demo')
