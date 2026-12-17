@@ -59,7 +59,7 @@ It does not remove that path or restart its possible owner.
 
 ## Prototype protocol
 
-`packages/protocol/wire.cjs` contains framing and validation helpers.
+`packages/protocol/wire.cts` contains framing and validation helpers.
 These helpers use no Node or host APIs.
 They are not the production TypeScript wire contract.
 

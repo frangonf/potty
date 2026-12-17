@@ -7,7 +7,7 @@
   "exports": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc --project tsconfig.json",
-    "test": "node ../../packaging/emit.mjs && node --test probes/*.test.mjs",
+    "test": "node ../../packaging/emit.mjs && node --test \"probes/*.test.{mjs,ts}\"",
     "probe": "node ../../packaging/emit.mjs && node probes/run.mjs"
   },
   "dependencies": {

@@ -11,7 +11,7 @@ They do not create a test user or change process privileges.
 
 ## Current implementation
 
-`packages/sidecar/shell.mjs` selects the executable and builds the launch policy.
+`packages/sidecar/shell.mts` selects the executable and builds the launch policy.
 The selector itself does not start a process or read shell configuration files.
 
 The source Obsidian plugin has two shell environments:

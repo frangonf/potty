@@ -27,6 +27,17 @@ or run `pnpm exec playwright-core install --only-shell chromium`. Then run
 with real PTYs, the browser workspace, SDK handoff and offline replay.
 It leaves the installed Obsidian application alone.
 
+## Writing tests
+
+Write new tests in TypeScript. Convert an existing JavaScript test when
+changing its coverage or fixtures. Leave unrelated tests alone. Use
+`.test.ts` in `testbench/` or `packages/sidecar/probes/`. Node runs the tests
+directly, so use erasable TypeScript syntax. Import the emitted runtime
+modules to exercise the JavaScript clients receive.
+
+Run `pnpm typecheck` and `pnpm test`. For sidecar probes, also run
+`pnpm bench` to check discovery and retained reports in fresh synthetic state.
+
 ## Check the affected clients
 
 - **Sessions.** Follow the [handoff procedure](platform.md#try-a-handoff).

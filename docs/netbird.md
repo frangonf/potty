@@ -43,7 +43,7 @@ python3 -m http.server 5197 --bind 127.0.0.1 --directory dist/netbird
 ```
 
 The build uses Unkernel's `fetchDistro` for the matching Alpine release
-and checks its SHA-256 against [the pinned image](../apps/workspace/alpine.mjs).
+and checks its SHA-256 against [the pinned image](../apps/workspace/alpine.mts).
 The image cache defaults to `dist/unkernel-cache/` or `UNKERNEL_CACHE_DIR`.
 Keep this build private pending redistribution review, including the
 Alpine packages. Serve `potty/alpine.erofs` as a regular static file.
