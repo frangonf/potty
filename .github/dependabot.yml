@@ -7,8 +7,22 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      # The terminal depends on these betas and pinned binaries. Review them by
+      # hand; dependabot-automerge.yml has the same list. An unkernel bump also
+      # needs new pins in packaging/sources.mjs and apps/workspace/alpine.mjs.
+      engine:
+        patterns:
+          - unkernel
+          - '@gkoreli/ghostty-vt-js'
+          - '@lydell/node-pty*'
+          - '@coder/libghostty-vt-node'
       npm:
         patterns: ['*']
+        exclude-patterns:
+          - unkernel
+          - '@gkoreli/ghostty-vt-js'
+          - '@lydell/node-pty*'
+          - '@coder/libghostty-vt-node'
         update-types: [minor, patch]
 
   - package-ecosystem: github-actions

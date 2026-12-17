@@ -40,6 +40,13 @@ tests, and native probe tests. `devenv test` checks the configured tool versions
 actionlint and zizmor, then scans the full git history with gitleaks. CI runs the
 same script. `pnpm check:licenses` fails on a dependency license that has not been
 reviewed in `packaging/licenses.mjs`.
+
+Dependabot groups weekly npm and Actions updates. Patch and minor updates merge
+on their own after both checks pass. Terminal engine packages, major versions and
+minor bumps below 1.0 wait for review. Dependabot cannot read `devenv.lock`, so
+the monthly `nix-update.yml` workflow opens that pull request, which always needs
+review. NetBird, the Alpine image and the source pins are updated by hand.
+
 `pnpm test` runs the harness and probe tests independently. They require Unix and
 available native prebuilds. The current platform tests ran on Linux x64.
 The WebKit window and relocated package checks run separately from CI.

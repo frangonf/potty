@@ -1,0 +1,76 @@
+name: Nix update
+
+# Dependabot reads flake.lock but not devenv.lock. Open a pull request with the
+# refreshed lock each month. It is never merged automatically, because one
+# nixpkgs revision changes Node, pnpm, Go and the scanners together.
+
+on:
+  schedule:
+    - cron: '41 5 1 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update devenv.lock
+    # A manual run from another branch must not base the update on it.
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: write # start CI on the update branch
+      contents: write # push the update branch
+      pull-requests: write # open the pull request
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Install Nix
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: Update the lock
+        run: |
+          versions() { nix-instantiate --eval --strict --json nix/update.nix -A versions | jq -S .; }
+          versions > "$RUNNER_TEMP/before.json"
+          "$(nix-build --no-out-link nix/update.nix -A devenv)/bin/devenv" update
+          versions > "$RUNNER_TEMP/after.json"
+          {
+            echo "Monthly refresh of devenv.lock. Tool versions:"
+            echo
+            echo '~~~diff'
+            diff -U 20 --label before --label after "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json" || true
+            echo '~~~'
+            echo
+            echo "If Go changed, update the version check in packaging/netbird.mjs and run pnpm build:netbird."
+            echo "If devenv changed, update devenv.yaml and the development guide."
+          } > "$RUNNER_TEMP/body.md"
+      - name: Open or refresh the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+          BRANCH: automation/devenv-lock
+        run: |
+          if git diff --quiet -- devenv.lock; then
+            echo "devenv.lock is current."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$BRANCH"
+          git commit -m 'build(nix): update devenv.lock' -- devenv.lock
+          gh auth setup-git
+          # Only this workflow writes to the branch.
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            gh pr create --base "$BASE" --head "$BRANCH" \
+              --title 'build(nix): update devenv.lock' --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr edit "$BRANCH" --body-file "$RUNNER_TEMP/body.md"
+          fi
+          # Pushes made with GITHUB_TOKEN start no workflows.
+          gh workflow run headless.yml --ref "$BRANCH"
