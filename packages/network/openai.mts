@@ -1,13 +1,10 @@
 import { codexArgs } from './codex.mjs'
-/** @import { GatewayOptions } from './server.mjs' */
+import type { GatewayOptions } from './server.mjs'
 
 // Support local tool calls and inline text only. Never accept remote tools,
 // stored item references, file IDs, image URLs or caller-selected destinations.
-/**
- * @param {any} value
- * @returns {boolean}
- */
-function textContent(value) {
+
+function textContent(value: any): boolean {
   return (
     typeof value === 'string' ||
     (Array.isArray(value) &&
@@ -18,11 +15,8 @@ function textContent(value) {
       ))
   )
 }
-/**
- * @param {any} item
- * @returns {boolean}
- */
-function allowedItem(item) {
+
+function allowedItem(item: any): boolean {
   switch (item?.type) {
     case 'message':
       return textContent(item.content)
@@ -38,18 +32,12 @@ function allowedItem(item) {
       return false
   }
 }
-/**
- * @param {any} tool
- * @returns {boolean}
- */
-function localTool(tool) {
+
+function localTool(tool: any): boolean {
   return ['function', 'custom'].includes(tool?.type)
 }
-/**
- * @param {any} tool
- * @returns {boolean}
- */
-function allowedTool(tool) {
+
+function allowedTool(tool: any): boolean {
   return (
     localTool(tool) ||
     (tool?.type === 'namespace' &&
@@ -57,16 +45,15 @@ function allowedTool(tool) {
       tool.tools.every(localTool))
   )
 }
-/**
- * @param {{ apiKey: string, model: string }} options
- * @param {typeof fetch} [send]
- * @returns {GatewayOptions['upstream']}
- */
-export function openaiResponses({ apiKey, model }, send = fetch) {
+
+export function openaiResponses(
+  { apiKey, model }: { apiKey: string; model: string },
+  send: typeof fetch = fetch,
+): GatewayOptions['upstream'] {
   codexArgs(model)
   if (typeof apiKey !== 'string' || !/^[\x21-\x7e]{1,1024}$/.test(apiKey))
     throw Error('Expected a provider API key')
-  return async (/** @type {any} */ data, signal) => {
+  return async (data: any, signal) => {
     const {
       input,
       tools = [],

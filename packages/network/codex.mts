@@ -1,5 +1,4 @@
-/** @param {string} model */
-export function codexArgs(model) {
+export function codexArgs(model: string) {
   if (
     typeof model !== 'string' ||
     !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(model)

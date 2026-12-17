@@ -1,12 +1,9 @@
-/** @import { DirectNetwork, GatewayNetwork, Network } from './index.mjs' */
+import type { DirectNetwork, GatewayNetwork, Network } from './index.mjs'
 
 // One operation, one destination. Reconstruct the descriptor after the
 // structured-clone boundary so callers cannot supply custom request options.
-/**
- * @param {{ endpoint: string }} options
- * @returns {DirectNetwork}
- */
-export function direct({ endpoint }) {
+
+export function direct({ endpoint }: { endpoint: string }): DirectNetwork {
   const url = new URL(endpoint)
   if (
     url.protocol !== 'https:' ||
@@ -18,11 +15,14 @@ export function direct({ endpoint }) {
     throw Error('Use an HTTPS endpoint without credentials, query or fragment')
   return { kind: 'direct', endpoint: url.href }
 }
-/**
- * @param {{ endpoint?: string, token: string }} options
- * @returns {Required<GatewayNetwork>}
- */
-export function gateway({ endpoint = '/potty/v1/responses', token }) {
+
+export function gateway({
+  endpoint = '/potty/v1/responses',
+  token,
+}: {
+  endpoint?: string
+  token: string
+}): Required<GatewayNetwork> {
   if (
     typeof endpoint !== 'string' ||
     !/^\/[a-zA-Z0-9_-]+(\/[a-zA-Z0-9_-]+)*$/.test(endpoint) ||
@@ -32,12 +32,11 @@ export function gateway({ endpoint = '/potty/v1/responses', token }) {
     throw Error('Expected a local service path and a private gateway token')
   return { kind: 'gateway', endpoint, token }
 }
-/**
- * @param {Network | undefined} options
- * @param {string} origin
- * @returns {Required<Network> | undefined}
- */
-export function networkOptions(options, origin) {
+
+export function networkOptions(
+  options: Network | undefined,
+  origin: string,
+): Required<Network> | undefined {
   if (options === undefined) return undefined
   const page = new URL(origin)
   if (

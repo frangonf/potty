@@ -10,18 +10,20 @@
   "exports": {
     ".": {
       "types": "./index.d.mts",
-      "import": "./index.mjs"
+      "import": "./index.ts"
     }
   },
   "files": [
-    "index.mjs",
-    "options.mjs",
-    "network.mjs",
-    "driver.mjs",
-    "errors.mjs",
-    "identity.mjs",
+    "dist",
     "index.d.mts",
-    "types.d.mts",
-    "dist"
-  ]
+    "types.d.mts"
+  ],
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./index.d.mts",
+        "import": "./dist/index.mjs"
+      }
+    }
+  }
 }
