@@ -2,7 +2,7 @@
 
 **The scoped macOS checks passed.** The candidate remains private. Memory
 growth needs investigation, and several release checks remain open. See the
-[review plan](../../docs/review.md) for the procedure and safety limits.
+[testing guide](../../docs/testing.md) for the procedure and safety limits.
 
 ## Tested build
 

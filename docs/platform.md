@@ -157,20 +157,19 @@ of private ES modules.
 
 ## Acceptance
 
-Use the [cross-project review plan](review.md) for the current source
-candidate, including opt-in [job transcripts](specs/job-transcripts.md).
-This table records the earlier platform checks. Packaged artifacts require
-a fresh build and checksum before testing the combined source.
+Follow the [testing guide](testing.md) and rebuild packages from the revision
+under test. Verify the archive checksum before extraction and check the file
+manifest afterward. Keep the candidate private until release review.
 
-| Area                | Evidence on Linux x64                                                                                                                | Still required                                                                                                     |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| Runtime             | 148 tests passed with 1.1.0 selected for adapter probes. The separate synthetic bench passed 70 tests.                               | Soak, resource budgets and broader terminal compatibility                                                          |
-| CLI and web         | Clean foreground PTYs, same-PID reattach, observer restrictions, loopback transport, job exit status and replay contracts            | Physical keyboard, IME, mouse, clipboard, browser playback and an interactive coding workflow                      |
-| Desktop             | A separate test binary on Xvfb drove WebKit with synthetic key events and displayed shell output                                     | Production window on a real display, focus, scaling, accessibility and client handoff                              |
-| Packaging           | Extracted tarball, unpacked Debian payload and local Nix build started a shell and completed a job. Browser modules loaded in tests. | Clean-machine install, upgrade, removal, signing and an independent SDK consumer                                   |
-| Obsidian            | Relocated simulated host with clean PTYs, session reattach and tmux                                                                  | Current plugin in the approved synthetic vault with a physical keyboard                                            |
-| Lifetime and remote | Foreground manager tests and local command execution                                                                                 | Persistent lifecycle, restart and crash tests on an approved isolated machine. Live SSH with an approved test host |
-| Distribution        | Private local artifacts and checksums                                                                                                | Legal review of bundled licenses, dependency update policy, target decisions and validation beyond Linux x64       |
+| Area          | Acceptance criteria                                                                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Runtime       | Verify shell startup, PTY size, input and rendering under sustained output. Record latency and memory use with the workload.                                                   |
+| CLI and web   | Reattach the same shell, reject observer input and verify job status, [opt-in transcripts](specs/job-transcripts.md) and offline replay.                                       |
+| Linux desktop | Exercise the production window on a real display. Check focus, scaling, keyboard input, clipboard, accessibility and client handoff.                                           |
+| Obsidian      | In the approved synthetic vault, check keyboard input, IME, paste, selection, resizing, screen reader access and pane reopening.                                               |
+| Lifetime      | Check foreground cleanup. Use an approved isolated machine for persistent sessions, app restart and crash recovery.                                                            |
+| Integrations  | Test an independent SDK consumer. Verify live SSH separately with an approved test host.                                                                                       |
+| Distribution  | Test clean installation, upgrade, rollback and removal on each target. Review signing, permissions, [third-party notices and source](../THIRD_PARTY.md) and the update policy. |
 
-Keep the candidate private until review. No installer ran on the development
-machine. The automated checks use synthetic state and do not open Obsidian.
+See [acceptance reports](../reports/acceptance/) for results by revision
+and [GitHub Issues](https://github.com/frangonf/potty/issues) for follow-up work.

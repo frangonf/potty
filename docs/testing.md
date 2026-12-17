@@ -1,0 +1,64 @@
+# Testing Potty
+
+Read [testing safety](testing-safety.md) first. Use a disposable project,
+synthetic data and a clean foreground shell. A clean shell still has your
+account's filesystem permissions. Keep personal notes, account startup files
+and production credentials out of fixtures. Record `git rev-parse HEAD` for
+each checkout and use the same build throughout a test case.
+
+## Run the automated checks
+
+Install the [development tools](development.md#toolchain), then run these
+commands from the repository root.
+
+```sh
+devenv test
+devenv tasks run potty:check
+devenv tasks run potty:bench
+```
+
+The tasks install locked dependencies. The [core testbench](testbench.md)
+writes a fresh report under `.potty-dev/`. Enter `devenv shell` and run
+`pnpm check` to include licenses, SDK types and the workspace build.
+
+On macOS arm64 or Linux x64, set `CHROME` to a compatible Chromium executable
+or run `pnpm exec playwright-core install --only-shell chromium`. Then run
+`pnpm bench:clients`. It exercises the packaged plugin in a simulated host
+with real PTYs, the browser workspace, SDK handoff and offline replay.
+It leaves the installed Obsidian application alone.
+
+## Check the affected clients
+
+- **Sessions.** Follow the [handoff procedure](platform.md#try-a-handoff).
+  Check that the same shell and variables survive detach, observers cannot
+  type or resize, and control changes only after release.
+- **Job results.** Check [opt-in capture](specs/job-transcripts.md). For
+  ShittyUI integration, rebuild with `pnpm build:sdk` and run
+  `mise run test:project` in the sibling Shitty checkout with `CHROME` set.
+  Verify the failed line reopens and the reader releases control. A gateway
+  with `--allow-tasks` permits command execution. Keep it on loopback.
+- **Networking.** Run `pnpm bench:netbird-packages` for the packaged consumer
+  and follow the [synthetic browser checks](netbird.md#verify-the-browser-path).
+  Keep [live tests](netbird.md#join-a-network) separate and use a disposable
+  peer. Keep setup keys and gateway links private.
+- **Installed clients.** Use the [platform criteria](platform.md#acceptance).
+  Opening Obsidian requires explicit approval and a verified synthetic vault.
+  App restart, crashes and persistence require an approved isolated environment.
+
+Stop the affected test on data loss, unintended input, disclosure or a network
+policy violation. Report suspected vulnerabilities [privately](../SECURITY.md).
+
+## Record results
+
+- **Pull request.** Record the tested commit, platform, steps, expected and
+  observed behavior, and any skipped checks. For stacked changes, name the
+  base PR and merge order. After a fix or base change, repeat affected checks.
+- **[GitHub Issues](https://github.com/frangonf/potty/issues).** Track deferred
+  tests and unresolved work here. Link the issue from the PR and describe
+  what would resolve it.
+- **[Milestone reports](../reports/acceptance/).** For a release candidate or
+  significant acceptance round, add a dated summary named
+  `YYYY-MM-DD-<scope>.md`. Preserve earlier results as historical evidence.
+
+Keep raw logs and measurements local in `.potty-dev/`. Omit personal details,
+IP addresses, private paths, credentials and terminal contents from shared evidence.

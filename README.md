@@ -1,8 +1,7 @@
 # potty
 
-**Test candidate, not a finished product.** See the [December review plan](docs/review.md)
-for the combined NetBird and job result build, the matching Shitty and
-bsnotes checkouts, and the remaining acceptance tests.
+**Private test candidate.** See the [testing guide](docs/testing.md) for
+automated checks, manual acceptance and reporting.
 
 Potty is a standalone terminal workspace. Open a shell in a project,
 detach, then pick it up in a Linux desktop window, browser or terminal.

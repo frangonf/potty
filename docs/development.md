@@ -1,11 +1,9 @@
 # Development
 
-For the 14–20 December 2026 test week start with the [review plan](review.md).
-For the earlier platform baseline see the [platform guide and acceptance matrix](platform.md).
-The [original plugin candidate](1.0-acceptance.md) records the earlier v5 build.
-The [earlier diagnostic](obsidian-local-dev.md) passed inside local Obsidian 1.15.0.
-Current desktop acceptance and isolated persistence tests remain open.
-Refer to [feasibility results](feasibility.md) for historical measurements.
+Use the [testing guide](testing.md) to choose checks for a change and record
+results. The [platform guide](platform.md) covers packaging and client handoff.
+For historical evidence, see the [original plugin candidate](1.0-acceptance.md),
+[Obsidian diagnostic](obsidian-local-dev.md) and [feasibility results](feasibility.md).
 
 ## Toolchain
 
