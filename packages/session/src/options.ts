@@ -3,7 +3,7 @@ import { networkOptions } from '../../network/src/index.ts'
 import { enrollmentOptions, allowedPorts } from '../../netbird/src/options.ts'
 import type { NetPolicy } from 'unkernel/web'
 
-import type { GuestOptions } from '../guest.mjs'
+import type { GuestOptions } from './guest.ts'
 
 export function guestOptions(
   {

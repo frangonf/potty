@@ -2,7 +2,7 @@
 import { unlock } from './identity.ts'
 import { join } from './netbird.mjs'
 
-import type { Socket } from '../index.mjs'
+import type { Socket } from './index.ts'
 
 import type { EnrollmentConfig, GoListener, GoPeer } from './peer.ts'
 

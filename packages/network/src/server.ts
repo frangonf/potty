@@ -1,5 +1,7 @@
-export { openaiResponses } from './openai.ts'
-export { codexArgs } from './codex.ts'
+/// <reference types="node" preserve="true" />
+import { openaiResponses as responses } from './openai.ts'
+import { codexArgs as args } from './codex.ts'
+
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { once } from 'node:events'
 import { gateway, networkOptions } from './index.ts'
@@ -7,9 +9,24 @@ import { usageObserver } from './usage.ts'
 import { requestLimit, responseLimit } from './fetch.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-import type { GatewayNetwork } from '../index.mjs'
+import type { GatewayNetwork } from './index.ts'
 
-import type { GatewayOptions } from '../server.mjs'
+export const codexArgs: (model: string) => string[] = args
+export const openaiResponses: (options: {
+  apiKey: string
+  model: string
+}) => GatewayOptions['upstream'] = responses
+
+export interface GatewayOptions {
+  origin: string
+  upstream: (
+    data: Record<string, unknown>,
+    signal: AbortSignal,
+  ) => Promise<Response>
+  maxRequests?: number
+  timeoutMs?: number
+  lifetimeMs?: number
+}
 
 // One capability per trusted application session. Only the operator supplies
 // the provider. There is deliberately no general URL, CONNECT or CORS handler.
@@ -20,7 +37,22 @@ export function createGateway({
   maxRequests = 32,
   timeoutMs = 150000,
   lifetimeMs = 1800000,
-}: GatewayOptions) {
+}: GatewayOptions): {
+  network: Required<GatewayNetwork>
+  handle(req: IncomingMessage, res: ServerResponse): Promise<void>
+  close(): void
+  stats(): {
+    requests: number
+    bytesIn: number
+    bytesOut: number
+    usageReports: number
+    inputTokens: number
+    outputTokens: number
+    failures: number
+    active: number
+    closed: boolean
+  }
+} {
   if (
     new URL(origin).origin !== origin ||
     typeof upstream !== 'function' ||

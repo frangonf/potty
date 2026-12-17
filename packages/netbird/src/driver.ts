@@ -1,5 +1,5 @@
 import { NetbirdError } from './errors.ts'
-import type { Socket } from '../index.mjs'
+import type { Socket } from './index.ts'
 
 import type { EnrollmentConfig, Peer, WorkerReply } from './peer.ts'
 

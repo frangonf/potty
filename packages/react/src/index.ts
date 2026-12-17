@@ -1,10 +1,39 @@
 import { createElement, useEffect, useRef, useState } from 'react'
 import core from '../../client-core/src/terminal.ts'
-import type { Attachment, Event, Workspace } from '@potty/session'
+import type { HTMLAttributes, ReactElement } from 'react'
+import type {
+  Attachment,
+  Event,
+  Workspace,
+  Listener,
+  Overview,
+  SessionInfo,
+} from '@potty/session'
+export interface PanelProps extends Omit<
+  HTMLAttributes<HTMLDivElement>,
+  'children' | 'dangerouslySetInnerHTML'
+> {
+  workspace: Workspace
+  sessionId: string
+  observe?: boolean
+  onEvent?: Listener
+  appearance?: {
+    fontSize?: number
+    fontFamily?: string
+    cursor?: 'outline' | 'beam' | 'underline'
+    palette?: 'midnight' | 'paper' | 'obsidian'
+  }
+}
 
-import type { PanelProps } from '../index.mjs'
-
-type Sessions = ReturnType<typeof import('../index.mjs').useSessions>
+type Sessions = {
+  sessions: SessionInfo[]
+  sessionLimit?: number
+  history?: Overview['history']
+  loading: boolean
+  error?: unknown
+  project?: string
+  mode?: string
+}
 
 // Serialize cleanup across unmount/remount, including an in-flight initial open.
 
@@ -18,7 +47,7 @@ export function PottyPanel({
   appearance,
   style,
   ...props
-}: PanelProps) {
+}: PanelProps): ReactElement {
   const ref = useRef(null as HTMLDivElement | null)
   const listener = useRef(onEvent)
   const view = useRef(null as ReturnType<typeof core.mountTerminal> | null)
@@ -82,7 +111,7 @@ export function useSessions(
   workspace: Workspace,
   interval: number = 2000,
 ): Sessions {
-  const [state, set] = useState({ sessions: [], loading: true } as Sessions)
+  const [state, set] = useState<Sessions>({ sessions: [], loading: true })
   useEffect(() => {
     let done = false
 

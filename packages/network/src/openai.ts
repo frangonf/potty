@@ -1,5 +1,5 @@
 import { codexArgs } from './codex.ts'
-import type { GatewayOptions } from '../server.mjs'
+import type { GatewayOptions } from './server.ts'
 
 // Support local tool calls and inline text only. Never accept remote tools,
 // stored item references, file IDs, image URLs or caller-selected destinations.

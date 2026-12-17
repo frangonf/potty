@@ -1,7 +1,7 @@
 // Internal contracts between the guest client, its worker and the PTY provider.
 import type { KernelHandle, Pty } from 'unkernel/web'
 import type { CreateTerminal } from '../../sidecar/src/types.ts'
-import type { Event, Listener } from '../index.mjs'
+import type { Event, Listener } from './index.ts'
 import type { guestOptions } from './options.ts'
 
 export type GuestConfig = ReturnType<typeof guestOptions>

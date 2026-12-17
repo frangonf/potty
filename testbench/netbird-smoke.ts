@@ -9,10 +9,10 @@ import assert from 'node:assert/strict'
 import type {
   NetbirdOptions,
   NetbirdStatus,
-} from '../packages/netbird/index.mjs'
-type SDK = typeof import('../packages/netbird/index.mjs') &
-  Partial<typeof import('../packages/unkernel-netbird/index.mjs')>
-type Guest = typeof import('../packages/session/guest.mjs')
+} from '../packages/netbird/dist/index.mjs'
+type SDK = typeof import('../packages/netbird/dist/index.mjs') &
+  Partial<typeof import('../packages/unkernel-netbird/dist/index.mjs')>
+type Guest = typeof import('../packages/session/dist/guest.mjs')
 const profile = mkdtempSync('/tmp/potty-nb-test-')
 const files = new Map<string, string | Buffer>([
   ['/', '<!doctype html><title>NetBird test</title>'],

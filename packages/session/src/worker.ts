@@ -24,7 +24,7 @@ import { ptyProvider } from './pty.ts'
 import { networkPolicy } from './options.ts'
 import type { KernelHandle } from 'unkernel/web'
 
-import type { Channel, Event } from '../index.mjs'
+import type { Channel, Event } from './index.ts'
 
 import type { GuestConfig } from './types.ts'
 

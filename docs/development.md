@@ -107,8 +107,9 @@ Use `devenv update` only for an intentional environment update.
 
 Edit runtime code in each app or package's `src/` directory. Use `.ts` for
 modules and `.tsx` for components with JSX. Use explicit `.ts` extensions for
-relative imports of source modules. Public `.d.mts` files describe the ES
-modules that SDK consumers receive. Keep Node and Obsidian imports out of
+relative imports of source modules. The SDK build generates `.d.mts` files for the ES modules that consumers
+receive. Annotate exported functions and types in the implementation.
+The declaration build reports signatures that need an explicit type. Keep Node and Obsidian imports out of
 the browser client and the protocol.
 
 `pnpm build:runtime` uses esbuild to mirror the runtime under `dist/runtime/`.

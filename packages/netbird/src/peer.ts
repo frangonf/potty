@@ -1,6 +1,6 @@
 // Internal contracts between the client, its worker and the Go runtime.
 import type { DeviceChallenge, Enrollment, NetbirdStatus } from '../types.mjs'
-import type { Socket } from '../index.mjs'
+import type { Socket } from './index.ts'
 
 /** A validated enrollment with its defaults filled in. */
 export type EnrollmentConfig = Enrollment & {

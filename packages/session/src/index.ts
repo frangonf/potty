@@ -1,24 +1,103 @@
 import wire from '../../protocol/src/wire.ts'
-import { projectClient } from '../../../apps/web/src/client.ts'
-export { projectClient }
-import type { Attachment, Listener, OpenOptions } from '../index.mjs'
+import { projectClient as client } from '../../../apps/web/src/client.ts'
+import type { TerminalInput, Snapshot } from '../dist/protocol.mjs'
+export type { TerminalInput, Snapshot }
+export type SessionInfo = {
+  id: string
+  name: string
+  pid: number | null
+  attached: boolean
+  observers: number
+  cols: number
+  rows: number
+  task?: boolean
+}
+export type Overview = {
+  sessionLimit?: number
+  history?: Array<{
+    id: string
+    name: string
+    started: number
+    captured?: true
+    ended: number
+    exitCode: number
+    signal?: number
+  }>
+  sessions: SessionInfo[]
+  project: string
+  mode: string
+}
+export type Event =
+  | {
+      type: 'ready'
+      sessionId: string
+      pid: number
+      name: string
+      readOnly: boolean
+      shell?: { executable: string }
+    }
+  | {
+      type: 'snapshot'
+      snapshot: Snapshot
+      sequence: number
+      sessionId: string
+    }
+  | { type: 'error' | 'notice'; message: string }
+  | { type: 'exit'; exitCode: number; signal?: number; message?: string }
+export type Listener = (event: Event) => void
+export type Action =
+  TerminalInput | { type: 'kill' } | { type: 'rename'; name: string }
+export type Channel = {
+  id: string
+  send(event: Action): boolean
+  detach(): Promise<void>
+}
+export type Attachment = Channel & { sessionId: string; readOnly: boolean }
+export type Transcript = { text: string; truncated: boolean }
+export type LaunchOptions = { name?: string; argv?: string[]; capture?: true }
+export type OpenOptions = LaunchOptions & {
+  sessionId?: string
+  observe?: boolean
+}
+export interface Provider {
+  list(): Promise<Overview>
+  transcript?(sessionId: string): Promise<Transcript | null>
+  open(options: OpenOptions, receive: Listener): Promise<Channel>
+  dispose?(): void | Promise<void>
+}
+export interface Workspace extends Provider {
+  transcript(sessionId: string): Promise<Transcript | null>
+  open(options: OpenOptions, receive: Listener): Promise<Attachment>
+  create(receive: Listener, options?: LaunchOptions): Promise<Attachment>
+  start(options?: LaunchOptions): Promise<string>
+  attach(id: string, receive: Listener): Promise<Attachment>
+  watch(id: string, receive: Listener): Promise<Attachment>
+  dispose(): Promise<void>
+}
+
+export const projectClient: (
+  token: string,
+  request?: typeof fetch,
+) => Provider = client
 
 // The gateway stays on loopback. A remote host must be forwarded to the same port.
 
-export const hostWorkspace: typeof import('../index.mjs').hostWorkspace =
-  function (link, request = fetch) {
-    if (
-      typeof link !== 'string' ||
-      !/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/#[-_a-zA-Z0-9]{43}$/.test(link)
-    )
-      throw Error('Expected a private Potty loopback link')
-    const { origin, hash } = new URL(link)
-    return sessions(
-      projectClient(hash.slice(1), (path, options) =>
-        request(origin + path, options),
-      ),
-    )
-  }
+export function hostWorkspace(
+  link: string,
+  request: typeof fetch = fetch,
+): Workspace {
+  if (
+    typeof link !== 'string' ||
+    !/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/#[-_a-zA-Z0-9]{43}$/.test(link)
+  )
+    throw Error('Expected a private Potty loopback link')
+  const { origin, hash } = new URL(link)
+  return sessions(
+    projectClient(hash.slice(1), (path, options) =>
+      request(origin + path, options),
+    ),
+  )
+}
 
 const actions = new Set([
   'input',
@@ -34,9 +113,7 @@ const actions = new Set([
 
 // A channel is one disposable attachment. Only a session ID can be reattached.
 
-export const sessions: typeof import('../index.mjs').sessions = function (
-  provider,
-) {
+export function sessions(provider: Provider): Workspace {
   const active: Set<Attachment> = new Set()
 
   const pending: Set<Promise<unknown>> = new Set()

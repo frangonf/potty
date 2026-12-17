@@ -1,10 +1,10 @@
 import { projectClient } from './client.ts'
 import './element.ts'
-import type { Event, SessionInfo } from '../../../packages/session/index.mjs'
+import type { Event, SessionInfo } from '../../../packages/session/src/index.ts'
 import type { PottyTerminal } from './element.ts'
 
 type Job = NonNullable<
-  import('../../../packages/session/index.mjs').Overview['history']
+  import('../../../packages/session/src/index.ts').Overview['history']
 >[number]
 
 /** The page's own elements. Only a few need more than a button's properties. */
