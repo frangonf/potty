@@ -45,18 +45,35 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      - name: Check formatting, licenses, types, protocol and synthetic PTYs
+      - name: Provision pinned tools
         run: |
           nix-build --out-link "$RUNNER_TEMP/tools" nix/ci.nix
-          export PATH="$RUNNER_TEMP/tools/bin:$PATH"
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+      - name: Install locked dependencies
+        run: |
           node --version
           pnpm --version
           pnpm install --frozen-lockfile
-          nixfmt --check devenv.nix nix/*.nix
-          pnpm check
-          pnpm bench
-      - name: Exercise packaged Obsidian plugin and browser clients
+      - name: Verify TypeScript CLI and packaging API
+        run: pnpm check:compilers
+      # Keep the following steps in sync with pnpm check.
+      - name: Check formatting
         run: |
-          export PATH="$RUNNER_TEMP/tools/bin:$PATH"
-          pnpm exec playwright-core install --only-shell chromium
-          pnpm bench:clients
+          nixfmt --check devenv.nix nix/*.nix
+          pnpm run format:check
+      - name: Review installed licenses
+        run: pnpm check:licenses
+      - name: Type-check workspaces and protocol contracts
+        run: pnpm typecheck
+      - name: Run testbench and sidecar tests
+        run: pnpm test
+      - name: Check packed SDK contracts
+        run: pnpm check:sdk
+      - name: Build browser workspace
+        run: node packaging/workspace.mjs
+      - name: Run isolated PTY and engine probes
+        run: pnpm bench
+      - name: Install Chromium
+        run: pnpm exec playwright-core install --only-shell chromium
+      - name: Exercise packaged Obsidian plugin and browser clients
+        run: pnpm bench:clients
