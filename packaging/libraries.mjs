@@ -1,3 +1,4 @@
+import { declarations } from './declarations.mjs'
 import { build } from 'esbuild'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -100,3 +101,4 @@ for (const [name, modules] of Object.entries({
       join(root, 'dist', module + '.mjs'),
     )
 }
+declarations()

@@ -6,7 +6,7 @@ import type {
   OpenOptions,
   Overview,
   SessionInfo,
-} from '../index.mjs'
+} from './index.ts'
 
 import type {
   GuestPty,

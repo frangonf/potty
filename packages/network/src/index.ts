@@ -1,4 +1,10 @@
-import type { DirectNetwork, GatewayNetwork, Network } from '../index.mjs'
+export type DirectNetwork = { kind: 'direct'; endpoint: string }
+export type GatewayNetwork = {
+  kind: 'gateway'
+  endpoint?: string
+  token: string
+}
+export type Network = DirectNetwork | GatewayNetwork
 
 // One operation, one destination. Reconstruct the descriptor after the
 // structured-clone boundary so callers cannot supply custom request options.

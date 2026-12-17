@@ -1,5 +1,5 @@
 import { networkOptions } from './index.ts'
-import type { Network } from '../index.mjs'
+import type { Network } from './index.ts'
 
 export const requestLimit = 4 * 1024 * 1024
 export const responseLimit = 32 * 1024 * 1024

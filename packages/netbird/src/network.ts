@@ -1,7 +1,7 @@
 import { NetbirdError } from './errors.ts'
 import { addressKind, publicIP, publicName, validName } from './options.ts'
 
-import type { NetbirdClient, Socket } from '../index.mjs'
+import type { NetbirdClient, Socket } from './index.ts'
 
 import type { EnrollmentConfig, Peer, PeerState } from './peer.ts'
 

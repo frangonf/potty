@@ -9,13 +9,12 @@
   },
   "exports": {
     ".": {
-      "types": "./index.d.mts",
+      "types": "./dist/index.d.mts",
       "import": "./src/index.ts"
     }
   },
   "files": [
-    "dist",
-    "index.d.mts"
+    "dist"
   ],
   "peerDependencies": {
     "react": "^18.2.0 || ^19.0.0",
@@ -28,7 +27,7 @@
   "publishConfig": {
     "exports": {
       ".": {
-        "types": "./index.d.mts",
+        "types": "./dist/index.d.mts",
         "import": "./dist/index.mjs"
       }
     }

@@ -13,27 +13,25 @@
   },
   "exports": {
     ".": {
-      "types": "./index.d.mts",
+      "types": "./dist/index.d.mts",
       "import": "./src/index.ts"
     },
     "./guest": {
-      "types": "./guest.d.mts",
+      "types": "./dist/guest.d.mts",
       "import": "./src/guest.ts"
     }
   },
   "files": [
-    "dist",
-    "index.d.mts",
-    "guest.d.mts"
+    "dist"
   ],
   "publishConfig": {
     "exports": {
       ".": {
-        "types": "./index.d.mts",
+        "types": "./dist/index.d.mts",
         "import": "./dist/index.mjs"
       },
       "./guest": {
-        "types": "./guest.d.mts",
+        "types": "./dist/guest.d.mts",
         "import": "./dist/guest.mjs"
       }
     }

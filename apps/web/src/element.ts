@@ -3,7 +3,7 @@ import type {
   Channel,
   OpenOptions,
   Provider,
-} from '../../../packages/session/index.mjs'
+} from '../../../packages/session/src/index.ts'
 import type {
   Appearance,
   Screen,
