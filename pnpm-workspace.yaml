@@ -15,4 +15,9 @@ engineStrict: true
 allowBuilds:
   esbuild: false
 
+# Remove these once Stryker and its REST client allow patched versions.
+overrides:
+  '@stryker-mutator/core>minimatch@<11.0.8': '11.0.13'
+  'typed-rest-client>qs@<6.16.1': '6.17.2'
+
 # devenv.lock pins the toolchain. Do not add a second packageManager pin.
