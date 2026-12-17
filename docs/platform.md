@@ -159,7 +159,9 @@ of private ES modules.
 
 Follow the [testing guide](testing.md) and rebuild packages from the revision
 under test. Verify the archive checksum before extraction and check the file
-manifest afterward. Keep the candidate private until release review.
+manifest afterward. Keep packaged builds private until the
+[distribution checks](../THIRD_PARTY.md#before-distributing-builds) pass.
+The [source publication checks](../THIRD_PARTY.md#source-publication) apply separately.
 
 | Area          | Acceptance criteria                                                                                                                                                            |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

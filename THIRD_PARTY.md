@@ -1,47 +1,90 @@
 # Third-party software
 
-Potty's own source is [MIT](LICENSE). This repository does not vendor
-third-party source. The builds below download and bundle software that
-keeps its own license. Anyone who redistributes a build must follow them.
+Potty's own source uses the [MIT license](LICENSE). Building Potty downloads
+components with their own licenses. The project reviews source publication
+and distribution of those builds separately.
+
+## Source publication
+
+Before making the repository public, merge the reviewed stack and check
+the resulting `main` while the repository is still private.
+
+- Confirm that `LICENSE`, this inventory and the [security policy](SECURITY.md)
+  are present. Keep the workspace packages marked `private` in their manifests.
+- Run `devenv tasks run potty:check` and `pnpm check:licenses` using the
+  [pinned toolchain](docs/development.md#toolchain). Run
+  `devenv tasks run potty:policy` with full Git history.
+- Review tracked files and history for private data, vendored code and
+  generated binaries. Check commit identities, discussions, attachments,
+  [Actions logs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility)
+  and artifacts separately. Secret scanning covers only part of this review.
+- Check that releases, package registries and hosted sites do not expose
+  unreviewed builds. Verify the private reporting channel when visibility changes.
+
+Publishing just the source tree does not require preparing a binary release.
+Apply the following checks before sharing packages or hosting a browser build.
+
+## Before distributing builds
+
+- Build from a recorded commit into new output directories. Record the target
+  and builder's umask. Verify input provenance, archive signatures where
+  available, and extracted files against the checksum manifest.
+- Inspect the files recipients actually get. Keep Potty's license and the
+  relevant notices below, including the complete Node.js license for a
+  bundled runtime. Exclude credentials, local state and test servers.
+  `pnpm check:licenses` checks installed npm metadata only.
+- For browser guests, [prepare the matching source](#distribute-a-browser-guest-build)
+  and check that recipients can download it alongside the build.
+- Test install, upgrade, rollback and removal on a clean target as an ordinary
+  user. For system installs, verify directory access and runtime execution
+  from an account other than the builder's. Keep session state private.
+- Review signing, update policy and the [platform acceptance criteria](docs/platform.md#acceptance)
+  for each target before release.
 
 ## Bundled in builds
 
-| Component                                                                               | License                                     | Where it ends up                   |
-| --------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------- |
-| [Node.js](https://github.com/nodejs/node) runtime                                       | MIT and others, see its LICENSE             | Platform and Obsidian packages     |
-| [@lydell/node-pty](https://github.com/lydell/node-pty)                                  | MIT                                         | Platform and Obsidian packages     |
-| [ghostty-vt-js](https://github.com/gkoreli/ghostty-vt-js), with Ghostty and ghostty-web | MIT                                         | All terminals                      |
-| [React](https://github.com/facebook/react), React DOM and Scheduler                     | MIT                                         | React workspace                    |
-| [@noble/hashes](https://github.com/paulmillr/noble-hashes)                              | MIT                                         | Browser guest                      |
-| [Unkernel](https://github.com/pithings/unkernel) JavaScript SDK                         | MIT                                         | Browser guest                      |
-| Unkernel kernel bundle (`unkernel.wasm`), with Linux and BusyBox                        | GPL-2.0                                     | Browser guest                      |
-| Alpine Linux image (`alpine.erofs`)                                                     | Per package, includes GPL-2.0               | NetBird workspace                  |
-| [NetBird](https://github.com/netbirdio/netbird) client and its Go modules               | BSD-3-Clause, MIT, Apache-2.0, ISC, MPL-2.0 | NetBird workspace (`netbird.wasm`) |
-| [Go](https://go.dev) runtime and `wasm_exec.js`                                         | BSD-3-Clause                                | NetBird workspace                  |
+| Component                                                                                                 | License                                     | Where it ends up                       |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------- |
+| [Node.js](https://github.com/nodejs/node) runtime                                                         | MIT and others, see its LICENSE             | Platform and Obsidian packages         |
+| [@lydell/node-pty](https://github.com/lydell/node-pty)                                                    | MIT                                         | Platform and Obsidian packages         |
+| [ghostty-vt-js](https://github.com/gkoreli/ghostty-vt-js), with Ghostty, ghostty-web and xterm.js notices | MIT                                         | Sidecar and browser guest              |
+| [React](https://github.com/facebook/react), React DOM and Scheduler                                       | MIT                                         | React workspace                        |
+| [@noble/hashes](https://github.com/paulmillr/noble-hashes)                                                | MIT                                         | Browser guest                          |
+| [Unkernel](https://github.com/pithings/unkernel) JavaScript SDK                                           | MIT                                         | Browser guest                          |
+| Unkernel kernel bundle (`unkernel.wasm`), with Linux and BusyBox                                          | GPL-2.0                                     | Browser guest                          |
+| Alpine Linux image (`alpine.erofs`)                                                                       | Per package, includes GPL-2.0               | NetBird workspace                      |
+| [NetBird](https://github.com/netbirdio/netbird) client and its Go modules                                 | BSD-3-Clause, MIT, Apache-2.0, ISC, MPL-2.0 | NetBird workspace and `@potty/netbird` |
+| [Go](https://go.dev) runtime and `wasm_exec.js`                                                           | BSD-3-Clause                                | NetBird workspace and `@potty/netbird` |
 
-`unkernel.wasm` is a separate program that the MIT-licensed code loads and
-talks to. Its GPL terms apply to that file and to the Alpine packages that
-carry the GPL, not to Potty's own source.
+Keep `netbird.wasm` with `go-LICENSE`, `netbird-LICENSE`, `netbird-modules.txt`
+and `netbird-THIRD-PARTY.txt` in both the workspace and the standalone socket
+package. Check the source links for [MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/)
+modules in the Go notices. The build stops on a module with an unreviewed
+license or if an AGPL NetBird directory is linked in.
 
 ## Distribute a browser guest build
 
-Sharing or publicly hosting `dist/workspace/`, `dist/netbird/` or a packed
-`@potty/session` distributes GPL binaries. Publish the matching source from
-the same place, for as long as the build is available:
+The browser workspaces in `dist/workspace/` and `dist/netbird/` and the
+packed `@potty/session` include `unkernel.wasm`. The NetBird workspace also
+includes Alpine. For these [GPL-2.0 components](https://opensource.org/license/gpl-2.0),
+publish matching source at the same location for as long as the build is
+available. In the development shell, choose a new output directory and
+verify the collected files.
 
 ```sh
-pnpm package:sources /absolute/new/directory
+mkdir -p dist
+sources="$PWD/dist/guest-sources"
+pnpm package:sources "$sources"
+(cd "$sources" && shasum -a 256 -c SHA256SUMS)
 ```
 
-This downloads about 230 MB: Unkernel with its Linux patches, Linux itself,
-and the recipe and inputs for both BusyBox builds and every Alpine package.
+The download is about 230 MB. It includes Unkernel and its Linux patches,
+Linux itself, and recipes and inputs for both BusyBox builds and every Alpine package.
 Git objects and checksums are verified against the pins in
 `packaging/sources.mjs`. Update them together with the `unkernel` version.
 
-Keep the notice files in the build. The NetBird workspace adds
-`netbird-THIRD-PARTY.txt` with the license of each linked Go module and
-`alpine-PACKAGES.txt` with the image contents. The build stops on a module
-with an unreviewed license, or if an AGPL NetBird directory is linked in.
+Keep `SOURCES.txt` with the browser guest and `alpine-PACKAGES.txt` with the
+Alpine image in the NetBird workspace.
 After changing the Alpine pin, run `node packaging/alpine-inventory.mjs
 ALPINE_EROFS` and review the diff.
 
