@@ -1,14 +1,26 @@
 // Shared between the Node PTY worker and a browser Worker.
-/** @import { Ghostty, RenderCell, RGB, VtTerminal } from '@gkoreli/ghostty-vt-js/browser-terminal' */
-/** @import { Cell, Snapshot } from '@potty/protocol' */
-/** @import { Engine } from './src/engine.ts' */
-/** @import { Terminal, TerminalOptions } from './src/types.ts' */
-/** @typedef {'bold' | 'italic' | 'underline' | 'strikethrough' | 'faint' | 'inverse' | 'invisible'} Style */
+import type {
+  Ghostty,
+  RenderCell,
+  RGB,
+  VtTerminal,
+} from '@gkoreli/ghostty-vt-js/browser-terminal'
 
-/**
- * @param {Engine} engine
- * @returns {(engine: Ghostty, options: TerminalOptions) => Terminal}
- */
+import type { Cell, Snapshot } from '@potty/protocol'
+
+import type { Engine } from './src/engine.ts'
+
+import type { Terminal, TerminalOptions } from './src/types.ts'
+
+type Style =
+  | 'bold'
+  | 'italic'
+  | 'underline'
+  | 'strikethrough'
+  | 'faint'
+  | 'inverse'
+  | 'invisible'
+
 export function makeAdapter({
   CellFlags,
   Key,
@@ -16,9 +28,8 @@ export function makeAdapter({
   installEffects,
   pasteText,
   Bytes = Uint8Array,
-}) {
-  /** @type {Style[]} */
-  const styles = [
+}: Engine): (engine: Ghostty, options: TerminalOptions) => Terminal {
+  const styles: Style[] = [
     'bold',
     'italic',
     'underline',
@@ -29,26 +40,23 @@ export function makeAdapter({
   ]
   const flags = styles.map((name) => ({
     name,
-    mask: CellFlags[/** @type {Uppercase<Style>} */ (name.toUpperCase())],
+    mask: CellFlags[name.toUpperCase() as Uppercase<Style>],
   }))
-  /** @param {RGB} color */
-  const hex = ({ r, g, b }) =>
+
+  const hex = ({ r, g, b }: RGB) =>
     '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')
-  /**
-   * @param {VtTerminal} term
-   * @returns {Snapshot}
-   */
-  function snapshot(term) {
+
+  function snapshot(term: VtTerminal): Snapshot {
     term.update()
     const { cols, rows, renderState } = term
     const cursor = renderState.cursor
-    /** @type {Cell[]} */
-    const cells = []
-    /** @type {Snapshot['visibleLines']} */
-    const visibleLines = []
+
+    const cells: Cell[] = []
+
+    const visibleLines: Snapshot['visibleLines'] = []
     for (let row = 0; row < rows; row++) {
       let text = ''
-      const line = /** @type {RenderCell[]} */ (renderState.getRow(row))
+      const line = renderState.getRow(row) as RenderCell[]
       for (let col = 0; col < cols; col++) {
         const c = line[col]
         if (!c?.width) continue
@@ -57,11 +65,11 @@ export function makeAdapter({
           : String.fromCodePoint(c.codepoint || 32)
         text += value
         if (!c.codepoint && !c.flags && !c.fg && !c.bg) continue
-        /** @type {Cell} */
-        const cell = {
+
+        const cell: Cell = {
           row,
           col,
-          width: /** @type {Cell['width']} */ (c.width),
+          width: c.width as Cell['width'],
           text: value,
         }
         if (c.fg) cell.foreground = hex(c.fg)
@@ -86,12 +94,10 @@ export function makeAdapter({
     }
   }
 
-  /**
-   * @param {Ghostty} engine
-   * @param {TerminalOptions} options
-   * @returns {Terminal}
-   */
-  function adapter(engine, { cols, rows, scrollbackLimit }) {
+  function adapter(
+    engine: Ghostty,
+    { cols, rows, scrollbackLimit }: TerminalOptions,
+  ): Terminal {
     const term = engine.createTerminal({
       cols,
       rows,
@@ -143,20 +149,15 @@ export function makeAdapter({
         return term.focusReport(focused)
       },
       encodeKey(code, mods = 0, text = '', action = 'press') {
-        const name = /** @type {keyof typeof Key} */ (
-          code
-            .replace(/^Key([A-Z])$/, '$1')
-            .replace(/([a-z])([A-Z]|[0-9])/g, '$1_$2')
-            .toUpperCase()
-        )
+        const name = code
+          .replace(/^Key([A-Z])$/, '$1')
+          .replace(/([a-z])([A-Z]|[0-9])/g, '$1_$2')
+          .toUpperCase() as keyof typeof Key
         if (!Object.hasOwn(Key, name)) throw new Error('Unsupported key')
         return Bytes.from(
           key.encodeFor(term, {
             key: Key[name],
-            action:
-              KeyAction[
-                /** @type {Uppercase<typeof action>} */ (action.toUpperCase())
-              ],
+            action: KeyAction[action.toUpperCase() as Uppercase<typeof action>],
             mods,
             utf8: text,
             unshiftedCodepoint: code.startsWith('Key')
@@ -202,12 +203,12 @@ export function makeAdapter({
   return adapter
 }
 
-const mouseActions = /** @type {const} */ ({ press: 0, release: 1, motion: 2 })
-const mouseButtons = /** @type {const} */ ({
+const mouseActions = { press: 0, release: 1, motion: 2 } as const
+const mouseButtons = {
   none: null,
   left: 1,
   right: 2,
   middle: 3,
   up: 4,
   down: 5,
-})
+} as const

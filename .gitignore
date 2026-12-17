@@ -32,3 +32,14 @@ id_ed25519*
 # JavaScript emitted by packaging/emit.mjs
 /packages/protocol/wire.cjs
 /packages/client-core/terminal.cjs
+/packages/sidecar/engine.mjs
+/packages/sidecar/journal.mjs
+/packages/sidecar/manager.mjs
+/packages/sidecar/output.mjs
+/packages/sidecar/session.mjs
+/packages/sidecar/shell.mjs
+/packages/sidecar/transcript.mjs
+/packages/sidecar/vt.mjs
+/packages/sidecar/worker.mjs
+/packages/sidecar/context.cjs
+/packages/sidecar/host.cjs

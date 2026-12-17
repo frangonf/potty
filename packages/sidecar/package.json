@@ -7,8 +7,8 @@
   "exports": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc --project tsconfig.json",
-    "test": "node --test probes/*.test.mjs",
-    "probe": "node probes/run.mjs"
+    "test": "node ../../packaging/emit.mjs && node --test probes/*.test.mjs",
+    "probe": "node ../../packaging/emit.mjs && node probes/run.mjs"
   },
   "dependencies": {
     "@lydell/node-pty": "1.2.0-beta.18",

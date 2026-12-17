@@ -4,32 +4,36 @@ import { createShellLaunch } from './shell.mjs'
 import context from './context.cjs'
 import { TaskTranscript } from './transcript.mjs'
 import wire from '../protocol/wire.cjs'
-/** @import { IPty } from '@lydell/node-pty' */
-/** @import { Grid } from '@potty/protocol' */
-/** @import { CreateTerminal, Terminal } from './src/types.ts' */
-/** @type {typeof import('@lydell/node-pty')} */
-const { spawn } = createRequire(import.meta.url)('@lydell/node-pty')
-/** @param {CreateTerminal} createTerminal */
-export function runSession(createTerminal) {
+import type { IPty } from '@lydell/node-pty'
+
+import type { Grid } from '@potty/protocol'
+
+import type { CreateTerminal, Terminal } from './src/types.ts'
+
+const { spawn }: typeof import('@lydell/node-pty') = createRequire(
+  import.meta.url,
+)('@lydell/node-pty')
+
+export function runSession(createTerminal: CreateTerminal) {
   function reply() {
     const bytes = terminal?.readReplies?.()
     if (bytes?.length) write(bytes)
   }
   // In Node the adapter allocates Buffers, which the PTY binding requires.
-  /** @param {Uint8Array} bytes */
-  function write(bytes) {
-    pty?.write(/** @type {Buffer} */ (bytes))
+
+  function write(bytes: Uint8Array) {
+    pty?.write(bytes as Buffer)
   }
-  /** @type {Grid} */
-  let size
-  /** @type {IPty | null} */
-  let pty = null
-  /** @type {Terminal | null} */
-  let terminal = null
-  /** @type {NodeJS.Timeout | null} */
-  let frameTimer = null
-  /** @type {NodeJS.Timeout | undefined} */
-  let killTimer
+
+  let size: Grid
+
+  let pty: IPty | null = null
+
+  let terminal: Terminal | null = null
+
+  let frameTimer: NodeJS.Timeout | null = null
+
+  let killTimer: NodeJS.Timeout | undefined
   let stopped = false,
     scrolled = false,
     lastFrame = 0,
@@ -37,8 +41,8 @@ export function runSession(createTerminal) {
     blocked = false
   let buffer = ''
   const handshakeTimer = setTimeout(() => fail('Handshake timeout'), 5000)
-  /** @param {object} message */
-  const send = (message) => {
+
+  const send = (message: object) => {
     blocked = !process.stdout.write(JSON.stringify(message) + '\n')
   }
   function finish(code = process.exitCode || 0) {
@@ -62,8 +66,8 @@ export function runSession(createTerminal) {
       pty?.kill('SIGKILL')
     }, 1000)
   }
-  /** @param {string} message */
-  function fail(message) {
+
+  function fail(message: string) {
     process.stderr.write(message + '\n')
     process.exitCode = 1
     close()
@@ -91,8 +95,8 @@ export function runSession(createTerminal) {
     if (dirty) schedule()
   })
   process.stdout.on('error', close)
-  /** @param {any} m */
-  function dimensions(m) {
+
+  function dimensions(m: any) {
     return (
       Number.isInteger(m.cols) &&
       m.cols >= 2 &&
@@ -102,8 +106,8 @@ export function runSession(createTerminal) {
       m.rows <= 100
     )
   }
-  /** @param {any} m */
-  function receive(m) {
+
+  function receive(m: any) {
     if (stopped) return
     if (!pty) {
       if (m?.type !== 'hello' || m.version !== 1 || !dimensions(m))
@@ -147,7 +151,7 @@ export function runSession(createTerminal) {
         m.argv && m.capture === true ? new TaskTranscript() : null
       pty.onData((data) => {
         // encoding: null delivers bytes. The binding's types only cover strings.
-        const bytes = /** @type {Buffer} */ (/** @type {unknown} */ (data))
+        const bytes = data as unknown as Buffer
         if (terminal && !stopped) {
           try {
             transcript?.push(bytes)
@@ -193,7 +197,7 @@ export function runSession(createTerminal) {
     wire.validateRequest(m)
     if (
       ['input', 'paste', 'key'].includes(m.type) &&
-      /** @type {{ action?: string }} */ (m).action !== 'release' &&
+      (m as { action?: string }).action !== 'release' &&
       scrolled
     ) {
       terminal.bottom?.()

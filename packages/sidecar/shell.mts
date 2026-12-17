@@ -1,15 +1,13 @@
 import os from 'node:os'
 import { accessSync, constants, statSync } from 'node:fs'
 import { isAbsolute, basename, join } from 'node:path'
-/** @import { ShellProfile } from '@potty/protocol' */
-/** @import { Environment, Shell } from './src/types.ts' */
+import type { ShellProfile } from '@potty/protocol'
+
+import type { Environment, Shell } from './src/types.ts'
 
 // Selection does not execute a shell or read its startup files.
-/**
- * @param {any} [options] An untrusted shell profile.
- * @returns {Shell}
- */
-export function resolveShell(options = {}) {
+
+export function resolveShell(options: any = {}): Shell {
   if (!options || typeof options !== 'object' || Array.isArray(options))
     throw new Error('Invalid shell configuration')
   if (Object.keys(options).some((key) => !['mode', 'executable'].includes(key)))
@@ -73,13 +71,11 @@ const DROPPED = new Set([
 ])
 const LOCALE_KEYS = ['LC_ALL', 'LC_CTYPE', 'LANG']
 
-/**
- * @param {Environment} environment
- * @param {NodeJS.Platform} [platform]
- */
-export function userEnvironment(environment, platform = process.platform) {
-  /** @type {Environment} */
-  const env = {}
+export function userEnvironment(
+  environment: Environment,
+  platform: NodeJS.Platform = process.platform,
+) {
+  const env: Environment = {}
   for (const [key, value] of Object.entries(environment))
     if (!DROPPED.has(key) && !DROPPED_PREFIXES.some((p) => key.startsWith(p)))
       env[key] = value
@@ -89,13 +85,17 @@ export function userEnvironment(environment, platform = process.platform) {
   return env
 }
 
-/**
- * @param {ShellProfile} profile
- * @param {{ directory: string, environment?: Environment, platform?: NodeJS.Platform }} options
- */
 export function createShellLaunch(
-  profile,
-  { directory, environment, platform },
+  profile: ShellProfile,
+  {
+    directory,
+    environment,
+    platform,
+  }: {
+    directory: string
+    environment?: Environment
+    platform?: NodeJS.Platform
+  },
 ) {
   const shell = resolveShell(profile)
   const clean = shell.mode === 'clean'
@@ -121,7 +121,7 @@ export function createShellLaunch(
             PS1: 'potty$ ',
             HISTFILE: '/dev/null',
           }
-        : userEnvironment(/** @type {Environment} */ (environment), platform)),
+        : userEnvironment(environment as Environment, platform)),
       SHELL: shell.executable,
       // A baseline every system has, with no padding in drawing capabilities.
       // Capabilities are advertised through the environment, not a custom terminfo entry.
