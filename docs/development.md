@@ -36,6 +36,10 @@ devenv test
 
 `potty:check` checks formatting, Nix formatting, TypeScript configuration, harness
 tests, and native probe tests. `devenv test` checks the configured tool versions.
+`devenv tasks run potty:policy` lints and audits the GitHub workflows with
+actionlint and zizmor, then scans the full git history with gitleaks. CI runs the
+same script. `pnpm check:licenses` fails on a dependency license that has not been
+reviewed in `packaging/licenses.mjs`.
 `pnpm test` runs the harness and probe tests independently. They require Unix and
 available native prebuilds. The current platform tests ran on Linux x64.
 The WebKit window and relocated package checks run separately from CI.

@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public commit of the Node.js release-key repository"
+regexTarget = "line"
+regexes = ['''481637f813e912c4aa3622d7964ab426c97b8e8d''']
