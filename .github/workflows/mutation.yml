@@ -3,11 +3,16 @@ on:
   schedule:
     - cron: '17 4 * * *'
   workflow_dispatch:
-  # Check the job itself before changing the nightly run.
+  # Check the measured module and focused tests before merging changes.
   pull_request:
     paths:
       - .github/workflows/mutation.yml
       - stryker.config.json
+      - packages/protocol/src/wire.ts
+      - testbench/protocol*.test.*
+      - testbench/terminal-client.test.mjs
+      - testbench/terminal-properties.test.ts
+      - testbench/external-inputs.test.ts
 
 permissions: {}
 
@@ -35,6 +40,8 @@ jobs:
       - name: Run protocol mutations
         run: pnpm test:mutation
       - name: Summarize protocol results
+        # A low score fails the mutation step after writing its report.
+        if: ${{ !cancelled() && (success() || hashFiles('coverage/mutation.json') != '') }}
         run: |
           node --input-type=module >> "$GITHUB_STEP_SUMMARY" <<'JS'
           import report from './coverage/mutation.json' with { type: 'json' }
@@ -53,5 +60,5 @@ jobs:
           console.log('| ---: | ---: | ---: | ---: | ---: | ---: |')
           console.log(`| ${(100 * detected / total).toFixed(2)}% | ${killed} | ${survived} | ${timeouts} | ${total} | ${mutants.length - total} |`)
           console.log()
-          console.log('The mutation step log lists surviving changes. No minimum score is enforced.')
+          console.log(`The minimum score is ${report.thresholds.break}%. See the mutation step log for surviving changes.`)
           JS

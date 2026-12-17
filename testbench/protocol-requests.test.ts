@@ -74,7 +74,8 @@ test('tasks require string arguments and only accept explicit capture opt-in', (
   valid({ ...spawn, argv: ['/bin/true'], capture: true })
   invalid({ ...spawn, argv: ['/bin/true'], capture: false })
   invalid({ ...spawn, argv: ['/bin/true', []] })
-  invalid({ ...spawn, argv: 'abc' })
+  // A bare absolute path is iterable and starts with a slash, just like argv[0].
+  for (const argv of ['/bin/true', [null], null]) invalid({ ...spawn, argv })
 })
 
 test('key releases and single Unicode code points are valid terminal input', () => {

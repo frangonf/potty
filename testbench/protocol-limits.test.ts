@@ -104,3 +104,10 @@ test('transcripts allow plain text up to 65536 characters and reject control seq
       /Invalid task transcript/,
     )
 })
+
+test('frame budgets reserve room for startup and the manager envelope', () => {
+  assert.equal(wire.MAX_STARTUP_BYTES, 256 * 1024)
+  assert.equal(wire.MAX_REQUEST_BYTES, 64 * 1024)
+  assert.equal(wire.MAX_WORKER_FRAME_BYTES, 8 * 1024 * 1024)
+  assert.equal(wire.MAX_FRAME_BYTES, wire.MAX_WORKER_FRAME_BYTES + 256)
+})
