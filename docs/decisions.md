@@ -10,14 +10,14 @@ and outstanding gates as of 2026-12-12.
   development toolchain authority; do not distribute its Node binary.
 - Do not change Obsidian's fuses. The tested installation disables `RunAsNode`.
   The separately bundled runtime already passed the host diagnostic.
-- Keep `@coder/libghostty-vt-node` at `0.1.0-beta.7` and `@lydell/node-pty` at
-  `1.2.0-beta.18`. Keep native prebuilds, spawn helpers, loaders, and license files.
+- Keep `@lydell/node-pty` at `1.2.0-beta.18`. Keep native prebuilds, spawn helpers, loaders, and license files.
 - [libghostty-vt 1.1.0](https://lib.ghostty.org/vt/release-notes.html) shipped on
-  December 10 with reflow fixes and additional terminal replies. Coder beta.7
-  still embeds Ghostty v1.4.0 (83fb9562). Its [open build update](https://github.com/coder/libghostty-vt-node/pull/62)
-  leaves keyboard encoding, paste and reply handling unresolved. Mouse encoding works.
-  Keep the exact beta pin because npm latest resolves to beta.0.
-- Use WASM in the sidecar and retain the native comparison in the testbench.
+  December 10 with reflow fixes and additional terminal replies.
+- The native Coder binding was removed on December 17. Beta.7 embedded Ghostty
+  v1.4.0 and lacked keyboard, paste and reply support, so its probes tested an
+  engine that Potty does not ship. Earlier [native measurements](performance.md)
+  stay as history.
+- Use WASM in the sidecar, the testbench and the Obsidian diagnostic.
   The published [JavaScript wrapper 1.8.1](https://www.npmjs.com/package/@gkoreli/ghostty-vt-js/v/1.8.1)
   ships 1.0.2. [Upstream adopted 1.1.0](https://github.com/gkoreli/ghostty-vt-js/pull/63)
   after publication. A Node smoke check with both modules read styled cells and

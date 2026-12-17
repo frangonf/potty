@@ -14,8 +14,7 @@ Earlier November 6 interactive evidence applies to the pipe-based version, not t
 Enabling the new plugin and verifying font rendering do not establish live reconnect acceptance.
 The [Phase 1 handoff](phase-1-testing.md) records the standalone package checks and remaining acceptance work.
 
-The plugin retains the pinned native engine.
-A separate [WASM probe](testbench.md#sidecar-wasm-experiment) exercises the same worker loop.
+The plugin uses the [WASM engine](testbench.md#sidecar-wasm-experiment).
 
 ## Process ownership
 
@@ -200,7 +199,7 @@ A controlled writable stream verifies the pending-snapshot limit.
 It also verifies that the final pending snapshot precedes the session exit message.
 This test separates application queues from OS socket buffers.
 Host tests use a real manager and socket, but substitute a small fake for the native worker.
-Separate native probes use the real PTY and Ghostty engine.
+Separate probes use the real PTY and Ghostty engine.
 
 A DOM/canvas fake verifies input messages, resize messages, drawing calls, accessible text, and observer cleanup.
 It does not verify actual pixels or a physical keyboard.
@@ -226,9 +225,7 @@ Never use the active vault as a fallback.
 
 ## Engine release policy
 
-Keep `@coder/libghostty-vt-node` at `0.1.0-beta.7`.
 Keep `@lydell/node-pty` at `1.2.0-beta.18`.
 Review the [December 12 engine decision](decisions.md#runtime-and-engine).
-Compare the native baseline with official 1.1.0 WASM in a sidecar experiment.
 Keep live PTY parsing outside the Obsidian renderer. Check API coverage, native
 prebuilds, lifecycle, provenance and performance before any production change.

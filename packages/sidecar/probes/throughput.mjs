@@ -1,14 +1,10 @@
-import {
-  Worker,
-  isMainThread,
-  parentPort,
-  workerData,
-} from 'node:worker_threads'
+import { Worker, isMainThread, parentPort } from 'node:worker_threads'
 import { once } from 'node:events'
 import { setImmediate } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 import wire from '../../protocol/wire.cjs'
+import { loadWasm } from '../vt.mjs'
 
 export function stats(samples) {
   assert.ok(samples.length)
@@ -22,11 +18,8 @@ export function stats(samples) {
   }
 }
 
-async function prepare(engine) {
-  const { createTerminal } =
-    engine === 'native'
-      ? await import('@coder/libghostty-vt-node')
-      : await (await import('../vt.mjs')).loadWasm(process.env.POTTY_VT_WASM)
+async function prepare() {
+  const { createTerminal } = await loadWasm(process.env.POTTY_VT_WASM)
   const term = createTerminal({ cols: 100, rows: 30, scrollbackLimit: 0 })
   const chunk = Buffer.from(
     ('\x1b[1;32mPotty café 界\x1b[0m ' + 'x'.repeat(65) + '\r\n').repeat(512),
@@ -56,11 +49,9 @@ async function prepare(engine) {
   }
 }
 
-export async function measure(engine, placement, count = 160) {
+export async function measure(placement, count = 160) {
   const thread =
-    placement === 'thread'
-      ? new Worker(new URL(import.meta.url), { workerData: engine })
-      : null
+    placement === 'thread' ? new Worker(new URL(import.meta.url)) : null
   let heartbeat
   try {
     let run
@@ -70,7 +61,7 @@ export async function measure(engine, placement, count = 160) {
         thread.postMessage(n)
         return (await once(thread, 'message'))[0]
       }
-    } else run = await prepare(engine)
+    } else run = await prepare()
     const start = performance.now(),
       cpu = process.cpuUsage()
     let previous = start,
@@ -86,7 +77,7 @@ export async function measure(engine, placement, count = 160) {
     const elapsedMs = performance.now() - start
     const { user, system } = process.cpuUsage(cpu)
     return {
-      engine,
+      engine: 'wasm',
       placement,
       ...result,
       elapsedMs,
@@ -102,7 +93,7 @@ export async function measure(engine, placement, count = 160) {
 }
 
 if (!isMainThread) {
-  const run = await prepare(workerData)
+  const run = await prepare()
   parentPort.postMessage('ready')
   const [count] = await once(parentPort, 'message')
   parentPort.postMessage(await run(count))
@@ -110,5 +101,5 @@ if (!isMainThread) {
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  console.log(JSON.stringify(await measure(process.argv[2], process.argv[3])))
+  console.log(JSON.stringify(await measure(process.argv[2])))
 }

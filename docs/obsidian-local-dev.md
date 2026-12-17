@@ -20,7 +20,7 @@ The existing `pnpm test` includes its guard and lifecycle tests.
 The generated plugin embeds the canonical vault path and fixture identity. It
 refuses another vault on load and rechecks before each diagnostic and report write.
 The bundled runtime and run directories must resolve to their expected paths.
-The command runs only the fixed native probe, with test-owned HOME/TMP/XDG paths,
+The command runs only the fixed PTY and engine probe, with test-owned HOME/TMP/XDG paths,
 a small environment, a 15-second deadline, and a 1 MiB output bound. Concurrent
 diagnostic runs are refused; unloading the plugin aborts its active probe.
 The **Open Potty terminal** command starts the experimental shell.
@@ -263,7 +263,7 @@ this repo intentionally has no unverified automatic VM launcher.
 ## Build and load inside the guest
 
 Use the portable runtime from the signed-archive procedure in
-[portable-runtime.md](portable-runtime.md), with `runtime/node`, `probes/native.mjs`,
+[portable-runtime.md](portable-runtime.md), with `runtime/node`, `probes/runtime.mjs`,
 and the packaged native dependencies. Review provenance before passing a bundle:
 preparation checks paths, not whether executable code is trustworthy. All files in
 that input bundle are copied. Use a dedicated package containing no personal data.

@@ -30,7 +30,7 @@ async function runDiagnostic(binding, actualVault, signal) {
   if (binding.vault !== join(binding.directory, 'vault'))
     throw new Error('Wrong run directory')
   const executable = join(binding.plugin, 'bundle/runtime/node')
-  const probePath = join(binding.plugin, 'bundle/probes/native.mjs')
+  const probePath = join(binding.plugin, 'bundle/probes/runtime.mjs')
   for (const path of [
     binding.directory,
     binding.plugin,

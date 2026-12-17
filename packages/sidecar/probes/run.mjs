@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 export function runProbe(executable, timeoutMs = 15_000) {
   const result = spawnSync(
     executable,
-    [fileURLToPath(new URL('./native.mjs', import.meta.url))],
+    [fileURLToPath(new URL('./runtime.mjs', import.meta.url))],
     {
       env: {
         ...process.env,

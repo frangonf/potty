@@ -121,7 +121,7 @@ function fixture(t) {
   mkdirSync(join(bundle, 'runtime'), { recursive: true })
   mkdirSync(join(bundle, 'probes'))
   writeFileSync(join(bundle, 'runtime/node'), 'must not execute on load')
-  writeFileSync(join(bundle, 'probes/native.mjs'), '')
+  writeFileSync(join(bundle, 'probes/runtime.mjs'), '')
   return prepareObsidian(root, bundle)
 }
 

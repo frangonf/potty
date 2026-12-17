@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { runProbe } from './run.mjs'
 
-test('runner launches the requested runtime in Node mode and reports native results', () => {
+test('runner launches the requested runtime in Node mode and reports probe results', () => {
   const result = runProbe(process.execPath)
   assert.equal(result.ok, true, JSON.stringify(result))
   assert.equal(result.exitCode, 0)

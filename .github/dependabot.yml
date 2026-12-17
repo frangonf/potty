@@ -15,14 +15,12 @@ updates:
           - unkernel
           - '@gkoreli/ghostty-vt-js'
           - '@lydell/node-pty*'
-          - '@coder/libghostty-vt-node'
       npm:
         patterns: ['*']
         exclude-patterns:
           - unkernel
           - '@gkoreli/ghostty-vt-js'
           - '@lydell/node-pty*'
-          - '@coder/libghostty-vt-node'
         update-types: [minor, patch]
 
   - package-ecosystem: github-actions

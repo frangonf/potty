@@ -35,14 +35,14 @@ function bundle(t) {
       '-' +
       process.arch,
     'node_modules/@gkoreli/ghostty-vt-js',
-    'node_modules/@coder/libghostty-vt-node',
+    'node_modules/@synthetic/unlisted',
   ])
     mkdirSync(join(source, dir), { recursive: true })
   writeFileSync(join(source, 'runtime/node'), 'synthetic runtime', {
     mode: 0o755,
   })
   writeFileSync(join(source, 'runtime/LICENSE'), 'Node license')
-  writeFileSync(join(source, 'probes/native.mjs'), 'probe')
+  writeFileSync(join(source, 'probes/runtime.mjs'), 'probe')
   writeFileSync(
     join(
       source,
@@ -69,7 +69,7 @@ function bundle(t) {
     join(source, 'node_modules/@lydell/node-pty'),
   )
   writeFileSync(
-    join(source, 'node_modules/@coder/libghostty-vt-node/package.json'),
+    join(source, 'node_modules/@synthetic/unlisted/package.json'),
     '{}',
   )
   return { root, source }
@@ -114,7 +114,7 @@ test('packages a standalone potty plugin with checksums and no test probes', (t)
       join(plugin, 'bundle/node_modules/@lydell/node-pty/package.json'),
     ),
   )
-  for (const name of ['@coder', '@potty', '.pnpm'])
+  for (const name of ['@synthetic', '@potty', '.pnpm'])
     assert.equal(existsSync(join(plugin, 'bundle/node_modules', name)), false)
   assert.equal(existsSync(join(plugin, 'bundle/probes')), false)
   assert.equal(existsSync(join(plugin, 'diagnostic.cjs')), false)
@@ -176,7 +176,7 @@ test('the packaged entry loads the way Obsidian evaluates main.js', (t) => {
 
 test('packaging rejects links to files excluded from the standalone plugin', (t) => {
   const b = bundle(t)
-  symlinkSync('../probes/native.mjs', join(b.source, 'node_modules/omitted'))
+  symlinkSync('../probes/runtime.mjs', join(b.source, 'node_modules/omitted'))
   const output = join(b.root, 'release')
   assert.throws(() => packageObsidian(b.source, output), /symlink/)
   assert.equal(existsSync(output), false)
@@ -282,7 +282,7 @@ test('standalone layout installs only the runtime and platform clients with no p
   for (const name of [
     'lib/apps/obsidian',
     'lib/packages/sidecar/probes',
-    'lib/node_modules/@coder',
+    'lib/node_modules/@synthetic',
     'lib/apps/desktop/dist/potty-window-test',
   ])
     assert.ok(!existsSync(join(output, name)), name)

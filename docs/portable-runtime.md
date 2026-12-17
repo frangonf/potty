@@ -137,9 +137,9 @@ policy='(version 1)(allow default)(deny network*)(deny file-read* (subpath "/nix
 (
   cd "$work/relocated package"
   env -i PATH=/usr/bin:/bin /usr/bin/sandbox-exec -p "$policy" \
-    ./runtime/node probes/native.mjs > "$work/portable-native-report.json"
+    ./runtime/node probes/runtime.mjs > "$work/portable-native-report.json"
   env -i PATH=/usr/bin:/bin /usr/bin/sandbox-exec -p "$policy" \
-    ./runtime/node --test probes/engine.test.mjs probes/native.test.mjs \
+    ./runtime/node --test probes/wasm.test.mjs probes/runtime.test.mjs \
       probes/pty.test.mjs probes/run.test.mjs
 )
 ```

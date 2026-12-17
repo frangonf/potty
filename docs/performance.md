@@ -2,8 +2,7 @@
 
 ## Run the comparison
 
-Use the pinned development shell. `pnpm bench:perf` runs native beta.7 and
-the bundled WASM 1.0.2 small module. To repeat the 1.1.0 run below, follow
+Use the pinned development shell. `pnpm bench:perf` runs the bundled WASM 1.0.2 small module. To repeat the 1.1.0 run below, follow
 the [WASM verification instructions](testbench.md#sidecar-wasm-experiment)
 and supply the verified file.
 
@@ -14,6 +13,9 @@ POTTY_VT_WASM=/absolute/path/ghostty-vt-1.1.0-small.wasm pnpm bench:perf
 The command creates fresh synthetic state in `.potty-dev` and prints the path
 to `reports/performance.json`. It records the sample arrays and per-process
 measurements. It has no application, vault or executable argument.
+
+The native Coder engine was removed on 2026-12-17. The comparisons below are
+historical and cannot be repeated with the current command.
 
 ## Linux x64 baseline, 2026-12-12
 

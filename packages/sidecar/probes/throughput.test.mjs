@@ -9,8 +9,8 @@ test('nearest-rank latency quantiles preserve the samples and include the tail',
   assert.throws(() => stats([]))
 })
 test('both placements process the same payload and validate the last frame', async () => {
-  const direct = await measure('native', 'direct', 2)
-  const thread = await measure('native', 'thread', 2)
+  const direct = await measure('direct', 2)
+  const thread = await measure('thread', 2)
   assert.equal(direct.bytes, thread.bytes)
   assert.ok(thread.bytes > 0)
   assert.equal(direct.frameBytes, thread.frameBytes)

@@ -98,9 +98,6 @@ importers:
 
   packages/sidecar:
     dependencies:
-      '@coder/libghostty-vt-node':
-        specifier: 0.1.0-beta.7
-        version: 0.1.0-beta.7
       '@gkoreli/ghostty-vt-js':
         specifier: 1.8.1
         version: 1.8.1(react@19.3.1)
@@ -121,10 +118,6 @@ importers:
         version: 0.3.0-261211-8c60aa6
 
 packages:
-
-  '@coder/libghostty-vt-node@0.1.0-beta.7':
-    resolution: {integrity: sha512-qdFQhM97WDBQURCi3Pb48xWY/K0YDWqnf2p3H6pLokMAg6vTFeaZCzsh2YuqPCwD7JMG9JRfLL3obpRK9h22Kg==}
-    engines: {node: '>=20.19'}
 
   '@esbuild/aix-ppc64@0.28.2':
     resolution: {integrity: sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==}
@@ -342,14 +335,6 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
-  node-addon-api@8.9.2:
-    resolution: {integrity: sha512-VijLXbi3UACN69I0JVXJsX4tjACjNoQDgv2gTF6sx2wWEi8tkSg2eX8p5gSIFi8z2+DL3oHmY6OyKce38SDolg==}
-    engines: {node: ^18 || ^20 || >= 21}
-
-  node-gyp-build@4.8.4:
-    resolution: {integrity: sha512-LA4ZjwlnUblHVgq0oBF3Jl/6h/Nvs5fzBLwdEF4nuxnFdsfajde4WfxtJr3CaiH+F6ewcIB/q4jQ4UzPyid+CQ==}
-    hasBin: true
-
   playwright-core@1.65.1:
     resolution: {integrity: sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw==}
     engines: {node: '>=20'}
@@ -398,11 +383,6 @@ packages:
         optional: true
 
 snapshots:
-
-  '@coder/libghostty-vt-node@0.1.0-beta.7':
-    dependencies:
-      node-addon-api: 8.9.2
-      node-gyp-build: 4.8.4
 
   '@esbuild/aix-ppc64@0.28.2':
     optional: true
@@ -553,10 +533,6 @@ snapshots:
       '@esbuild/win32-arm64': 0.28.2
       '@esbuild/win32-ia32': 0.28.2
       '@esbuild/win32-x64': 0.28.2
-
-  node-addon-api@8.9.2: {}
-
-  node-gyp-build@4.8.4: {}
 
   playwright-core@1.65.1: {}
 

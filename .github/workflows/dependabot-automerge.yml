@@ -52,7 +52,7 @@ jobs:
           UPDATED_DEPENDENCIES: ${{ steps.metadata.outputs.updated-dependencies-json }}
         run: |
           eligible=$(jq 'length > 0 and all(.[];
-            (.dependencyName | test("^(unkernel$|@gkoreli/ghostty-vt-js$|@lydell/node-pty|@coder/libghostty-vt-node$)") | not)
+            (.dependencyName | test("^(unkernel$|@gkoreli/ghostty-vt-js$|@lydell/node-pty)") | not)
             and (.prevVersion | ltrimstr("v")) as $prev
             | if ($prev | startswith("0.0.")) then false
               elif ($prev | startswith("0.")) then .updateType == "version-update:semver-patch"

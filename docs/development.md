@@ -35,7 +35,7 @@ devenv test
 ```
 
 `potty:check` checks formatting, Nix formatting, TypeScript configuration, harness
-tests, and native probe tests. `devenv test` checks the configured tool versions.
+tests, and PTY and engine probe tests. `devenv test` checks the configured tool versions.
 `devenv tasks run potty:policy` lints and audits the GitHub workflows with
 actionlint and zizmor, then scans the full git history with gitleaks. CI runs the
 same script. `pnpm check:licenses` fails on a dependency license that has not been
@@ -78,7 +78,7 @@ Use `devenv update` only for an intentional environment update.
 ## Layout
 
 - `packages/protocol`: private package with v6 framing and validation helpers.
-- `packages/sidecar`: Unix session manager, PTY/engine child worker, and native probes.
+- `packages/sidecar`: Unix session manager, PTY/engine child worker, and probes.
 - `packages/client-core`: browser-compatible canvas renderer and semantic input.
 - `apps/obsidian`: workspace views, commands, settings and local transport.
   The guarded development plugin loader lives under `testbench/obsidian`.

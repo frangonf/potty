@@ -31,32 +31,30 @@ const report = {
 }
 
 // Separate processes give each measurement an independent peak RSS.
-for (const engine of ['native', 'wasm']) {
-  for (const placement of ['direct', 'thread']) {
-    for (let repeat = 0; repeat < 3; repeat++) {
-      const child = spawnSync(
-        process.execPath,
-        [join(probes, 'throughput.mjs'), engine, placement],
-        {
-          cwd: vault,
-          env: {
-            PATH: '/usr/bin:/bin',
-            HOME: join(directory, 'home'),
-            TMPDIR: join(directory, 'tmp'),
-            ...(wasm ? { POTTY_VT_WASM: wasm } : {}),
-          },
-          encoding: 'utf8',
-          timeout: 30000,
-          killSignal: 'SIGKILL',
+for (const placement of ['direct', 'thread']) {
+  for (let repeat = 0; repeat < 3; repeat++) {
+    const child = spawnSync(
+      process.execPath,
+      [join(probes, 'throughput.mjs'), placement],
+      {
+        cwd: vault,
+        env: {
+          PATH: '/usr/bin:/bin',
+          HOME: join(directory, 'home'),
+          TMPDIR: join(directory, 'tmp'),
+          ...(wasm ? { POTTY_VT_WASM: wasm } : {}),
         },
-      )
-      if (child.error) throw child.error
-      assert.equal(child.status, 0, child.stderr)
-      report.engineRuns.push(JSON.parse(child.stdout))
-    }
+        encoding: 'utf8',
+        timeout: 30000,
+        killSignal: 'SIGKILL',
+      },
+    )
+    if (child.error) throw child.error
+    assert.equal(child.status, 0, child.stderr)
+    report.engineRuns.push(JSON.parse(child.stdout))
   }
-  report.sessions.push(await sessions(engine))
 }
+report.sessions.push(await sessions())
 const output = join(directory, 'reports', 'performance.json')
 writeFileSync(output, JSON.stringify(report, null, 2) + '\n', {
   flag: 'wx',
@@ -64,11 +62,8 @@ writeFileSync(output, JSON.stringify(report, null, 2) + '\n', {
 })
 console.log(output)
 
-async function sessions(engine) {
-  const args =
-    engine === 'native'
-      ? [join(probes, 'native-session.mjs')]
-      : [join(probes, 'wasm-session.mjs'), ...(wasm ? [wasm] : [])]
+async function sessions() {
+  const args = [join(probes, 'wasm-session.mjs'), ...(wasm ? [wasm] : [])]
   const manager = await startManager(vault, runId, {}, args)
   const sockets = []
   function connect() {
@@ -131,14 +126,12 @@ async function sessions(engine) {
     await load.spawn()
     // Keep the second PTY busy until all input samples are collected.
     load.input(
-      'stty -echo; while [ ! -f stop-' +
-        engine +
-        " ]; do printf '%3000s\\nLOAD\\n' '' | tr ' ' x; sleep 0.02; done; printf '\\nDRAINED\\n'\r",
+      "stty -echo; while [ ! -f stop-load ]; do printf '%3000s\\nLOAD\\n' '' | tr ' ' x; sleep 0.02; done; printf '\\nDRAINED\\n'\r",
     )
     await load.wait('snapshot', 'LOAD')
     load.socket.pause()
     const busy = await echo()
-    writeFileSync(join(vault, 'stop-' + engine), '', { flag: 'wx' })
+    writeFileSync(join(vault, 'stop-load'), '', { flag: 'wx' })
     load.socket.resume()
     await load.wait('snapshot', 'DRAINED')
     const reattach = []
@@ -152,7 +145,7 @@ async function sessions(engine) {
       reattach.push(performance.now() - start)
     }
     return {
-      engine,
+      engine: 'wasm',
       idle: stats(idle),
       busy: stats(busy),
       reattach: stats(reattach),

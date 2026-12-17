@@ -142,13 +142,14 @@ split UTF-8 bytes, cell width and styling, alternate screens, resize, OSC 8
 link text, hidden cursors and SGR mouse reporting. The mouse case checks the
 binding directly. The plugin does not yet send mouse events.
 
-The pinned native binding lacks the key, paste and reply hooks required by
-the input cases. Its API inventory makes an upgrade trigger a review. Register
-the input cases only for adapters with those hooks. They require application
+The input cases need an adapter with key, paste and reply hooks. They require application
 cursor mode transitions, refusal of unsafe paste, bracketed Unicode paste and
 single, ordered replies to split cursor queries without rendering a frame.
 
 ### Sidecar WASM experiment
+
+Every probe, benchmark and the Obsidian diagnostic use the same WASM adapter as
+the product.
 
 The ordinary suite uses the pinned wrapper 1.8.1 and its bundled
 1.0.2 small module. The separate [official 1.1.0 small module](https://release.files.ghostty.org/libghostty-vt/1.1.0/ghostty-vt-1.1.0-small.wasm)
@@ -174,7 +175,6 @@ are limited probes. See [the candidate](1.0-acceptance.md) for wire and package 
 
 The Node adapter uses the browser entry without a DOM and two private
 wrapper files for effects and paste. The standalone plugin uses this worker.
-The separate native baseline remains available for comparison.
 
 [Headless performance measurements](performance.md) describe the separate
 `pnpm bench:perf` workload. The normal correctness suite has no latency thresholds.

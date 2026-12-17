@@ -31,7 +31,7 @@ export function prepareObsidian(workspace, bundle) {
     } else if (!stat.isFile()) throw new Error('Unsupported bundle file')
   }
   inspect(source)
-  for (const name of ['runtime/node', 'probes/native.mjs']) {
+  for (const name of ['runtime/node', 'probes/runtime.mjs']) {
     if (!lstatSync(join(source, name)).isFile())
       throw new Error('Missing portable runtime or probe')
   }

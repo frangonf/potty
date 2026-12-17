@@ -25,7 +25,7 @@ function deployment(t) {
   mkdirSync(join(bundle, 'runtime'), { recursive: true })
   mkdirSync(join(bundle, 'probes'))
   cpSync(process.execPath, join(bundle, 'runtime/node'))
-  writeFileSync(join(bundle, 'probes/native.mjs'), '')
+  writeFileSync(join(bundle, 'probes/runtime.mjs'), '')
   const binding = prepareObsidian(root, bundle)
   writeFileSync(
     join(binding.plugin, 'bundle/sidecar/session.mjs'),

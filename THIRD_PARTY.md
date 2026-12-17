@@ -50,8 +50,7 @@ This describes how the project handles these licenses. It is not legal advice.
 ## Development and tests only
 
 TypeScript and Playwright are Apache-2.0. esbuild, Prettier, ws and the
-type packages are MIT. [libghostty-vt-node](https://github.com/coder/libghostty-vt-node)
-is an MIT engine used by the native probes.
+type packages are MIT.
 
 The NetBird relay test compiles `testbench/netbird-relay/server.go` against
 NetBird's `signal/` and `relay/` packages, which are **AGPL-3.0**. The
