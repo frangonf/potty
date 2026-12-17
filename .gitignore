@@ -28,3 +28,7 @@ coverage/
 *.p12
 id_rsa*
 id_ed25519*
+
+# JavaScript emitted by packaging/emit.mjs
+/packages/protocol/wire.cjs
+/packages/client-core/terminal.cjs

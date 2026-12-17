@@ -1,8 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "checkJs": true,
     "lib": ["ES2022", "DOM"]
   },
-  "include": ["*.cjs", "src/**/*.ts"]
+  "include": ["*.cts", "src/**/*.ts"]
 }
