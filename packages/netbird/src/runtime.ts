@@ -66,9 +66,11 @@ async function handle({ method, args }: WorkerRequest) {
     case 'close': {
       const socket = sockets.get(args[0])
       if (!socket) throw Error()
+      if (method === 'read') return socket.read()
       if (method === 'write') return socket.write(args[1])
-      if (method === 'close') sockets.delete(args[0])
-      return socket[method]()
+      if (method === 'end') return socket.end()
+      sockets.delete(args[0])
+      return socket.close()
     }
     case 'lookup':
       return peer.lookup(...args)
