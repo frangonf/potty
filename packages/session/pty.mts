@@ -1,32 +1,55 @@
 import wire from '../protocol/wire.cjs'
-/** @import { Action, Channel, Listener, OpenOptions, Overview, SessionInfo } from './index.mjs' */
-/** @import { GuestPty, ProviderOptions, SessionEvent, Viewer } from './types.ts' */
-/** @import { Terminal } from '../sidecar/src/types.ts' */
-/** @typedef {{ attach(observe: boolean, receive: Listener): Channel, info(): SessionInfo, close(): Promise<void> }} Session */
+import type {
+  Action,
+  Channel,
+  Listener,
+  OpenOptions,
+  Overview,
+  SessionInfo,
+} from './index.mjs'
 
-/** @param {ProviderOptions} options */
+import type {
+  GuestPty,
+  ProviderOptions,
+  SessionEvent,
+  Viewer,
+} from './types.ts'
+
+import type { Terminal } from '../sidecar/src/types.ts'
+
+type Session = {
+  attach(observe: boolean, receive: Listener): Channel
+  info(): SessionInfo
+  close(): Promise<void>
+}
+
 export function ptyProvider({
   spawn,
   createTerminal,
   project,
   shutdown,
   sessionLimit = wire.DEFAULT_SESSION_LIMIT,
-}) {
+}: ProviderOptions) {
   wire.validateSessionLimit(sessionLimit)
-  /** @type {NonNullable<Overview['history']>} */
-  const history = []
-  /** @type {Map<string, Session>} */
-  const all = new Map()
+
+  const history: NonNullable<Overview['history']> = []
+
+  const all: Map<string, Session> = new Map()
   let disposed = false,
     starting = 0
-  /**
-   * @param {{ cols: number, rows: number, argv?: string[] }} options
-   * @returns {Promise<{ vt: Terminal, pty: GuestPty }>}
-   */
-  async function launch({ cols, rows, argv }) {
+
+  async function launch({
+    cols,
+    rows,
+    argv,
+  }: {
+    cols: number
+    rows: number
+    argv?: string[]
+  }): Promise<{ vt: Terminal; pty: GuestPty }> {
     const vt = createTerminal({ cols, rows, scrollbackLimit: 2000 })
-    /** @type {GuestPty | undefined} */
-    let pty
+
+    let pty: GuestPty | undefined
     try {
       pty = await spawn({ cols, rows, argv })
       if (disposed) throw Error('Workspace closed')
@@ -37,8 +60,11 @@ export function ptyProvider({
       throw e
     }
   }
-  /** @param {Pick<OpenOptions, 'argv' | 'name'>} options */
-  async function create({ argv, name: label }) {
+
+  async function create({
+    argv,
+    name: label,
+  }: Pick<OpenOptions, 'argv' | 'name'>) {
     if (argv !== undefined) wire.validateArgv(argv)
     if (label !== undefined)
       wire.validateRequest({ type: 'rename', name: label })
@@ -51,18 +77,18 @@ export function ptyProvider({
     const { vt, pty } = await launch({ ...size, argv }).finally(() => {
       starting--
     })
-    /** @type {Set<Viewer>} */
-    const viewers = new Set()
-    /** @type {Viewer | null} */
-    let owner = null
-    /** @type {ReturnType<typeof setTimeout> | undefined} */
-    let timer
+
+    const viewers: Set<Viewer> = new Set()
+
+    let owner: Viewer | null = null
+
+    let timer: ReturnType<typeof setTimeout> | undefined
     const program = argv?.[0]?.split('/').pop()?.slice(0, 64)
     let seq = 0,
       pending = 0,
       name = label || (program ?? 'Shell ' + id.slice(0, 5))
-    /** @returns {SessionInfo} */
-    function info() {
+
+    function info(): SessionInfo {
       return {
         id,
         name,
@@ -73,8 +99,8 @@ export function ptyProvider({
         observers: viewers.size - Number(!!owner),
       }
     }
-    /** @param {SessionEvent} event */
-    function emit(event) {
+
+    function emit(event: SessionEvent) {
       const message = { ...event, sessionId: id }
       for (const peer of [...viewers]) peer.receive(message)
     }
@@ -96,8 +122,12 @@ export function ptyProvider({
           }
         }, 25)
     }
-    /** @param {Extract<SessionEvent, { type: 'exit' | 'error' }> | { type: 'error', message: string }} event */
-    function finish(event) {
+
+    function finish(
+      event:
+        | Extract<SessionEvent, { type: 'exit' | 'error' }>
+        | { type: 'error'; message: string },
+    ) {
       if (!all.delete(id)) return
       if (argv && event.type === 'exit') {
         history.unshift({
@@ -118,14 +148,14 @@ export function ptyProvider({
         vt.dispose()
       }
     }
-    /** @param {Error} e */
-    function fail(e) {
+
+    function fail(e: Error) {
       if (!all.has(id)) return
       void pty.close().catch(() => {})
       finish({ type: 'error', message: e.message })
     }
-    /** @param {Uint8Array | string | undefined} bytes */
-    function write(bytes) {
+
+    function write(bytes: Uint8Array | string | undefined) {
       if (!bytes?.length) return
       const n =
         typeof bytes === 'string'
@@ -139,8 +169,8 @@ export function ptyProvider({
           pending -= n
         })
     }
-    /** @param {Action} m */
-    function input(m) {
+
+    function input(m: Action) {
       wire.validateRequest(m)
       if (
         m.type === 'input' ||
@@ -200,12 +230,8 @@ export function ptyProvider({
       schedule()
       return true
     }
-    /**
-     * @param {boolean} observe
-     * @param {Listener} receive
-     * @returns {Channel}
-     */
-    function attach(observe, receive) {
+
+    function attach(observe: boolean, receive: Listener): Channel {
       if (!all.has(id)) throw Error('Session has exited')
       if (!observe && owner) throw Error('Session already controlled')
       if (viewers.size >= 8) throw Error('Too many viewers')
@@ -218,7 +244,7 @@ export function ptyProvider({
       }
       try {
         const ready = {
-          type: /** @type {const} */ ('ready'),
+          type: 'ready' as const,
           sessionId: id,
           readOnly: observe,
           name,
@@ -242,8 +268,8 @@ export function ptyProvider({
         },
       }
     }
-    /** @type {Session} */
-    const session = { attach, info, close: () => pty.close() }
+
+    const session: Session = { attach, info, close: () => pty.close() }
     all.set(id, session)
     const ended = pty.ended
     ended.catch(fail)
@@ -267,15 +293,14 @@ export function ptyProvider({
     return session
   }
   return {
-    /** @param {number} limit */
-    async setSessionLimit(limit) {
+    async setSessionLimit(limit: number) {
       if (disposed) throw Error('Workspace closed')
       wire.validateSessionLimit(limit)
       sessionLimit = limit
       return limit
     },
-    /** @returns {Promise<Overview>} */
-    async list() {
+
+    async list(): Promise<Overview> {
       return {
         mode: 'guest',
         sessionLimit,
@@ -284,11 +309,11 @@ export function ptyProvider({
         history: history.slice(),
       }
     },
-    /**
-     * @param {OpenOptions} options
-     * @param {Listener} receive
-     */
-    async open({ sessionId, observe = false, ...options }, receive) {
+
+    async open(
+      { sessionId, observe = false, ...options }: OpenOptions,
+      receive: Listener,
+    ) {
       if (disposed) throw Error('Workspace closed')
       if (observe && !sessionId) throw Error('Select a session to observe')
       if (typeof receive !== 'function') throw Error('Missing event listener')

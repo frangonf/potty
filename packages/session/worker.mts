@@ -22,16 +22,15 @@ import { installEffects } from 'potty-vt-effects'
 import { pasteText } from 'potty-vt-paste'
 import { ptyProvider } from './pty.mjs'
 import { networkPolicy } from './options.mjs'
-/** @import { KernelHandle } from 'unkernel/web' */
-/** @import { Channel, Event } from './index.mjs' */
-/** @import { GuestConfig } from './types.ts' */
-/** @import { EngineInstance } from '../sidecar/src/engine.ts' */
+import type { KernelHandle } from 'unkernel/web'
 
-/**
- * @param {KernelHandle} vm
- * @param {GuestConfig['tools'][number]} tool
- */
-async function install(vm, tool) {
+import type { Channel, Event } from './index.mjs'
+
+import type { GuestConfig } from './types.ts'
+
+import type { EngineInstance } from '../sidecar/src/engine.ts'
+
+async function install(vm: KernelHandle, tool: GuestConfig['tools'][number]) {
   const response = await fetch(tool.url, {
     redirect: 'error',
     credentials: 'omit',
@@ -79,8 +78,14 @@ async function install(vm, tool) {
 
 // Small, pinned images also work on simple static hosts without Range support.
 // Verify the image before attempting enrollment with a one-off key.
-/** @param {{ url: string, sha256: string }} image */
-async function verifiedImage({ url, sha256: expected }) {
+
+async function verifiedImage({
+  url,
+  sha256: expected,
+}: {
+  url: string
+  sha256: string
+}) {
   const response = await fetch(url, {
     mode: 'same-origin',
     credentials: 'omit',
@@ -99,7 +104,6 @@ async function verifiedImage({ url, sha256: expected }) {
   })
 }
 
-/** @param {GuestConfig} config */
 async function boot({
   assets,
   distro,
@@ -110,7 +114,7 @@ async function boot({
   memoryMiB,
   sessionLimit,
   tools,
-}) {
+}: GuestConfig) {
   const support = await checkSupport()
   if (!support.ok) throw Error(support.problems.join(' '))
   const response = await fetch(new URL('ghostty.wasm', assets))
@@ -162,8 +166,8 @@ async function boot({
     net,
   })
   for (const tool of tools) await install(vm, tool)
-  /** @type {Awaited<ReturnType<typeof publishGuest>>[]} */
-  const services = []
+
+  const services: Awaited<ReturnType<typeof publishGuest>>[] = []
   if (vpn)
     for (const rule of netbird?.publish ?? [])
       services.push(await publishGuest(vpn.peer, vm, rule))
@@ -177,9 +181,7 @@ async function boot({
     createTerminal: (size) =>
       adapter(
         Ghostty.fromInstance(
-          /** @type {EngineInstance} */ (
-            /** @type {unknown} */ (new WebAssembly.Instance(module, {}))
-          ),
+          new WebAssembly.Instance(module, {}) as unknown as EngineInstance,
         ),
         size,
       ),
@@ -198,21 +200,33 @@ async function boot({
   })
 }
 
-/** @type {ReturnType<typeof ptyProvider> | undefined} */
-let provider
-/** @type {Awaited<ReturnType<typeof joinNetbird>> | undefined} */
-let vpn
-/** @type {(() => void) | undefined} */
-let unsubscribe
-/** @typedef {{ busy: boolean, latest: Event | null, deliver(event: Event): void, channel?: Channel }} Viewer */
-/** @type {Map<number, Viewer>} */
-const peers = new Map()
+let provider: ReturnType<typeof ptyProvider> | undefined
+
+let vpn: Awaited<ReturnType<typeof joinNetbird>> | undefined
+
+let unsubscribe: (() => void) | undefined
+type Viewer = {
+  busy: boolean
+  latest: Event | null
+  deliver(event: Event): void
+  channel?: Channel
+}
+
+const peers: Map<number, Viewer> = new Map()
 function guest() {
   if (!provider) throw Error('Guest has not started')
   return provider
 }
-/** @param {{ method: string, key: number, payload: any }} message */
-async function handle({ method, key, payload }) {
+
+async function handle({
+  method,
+  key,
+  payload,
+}: {
+  method: string
+  key: number
+  payload: any
+}) {
   if (method === 'boot') {
     provider = await boot(payload)
     return
@@ -234,10 +248,9 @@ async function handle({ method, key, payload }) {
   if (method === 'setSessionLimit') return guest().setSessionLimit(payload)
   if (method === 'list') return guest().list()
   if (method === 'open') {
-    /** @type {Viewer} */
-    const peer = { busy: false, latest: null, deliver }
-    /** @param {Event} event */
-    function deliver(event) {
+    const peer: Viewer = { busy: false, latest: null, deliver }
+
+    function deliver(event: Event) {
       if (!peers.has(key)) return
       if (event.type === 'snapshot') {
         if (peer.busy) {

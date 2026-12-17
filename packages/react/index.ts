@@ -1,13 +1,15 @@
 import { createElement, useEffect, useRef, useState } from 'react'
 import core from '../client-core/terminal.cjs'
-/** @import { Attachment, Event, Workspace } from '@potty/session' */
-/** @import { PanelProps } from './index.mjs' */
-/** @typedef {ReturnType<typeof import('./index.mjs').useSessions>} Sessions */
+import type { Attachment, Event, Workspace } from '@potty/session'
+
+import type { PanelProps } from './index.mjs'
+
+type Sessions = ReturnType<typeof import('./index.mjs').useSessions>
 
 // Serialize cleanup across unmount/remount, including an in-flight initial open.
-/** @type {WeakMap<Workspace, Map<string, Promise<void>>>} */
-const closing = new WeakMap()
-/** @param {PanelProps} props */
+
+const closing: WeakMap<Workspace, Map<string, Promise<void>>> = new WeakMap()
+
 export function PottyPanel({
   workspace,
   sessionId,
@@ -16,25 +18,23 @@ export function PottyPanel({
   appearance,
   style,
   ...props
-}) {
-  const ref = useRef(/** @type {HTMLDivElement | null} */ (null))
+}: PanelProps) {
+  const ref = useRef(null as HTMLDivElement | null)
   const listener = useRef(onEvent)
-  const view = useRef(
-    /** @type {ReturnType<typeof core.mountTerminal> | null} */ (null),
-  )
+  const view = useRef(null as ReturnType<typeof core.mountTerminal> | null)
   useEffect(() => {
     listener.current = onEvent
   }, [onEvent])
   useEffect(() => {
     let closed = false
-    /** @type {Attachment | undefined} */
-    let channel
+
+    let channel: Attachment | undefined
     const screen = core.mountTerminal(
-      /** @type {HTMLDivElement} */ (ref.current),
+      ref.current as HTMLDivElement,
       (m) => channel?.send(m) ?? false,
     )
     view.current = screen
-    const receive = (/** @type {Event} */ m) => {
+    const receive = (m: Event) => {
       if (closed) return
       if (m.type === 'snapshot') screen.render(m.snapshot)
       if (m.type === 'ready')
@@ -43,8 +43,9 @@ export function PottyPanel({
       if (m.type === 'exit') screen.status('Exited · ' + m.exitCode)
       listener.current?.(m)
     }
-    /** @type {Map<string, Promise<void>>} */
-    const releases = closing.get(workspace) ?? new Map()
+
+    const releases: Map<string, Promise<void>> = closing.get(workspace) ??
+    new Map()
     closing.set(workspace, releases)
     const opening = Promise.resolve(releases.get(sessionId))
       .then(async () => {
@@ -77,19 +78,15 @@ export function PottyPanel({
   })
 }
 
-/**
- * @param {Workspace} workspace
- * @param {number} [interval]
- * @returns {Sessions}
- */
-export function useSessions(workspace, interval = 2000) {
-  const [state, set] = useState(
-    /** @type {Sessions} */ ({ sessions: [], loading: true }),
-  )
+export function useSessions(
+  workspace: Workspace,
+  interval: number = 2000,
+): Sessions {
+  const [state, set] = useState({ sessions: [], loading: true } as Sessions)
   useEffect(() => {
     let done = false
-    /** @type {ReturnType<typeof setTimeout> | undefined} */
-    let timer
+
+    let timer: ReturnType<typeof setTimeout> | undefined
     set({ sessions: [], loading: true })
     async function refresh() {
       try {
