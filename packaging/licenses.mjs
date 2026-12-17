@@ -12,8 +12,12 @@ const allowed = new Set([
   'ISC',
   'MIT',
 ])
-// Copyleft needs a decision per package, not per license.
-const reviewed = { unkernel: 'MIT AND GPL-2.0-only' }
+// These decisions apply only to the named packages. See THIRD_PARTY.md.
+const reviewed = {
+  unkernel: 'MIT AND GPL-2.0-only',
+  'caniuse-lite': 'CC-BY-4.0',
+  minimatch: 'BlueOak-1.0.0',
+}
 
 export function unreviewed(report) {
   return Object.entries(report).flatMap(([license, packages]) =>

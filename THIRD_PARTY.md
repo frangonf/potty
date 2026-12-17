@@ -24,6 +24,18 @@ the resulting `main` while the repository is still private.
 Publishing just the source tree does not require preparing a binary release.
 Apply the following checks before sharing packages or hosting a browser build.
 
+## Testing tools
+
+The root development dependencies include fast-check (MIT) for generated
+tests and StrykerJS (Apache-2.0) for mutation tests. The latter brings in
+[caniuse-lite](https://github.com/browserslist/caniuse-lite) under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and
+[minimatch](https://github.com/isaacs/minimatch) under the
+[Blue Oak Model License 1.0.0](https://blueoakcouncil.org/license/1.0.0).
+The two package-specific license reviews cover local and CI tooling only.
+Keep these tools out of shipped builds. Review attribution and notices
+again before distributing any of them.
+
 ## Before distributing builds
 
 - Build from a recorded commit into new output directories. Record the target
