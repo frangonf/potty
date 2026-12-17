@@ -35,8 +35,17 @@ jobs:
         run: PATH="$RUNNER_TEMP/policy/bin:$PATH" sh testbench/policy.sh secrets
 
   checks:
-    name: Project checks
-    runs-on: ubuntu-24.04
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Keep the protected Linux check name stable.
+          - name: Project checks
+            os: ubuntu-24.04
+          - name: macOS ARM64 checks
+            os: macos-15
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     permissions:
       contents: read # checkout supplies the source tree
