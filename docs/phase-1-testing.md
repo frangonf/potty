@@ -103,7 +103,7 @@ performance benchmark or acceptance result.
 Use only this existing synthetic vault for the local UI test:
 
 ```text
-/Users/fran/Documents/Projects/github.com/frangonf/potty/.potty-dev/run-ZcDVaY/vault
+<repository>/.potty-dev/run-ZcDVaY/vault
 ```
 
 Its marker must contain `schemaVersion: 1` and `runId: "run-ZcDVaY"`.

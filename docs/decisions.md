@@ -88,7 +88,7 @@ and outstanding gates as of 2026-12-12.
   inspection rather than deleting or overwriting a previous test package.
 - Plugin-file hashes cover regular files. The archive hash also covers
   permissions and installation notes. Neither authenticates the publisher.
-- macOS arm64 and Linux x64 package checks are private. Repository packages remain private
-  and `UNLICENSED`. Public redistribution/license review, clean-machine offline
+- The source is MIT. Repository packages keep `private: true` and are not published to npm.
+  See [third-party software](../THIRD_PARTY.md) for bundled licenses. Clean-machine offline
   installation, quarantine/signing, runtime security updates, and other platforms
   are unresolved. BRAT and community-directory distribution remain optional.

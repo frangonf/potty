@@ -16,3 +16,15 @@ coverage/
 /result
 /result-*
 /.pre-commit-config.yaml
+
+# Agent worktrees and machine-local credentials.
+/.claude/worktrees/
+/.claude/settings.local.json
+.npmrc
+.netrc
+.venv/
+*.pem
+*.key
+*.p12
+id_rsa*
+id_ed25519*

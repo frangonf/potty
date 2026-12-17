@@ -1,7 +1,7 @@
 {
   "name": "@potty/workspace",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "dependencies": {
     "@potty/react": "workspace:*",

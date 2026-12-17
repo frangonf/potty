@@ -13,6 +13,8 @@ test('relocated browser SDK renders through an independent host without any app 
   assert.throws(() => packageSdk(dir), /exists/i)
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json')))
   assert.equal(pkg.private, true)
+  assert.equal(pkg.license, 'MIT')
+  assert.match(readFileSync(join(dir, 'LICENSE'), 'utf8'), /^MIT License/)
   for (const name of readdirSync(dir).filter((name) => name.endsWith('.mjs'))) {
     assert.doesNotMatch(
       readFileSync(join(dir, name), 'utf8'),

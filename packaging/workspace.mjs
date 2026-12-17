@@ -40,6 +40,7 @@ if (netbird) {
 cpSync(join(repo, 'packages/session/dist/guest'), join(out, 'potty'), {
   recursive: true,
 })
+cpSync(join(repo, 'LICENSE'), join(out, 'LICENSE'))
 for (const name of ['react', 'react-dom'])
   cpSync(
     join(repo, 'node_modules', name, 'LICENSE'),

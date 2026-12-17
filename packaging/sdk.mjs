@@ -42,13 +42,14 @@ export function packageSdk(target) {
         version: '1.0.0-rc.1',
         type: 'module',
         private: true,
-        license: 'UNLICENSED',
+        license: 'MIT',
         exports: { '.': './index.mjs', './element': './element.mjs' },
       },
       null,
       2,
     ) + '\n',
   )
+  cpSync(join(repo, 'LICENSE'), join(target, 'LICENSE'))
   cpSync(join(repo, 'packaging/SDK.md'), join(target, 'README.md'))
   return checksums(target)
 }

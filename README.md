@@ -1,6 +1,6 @@
 # potty
 
-**Private test candidate.** See the [December review plan](docs/review.md)
+**Test candidate, not a finished product.** See the [December review plan](docs/review.md)
 for the combined NetBird and job result build, the matching Shitty and
 bsnotes checkouts, and the remaining acceptance tests.
 
@@ -60,6 +60,14 @@ devenv tasks run potty:check
 See [development notes](docs/development.md) for the layout and checks.
 Maintained by [frangonf](https://github.com/frangonf).
 
+## Contributing
+
+[Issues](https://github.com/frangonf/potty/issues) are welcome. Pull requests
+are restricted to collaborators. Report vulnerabilities privately as
+described in the [security policy](SECURITY.md).
+
 ## License
 
-A project license has not been selected. All workspace packages are private.
+[MIT](LICENSE). Builds bundle software under other licenses, including a
+GPL-2.0 Linux kernel. See [third-party software](THIRD_PARTY.md) before
+redistributing one. The workspace packages are not published to npm.

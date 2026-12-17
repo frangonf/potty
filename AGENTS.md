@@ -42,7 +42,8 @@ the real Obsidian executable to the generic runtime probe.
 - `apps/workspace`: React workspace for host and browser guests.
 
 Use devenv/Nix as the toolchain authority and pnpm workspaces for JavaScript dependencies.
-Keep packages private until publication and licensing have been decided.
+The source is MIT. Keep `private: true` in every package until npm publication has been decided.
+Record new bundled dependencies in `THIRD_PARTY.md`.
 The current checks are `devenv tasks run potty:check` and `devenv test`.
 The first includes harness and native probe tests (`pnpm test`); the second checks tool versions.
 `devenv tasks run potty:bench` runs native probes with fresh test-owned environment

@@ -26,5 +26,6 @@ state lives in $XDG_STATE_HOME/potty or ~/.local/state/potty. Explicit recording
 can include sensitive terminal output. Use an isolated test machine for
 persistence and crash tests. No recovery of running processes after reboot.
 
-This is a private build. Review the licenses in lib/runtime and lib/node_modules
-and the project's distribution status before sharing any artifact.
+Potty is MIT licensed, see LICENSE. The bundled Node runtime and modules keep
+their own licenses in lib/runtime and lib/node_modules. Keep those files with
+any copy you share.

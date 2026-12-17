@@ -44,8 +44,7 @@ verify its returned canonical path before any action. Never use active-vault def
 No app-wide restart, crash, or persistence test is approved by this workflow.
 
 Prepared fixture: `.potty-dev/run-ZcDVaY/vault` in the repository. Its identity is
-`run-ZcDVaY`; the generated plugin embeds the full canonical path. Preparation and one-time registration are complete. The registered vault ID is
-`77285bc81bbda909`; an explicitly targeted CLI path query returned the exact
+`run-ZcDVaY`; the generated plugin embeds the full canonical path. Preparation and one-time registration are complete. The local registration has a machine-specific vault ID; an explicitly targeted CLI path query returned the exact
 fixture path. Folder-path launching now opens this test vault. The user approved the first-open plugin trust prompt; the diagnostic is enabled
 and its real Obsidian run passed. The installed
 CLI responds through `/Volumes/Apps/Obsidian.app/Contents/MacOS/Obsidian`, but an
@@ -225,12 +224,13 @@ Drawing five Nerd icons gave one identical pixel pattern with the old stack and 
 ## Reopen the registered local test vault
 
 ```sh
-open -a /Volumes/Apps/Obsidian.app /Users/fran/Documents/Projects/github.com/frangonf/potty/.potty-dev/run-ZcDVaY/vault
-/Volumes/Apps/Obsidian.app/Contents/MacOS/Obsidian vault=77285bc81bbda909 vault info=path
+open -a /Volumes/Apps/Obsidian.app "$PWD/.potty-dev/run-ZcDVaY/vault"
+/Volumes/Apps/Obsidian.app/Contents/MacOS/Obsidian vault=VAULT_ID vault info=path
 ```
 
-The reported path must equal the test folder above before any plugin command.
-This ID belongs to this machine's registration; do not reuse it on another machine.
+Run these from the repository root. Replace `VAULT_ID` with the ID that this
+machine assigned to the fixture. The reported path must equal the test folder
+above before any plugin command.
 
 ## Optional isolated guest workflow
 

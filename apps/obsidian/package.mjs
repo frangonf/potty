@@ -15,6 +15,8 @@ export function packageObsidian(
 ) {
   const target = prepare(bundle, output, { plugin: true, wasm })
   const plugin = join(target, 'potty')
+  mkdirSync(plugin, { recursive: true })
+  cpSync(join(repo, 'LICENSE'), join(plugin, 'LICENSE'))
   for (const [from, to] of PLUGIN_FILES) {
     mkdirSync(join(plugin, to, '..'), { recursive: true })
     cpSync(join(repo, from), join(plugin, to))
@@ -56,7 +58,7 @@ Do not use valuable long-running jobs. Manual compatibility and redistribution r
 
 Node's complete LICENSE is in \`potty/bundle/runtime/LICENSE\`.
 Dependency license files remain in \`potty/bundle/node_modules\`.
-This is a private test package, not a licensed public release.
+Potty is MIT licensed, see \`LICENSE\`. This is a test package, not a supported release.
 No runtime downloads, dependency installation, or compilation are needed at test time.
 `,
   )

@@ -42,6 +42,8 @@ export function packagePlatform(
     '#!/bin/sh\nset -eu\nself="$(readlink -f "$0")"\nbase="$(dirname "$(dirname "$self")")/lib"\nexec "$base/runtime/node" "$base/apps/cli/potty.mjs" "$@"\n',
     { mode: 0o755 },
   )
+  for (const name of ['LICENSE', 'THIRD_PARTY.md'])
+    cpSync(join(repo, name), join(target, name))
   cpSync(join(repo, 'packaging/INSTALL.md'), join(target, 'INSTALL.md'))
   return { target, ...checksums(target) }
 }

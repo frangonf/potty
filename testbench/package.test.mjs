@@ -124,6 +124,7 @@ test('packages a standalone potty plugin with checksums and no test probes', (t)
       '.obsidian/plugins/potty',
     ),
   )
+  assert.match(readFileSync(join(plugin, 'LICENSE'), 'utf8'), /^MIT License/)
   // Every listed checksum matches its file, and every plugin file is listed.
   const lines = readFileSync(join(output, 'SHA256SUMS'), 'utf8')
     .trim()
@@ -274,6 +275,7 @@ test('standalone layout installs only the runtime and platform clients with no p
     'lib/packages/sidecar/manager.mjs',
     'lib/packages/sidecar/journal.mjs',
     'lib/packages/client-core/terminal.cjs',
+    'LICENSE',
     'SHA256SUMS',
   ])
     assert.ok(existsSync(join(output, name)), name)

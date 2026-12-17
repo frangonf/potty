@@ -3,7 +3,7 @@
   "version": "1.0.0-rc.1",
   "private": true,
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "description": "A terminal workspace for an Obsidian client and a Node sidecar.",
   "scripts": {
     "bench:platform": "node testbench/platform-smoke.mjs",
