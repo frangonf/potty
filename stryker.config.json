@@ -21,6 +21,7 @@
     "command": "node --test --test-isolation=none testbench/protocol*.test.* testbench/terminal-client.test.mjs testbench/terminal-properties.test.ts testbench/external-inputs.test.ts"
   },
   "coverageAnalysis": "off",
+  "thresholds": { "high": 95, "low": 90, "break": 90 },
   "concurrency": 2,
   "tempDirName": "coverage/stryker-tmp",
   "reporters": ["clear-text", "json"],

@@ -64,15 +64,17 @@ is needed.
 Read the terminal summary or inspect `coverage/mutation.json`. A surviving
 mutation means this group of tests still passed with that change active.
 Check whether the change alters behavior before adding a regression test.
-The pilot measures only the selected protocol module and has no minimum
-score. Run it separately from `pnpm check`.
+The minimum mutation score is 90% for this module. Run the suite separately
+from `pnpm check`. The threshold applies to the mutation score only. Line,
+branch and function coverage remain informational.
 
 The Protocol mutation testing workflow runs nightly at 04:17 UTC, on
-manual dispatch and on pull requests changing the workflow or Stryker
-configuration. The summary shows how many mutations the tests caught,
-how many survived and how many timed out. Stryker counts timeouts as
-detected. The run log lists surviving changes. The workflow fails if the
-baseline fails or no mutations finish.
+manual dispatch and on pull requests changing the measured wire module,
+its focused tests, the workflow or the Stryker configuration. The job fails
+if the baseline fails, no mutations finish or the score falls below 90%.
+The summary still shows the results for a low score. Stryker counts timeouts
+as detected. Check the timeout count and inspect the surviving changes
+in the log before interpreting the score.
 
 ## Check the affected clients
 
