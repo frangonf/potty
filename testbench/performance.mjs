@@ -25,7 +25,7 @@ const report = {
   platform: process.platform,
   os: release(),
   arch: process.arch,
-  wasm: wasm ? '1.1.0' : '1.0.2',
+  wasm: '1.1.0',
   engineRuns: [],
   sessions: [],
 }

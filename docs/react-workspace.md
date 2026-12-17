@@ -47,7 +47,7 @@ services during the tab's lifetime. The remote service owns any persistent work.
 
 Build the matching pair of archives from the repo. Use an absolute output
 directory. Set `POTTY_VT_WASM` to the [verified 1.1.0 file](testbench.md#sidecar-wasm-experiment)
-to match the evaluation build. Otherwise the pinned wrapper supplies 1.0.2.
+to match the evaluation build. The pinned wrapper bundles the same file, so this is optional.
 
 ```sh
 pnpm build:sdk

@@ -48,7 +48,7 @@ const ghost = dirname(sidecar.resolve('@gkoreli/ghostty-vt-js/package.json'))
 const wasm = readFileSync(
   process.env.POTTY_VT_WASM || sidecar.resolve('@gkoreli/ghostty-vt-js/wasm'),
 )
-verifyModule(wasm, process.env.POTTY_VT_WASM ? '1.1.0' : '1.0.2')
+verifyModule(wasm)
 writeFileSync(join(assets, 'ghostty.wasm'), wasm)
 const kernel = join(repo, 'node_modules/unkernel')
 cpSync(join(kernel, 'dist/unkernel.wasm'), join(assets, 'unkernel.wasm'))

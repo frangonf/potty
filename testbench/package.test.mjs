@@ -62,7 +62,7 @@ function bundle(t) {
   )
   writeFileSync(
     join(source, 'node_modules/@gkoreli/ghostty-vt-js/package.json'),
-    JSON.stringify({ name: '@gkoreli/ghostty-vt-js', version: '1.8.1' }),
+    JSON.stringify({ name: '@gkoreli/ghostty-vt-js', version: '1.11.1' }),
   )
   symlinkSync(
     '../.pnpm/pty/node_modules/@lydell/node-pty',

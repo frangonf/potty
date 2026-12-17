@@ -99,8 +99,8 @@ importers:
   packages/sidecar:
     dependencies:
       '@gkoreli/ghostty-vt-js':
-        specifier: 1.8.1
-        version: 1.8.1(react@19.3.1)
+        specifier: 1.11.1
+        version: 1.11.1(react@19.3.1)
       '@lydell/node-pty':
         specifier: 1.2.0-beta.18
         version: 1.2.0-beta.18
@@ -275,8 +275,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@gkoreli/ghostty-vt-js@1.8.1':
-    resolution: {integrity: sha512-vivGfLSXUaxRaabdA9WjaWGZiWuqBSfWQCH3zyaZ3YWANNtWMgfkSKFEAx1V7WjimRpaa7rmpJFxiScKNIz41g==}
+  '@gkoreli/ghostty-vt-js@1.11.1':
+    resolution: {integrity: sha512-8BO66xVzK8pKnD0q5TPRErojZiouU3mk4AVXbw4/yUQpFONxB6vC8p8SJRnXJJUo6eSgxb4JO56lk5Rb2l27yA==}
     engines: {bun: '>=1.4.2', node: '>=22'}
     peerDependencies:
       react: '>=18'
@@ -462,7 +462,7 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@gkoreli/ghostty-vt-js@1.8.1(react@19.3.1)':
+  '@gkoreli/ghostty-vt-js@1.11.1(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
 

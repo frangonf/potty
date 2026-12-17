@@ -8,10 +8,7 @@ displayCases('WASM ' + version, createTerminal)
 inputCases('WASM input ' + version, createTerminal)
 
 test('a different module cannot replace the pinned release', () => {
-  assert.throws(
-    () => verifyModule(Buffer.from('not wasm'), '1.1.0'),
-    /checksum/,
-  )
+  assert.throws(() => verifyModule(Buffer.from('not wasm')), /checksum/)
 })
 
 test('combined graphemes keep their codepoints and style across frames', (t) => {

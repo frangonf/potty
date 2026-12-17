@@ -18,9 +18,8 @@ and outstanding gates as of 2026-12-12.
   engine that Potty does not ship. Earlier [native measurements](performance.md)
   stay as history.
 - Use WASM in the sidecar, the testbench and the Obsidian diagnostic.
-  The published [JavaScript wrapper 1.8.1](https://www.npmjs.com/package/@gkoreli/ghostty-vt-js/v/1.8.1)
-  ships 1.0.2. [Upstream adopted 1.1.0](https://github.com/gkoreli/ghostty-vt-js/pull/63)
-  after publication. A Node smoke check with both modules read styled cells and
+  [JavaScript wrapper 1.11.1](https://www.npmjs.com/package/@gkoreli/ghostty-vt-js/v/1.11.1)
+  bundles the official 1.1.0 module. An earlier Node smoke check read styled cells and
   encoded mode-dependent keys using the browser entry without a DOM. Reply and
   paste need private imports. The candidate accepts this maintenance risk with
   exact pins, a 64 KiB reply limit and adapter contracts. Revisit upstream

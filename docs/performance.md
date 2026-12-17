@@ -2,7 +2,7 @@
 
 ## Run the comparison
 
-Use the pinned development shell. `pnpm bench:perf` runs the bundled WASM 1.0.2 small module. To repeat the 1.1.0 run below, follow
+Use the pinned development shell. `pnpm bench:perf` runs the bundled WASM 1.1.0 small module. To use a separately downloaded copy, follow
 the [WASM verification instructions](testbench.md#sidecar-wasm-experiment)
 and supply the verified file.
 

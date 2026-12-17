@@ -149,9 +149,8 @@ pnpm bench:platform "$bundle"
 nix-build --no-out-link nix/platform.nix --argstr bundle "$bundle"
 ```
 
-Set `POTTY_VT_WASM` to the verified official small libghostty-vt 1.1.0 file
-before packaging to match this candidate. Without it the wrapper supplies
-1.0.2. The Nix derivation takes an extracted bundle and uses pinned Node for
+The pinned wrapper bundles the official small libghostty-vt 1.1.0 module.
+`POTTY_VT_WASM` can name a separately verified copy of the same file. The Nix derivation takes an extracted bundle and uses pinned Node for
 the CLI and web gateway. It excludes the desktop binary. The Debian package
 includes a launcher and desktop entry. The SDK command produces a directory
 of private ES modules.

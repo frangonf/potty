@@ -32,7 +32,7 @@ test('runtime probe feeds actual PTY bytes into a full Ghostty snapshot', () => 
   )
   assert.deepEqual(report.engine, {
     kind: 'wasm',
-    version: process.env.POTTY_VT_WASM ? '1.1.0' : '1.0.2',
+    version: '1.1.0',
   })
 })
 
