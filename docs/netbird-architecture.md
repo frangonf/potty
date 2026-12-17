@@ -10,8 +10,8 @@ depending on Potty’s terminal UI.
 | --------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------- |
 | Enrollment, encrypted identity, overlay sockets, DNS policy, exit selection | [@potty/netbird](../packages/netbird/README.md)                   | One client, one dedicated WASM worker |
 | TCP flow control, UDP boundaries, ping, opt-in guest publishing             | [@potty/unkernel-netbird](../packages/unkernel-netbird/README.md) | One backend per VM                    |
-| Image validation, Linux boot, PTYs, VT processing and guest teardown        | [@potty/session/guest](../packages/session/guest.mjs)             | One guest worker                      |
-| Forms, status and terminal views                                            | [React workspace](../apps/workspace/netbird.jsx)                  | One page                              |
+| Image validation, Linux boot, PTYs, VT processing and guest teardown        | [@potty/session/guest](../packages/session/guest.ts)              | One guest worker                      |
+| Forms, status and terminal views                                            | [React workspace](../apps/workspace/netbird.tsx)                  | One page                              |
 
 A borrowed client can serve multiple trusted guests. Its owner closes it
 after all consumers finish. The Potty workspace creates an owned peer per

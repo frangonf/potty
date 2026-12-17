@@ -103,10 +103,27 @@ Use `devenv update` only for an intentional environment update.
 - `nix`: development tool selection and tasks.
 - `specs/PRD.md`: the product plan and references.
 
-The workspace TypeScript entries expose the JavaScript implementations.
-Type checking covers entry modules and explicit protocol and screen contracts.
-JavaScript behavior is exercised through the headless suites. Keep Node and
-Obsidian imports out of the browser client and the protocol.
+## TypeScript and runtime builds
+
+Edit TypeScript in `apps/` and `packages/`. Use `.cts` for CommonJS, `.mts`
+for ES modules and `.tsx` for React components with JSX. Browser library
+entry points use `.ts` alongside the public `.d.mts` contracts.
+Keep Node and Obsidian imports out of the browser client and the protocol.
+
+`pnpm build:runtime` runs esbuild synchronously and writes ignored `.cjs` and
+`.mjs` siblings. Relative imports, worker URLs and plugin paths use those
+JavaScript names. Register each new output in `.gitignore`. Rebuild before
+running generated files or packaging scripts directly, including after a
+branch switch. The root test, bench and packaging commands run the build
+for you. The packaging tools and Obsidian layout and package scripts stay
+in JavaScript.
+
+`pnpm build:sdk` also assembles the browser libraries and generates shared
+declarations. Workspace exports point to TypeScript. Run this build before
+`pnpm pack` so the JavaScript files under `dist/` match the
+`publishConfig.exports` entries. `pnpm typecheck` builds the SDK before
+checking the packages, apps and TypeScript tests. The compiler checks types
+without emitting JavaScript.
 
 The [shell selection policy](shell-policy.md) defines the account default, explicit override, and clean test mode.
 The guarded development worker explicitly selects clean Bash.

@@ -10,7 +10,7 @@ export function runBench(workspace, { timeoutMs = 60_000 } = {}) {
   const root = realpathSync(workspace)
   const probes = join(root, 'packages/sidecar/probes')
   const tests = readdirSync(probes)
-    .filter((name) => name.endsWith('.test.mjs'))
+    .filter((name) => name.endsWith('.test.mjs') || name.endsWith('.test.ts'))
     .sort()
     .map((name) => join(probes, name))
   if (tests.length === 0)

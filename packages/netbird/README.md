@@ -146,7 +146,7 @@ image for certificate-checked HTTPS. SDK users choose the Linux image
 independently. To use the workspace image, copy `potty/alpine.erofs` from
 `dist/netbird` alongside your worker and pass
 `distro: { url: '/potty/alpine.erofs', sha256: alpine.sha256 }` to
-`createGuest` with the [matching digest](../../apps/workspace/alpine.mjs).
+`createGuest` with the [matching digest](../../apps/workspace/alpine.mts).
 This form reads the entire image into worker memory and verifies it before
 enrollment. The string URL form still uses lazy HTTP range requests.
 The built-in base image's BusyBox wget cannot validate TLS certificates.

@@ -5,5 +5,5 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
     "types": ["node"]
   },
-  "include": ["*.ts"]
+  "include": ["*.ts", "../packages/sidecar/probes/*.test.ts"]
 }
