@@ -85,6 +85,32 @@ const hasLine = (m, text) =>
   m.type === 'snapshot' &&
   m.snapshot.visibleLines.some((l) => l.text.trimEnd() === text)
 
+test('a resize in flight during worker shutdown preserves the exit result', async (t) => {
+  const s = await setup(t, undefined, [
+    '-e',
+    `process.stdin.once('data', () => {
+      const ready = { type: 'ready', version: 1, pid: process.pid }
+      const exit = { type: 'exit', exitCode: 7 }
+      process.stdout.write([ready, exit].map(m => JSON.stringify(m)).join('\\n') + '\\n')
+      setInterval(() => {
+        if (require('node:fs').existsSync('release')) process.exit(0)
+      }, 10)
+      setTimeout(() => process.exit(1), 5000)
+    })`,
+  ])
+  const c = await s.connect()
+  await s.hello(c)
+  c.send({ type: 'spawn', cols: 80, rows: 24 })
+  await c.wait((m) => m.type === 'attached')
+  c.send({ type: 'resize', cols: 90, rows: 24 })
+  c.send({ type: 'list' })
+  const reply = await c.wait((m) => ['sessions', 'error'].includes(m.type))
+  writeFileSync(join(s.fixture.vault, 'release'), '')
+  assert.equal(reply.type, 'sessions', reply.message)
+  assert.equal(reply.sessions[0].cols, 80)
+  assert.equal((await c.wait((m) => m.type === 'exit')).exitCode, 7)
+})
+
 test('user profiles reach a real PTY with startup files and inherited environment while clean sessions stay separate', async (t) => {
   const s = await setup(t, (f) => {
     rmSync(join(f.vault, '.potty-fixture.json'))

@@ -412,12 +412,9 @@ export async function startManager(
         }
       } else {
         const s = peer.session
-        if (!s || !s.pid || s.stopping)
-          return fail('No attached session', 'NO_SESSION')
+        if (!s || !s.pid) return fail('No attached session', 'NO_SESSION')
         if (s.peer !== peer) return fail('Observer is read-only', 'READ_ONLY')
-        if (m.type === 'rename') s.name = m.name.trim()
-        else if (m.type === 'kill') void stopSession(s)
-        else if (
+        if (
           [
             'input',
             'resize',
@@ -428,6 +425,9 @@ export async function startManager(
             'scroll',
           ].includes(m.type)
         ) {
+          // Input can cross the worker's exit in transit. Keep the controller
+          // attached until close delivers the final snapshot and exit code.
+          if (s.stopping) return
           if (
             s.child.stdin.writableLength + bytes(JSON.stringify(m)) >
             MAX_REQUEST_BYTES
@@ -438,7 +438,10 @@ export async function startManager(
             s.rows = m.rows
           }
           s.child.stdin.write(JSON.stringify(m) + '\n')
-        } else return fail('Unexpected request')
+        } else if (s.stopping) return fail('No attached session', 'NO_SESSION')
+        else if (m.type === 'rename') s.name = m.name.trim()
+        else if (m.type === 'kill') void stopSession(s)
+        else return fail('Unexpected request')
       }
     })
     socket.on('data', (chunk) => {
