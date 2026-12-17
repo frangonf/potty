@@ -23,7 +23,8 @@ test(
       const command =
         i % 2
           ? 'echo done; exit 7'
-          : 'echo done; exec </dev/null >/dev/null 2>&1; sleep 0.1; exit 7'
+          : // Linux hangs up the session leader when the master closes.
+            "trap '' HUP; echo done; exec </dev/null >/dev/null 2>&1; sleep 0.1; exit 7"
       const ended =
         Promise.withResolvers<Extract<HostEvent, { type: 'exit' }>>()
       const channel = await manager.open(
@@ -45,6 +46,7 @@ test(
       try {
         resize()
         const result = await ended.promise
+        assert.ok(!result.signal, `task ${i} received signal ${result.signal}`)
         assert.equal(
           result.exitCode,
           7,
