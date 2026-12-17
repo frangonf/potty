@@ -24,55 +24,59 @@ const {
   bytes,
   lineReader,
 } = wire
-/** @import { ChildProcessWithoutNullStreams } from 'node:child_process' */
-/** @import { Socket } from 'node:net' */
-/** @import { Grid, Snapshot, Transcript } from '@potty/protocol' */
-/** @import { Configuration, Job, JournalEntry, Shell } from './src/types.ts' */
-/** @typedef {Extract<import('@potty/protocol').Request, { type: 'spawn' }>} Spawn */
-/**
- * @typedef {object} Peer One connected client.
- * @property {Socket} socket
- * @property {ReturnType<typeof createOutput>} output
- * @property {Session | null} session
- * @property {boolean} ready
- * @property {boolean} [failed]
- */
-/**
- * @typedef {object} SessionState
- * @property {string} id
- * @property {number} started
- * @property {boolean} task
- * @property {string} name
- * @property {ChildProcessWithoutNullStreams} child
- * @property {number} sequence
- * @property {Snapshot | null} latest
- * @property {Peer | null} peer The controller. Observers are read-only.
- * @property {Set<Peer>} observers
- * @property {number | null} pid Null until the worker reports a running shell.
- * @property {string} stderr
- * @property {Shell} [shell]
- * @property {boolean} [stopping]
- * @property {{ exitCode: number, signal?: number }} [result]
- * @property {Transcript | null} [transcript]
- * @property {NodeJS.Timeout} [termTimer]
- * @property {NodeJS.Timeout} [killTimer]
- * @property {Promise<void>} [closed]
- */
-/** @typedef {SessionState & Grid} Session */
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
+
+import type { Socket } from 'node:net'
+
+import type { Grid, Snapshot, Transcript } from '@potty/protocol'
+
+import type { Configuration, Job, JournalEntry, Shell } from './src/types.ts'
+
+type Spawn = Extract<import('@potty/protocol').Request, { type: 'spawn' }>
+
+type Peer = {
+  socket: Socket
+  output: ReturnType<typeof createOutput>
+  session: Session | null
+  ready: boolean
+  failed?: boolean
+}
+
+type SessionState = {
+  id: string
+  started: number
+  task: boolean
+  name: string
+  child: ChildProcessWithoutNullStreams
+  sequence: number
+  latest: Snapshot | null
+  /** The controller. Observers are read-only. */
+  peer: Peer | null
+  observers: Set<Peer>
+  /** Null until the worker reports a running shell. */
+  pid: number | null
+  stderr: string
+  shell?: Shell
+  stopping?: boolean
+  result?: { exitCode: number; signal?: number }
+  transcript?: Transcript | null
+  termTimer?: NodeJS.Timeout
+  killTimer?: NodeJS.Timeout
+  closed?: Promise<void>
+}
+
+type Session = SessionState & Grid
 
 // The in-process test harness can supply its worker entry. The CLI and
 // private launch configuration always start the packaged native worker.
-/**
- * @param {string} vault
- * @param {string} runId
- * @param {Configuration} [configuration]
- * @param {string[]} [workerArgs]
- */
+
 export async function startManager(
-  vault,
-  runId,
-  configuration = {},
-  workerArgs = [fileURLToPath(new URL('./session.mjs', import.meta.url))],
+  vault: string,
+  runId: string,
+  configuration: Configuration = {},
+  workerArgs: string[] = [
+    fileURLToPath(new URL('./session.mjs', import.meta.url)),
+  ],
 ) {
   const { guarded, directory } = context.validateContext(
     vault,
@@ -88,11 +92,8 @@ export async function startManager(
   if (!configurable && sessionLimit !== wire.DEFAULT_SESSION_LIMIT)
     throw Error('Session limit unavailable')
   const journal = configuration.journal ? createJournal(directory) : null
-  /**
-   * @param {Session} session
-   * @param {Partial<JournalEntry>} [result]
-   */
-  function commit(session, result) {
+
+  function commit(session: Session, result?: Partial<JournalEntry>) {
     if (journal && !journal(session, result))
       for (const peer of viewers(session))
         send(peer, {
@@ -125,28 +126,28 @@ export async function startManager(
     throw new Error('Sidecar endpoint already exists; refusing to remove it')
   const descriptor = join(ipc, 'manager.json')
   let orphaned = false
-  /** @type {NodeJS.Timeout | undefined} */
-  let idleTimer
+
+  let idleTimer: NodeJS.Timeout | undefined
   function checkIdle() {
     if (orphaned && !sessions.size && !peers.size && !stopping && !idleTimer)
       idleTimer = setTimeout(() => void manager.close(), 30000)
   }
-  /** @type {Job[]} */
-  const history = []
-  /** @type {Map<string, Transcript>} */
-  const transcripts = new Map()
-  /** @type {Map<string, Session>} */
-  const sessions = new Map()
-  /** @type {Set<Peer>} */
-  const peers = new Set()
-  let stopping = false
-  /** @type {Promise<void> | undefined} */
-  let closing
 
-  /** @type {(peer: Peer, message: object) => boolean} */
-  const send = (peer, message) => peer.output.send(message)
-  /** @param {Peer} peer */
-  function snapshot(peer) {
+  const history: Job[] = []
+
+  const transcripts: Map<string, Transcript> = new Map()
+
+  const sessions: Map<string, Session> = new Map()
+
+  const peers: Set<Peer> = new Set()
+  let stopping = false
+
+  let closing: Promise<void> | undefined
+
+  const send: (peer: Peer, message: object) => boolean = (peer, message) =>
+    peer.output.send(message)
+
+  function snapshot(peer: Peer) {
     const s = peer.session
     if (s?.latest)
       peer.output.snapshot({
@@ -156,23 +157,19 @@ export async function startManager(
         snapshot: s.latest,
       })
   }
-  /** @param {Peer} peer */
-  function detach(peer) {
+
+  function detach(peer: Peer) {
     if (peer.session?.peer === peer) peer.session.peer = null
     peer.session?.observers.delete(peer)
     peer.session = null
     peer.output.clear()
   }
-  /** @param {Session} s */
-  function viewers(s) {
+
+  function viewers(s: Session) {
     return s.peer ? [s.peer, ...s.observers] : [...s.observers]
   }
-  /**
-   * @param {Peer} peer
-   * @param {Session} s
-   * @param {boolean} [readOnly]
-   */
-  function attach(peer, s, readOnly = false) {
+
+  function attach(peer: Peer, s: Session, readOnly: boolean = false) {
     peer.session = s
     if (readOnly) s.observers.add(peer)
     else s.peer = peer
@@ -186,8 +183,8 @@ export async function startManager(
     })
     snapshot(peer)
   }
-  /** @param {Session} s */
-  function stopSession(s) {
+
+  function stopSession(s: Session) {
     if (!s.stopping) {
       s.stopping = true
       s.child.stdin.end(JSON.stringify({ type: 'close' }) + '\n')
@@ -196,11 +193,8 @@ export async function startManager(
     }
     return s.closed
   }
-  /**
-   * @param {Peer} peer
-   * @param {Spawn} m
-   */
-  function spawnSession(peer, m) {
+
+  function spawnSession(peer: Peer, m: Spawn) {
     validateFixture()
     const profile = m.profile || { mode: guarded ? 'clean' : 'user' }
     if (guarded && profile.mode !== 'clean')
@@ -220,8 +214,8 @@ export async function startManager(
       },
       stdio: ['pipe', 'pipe', 'pipe'],
     })
-    /** @type {Session} */
-    const s = {
+
+    const s: Session = {
       id,
       started: Date.now(),
       task: !!m.argv,
@@ -279,8 +273,7 @@ export async function startManager(
             exitCode: result ? result.exitCode : code || 1,
             signal: result ? result.signal : undefined,
           })
-          if (history.length > 32)
-            transcripts.delete(/** @type {Job} */ (history.pop()).id)
+          if (history.length > 32) transcripts.delete((history.pop() as Job).id)
         }
         checkIdle()
         await Promise.all(
@@ -385,8 +378,8 @@ export async function startManager(
   }
   const server = createServer((socket) => {
     if (stopping || peers.size >= 8) return socket.destroy()
-    /** @type {Peer} */
-    const peer = {
+
+    const peer: Peer = {
       socket,
       output: createOutput(socket),
       session: null,
@@ -403,11 +396,8 @@ export async function startManager(
       peers.delete(peer)
       checkIdle()
     })
-    /**
-     * @param {string} message
-     * @param {string} [code]
-     */
-    function fail(message, code = 'INVALID_REQUEST') {
+
+    function fail(message: string, code: string = 'INVALID_REQUEST') {
       if (peer.failed) return false
       peer.failed = true
       send(peer, { type: 'error', code, message })
@@ -519,7 +509,7 @@ export async function startManager(
         else return fail('Unexpected request')
       }
     })
-    socket.on('data', (/** @type {Buffer} */ chunk) => {
+    socket.on('data', (chunk: Buffer) => {
       if (peer.failed) return
       try {
         reader.write(chunk)
@@ -528,16 +518,14 @@ export async function startManager(
       }
     })
   })
-  await /** @type {Promise<void>} */ (
-    new Promise((resolve, reject) => {
-      server.once('error', reject)
-      const shorter = relative(process.cwd(), socketPath)
-      server.listen(
-        shorter.length < socketPath.length ? shorter : socketPath,
-        resolve,
-      )
-    })
-  )
+  await (new Promise((resolve, reject) => {
+    server.once('error', reject)
+    const shorter = relative(process.cwd(), socketPath)
+    server.listen(
+      shorter.length < socketPath.length ? shorter : socketPath,
+      resolve,
+    )
+  }) as Promise<void>)
   try {
     chmodSync(socketPath, 0o600)
     if (!guarded)
@@ -563,11 +551,8 @@ export async function startManager(
       orphaned = true
       checkIdle()
     },
-    /**
-     * @param {Peer} [requester]
-     * @returns {Promise<void>}
-     */
-    close(requester) {
+
+    close(requester?: Peer): Promise<void> {
       if (closing) return closing
       stopping = true
       closing = (async () => {
@@ -603,13 +588,16 @@ if (
       (process.argv.length === 5 && process.argv[4] !== '--configured')
     )
       throw new Error('Usage: manager.mjs <vault> <run-id> [--configured]')
-    /** @type {Configuration} */
-    let configuration = {}
+
+    let configuration: Configuration = {}
     if (process.argv[4] === '--configured') {
       configuration = await new Promise((resolve, reject) => {
         // Every outcome detaches the reader so a failed launch cannot keep the process alive.
-        /** @type {(error: Error | null, message?: Configuration) => void} */
-        const settle = (error, message) => {
+
+        const settle: (error: Error | null, message?: Configuration) => void = (
+          error,
+          message,
+        ) => {
           clearTimeout(timer)
           process.stdin.off('data', onData)
           process.stdin.off('end', onEnd)
@@ -632,8 +620,8 @@ if (
           settle(null, message)
           return false
         })
-        /** @param {Buffer} chunk */
-        function onData(chunk) {
+
+        function onData(chunk: Buffer) {
           try {
             reader.write(chunk)
           } catch (e) {
@@ -645,8 +633,8 @@ if (
       })
     }
     const manager = await startManager(
-      /** @type {string} */ (process.argv[2]),
-      /** @type {string} */ (process.argv[3]),
+      process.argv[2] as string,
+      process.argv[3] as string,
       configuration,
     )
     const stop = () => {

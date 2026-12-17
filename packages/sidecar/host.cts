@@ -1,7 +1,17 @@
-const { spawn } = require('node:child_process')
-const { createConnection } = require('node:net')
-const { readFileSync, lstatSync, realpathSync, mkdirSync } = require('node:fs')
-const { randomUUID, createHash } = require('node:crypto')
+const {
+  spawn,
+}: typeof import('node:child_process') = require('node:child_process')
+const { createConnection }: typeof import('node:net') = require('node:net')
+const {
+  readFileSync,
+  lstatSync,
+  realpathSync,
+  mkdirSync,
+}: typeof import('node:fs') = require('node:fs')
+const {
+  randomUUID,
+  createHash,
+}: typeof import('node:crypto') = require('node:crypto')
 const {
   join,
   relative,
@@ -9,17 +19,26 @@ const {
   sep,
   dirname,
   basename,
-} = require('node:path')
-/** @import { Request, ShellProfile } from '@potty/protocol' */
-/** @import { Binding, Command, Connection, ConnectOptions, Listener, Manager, OpenOptions } from './src/types.ts' */
+}: typeof import('node:path') = require('node:path')
+import type { Request, ShellProfile } from '@potty/protocol'
+
+import type {
+  Binding,
+  Command,
+  Connection,
+  ConnectOptions,
+  Listener,
+  Manager,
+  OpenOptions,
+} from './src/types.ts'
 
 // Per-user state, following XDG on every platform. Never inside the vault, where sync services would see it.
 // A relative XDG_STATE_HOME is invalid per the spec and is ignored.
-/** @param {{ home?: string, env?: NodeJS.ProcessEnv }} [options] */
+
 function defaultStateRoot({
   home = require('node:os').userInfo().homedir,
   env = process.env,
-} = {}) {
+}: { home?: string; env?: NodeJS.ProcessEnv } = {}) {
   const xdg = env.XDG_STATE_HOME
   return join(
     typeof xdg === 'string' && isAbsolute(xdg)
@@ -32,8 +51,7 @@ function defaultStateRoot({
 // sun_path limits, excluding the terminating NUL. Clients connect by this path.
 const MAX_SOCKET_PATH = process.platform === 'darwin' ? 103 : 107
 
-/** @param {string} path */
-function ensurePrivateDirectory(path) {
+function ensurePrivateDirectory(path: string) {
   try {
     mkdirSync(path, { mode: 0o700 })
   } catch (e) {
@@ -48,11 +66,13 @@ function ensurePrivateDirectory(path) {
     throw new Error('Unsafe state directory: ' + path)
 }
 
-/**
- * @param {string} path
- * @param {{ stateRoot?: string, scope?: string }} [options]
- */
-function projectBinding(path, { stateRoot = defaultStateRoot(), scope } = {}) {
+function projectBinding(
+  path: string,
+  {
+    stateRoot = defaultStateRoot(),
+    scope,
+  }: { stateRoot?: string; scope?: string } = {},
+) {
   const project = realpathSync(path)
   if (!lstatSync(project).isDirectory())
     throw new Error('Expected a project directory')
@@ -61,8 +81,8 @@ function projectBinding(path, { stateRoot = defaultStateRoot(), scope } = {}) {
     throw new Error('Invalid state root')
   // Resolve the existing ancestor before recursive mkdir can write into a
   // synced vault through XDG_STATE_HOME or a symlinked parent.
-  /** @param {string} path */
-  function checkLocation(path) {
+
+  function checkLocation(path: string) {
     if (scope && (path === project || path.startsWith(project + sep)))
       throw new Error('State must be outside the vault')
   }
@@ -95,23 +115,30 @@ function projectBinding(path, { stateRoot = defaultStateRoot(), scope } = {}) {
 }
 // Never remove, replace or signal a discovered endpoint. Only an authenticated
 // protocol command may stop a manager started by a different host.
-/**
- * @param {string} directory
- * @param {number} version
- * @returns {{ version: number, runId: string, pid: number, persistent: boolean, cleanOnly?: boolean } | undefined}
- */
-function discover(directory, version) {
+
+function discover(
+  directory: string,
+  version: number,
+):
+  | {
+      version: number
+      runId: string
+      pid: number
+      persistent: boolean
+      cleanOnly?: boolean
+    }
+  | undefined {
   const ipc = join(directory, 'ipc')
   const socket = join(ipc, 'sidecar.sock')
   const path = join(ipc, 'manager.json')
-  /** @param {string} file */
-  const stat = (file) => lstatSync(file, { throwIfNoEntry: false })
-  /**
-   * @param {string} file
-   * @param {'isDirectory' | 'isFile' | 'isSocket'} kind
-   * @param {number} mode
-   */
-  function check(file, kind, mode) {
+
+  const stat = (file: string) => lstatSync(file, { throwIfNoEntry: false })
+
+  function check(
+    file: string,
+    kind: 'isDirectory' | 'isFile' | 'isSocket',
+    mode: number,
+  ) {
     const info = stat(file)
     if (!info) return false
     if (
@@ -149,25 +176,18 @@ function discover(directory, version) {
     throw new Error('Invalid sidecar descriptor')
   return info
 }
-/**
- * @overload
- * @param {Binding} binding
- * @param {ConnectOptions & { existingOnly?: false }} [options]
- * @returns {Manager}
- */
-/**
- * @overload
- * @param {Binding} binding
- * @param {ConnectOptions} [options]
- * @returns {Manager | null}
- */
-/**
- * @param {Binding} binding
- * @param {ConnectOptions} [options]
- * @returns {Manager | null}
- */
 function connectProject(
-  binding,
+  binding: Binding,
+  options?: ConnectOptions & { existingOnly?: false },
+): Manager
+
+function connectProject(
+  binding: Binding,
+  options?: ConnectOptions,
+): Manager | null
+
+function connectProject(
+  binding: Binding,
   {
     guarded = false,
     cleanOnly = false,
@@ -179,11 +199,11 @@ function connectProject(
     existingOnly = false,
     executable = process.execPath,
     validateHost = () => {},
-  } = {},
-) {
+  }: ConnectOptions = {},
+): Manager | null {
   if (guarded && persistent)
     throw new Error('Persistence disabled for guarded sessions')
-  const context = require('./context.cjs')
+  const context: typeof import('./context.cjs') = require('./context.cjs')
   const project = binding.root
   const validate = () => {
     validateHost()
@@ -203,8 +223,8 @@ function connectProject(
   ]) {
     if (realpathSync(path) !== path) throw new Error('Unsafe terminal path')
   }
-  /** @type {typeof import('../protocol/wire.cjs')} */
-  const wire = require(protocol)
+
+  const wire: typeof import('../protocol/wire.cjs') = require(protocol)
   const {
     VERSION,
     MAX_STARTUP_BYTES,
@@ -272,16 +292,16 @@ function connectProject(
   let stopping = false,
     ended = false,
     stderr = ''
-  /** @type {NodeJS.Timeout | undefined} */
-  let termTimer
-  /** @type {NodeJS.Timeout | undefined} */
-  let killTimer
-  /** @type {() => void} */
-  let resolveReady = () => {}
-  /** @type {(error: Error) => void} */
-  let rejectReady = () => {}
-  /** @type {Promise<void>} */
-  const ready = new Promise((resolve, reject) => {
+
+  let termTimer: NodeJS.Timeout | undefined
+
+  let killTimer: NodeJS.Timeout | undefined
+
+  let resolveReady: () => void = () => {}
+
+  let rejectReady: (error: Error) => void = () => {}
+
+  const ready: Promise<void> = new Promise((resolve, reject) => {
     resolveReady = resolve
     rejectReady = reject
   })
@@ -293,8 +313,8 @@ function connectProject(
         rejectReady(new Error('Sidecar startup timed out'))
         void close()
       }, 5000)
-  /** @type {Promise<void>} */
-  const closed = !child
+
+  const closed: Promise<void> = !child
     ? Promise.resolve()
     : new Promise((resolve) =>
         child.once('close', () => {
@@ -345,28 +365,21 @@ function connectProject(
       child.unref()
       // Piped output is a socket, which can outlive the host without holding it.
       for (const output of [child.stdout, child.stderr])
-        /** @type {import('node:net').Socket} */ (output).unref?.()
+        (output as import('node:net').Socket).unref?.()
       return Promise.resolve()
     }
     termTimer = setTimeout(() => child.kill('SIGTERM'), 4500)
     killTimer = setTimeout(() => child.kill('SIGKILL'), 6500)
     return closed
   }
-  /**
-   * @param {Listener} onMessage
-   * @param {string} [sessionId]
-   * @param {ShellProfile} [profile]
-   * @param {OpenOptions & { overview?: boolean }} [options]
-   * @param {Command} [command]
-   * @returns {Promise<any>} A connection, or the reply to a command.
-   */
+
   async function open(
-    onMessage,
-    sessionId,
-    profile = { mode: guarded || cleanOnly ? 'clean' : 'user' },
-    options = {},
-    command,
-  ) {
+    onMessage: Listener,
+    sessionId?: string,
+    profile: ShellProfile = { mode: guarded || cleanOnly ? 'clean' : 'user' },
+    options: OpenOptions & { overview?: boolean } = {},
+    command?: Command,
+  ): Promise<any> {
     validate()
     if (!sessionId && !command) {
       wire.validateProfile(profile)
@@ -377,8 +390,8 @@ function connectProject(
     }
     await ready
     if (stopping || ended) throw new Error('Sidecar stopped')
-    /** @type {[string, number, 'isDirectory' | 'isSocket'][]} */
-    const endpoints = [
+
+    const endpoints: [string, number, 'isDirectory' | 'isSocket'][] = [
       [join(binding.directory, 'ipc'), 0o700, 'isDirectory'],
       [socketPath, 0o600, 'isSocket'],
     ]
@@ -400,10 +413,10 @@ function connectProject(
       id = '',
       pid = 0,
       finishing = false
-    /** @type {(value?: unknown) => void} */
-    let resolveOpen = () => {}
-    /** @type {(error: Error) => void} */
-    let rejectOpen = () => {}
+
+    let resolveOpen: (value?: unknown) => void = () => {}
+
+    let rejectOpen: (error: Error) => void = () => {}
     const opened = new Promise((resolve, reject) => {
       resolveOpen = resolve
       rejectOpen = reject
@@ -412,8 +425,8 @@ function connectProject(
       () => fail(new Error('Session handshake timed out')),
       command?.type === 'shutdown' ? 10000 : 5000,
     )
-    /** @type {Promise<void>} */
-    const connectionClosed = new Promise((resolve) =>
+
+    const connectionClosed: Promise<void> = new Promise((resolve) =>
       socket.once('close', () => {
         clearTimeout(timeout)
         rejectOpen(new Error('Session connection closed'))
@@ -421,16 +434,16 @@ function connectProject(
         resolve()
       }),
     )
-    /** @param {NodeJS.ErrnoException} error */
-    function fail(error) {
+
+    function fail(error: NodeJS.ErrnoException) {
       if (finishing) return
       finishing = true
       rejectOpen(error)
       onMessage({ type: 'error', message: error.message, code: error.code })
       socket.destroy()
     }
-    /** @param {Request} message */
-    function send(message) {
+
+    function send(message: Request) {
       if (finishing || socket.destroyed) return false
       try {
         wire.validateRequest(message)
@@ -443,8 +456,8 @@ function connectProject(
         return false
       }
     }
-    /** @type {Connection} */
-    const connection = {
+
+    const connection: Connection = {
       get id() {
         return id
       },
@@ -465,8 +478,7 @@ function connectProject(
     }
     const messages = lineReader(MAX_FRAME_BYTES, (m) => {
       if (m?.type === 'error') {
-        /** @type {NodeJS.ErrnoException} */
-        const error = new Error(m.message)
+        const error: NodeJS.ErrnoException = new Error(m.message)
         error.code = m.code
         fail(error)
         return false
@@ -587,7 +599,7 @@ function connectProject(
         runId: identity,
       }),
     )
-    socket.on('data', (/** @type {Buffer} */ chunk) => {
+    socket.on('data', (chunk: Buffer) => {
       try {
         messages.write(chunk)
       } catch (e) {
@@ -653,4 +665,4 @@ function connectProject(
     },
   }
 }
-module.exports = { defaultStateRoot, projectBinding, connectProject }
+export = { defaultStateRoot, projectBinding, connectProject }

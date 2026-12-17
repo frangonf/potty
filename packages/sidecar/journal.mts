@@ -1,13 +1,9 @@
 import { lstatSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-/** @import { JournalEntry } from './src/types.ts' */
+import type { JournalEntry } from './src/types.ts'
 
-/**
- * @param {string} directory
- * @returns {JournalEntry[]}
- */
-export function readHistory(directory) {
+export function readHistory(directory: string): JournalEntry[] {
   const file = join(directory, 'history.json')
   const info = lstatSync(file, { throwIfNoEntry: false })
   if (!info) return []
@@ -26,14 +22,14 @@ export function readHistory(directory) {
 
 // Only the project manager writes this summary. A missing end is unknown,
 // never evidence that a session survived a manager failure.
-/** @param {string} directory */
-export function createJournal(directory) {
+
+export function createJournal(directory: string) {
   let entries = readHistory(directory)
-  /**
-   * @param {JournalEntry} session
-   * @param {Partial<JournalEntry>} [result]
-   */
-  return function commit(session, result = {}) {
+
+  return function commit(
+    session: JournalEntry,
+    result: Partial<JournalEntry> = {},
+  ) {
     const { id, name, started, task } = session
     const entry = { id, name, started, task, ...result }
     const updated = [entry, ...entries.filter((item) => item.id !== id)].slice(

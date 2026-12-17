@@ -1,17 +1,18 @@
 import wire from '../protocol/wire.cjs'
-/** @import { Socket } from 'node:net' */
+import type { Socket } from 'node:net'
+
 const { MAX_FRAME_BYTES, MAX_REQUEST_BYTES, bytes } = wire
 
 // Bound user-space output to one written frame plus one replaceable snapshot.
-/** @param {Socket} stream */
-export function createOutput(stream) {
+
+export function createOutput(stream: Socket) {
   let blocked = false
-  /** @type {object | null} */
-  let pending = null
-  /** @type {{ message: object, resolve: () => void } | null} */
-  let completion = null
-  /** @param {object} message */
-  function send(message) {
+
+  let pending: object | null = null
+
+  let completion: { message: object; resolve: () => void } | null = null
+
+  function send(message: object) {
     if (stream.destroyed || stream.writableEnded) return false
     const frame = JSON.stringify(message) + '\n'
     const size = bytes(frame)
@@ -26,8 +27,8 @@ export function createOutput(stream) {
     blocked = !stream.write(frame) || blocked
     return true
   }
-  /** @param {object} message */
-  function snapshot(message) {
+
+  function snapshot(message: object) {
     if (blocked) pending = message
     else send(message)
   }
@@ -59,11 +60,8 @@ export function createOutput(stream) {
     send,
     snapshot,
     clear,
-    /**
-     * @param {object} message
-     * @returns {Promise<void>}
-     */
-    finish(message) {
+
+    finish(message: object): Promise<void> {
       if (stream.destroyed) return Promise.resolve()
       return new Promise((resolve) => {
         completion = { message, resolve }

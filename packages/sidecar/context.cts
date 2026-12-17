@@ -1,17 +1,18 @@
-/** @import { Configuration } from './src/types.ts' */
-const { lstatSync, realpathSync, readFileSync } = require('node:fs')
-const { dirname, join } = require('node:path')
+import type { Configuration } from './src/types.ts'
+
+const {
+  lstatSync,
+  realpathSync,
+  readFileSync,
+}: typeof import('node:fs') = require('node:fs')
+const { dirname, join }: typeof import('node:path') = require('node:path')
 
 // Only the private host/worker channel selects this policy. Socket clients cannot.
-/**
- * @param {string} vault
- * @param {string} runId
- * @param {Configuration} [options]
- */
+
 function validateContext(
-  vault,
-  runId,
-  { guarded = true, directory = dirname(vault) } = {},
+  vault: string,
+  runId: string,
+  { guarded = true, directory = dirname(vault) }: Configuration = {},
 ) {
   if (typeof guarded !== 'boolean') throw new Error('Invalid launch policy')
   if (realpathSync(vault) !== vault || realpathSync(directory) !== directory)
@@ -47,11 +48,9 @@ function validateContext(
   return { guarded, directory }
 }
 
-/**
- * @param {any} environment
- * @returns {asserts environment is import('./src/types.ts').Environment}
- */
-function validateEnvironment(environment) {
+function validateEnvironment(
+  environment: any,
+): asserts environment is import('./src/types.ts').Environment {
   if (
     !environment ||
     typeof environment !== 'object' ||
@@ -70,11 +69,8 @@ function validateEnvironment(environment) {
   )
     throw new Error('Invalid user environment')
 }
-/**
- * @param {string} vault
- * @param {string | undefined} folder
- */
-function shellFolder(vault, folder) {
+
+function shellFolder(vault: string, folder: string | undefined) {
   if (folder === undefined) return vault
   const path = join(vault, folder)
   if (
@@ -85,4 +81,9 @@ function shellFolder(vault, folder) {
     throw new Error('Unsafe shell folder')
   return path
 }
-module.exports = { validateContext, validateEnvironment, shellFolder }
+const context: {
+  validateContext: typeof validateContext
+  validateEnvironment: typeof validateEnvironment
+  shellFolder: typeof shellFolder
+} = { validateContext, validateEnvironment, shellFolder }
+export = context
