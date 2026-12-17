@@ -2,23 +2,39 @@
 import { unlock } from './identity.mjs'
 import { join } from './netbird.mjs'
 
-let peer,
-  next = 0
+/** @import { Socket } from './index.mjs' */
+/** @import { EnrollmentConfig, GoListener, GoPeer } from './peer.ts' */
+// TypeScript's DOM library describes a page, where postMessage takes an origin.
+const page = /** @type {Pick<Worker, 'postMessage'>} */ (
+  /** @type {unknown} */ (self)
+)
+/** @type {GoPeer} */
+let peer
+let next = 0
+/** @type {Map<number, Socket>} */
 const sockets = new Map()
+/** @type {Map<number, GoListener>} */
 const listeners = new Map()
+/** @type {number[]} */
 let ports = []
+/**
+ * @param {string} method
+ * @param {any[]} args Posted by the driver, which checks them first.
+ */
 async function handle(method, args) {
   if (method === 'join') {
-    const [config] = args
-    const vault = config.identity ? await unlock(config) : undefined
+    const config = /** @type {EnrollmentConfig} */ (args[0])
+    const vault = config.identity
+      ? await unlock({ ...config, identity: config.identity })
+      : undefined
     ports = config.listenPorts ?? []
     peer = await join(
       config.managementURL,
       config.setupKey ?? '',
       vault?.privateKey ?? '',
       config.deviceLogin
-        ? (url, code, expiresIn) =>
-            self.postMessage({ auth: { url, code, expiresIn } })
+        ? (/** @type {string} */ url, code, expiresIn) =>
+            page.postMessage({ auth: { url, code, expiresIn } })
         : null,
       ports.length > 0,
     )
@@ -40,29 +56,29 @@ async function handle(method, args) {
   if (method === 'dial' || method === 'accept') {
     const socket =
       method === 'dial'
-        ? await peer.dial(...args)
-        : await listeners.get(args[0]).accept()
+        ? await peer.dial(args[0], args[1], args[2])
+        : await /** @type {GoListener} */ (listeners.get(args[0])).accept()
     sockets.set(++next, socket)
     return next
   }
   if (['read', 'write', 'end', 'close'].includes(method)) {
     const [key, bytes] = args
-    const socket = sockets.get(key)
+    const socket = /** @type {Socket} */ (sockets.get(key))
     if (method === 'close') sockets.delete(key)
-    return socket[method](bytes)
+    return socket[/** @type {keyof Socket} */ (method)](bytes)
   }
   if (
     ['lookup', 'resolve', 'ping', 'status', 'stop', 'selectExit'].includes(
       method,
     )
   )
-    return peer[method](...args)
+    return /** @type {Record<string, any>} */ (peer)[method](...args)
   throw Error('Unknown operation')
 }
 self.onmessage = async ({ data: { id, method, args } }) => {
   try {
     const value = await handle(method, args)
-    self.postMessage(
+    page.postMessage(
       { id, value },
       value instanceof Uint8Array ? [value.buffer] : [],
     )
@@ -79,6 +95,6 @@ self.onmessage = async ({ data: { id, method, args } }) => {
               : method === 'join'
                 ? 'START'
                 : 'IO'
-    self.postMessage({ id, error })
+    page.postMessage({ id, error })
   }
 }

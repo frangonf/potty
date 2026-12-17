@@ -1,10 +1,18 @@
+/** @import { NetBackend } from 'unkernel/web' */
+
 // One WebSocket per TLS connection. The guest negotiates TLS with the
 // destination. The host resolves approved names for TLS and ICMP.
+/**
+ * @param {string[]} hosts
+ * @param {typeof fetch} [request]
+ * @returns {NetBackend}
+ */
 export function internetBackend(hosts, request = fetch) {
   const addresses = new Map(
     hosts.map((host, i) => [host, '198.18.0.' + (i + 1)]),
   )
   const names = new Map(Array.from(addresses, ([name, ip]) => [ip, name]))
+  /** @type {Set<() => void>} */
   const active = new Set()
   return {
     async lookup(name) {
@@ -47,8 +55,10 @@ export function internetBackend(hosts, request = fetch) {
       socket.binaryType = 'arraybuffer'
       let stopped = false,
         paused = false,
-        timer,
         buffered = 0
+      /** @type {ReturnType<typeof setInterval> | undefined} */
+      let timer
+      /** @type {(() => void)[]} */
       const queue = []
       function destroy() {
         if (stopped) return
@@ -98,7 +108,7 @@ export function internetBackend(hosts, request = fetch) {
             socket.bufferedAmount + bytes.length > 2 * 1024 * 1024
           )
             return fail()
-          socket.send(bytes)
+          socket.send(/** @type {Uint8Array<ArrayBuffer>} */ (bytes))
           if (!timer)
             timer = setInterval(() => {
               if (!socket.bufferedAmount) {
@@ -118,7 +128,7 @@ export function internetBackend(hosts, request = fetch) {
         },
         resume() {
           paused = false
-          while (!paused && !stopped && queue.length) queue.shift()()
+          while (!paused && !stopped && queue.length) queue.shift()?.()
         },
         get buffered() {
           return socket.bufferedAmount

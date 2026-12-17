@@ -1,18 +1,27 @@
+/** @import { GuestSocket } from 'unkernel/web' */
+/** @import { Socket } from '@potty/netbird' */
+
 // The only destination is kwtty CONNECT to the Linux guest's loopback.
 // Neither the remote peer nor the guest can supply a host destination.
+/** @type {typeof import('./index.mjs').publishGuest} */
 export async function publishGuest(peer, vm, { port, guestPort }) {
   if (
     ![port, guestPort].every((n) => Number.isInteger(n) && n >= 1 && n <= 65535)
   )
     throw Error('Invalid TCP port')
   const listener = await peer.listen(port)
+  /** @type {Set<() => void>} */
   const active = new Set()
+  /** @type {Promise<void> | undefined} */
   let stopped
+  /** @param {Socket} socket */
   async function serve(socket) {
     const controller = new AbortController()
-    let guest,
-      timer,
-      done = false
+    /** @type {GuestSocket | undefined} */
+    let guest
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let timer
+    let done = false
     function close() {
       if (done) return
       done = true
@@ -28,13 +37,13 @@ export async function publishGuest(peer, vm, { port, guestPort }) {
     }
     active.add(close)
     try {
-      guest = await vm.connect(guestPort, {
+      const linux = (guest = await vm.connect(guestPort, {
         signal: controller.signal,
         timeout: 10000,
-      })
-      if (done) return await guest.close()
+      }))
+      if (done) return await linux.close()
       activity()
-      const writer = guest.writable.getWriter()
+      const writer = linux.writable.getWriter()
       async function receive() {
         for (;;) {
           const chunk = await socket.read()
@@ -44,7 +53,7 @@ export async function publishGuest(peer, vm, { port, guestPort }) {
         }
       }
       async function send() {
-        for await (const chunk of guest.readable) {
+        for await (const chunk of linux.readable) {
           activity()
           await socket.write(chunk)
         }
@@ -70,6 +79,7 @@ export async function publishGuest(peer, vm, { port, guestPort }) {
       await close()
     }
   }
+  /** @returns {Promise<void>} */
   function close() {
     if (!stopped) {
       stopped = listener.close()

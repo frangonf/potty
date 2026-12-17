@@ -20,14 +20,14 @@ export interface NetbirdStatus {
   exitNode?: {
     ip: string | null
     dns: string
-    available: string[]
-    active: string | null
+    available?: string[]
+    active?: string | null
     choice?: string | null
   }
   listening?: number[]
   /** Current peer WASM linear memory size in bytes. */
-  wasmBytes: number
-  subnets: string[]
+  wasmBytes?: number
+  subnets?: string[]
   ping: null | {
     ip: string
     result: 'waiting' | 'unanswered' | 'reply' | 'failed'

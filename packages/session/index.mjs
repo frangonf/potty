@@ -1,8 +1,10 @@
 import wire from '../protocol/wire.cjs'
 import { projectClient } from '../../apps/web/client.mjs'
 export { projectClient }
+/** @import { Attachment, Listener, OpenOptions } from './index.mjs' */
 
 // The gateway stays on loopback. A remote host must be forwarded to the same port.
+/** @type {typeof import('./index.mjs').hostWorkspace} */
 export function hostWorkspace(link, request = fetch) {
   if (
     typeof link !== 'string' ||
@@ -30,14 +32,24 @@ const actions = new Set([
 ])
 
 // A channel is one disposable attachment. Only a session ID can be reattached.
+/** @type {typeof import('./index.mjs').sessions} */
 export function sessions(provider) {
-  const active = new Set(),
-    pending = new Set(),
-    releasing = new Map()
+  /** @type {Set<Attachment>} */
+  const active = new Set()
+  /** @type {Set<Promise<unknown>>} */
+  const pending = new Set()
+  /** @type {Map<string, Promise<void>>} */
+  const releasing = new Map()
+  /** @type {Promise<void> | undefined} */
   let closing
   function check() {
     if (closing) throw Error('Workspace closed')
   }
+  /**
+   * @param {OpenOptions} options
+   * @param {Listener} receive
+   * @returns {Promise<Attachment>}
+   */
   async function connect(options, receive) {
     check()
     const { sessionId: target, observe = false } = options
@@ -63,9 +75,11 @@ export function sessions(provider) {
       await releasing.get(target)
       check()
     }
-    let id,
-      ended = false,
-      lease,
+    // The provider calls the listener before open resolves.
+    let id = /** @type {string | undefined} */ (undefined)
+    /** @type {Attachment | undefined} */
+    let lease
+    let ended = false,
       readOnly = observe,
       sequence = 0
     const channel = await provider.open(options, (m) => {
@@ -89,7 +103,7 @@ export function sessions(provider) {
       }
       if (m.type === 'error' || m.type === 'exit') {
         ended = true
-        active.delete(lease)
+        if (lease) active.delete(lease)
       }
       receive(m)
     })
@@ -97,9 +111,12 @@ export function sessions(provider) {
       await channel.detach()
       throw Error('Session unavailable')
     }
+    const sessionId = id
+    /** @type {Promise<void> | undefined} */
     let release
-    lease = {
-      sessionId: id,
+    /** @type {Attachment} */
+    const attachment = {
+      sessionId,
       id: channel.id,
       readOnly,
       send(event) {
@@ -112,26 +129,36 @@ export function sessions(provider) {
         if (release) return release
         if (ended) return Promise.resolve()
         ended = true
-        active.delete(lease)
+        active.delete(attachment)
         release = Promise.resolve()
           .then(() => channel.detach())
           .finally(() => {
-            if (releasing.get(id) === release) releasing.delete(id)
+            if (releasing.get(sessionId) === release)
+              releasing.delete(sessionId)
           })
-        if (!readOnly) releasing.set(id, release)
+        if (!readOnly) releasing.set(sessionId, release)
         track(release)
         return release
       },
     }
-    if (!ended) active.add(lease)
-    return lease
+    lease = attachment
+    if (!ended) active.add(attachment)
+    return attachment
   }
+  /**
+   * @template T
+   * @param {Promise<T>} promise
+   */
   function track(promise) {
     pending.add(promise)
     const done = () => pending.delete(promise)
     promise.then(done, done)
     return promise
   }
+  /**
+   * @param {OpenOptions} options
+   * @param {Listener} receive
+   */
   function open(options, receive) {
     return track(connect(options, receive))
   }

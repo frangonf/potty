@@ -1,12 +1,26 @@
 import { NetbirdError } from './errors.mjs'
+/** @import { EnrollmentConfig } from './peer.ts' */
+/** @typedef {{ salt: Uint8Array<ArrayBuffer>, iv: Uint8Array<ArrayBuffer>, box: ArrayBuffer }} StoredPeer */
+/** @typedef {{ privateKey?: string, save?: (value: string) => Promise<void> }} Vault */
 const utf8 = new TextEncoder()
 const fail = () => new NetbirdError('IDENTITY')
+/**
+ * @param {string} origin
+ * @param {string} name
+ */
 function scope(origin, name) {
   if (typeof name !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(name))
     throw fail()
   return 'netbird:v1:' + new URL(origin).origin + ':' + name
 }
+/**
+ * @template T
+ * @param {string} key
+ * @param {(peers: IDBObjectStore, key: string) => IDBRequest<T>} action
+ * @returns {Promise<T>}
+ */
 async function store(key, action) {
+  /** @type {IDBDatabase} */
   const db = await new Promise((resolve, reject) => {
     const req = indexedDB.open('potty-netbird', 1)
     req.onupgradeneeded = () => req.result.createObjectStore('peers')
@@ -24,6 +38,10 @@ async function store(key, action) {
     db.close()
   }
 }
+/**
+ * @param {{ managementURL?: string, name: string }} options
+ * @returns {Promise<void>}
+ */
 export async function forgetIdentity({
   managementURL = 'https://api.netbird.io',
   name,
@@ -41,12 +59,17 @@ export async function forgetIdentity({
 
 // Keep the lease until this dedicated worker exits. A second tab using the
 // same WireGuard key would displace the first one on the overlay.
+/**
+ * @param {EnrollmentConfig & { identity: object }} config
+ * @returns {Promise<Vault>}
+ */
 export async function unlock({
   identity,
   managementURL,
   setupKey,
   deviceLogin,
 }) {
+  /** @type {PromiseWithResolvers<Vault>} */
   const ready = Promise.withResolvers()
   try {
     const id = scope(managementURL, identity.name)
@@ -54,6 +77,7 @@ export async function unlock({
     navigator.locks
       .request(id, { ifAvailable: true }, async (lock) => {
         if (!lock) throw fail()
+        /** @type {StoredPeer | undefined} */
         const record = await store(id, (db, k) => db.get(k))
         if (Boolean(record) === Boolean(setupKey || deviceLogin)) throw fail()
         const salt = record?.salt ?? crypto.getRandomValues(new Uint8Array(16))
