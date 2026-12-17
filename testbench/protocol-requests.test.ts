@@ -76,3 +76,46 @@ test('tasks require string arguments and only accept explicit capture opt-in', (
   invalid({ ...spawn, argv: ['/bin/true', []] })
   invalid({ ...spawn, argv: 'abc' })
 })
+
+test('key releases and single Unicode code points are valid terminal input', () => {
+  const key = { type: 'key', action: 'press', code: 'KeyA', mods: 0 } as const
+  valid({ ...key, text: '🌊' })
+  for (const code of ['F1', 'F9', 'F10', 'F19', 'F20', 'F24'])
+    valid({ ...key, code, action: 'release' })
+  for (const code of ['xEnter', 'Enterx', 'F0', 'F25', ['Enter']])
+    invalid({ ...key, code })
+  for (const text of ['', 'aa', ['x']]) invalid({ ...key, text })
+  for (const type of ['input', 'paste']) invalid({ type, text: null })
+})
+
+test('mouse coordinates and modifiers include both endpoints', () => {
+  const mouse = {
+    type: 'mouse',
+    action: 'press',
+    button: 'left',
+    x: 239,
+    y: 99,
+    mods: 7,
+  } as const
+  valid({ ...mouse, x: 0, y: 0, mods: 0 })
+  const buttons = ['none', 'left', 'middle', 'right', 'up', 'down'] as const
+  for (const action of ['press', 'release', 'motion'] as const)
+    for (const button of buttons) valid({ ...mouse, action, button })
+  for (const change of [
+    { x: -1 },
+    { x: 240 },
+    { y: -1 },
+    { y: 100 },
+    { mods: 8 },
+    { button: 'extra' },
+    { action: 'drag' },
+  ])
+    invalid({ ...mouse, ...change })
+})
+
+test('focus requires a boolean and scrolling accepts both directions', () => {
+  for (const focused of [true, false]) valid({ type: 'focus', focused })
+  invalid({ type: 'focus', focused: 1 })
+  for (const delta of [-100, 0, 100]) valid({ type: 'scroll', delta })
+  for (const delta of [-101, 101, 0.5]) invalid({ type: 'scroll', delta })
+})
