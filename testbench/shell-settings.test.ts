@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import {
   mkdtempSync,
   mkdirSync,
@@ -23,35 +23,78 @@ const {
   createProductBinding,
 } = require('../dist/runtime/apps/obsidian/terminal-host.cjs')
 
+type Entry = new (
+  app: object,
+  manifest: { id: string; dir: string },
+) => { app: object; manifest: object; onload(): Promise<void>; marker?: string }
 function api() {
-  const rows = []
+  const rows: Setting[] = []
   class Control {
+    options: Record<string, string>
+    value = ''
+    disabled = false
+    change!: (value: string) => Promise<void>
     constructor() {
       this.options = {}
     }
-    addOption(key, label) {
+    addOption(key: string, label: string) {
       this.options[key] = label
       return this
     }
-    setValue(value) {
+    setValue(value: string) {
       this.value = value
       return this
     }
     setPlaceholder() {
       return this
     }
-    setDisabled(value) {
+    setDisabled(value: boolean) {
       this.disabled = value
       return this
     }
-    onChange(callback) {
+    onChange(callback: Control['change']) {
       this.change = callback
+      return this
+    }
+  }
+  class Setting {
+    name = ''
+    control!: Control
+    description = ''
+    disabled = false
+    constructor() {
+      rows.push(this)
+    }
+    setName(value: string) {
+      this.name = value
+      return this
+    }
+    setDesc(value: string) {
+      this.description = value
+      return this
+    }
+    setDisabled(value: boolean) {
+      this.disabled = value
+      return this
+    }
+    addDropdown(callback: (control: Control) => void) {
+      this.control = new Control()
+      callback(this.control)
+      return this
+    }
+    addText(callback: (control: Control) => void) {
+      this.control = new Control()
+      callback(this.control)
       return this
     }
   }
   return {
     rows,
     Plugin: class {
+      commands: unknown[]
+      tabs: unknown[]
+      views: string[] = []
+      saved?: unknown
       constructor() {
         this.commands = []
         this.tabs = []
@@ -59,26 +102,27 @@ function api() {
       async loadData() {
         return this.saved ?? null
       }
-      async saveData(value) {
+      async saveData(value: unknown) {
         this.saved = structuredClone(value)
       }
-      addSettingTab(tab) {
+      addSettingTab(tab: unknown) {
         this.tabs.push(tab)
       }
-      registerView(type) {
-        ;(this.views ||= []).push(type)
+      registerView(type: string) {
+        this.views.push(type)
       }
-      addCommand(command) {
+      addCommand(command: unknown) {
         this.commands.push(command)
       }
     },
     ItemView: class {},
     Notice: class {
-      constructor(message) {
+      constructor(message: string) {
         throw new Error(message)
       }
     },
     PluginSettingTab: class {
+      containerEl: { empty(): void }
       constructor() {
         this.containerEl = {
           empty() {
@@ -87,36 +131,10 @@ function api() {
         }
       }
     },
-    Setting: class {
-      constructor() {
-        rows.push(this)
-      }
-      setName(value) {
-        this.name = value
-        return this
-      }
-      setDesc(value) {
-        this.description = value
-        return this
-      }
-      setDisabled(value) {
-        this.disabled = value
-        return this
-      }
-      addDropdown(callback) {
-        this.control = new Control()
-        callback(this.control)
-        return this
-      }
-      addText(callback) {
-        this.control = new Control()
-        callback(this.control)
-        return this
-      }
-    },
+    Setting,
   }
 }
-function fixture(t) {
+function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'potty-settings-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const bundle = join(root, 'bundle')
@@ -137,20 +155,21 @@ test('a guarded plugin ignores persisted user settings and cannot enable a perso
   await plugin.onload()
   assert.deepEqual(plugin.getShellProfile(), { mode: 'clean' })
   plugin.tabs[0].display()
-  assert.equal(obsidian.rows[0].control.disabled, true)
-  assert.equal(obsidian.rows[1].control.disabled, true)
-  await obsidian.rows[0].control.change('user')
-  await obsidian.rows[1].control.change('/bin/zsh')
+  assert.equal(obsidian.rows[0]!.control.disabled, true)
+  assert.equal(obsidian.rows[1]!.control.disabled, true)
+  await obsidian.rows[0]!.control.change('user')
+  await obsidian.rows[1]!.control.change('/bin/zsh')
   assert.deepEqual(plugin.getShellProfile(), { mode: 'clean' })
   assert.equal(plugin.manager, undefined)
 })
 
-function stateRoot(t) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'potty-st-')))
+function stateRoot(t: TestContext) {
+  // Keep the socket path short even with a long macOS TMPDIR.
+  const root = realpathSync(mkdtempSync('/tmp/potty-st-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   return join(root, 'potty')
 }
-const owner = (vault, dir = '.obsidian/plugins/potty-diagnostic') => ({
+const owner = (vault: string, dir = '.obsidian/plugins/potty-diagnostic') => ({
   manifest: { dir },
   app: { vault: { adapter: { getBasePath: () => vault } } },
 })
@@ -182,11 +201,11 @@ test('the normal plugin binds its actual vault and keeps private state outside t
     const stat = lstatSync(path)
     assert.equal(stat.isDirectory(), true)
     assert.equal(stat.mode & 0o777, 0o700)
-    assert.equal(stat.uid, process.getuid())
+    assert.equal(stat.uid, process.getuid?.())
   }
   assert.equal(plugin.manager, undefined)
   assert.deepEqual(
-    plugin.commands.map((c) => c.id),
+    plugin.commands.map((c: { id: string }) => c.id),
     [
       'stop-sidecar',
       'restart-sidecar',
@@ -291,19 +310,19 @@ test('Obsidian settings default to user mode, persist overrides and mode changes
   assert.equal(plugin.manager, undefined)
   assert.equal(plugin.tabs.length, 1)
   plugin.tabs[0].display()
-  assert.deepEqual(obsidian.rows[0].control.options, {
+  assert.deepEqual(obsidian.rows[0]!.control.options, {
     user: 'User shell',
     clean: 'Clean environment',
   })
-  assert.equal(obsidian.rows[0].control.value, 'user')
-  await obsidian.rows[1].control.change('/custom shell/zsh')
+  assert.equal(obsidian.rows[0]!.control.value, 'user')
+  await obsidian.rows[1]!.control.change('/custom shell/zsh')
   assert.deepEqual(plugin.getShellProfile(), {
     mode: 'user',
     executable: '/custom shell/zsh',
   })
-  await obsidian.rows[0].control.change('clean')
+  await obsidian.rows[0]!.control.change('clean')
   assert.deepEqual(plugin.getShellProfile(), { mode: 'clean' })
-  assert.equal(obsidian.rows[1].control.disabled, true)
+  assert.equal(obsidian.rows[1]!.control.disabled, true)
   assert.deepEqual(plugin.saved, {
     shellMode: 'clean',
     shellExecutable: '/custom shell/zsh',
@@ -315,7 +334,7 @@ test('Obsidian settings default to user mode, persist overrides and mode changes
   await reloaded.onload()
   assert.deepEqual(reloaded.getShellProfile(), { mode: 'clean' })
   reloaded.tabs[0].display()
-  await obsidian.rows[0].control.change('user')
+  await obsidian.rows[0]!.control.change('user')
   assert.deepEqual(reloaded.getShellProfile(), {
     mode: 'user',
     executable: '/custom shell/zsh',
@@ -328,8 +347,8 @@ test('the normal entry loads the way Obsidian evaluates main.js, without relativ
   rmSync(join(f.vault, '.potty-fixture.json'))
   const obsidian = api()
   const source = readFileSync(join(f.plugin, 'product-entry.cjs'), 'utf8')
-  const module = { exports: {} }
-  const obsidianRequire = (id) => {
+  const module: { exports: unknown } = { exports: {} }
+  const obsidianRequire = (id: string) => {
     if (id === 'obsidian') return obsidian
     if (id.startsWith('.')) throw new Error("Cannot find module '" + id + "'")
     return require(id)
@@ -340,7 +359,7 @@ test('the normal entry loads the way Obsidian evaluates main.js, without relativ
     obsidianRequire,
   )
   const app = { vault: { adapter: { getBasePath: () => f.vault } } }
-  const plugin = new module.exports(app, {
+  const plugin = new (module.exports as Entry)(app, {
     id: 'potty',
     dir: '.obsidian/plugins/potty-diagnostic',
   })
@@ -350,7 +369,7 @@ test('the normal entry loads the way Obsidian evaluates main.js, without relativ
   assert.equal(typeof plugin.onload, 'function')
   for (const dir of ['../outside', '/abs/path', '.obsidian/plugins/missing'])
     assert.throws(
-      () => new module.exports(app, { id: 'potty', dir }),
+      () => new (module.exports as Entry)(app, { id: 'potty', dir }),
       /plugin directory|ENOENT/i,
     )
 })
@@ -362,15 +381,16 @@ test('reloading the normal entry picks up changed plugin files instead of cached
   const manifest = { id: 'potty', dir: '.obsidian/plugins/potty-diagnostic' }
   const load = () => {
     const obsidian = api()
-    const module = { exports: {} }
+    const module: { exports: unknown } = { exports: {} }
     // Like Obsidian's plugin require: a wrapper without a .cache property.
-    const obsidianRequire = (id) => (id === 'obsidian' ? obsidian : require(id))
+    const obsidianRequire = (id: string) =>
+      id === 'obsidian' ? obsidian : require(id)
     new Function('module', 'exports', 'require', source)(
       module,
       module.exports,
       obsidianRequire,
     )
-    return new module.exports(app, manifest)
+    return new (module.exports as Entry)(app, manifest)
   }
   assert.equal(load().marker, undefined)
   const path = join(f.plugin, 'plugin.cjs')
@@ -397,8 +417,10 @@ test('without font detection, font family is a live text setting in both plugins
     assert.equal(plugin.fonts, null)
     assert.equal(plugin.settings.fontFamily, '')
     assert.equal(plugin.getFontFamily(), '')
-    const applied = []
-    plugin.terminals.add({ screen: { setFont: (f) => applied.push(f) } })
+    const applied: string[] = []
+    plugin.terminals.add({
+      screen: { setFont: (f: string) => applied.push(f) },
+    })
     plugin.terminals.add({ screen: null })
     plugin.tabs[0].display()
     const row = obsidian.rows.find((r) => r.name === 'Font family')
@@ -421,14 +443,14 @@ test('without font detection, font family is a live text setting in both plugins
 test('detected fonts become a dropdown with an automatic Nerd Font default applied to open terminals', async (t) => {
   const binding = fixture(t)
   const obsidian = api()
-  let release
-  const detected = new Promise((resolve) => (release = resolve))
+  const { promise: detected, resolve: release } =
+    Promise.withResolvers<{ family: string; nerd: boolean }[]>()
   const Plugin = createPlugin(obsidian, { binding, listFonts: () => detected })
   const plugin = new Plugin()
   plugin.app = { vault: { adapter: { getBasePath: () => binding.vault } } }
   await plugin.onload()
-  const applied = []
-  plugin.terminals.add({ screen: { setFont: (f) => applied.push(f) } })
+  const applied: string[] = []
+  plugin.terminals.add({ screen: { setFont: (f: string) => applied.push(f) } })
   release([
     { family: 'FiraCode Nerd Font Mono', nerd: true },
     { family: 'Menlo', nerd: false },
@@ -438,6 +460,7 @@ test('detected fonts become a dropdown with an automatic Nerd Font default appli
   assert.equal(plugin.getFontFamily(), 'FiraCode Nerd Font Mono')
   plugin.tabs[0].display()
   const row = obsidian.rows.find((r) => r.name === 'Font family')
+  assert.ok(row)
   assert.deepEqual(row.control.options, {
     '': 'Automatic (FiraCode Nerd Font Mono)',
     'FiraCode Nerd Font Mono': 'FiraCode Nerd Font Mono · Nerd Font',
@@ -451,6 +474,7 @@ test('detected fonts become a dropdown with an automatic Nerd Font default appli
   plugin.settings.fontFamily = 'Removed Font'
   plugin.tabs[0].display()
   const again = obsidian.rows.find((r) => r.name === 'Font family')
+  assert.ok(again)
   assert.equal(
     again.control.options['Removed Font'],
     'Removed Font (not found)',
@@ -486,7 +510,7 @@ test('appearance, scrollback and selected links stay within the supported subset
   plugin.tabs[0].display()
   assert.equal(plugin.appearance().fontSize, 16)
   assert.equal(plugin.appearance().cursor, 'beam')
-  await obsidian.rows.find((r) => r.name === 'Font size').control.change('20')
+  await obsidian.rows.find((r) => r.name === 'Font size')!.control.change('20')
   assert.equal(plugin.appearance().fontSize, 20)
   assert.equal(plugin.settings.scrollback, undefined)
   const { target } = require('../dist/runtime/apps/obsidian/workspace.cjs')
@@ -507,26 +531,30 @@ test('appearance, scrollback and selected links stay within the supported subset
 test('stop and restart require confirmation, and persistence is opt-in for the next manager', async (t) => {
   const binding = fixture(t),
     obsidian = api()
-  obsidian.Notice = class {}
-  let stopped = 0,
-    modal
-  obsidian.Modal = class {
+  Object.assign(obsidian, { Notice: class {} })
+  let stopped = 0
+  let modal!: Modal
+  class Modal {
+    buttons: { onclick(): void }[]
+    contentEl: { createEl(tag: string, options: object): object }
+    onOpen?: () => void
     constructor() {
       modal = this
       this.buttons = []
       this.contentEl = {
         createEl: (tag, options) => {
-          const el = { tag, ...options }
+          const el = { tag, onclick() {}, ...options }
           if (tag === 'button') this.buttons.push(el)
           return el
         },
       }
     }
     open() {
-      this.onOpen()
+      this.onOpen?.()
     }
     close() {}
   }
+  Object.assign(obsidian, { Modal })
   const Plugin = createPlugin(obsidian, { binding })
   const plugin = new Plugin()
   plugin.app = { vault: { adapter: { getBasePath: () => binding.vault } } }
@@ -534,7 +562,7 @@ test('stop and restart require confirmation, and persistence is opt-in for the n
   assert.equal(plugin.managerOptions.persistent, false)
   plugin.tabs[0].display()
   await obsidian.rows
-    .find((r) => r.name === 'Session lifetime')
+    .find((r) => r.name === 'Session lifetime')!
     .control.change('persistent')
   assert.equal(plugin.managerOptions.persistent, true)
   const manager = {
@@ -545,13 +573,15 @@ test('stop and restart require confirmation, and persistence is opt-in for the n
   }
   plugin.manager = manager
   for (const id of ['restart-sidecar', 'stop-sidecar']) {
-    await plugin.commands.find((c) => c.id === id).callback()
+    await plugin.commands.find((c: { id: string }) => c.id === id).callback()
     assert.equal(stopped, 0)
-    modal.buttons[0].onclick()
+    modal.buttons[0]!.onclick()
     assert.equal(stopped, 0)
   }
-  await plugin.commands.find((c) => c.id === 'stop-sidecar').callback()
-  await modal.buttons[1].onclick()
+  await plugin.commands
+    .find((c: { id: string }) => c.id === 'stop-sidecar')
+    .callback()
+  await modal.buttons[1]!.onclick()
   assert.equal(stopped, 1)
   assert.equal(plugin.manager, null)
 })

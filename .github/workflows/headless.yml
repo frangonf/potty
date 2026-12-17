@@ -75,10 +75,6 @@ jobs:
       - name: Type-check workspaces and protocol contracts
         run: pnpm typecheck
       - name: Run testbench and sidecar tests
-        # The macOS runner's default temporary path leaves too little room
-        # for the synthetic vault's Unix socket. Tests create unique subdirs.
-        env:
-          TMPDIR: /tmp
         run: pnpm test
       - name: Check packed SDK contracts
         run: pnpm check:sdk
