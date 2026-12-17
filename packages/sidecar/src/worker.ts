@@ -247,8 +247,20 @@ export function runSession(createTerminal: CreateTerminal) {
       terminal.scroll(m.delta)
       schedule()
     } else if (m.type === 'resize') {
+      try {
+        pty.resize(m.cols, m.rows)
+      } catch (error: unknown) {
+        // On Linux the master can close before node-pty delivers onExit.
+        // Its native binding reports the errno in the ioctl message.
+        // Leave the final grid intact and let onExit supply the task status.
+        if (
+          error instanceof Error &&
+          /^ioctl\(2\) failed, (EBADF|EIO)$/.test(error.message)
+        )
+          return
+        throw error
+      }
       size = m
-      pty.resize(m.cols, m.rows)
       terminal.resize(m.cols, m.rows)
       reply()
       schedule()
