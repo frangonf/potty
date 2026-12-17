@@ -1,12 +1,10 @@
-/** @import { Enrollment } from './types.mjs' */
-/** @import { EnrollmentConfig } from './peer.ts' */
+import type { Enrollment } from './types.mjs'
+
+import type { EnrollmentConfig } from './peer.ts'
 
 // NetBird owns every socket. The Unkernel gateway owns 10.0.2.0/24.
-/**
- * @param {unknown} ip
- * @returns {'private' | 'public' | false}
- */
-export function addressKind(ip) {
+
+export function addressKind(ip: unknown): 'private' | 'public' | false {
   if (typeof ip !== 'string') return false
   const parts = ip.split('.').map(Number)
   if (
@@ -15,7 +13,7 @@ export function addressKind(ip) {
     !parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
   )
     return false
-  const [a, b, c] = /** @type {[number, number, number, number]} */ (parts)
+  const [a, b, c] = parts as [number, number, number, number]
   if (
     a === 0 ||
     a === 127 ||
@@ -34,23 +32,18 @@ export function addressKind(ip) {
   return 'public'
 }
 
-/** @param {unknown} ip */
-export function publicIP(ip) {
+export function publicIP(ip: unknown) {
   return addressKind(ip) === 'public'
 }
 
-/** @param {string} name */
-export function validName(name) {
+export function validName(name: string) {
   return (
     name.length <= 253 &&
     /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z]{2,63}$/.test(name)
   )
 }
-/**
- * @param {string} name
- * @param {string | undefined} local
- */
-export function publicName(name, local) {
+
+export function publicName(name: string, local: string | undefined) {
   const suffix = local
     ?.toLowerCase()
     .replace(/\.$/, '')
@@ -75,8 +68,7 @@ export function publicName(name, local) {
   )
 }
 
-/** @param {number[]} ports */
-export function allowedPorts(ports) {
+export function allowedPorts(ports: number[]) {
   if (
     !Array.isArray(ports) ||
     ports.length > 8 ||
@@ -86,14 +78,12 @@ export function allowedPorts(ports) {
     throw Error('Use up to eight distinct TCP ports')
   return [...ports]
 }
-/**
- * @param {Enrollment | undefined} netbird
- * @param {string} origin
- * @returns {EnrollmentConfig | undefined}
- */
-export function enrollmentOptions(netbird, origin) {
-  /** @type {EnrollmentConfig | undefined} */
-  let enrollment
+
+export function enrollmentOptions(
+  netbird: Enrollment | undefined,
+  origin: string,
+): EnrollmentConfig | undefined {
+  let enrollment: EnrollmentConfig | undefined
   if (netbird !== undefined) {
     const page = new URL(origin)
     if (

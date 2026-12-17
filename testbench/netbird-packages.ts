@@ -18,7 +18,13 @@ import assert from 'node:assert/strict'
 const root = mkdtempSync(join(tmpdir(), 'potty-netbird-consumer-'))
 try {
   const modules = join(root, 'node_modules')
-  const packages = ['netbird', 'unkernel-netbird', 'session']
+  const packages = [
+    'netbird',
+    'unkernel-netbird',
+    'session',
+    'react',
+    'network',
+  ]
   execFileSync(
     'pnpm',
     [
@@ -44,6 +50,10 @@ try {
     ])
     const manifest = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8'))
     assert.equal(manifest.private, true)
+    const source = JSON.parse(
+      readFileSync(join(repo, 'packages', name, 'package.json'), 'utf8'),
+    )
+    assert.deepEqual(manifest.exports, source.publishConfig.exports)
     assert.ok(
       !JSON.stringify(manifest.dependencies ?? {}).includes('workspace:'),
     )
@@ -102,7 +112,7 @@ try {
   })
   execFileSync(
     process.execPath,
-    [join(repo, 'testbench/netbird-smoke.mjs'), '--consumer', root],
+    [join(repo, 'testbench/netbird-smoke.ts'), '--consumer', root],
     { cwd: root, stdio: 'inherit' },
   )
   console.log('NetBird packed SDK, adapter and session consumer passed')

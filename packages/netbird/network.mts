@@ -1,37 +1,33 @@
 import { NetbirdError } from './errors.mjs'
 import { addressKind, publicIP, publicName, validName } from './options.mjs'
 
-/** @import { NetbirdClient, Socket } from './index.mjs' */
-/** @import { EnrollmentConfig, Peer, PeerState } from './peer.ts' */
+import type { NetbirdClient, Socket } from './index.mjs'
 
-/** @type {(code: NetbirdError['code']) => never} */
-const fail = (code) => {
+import type { EnrollmentConfig, Peer, PeerState } from './peer.ts'
+
+const fail: (code: NetbirdError['code']) => never = (code) => {
   throw new NetbirdError(code)
 }
-/**
- * @param {Peer} peer
- * @param {EnrollmentConfig['exitNode']} [exitNode]
- * @param {NonNullable<EnrollmentConfig['privateDNS']>} [privateDNS]
- * @param {number[]} [listenPorts]
- * @returns {Omit<NetbirdClient, 'connect' | 'onStatus'>}
- */
-export function bindPeer(peer, exitNode, privateDNS = [], listenPorts = []) {
-  /** @typedef {{ accept(): Promise<Socket>, close(): Promise<void> }} Listener */
-  /** @type {Map<number, Listener>} */
-  const listeners = new Map()
-  /**
-   * @param {number} port
-   * @returns {Promise<Listener>}
-   */
-  async function listen(port) {
+
+export function bindPeer(
+  peer: Peer,
+  exitNode?: EnrollmentConfig['exitNode'],
+  privateDNS: NonNullable<EnrollmentConfig['privateDNS']> = [],
+  listenPorts: number[] = [],
+): Omit<NetbirdClient, 'connect' | 'onStatus'> {
+  type Listener = { accept(): Promise<Socket>; close(): Promise<void> }
+
+  const listeners: Map<number, Listener> = new Map()
+
+  async function listen(port: number): Promise<Listener> {
     if (closed) fail('CLOSED')
     if (!listenPorts.includes(port)) fail('DENIED')
     if (listeners.has(port)) fail('BUSY')
     let waiting = false
-    /** @type {Promise<void> | undefined} */
-    let stopped
-    /** @type {Listener} */
-    const listener = {
+
+    let stopped: Promise<void> | undefined
+
+    const listener: Listener = {
       async accept() {
         if (stopped || closed) fail('CLOSED')
         if (waiting) fail('BUSY')
@@ -71,15 +67,15 @@ export function bindPeer(peer, exitNode, privateDNS = [], listenPorts = []) {
       return fail(closed ? 'CLOSED' : 'IO')
     }
   }
-  /** @type {Set<Socket>} */
-  const publicSockets = new Set()
+
+  const publicSockets: Set<Socket> = new Set()
   let switching = false,
     revision = 0
   // Undefined until a caller chooses. Null means the caller turned exits off.
-  /** @type {string | null | undefined} */
-  let choice
-  /** @param {string | null} id */
-  async function selectExit(id) {
+
+  let choice: string | null | undefined
+
+  async function selectExit(id: string | null) {
     if (closed) fail('CLOSED')
     if (!exitNode || (id !== null && (typeof id !== 'string' || !id)))
       fail('DENIED')
@@ -97,23 +93,26 @@ export function bindPeer(peer, exitNode, privateDNS = [], listenPorts = []) {
       switching = false
     }
   }
-  /** @type {Set<Socket>} */
-  const sockets = new Set()
-  /** @type {Promise<void> | undefined} */
-  let closed
+
+  const sockets: Set<Socket> = new Set()
+
+  let closed: Promise<void> | undefined
   let pending = 0
-  /** @type {{ ip: string, result: 'waiting' | 'unanswered' | 'reply' | 'failed' } | null} */
-  let lastPing = null
+
+  let lastPing: {
+    ip: string
+    result: 'waiting' | 'unanswered' | 'reply' | 'failed'
+  } | null = null
   function capacity() {
     if (closed) fail('CLOSED')
     if (sockets.size + pending >= 128) fail('BUSY')
   }
-  /** @param {string} ip */
-  function allows(ip) {
+
+  function allows(ip: string) {
     return addressKind(ip) === 'private' || (!!exitNode && publicIP(ip))
   }
-  /** @param {PeerState} state */
-  function selected({ management, synced, exitIP, exitID }) {
+
+  function selected({ management, synced, exitIP, exitID }: PeerState) {
     if (
       switching ||
       choice === null ||
@@ -132,11 +131,8 @@ export function bindPeer(peer, exitNode, privateDNS = [], listenPorts = []) {
     if (!selected(state)) fail('NO_ROUTE')
     return state
   }
-  /**
-   * @param {string} name
-   * @returns {Promise<string[]>}
-   */
-  async function lookup(name) {
+
+  async function lookup(name: string): Promise<string[]> {
     capacity()
     pending++
     try {
@@ -174,11 +170,13 @@ export function bindPeer(peer, exitNode, privateDNS = [], listenPorts = []) {
       pending--
     }
   }
-  /**
-   * @param {Parameters<NetbirdClient['dial']>[0]} options
-   * @returns {Promise<Socket>}
-   */
-  async function dial({ host, port, protocol = 'tcp', signal }) {
+
+  async function dial({
+    host,
+    port,
+    protocol = 'tcp',
+    signal,
+  }: Parameters<NetbirdClient['dial']>[0]): Promise<Socket> {
     capacity()
     if (signal?.aborted) fail('CANCELLED')
     if (
@@ -189,13 +187,13 @@ export function bindPeer(peer, exitNode, privateDNS = [], listenPorts = []) {
       typeof host !== 'string'
     )
       fail('DENIED')
-    /** @type {PromiseWithResolvers<never>} */
-    const cancel = Promise.withResolvers()
+
+    const cancel: PromiseWithResolvers<never> = Promise.withResolvers()
     const abort = () => cancel.reject(new NetbirdError('CANCELLED'))
     signal?.addEventListener('abort', abort, { once: true })
     async function open() {
       if (!addressKind(host) && !/^\d[\d.]*$/.test(host))
-        host = /** @type {string} */ ((await lookup(host))[0])
+        host = (await lookup(host))[0] as string
       if (!allows(host)) fail('DENIED')
       capacity()
       pending++
@@ -229,8 +227,8 @@ export function bindPeer(peer, exitNode, privateDNS = [], listenPorts = []) {
       signal?.removeEventListener('abort', abort)
     }
   }
-  /** @returns {ReturnType<NetbirdClient['status']>} */
-  async function status() {
+
+  async function status(): ReturnType<NetbirdClient['status']> {
     if (closed) fail('CLOSED')
     const ping = lastPing
     const state = await peer.status(ping?.ip || '')
@@ -279,11 +277,8 @@ export function bindPeer(peer, exitNode, privateDNS = [], listenPorts = []) {
         : null,
     }
   }
-  /**
-   * @param {string} ip
-   * @param {number} [timeoutMs]
-   */
-  async function ping(ip, timeoutMs = 3000) {
+
+  async function ping(ip: string, timeoutMs: number = 3000) {
     if (
       closed ||
       !allows(ip) ||
@@ -292,8 +287,8 @@ export function bindPeer(peer, exitNode, privateDNS = [], listenPorts = []) {
       timeoutMs < 1
     )
       return false
-    /** @type {NonNullable<typeof lastPing>} */
-    const attempt = {
+
+    const attempt: NonNullable<typeof lastPing> = {
       ip,
       result: lastPing?.ip === ip ? lastPing.result : 'waiting',
     }
@@ -311,8 +306,8 @@ export function bindPeer(peer, exitNode, privateDNS = [], listenPorts = []) {
       pending--
     }
   }
-  /** @returns {Promise<void>} */
-  function close() {
+
+  function close(): Promise<void> {
     if (!closed) {
       closed = Promise.resolve().then(() => peer.stop())
       for (const listener of listeners.values()) void listener.close()
@@ -325,22 +320,14 @@ export function bindPeer(peer, exitNode, privateDNS = [], listenPorts = []) {
 
 // Keep one pending read and one pending writer per socket. Callers apply
 // backpressure by awaiting each operation.
-/**
- * @param {Socket} raw
- * @param {() => void} release
- * @returns {Socket}
- */
-function wrapSocket(raw, release) {
+
+function wrapSocket(raw: Socket, release: () => void): Socket {
   let closed = false,
     reading = false,
     writing = false,
     ended = false
-  /**
-   * @template T
-   * @param {() => Promise<T>} call
-   * @returns {Promise<T>}
-   */
-  async function io(call) {
+
+  async function io<T>(call: () => Promise<T>): Promise<T> {
     if (closed) fail('CLOSED')
     try {
       return await call()

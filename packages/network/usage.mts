@@ -1,8 +1,12 @@
 // Responses emits one JSON data line per event. Observe the first usable
 // terminal usage report without buffering the rest of the response or
 // retaining any prompt or reply. Missing/oversized reports stay uncounted.
-/** @param {{ inputTokens: number, outputTokens: number, usageReports: number }} counts */
-export function usageObserver(counts) {
+
+export function usageObserver(counts: {
+  inputTokens: number
+  outputTokens: number
+  usageReports: number
+}) {
   const decoder = new TextDecoder()
   let line = '',
     discard = false,
@@ -29,7 +33,7 @@ export function usageObserver(counts) {
     counts.usageReports++
     reported = true
   }
-  return (/** @type {Uint8Array} */ bytes) => {
+  return (bytes: Uint8Array) => {
     if (reported) return
     const parts = decoder.decode(bytes, { stream: true }).split('\n')
     for (const [i, part] of parts.entries()) {

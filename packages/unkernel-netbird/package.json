@@ -10,18 +10,25 @@
   "exports": {
     ".": {
       "types": "./index.d.mts",
-      "import": "./index.mjs"
+      "import": "./index.ts"
     }
   },
   "files": [
-    "*.mjs",
-    "*.d.mts",
-    "dist"
+    "dist",
+    "*.d.mts"
   ],
   "dependencies": {
     "@potty/netbird": "workspace:*"
   },
   "peerDependencies": {
     "unkernel": "0.3.0-261211-8c60aa6"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./index.d.mts",
+        "import": "./dist/index.mjs"
+      }
+    }
   }
 }

@@ -1,22 +1,26 @@
 import { NetbirdError } from './errors.mjs'
-/** @import { Socket } from './index.mjs' */
-/** @import { EnrollmentConfig, Peer, WorkerReply } from './peer.ts' */
-/** @import { DeviceChallenge } from './types.mjs' */
+import type { Socket } from './index.mjs'
+
+import type { EnrollmentConfig, Peer, WorkerReply } from './peer.ts'
+
+import type { DeviceChallenge } from './types.mjs'
 
 // A Go runtime and its exported callbacks live for exactly one worker.
 // Bound outstanding reads, writes and control requests across all consumers.
-/**
- * @param {URL} url
- * @param {(error: NetbirdError) => void} onFailure
- * @param {((request: DeviceChallenge) => void) | undefined} onAuth
- * @returns {Peer & { start(config: EnrollmentConfig): Promise<void>, terminate(error?: NetbirdError): void }}
- */
-export function driver(url, onFailure, onAuth) {
+
+export function driver(
+  url: URL,
+  onFailure: (error: NetbirdError) => void,
+  onAuth: ((request: DeviceChallenge) => void) | undefined,
+): Peer & {
+  start(config: EnrollmentConfig): Promise<void>
+  terminate(error?: NetbirdError): void
+} {
   const worker = new Worker(url, { type: 'module' })
-  /** @type {Map<number, PromiseWithResolvers<any>>} */
-  const pending = new Map()
-  /** @type {NetbirdError | undefined} */
-  let failure
+
+  const pending: Map<number, PromiseWithResolvers<any>> = new Map()
+
+  let failure: NetbirdError | undefined
   let next = 0
   function terminate(error = new NetbirdError('CLOSED')) {
     if (failure) return
@@ -29,7 +33,7 @@ export function driver(url, onFailure, onAuth) {
   worker.onerror = worker.onmessageerror = () =>
     terminate(new NetbirdError('START'))
   worker.onmessage = ({ data }) => {
-    const { id, value, error, auth } = /** @type {WorkerReply} */ (data)
+    const { id, value, error, auth } = data as WorkerReply
     if (auth) {
       try {
         if (!onAuth) throw new NetbirdError('DEVICE')
@@ -45,12 +49,8 @@ export function driver(url, onFailure, onAuth) {
     if (error) job.reject(new NetbirdError(error))
     else job.resolve(value)
   }
-  /**
-   * @param {string} method
-   * @param {unknown[]} args
-   * @returns {Promise<any>}
-   */
-  async function rpc(method, ...args) {
+
+  async function rpc(method: string, ...args: unknown[]): Promise<any> {
     if (failure) throw failure
     if (pending.size >= 512 && !['stop', 'close'].includes(method))
       throw new NetbirdError('BUSY')
@@ -65,11 +65,8 @@ export function driver(url, onFailure, onAuth) {
     }
     return job.promise
   }
-  /**
-   * @param {number} id
-   * @returns {Socket}
-   */
-  function socket(id) {
+
+  function socket(id: number): Socket {
     return {
       read: () => rpc('read', id),
       write: (data) => rpc('write', id, data),

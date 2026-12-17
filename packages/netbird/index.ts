@@ -4,18 +4,14 @@ import { enrollmentOptions, allowedPorts } from './options.mjs'
 import { NetbirdError } from './errors.mjs'
 export { forgetIdentity } from './identity.mjs'
 export { NetbirdError }
-/** @import { NetbirdClient, NetbirdOptions } from './index.mjs' */
-/** @import { EnrollmentConfig } from './peer.ts' */
+import type { NetbirdClient, NetbirdOptions } from './index.mjs'
 
-/**
- * @param {NetbirdOptions} options
- * @returns {NetbirdClient}
- */
-export function createNetbird(options) {
-  /** @type {URL} */
-  let assets
-  /** @type {EnrollmentConfig | undefined} */
-  let config
+import type { EnrollmentConfig } from './peer.ts'
+
+export function createNetbird(options: NetbirdOptions): NetbirdClient {
+  let assets: URL
+
+  let config: EnrollmentConfig | undefined
   try {
     if (!globalThis.isSecureContext) throw Error()
     assets = new URL(options.assets, location.origin)
@@ -28,9 +24,7 @@ export function createNetbird(options) {
       assets.password
     )
       throw Error()
-    config = /** @type {EnrollmentConfig} */ (
-      enrollmentOptions(options, location.origin)
-    )
+    config = enrollmentOptions(options, location.origin) as EnrollmentConfig
     config.listenPorts = allowedPorts(options.listenPorts ?? [])
     if (config.deviceLogin && typeof options.onAuth !== 'function')
       throw Error()
@@ -38,20 +32,20 @@ export function createNetbird(options) {
     throw new NetbirdError('CONFIG')
   }
   const { signal, onAuth } = options
-  /** @type {ReturnType<typeof driver> | undefined} */
-  let runtime
-  /** @type {ReturnType<typeof bindPeer> | undefined} */
-  let network
-  /** @type {Promise<void> | undefined} */
-  let boot
-  /** @type {Promise<void> | undefined} */
-  let closed
-  /** @type {ReturnType<typeof setTimeout> | undefined} */
-  let timer
-  /** @type {ReturnType<typeof setTimeout> | undefined} */
-  let tick
-  /** @type {Set<Parameters<NetbirdClient['onStatus']>[0]>} */
-  const subscribers = new Set()
+
+  let runtime: ReturnType<typeof driver> | undefined
+
+  let network: ReturnType<typeof bindPeer> | undefined
+
+  let boot: Promise<void> | undefined
+
+  let closed: Promise<void> | undefined
+
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  let tick: ReturnType<typeof setTimeout> | undefined
+
+  const subscribers: Set<Parameters<NetbirdClient['onStatus']>[0]> = new Set()
   function clear() {
     signal?.removeEventListener('abort', cancel)
     clearTimeout(timer)
@@ -82,7 +76,7 @@ export function createNetbird(options) {
   async function start() {
     if (signal?.aborted) throw new NetbirdError('CANCELLED')
     signal?.addEventListener('abort', cancel, { once: true })
-    const enrollment = /** @type {EnrollmentConfig} */ (config)
+    const enrollment = config as EnrollmentConfig
     const { exitNode, privateDNS, listenPorts } = enrollment
     try {
       const peer = (runtime = driver(
@@ -111,8 +105,8 @@ export function createNetbird(options) {
       clearTimeout(timer)
     }
   }
-  /** @returns {Promise<void>} */
-  function close() {
+
+  function close(): Promise<void> {
     if (!closed) {
       clear()
       if (network) closed = network.close()

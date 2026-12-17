@@ -2,28 +2,25 @@
 import { unlock } from './identity.mjs'
 import { join } from './netbird.mjs'
 
-/** @import { Socket } from './index.mjs' */
-/** @import { EnrollmentConfig, GoListener, GoPeer } from './peer.ts' */
+import type { Socket } from './index.mjs'
+
+import type { EnrollmentConfig, GoListener, GoPeer } from './peer.ts'
+
 // TypeScript's DOM library describes a page, where postMessage takes an origin.
-const page = /** @type {Pick<Worker, 'postMessage'>} */ (
-  /** @type {unknown} */ (self)
-)
-/** @type {GoPeer} */
-let peer
+const page = self as unknown as Pick<Worker, 'postMessage'>
+
+let peer: GoPeer
 let next = 0
-/** @type {Map<number, Socket>} */
-const sockets = new Map()
-/** @type {Map<number, GoListener>} */
-const listeners = new Map()
-/** @type {number[]} */
-let ports = []
-/**
- * @param {string} method
- * @param {any[]} args Posted by the driver, which checks them first.
- */
-async function handle(method, args) {
+
+const sockets: Map<number, Socket> = new Map()
+
+const listeners: Map<number, GoListener> = new Map()
+
+let ports: number[] = []
+
+async function handle(method: string, args: any[]) {
   if (method === 'join') {
-    const config = /** @type {EnrollmentConfig} */ (args[0])
+    const config = args[0] as EnrollmentConfig
     const vault = config.identity
       ? await unlock({ ...config, identity: config.identity })
       : undefined
@@ -33,7 +30,7 @@ async function handle(method, args) {
       config.setupKey ?? '',
       vault?.privateKey ?? '',
       config.deviceLogin
-        ? (/** @type {string} */ url, code, expiresIn) =>
+        ? (url: string, code, expiresIn) =>
             page.postMessage({ auth: { url, code, expiresIn } })
         : null,
       ports.length > 0,
@@ -57,22 +54,22 @@ async function handle(method, args) {
     const socket =
       method === 'dial'
         ? await peer.dial(args[0], args[1], args[2])
-        : await /** @type {GoListener} */ (listeners.get(args[0])).accept()
+        : await (listeners.get(args[0]) as GoListener).accept()
     sockets.set(++next, socket)
     return next
   }
   if (['read', 'write', 'end', 'close'].includes(method)) {
     const [key, bytes] = args
-    const socket = /** @type {Socket} */ (sockets.get(key))
+    const socket = sockets.get(key) as Socket
     if (method === 'close') sockets.delete(key)
-    return socket[/** @type {keyof Socket} */ (method)](bytes)
+    return socket[method as keyof Socket](bytes)
   }
   if (
     ['lookup', 'resolve', 'ping', 'status', 'stop', 'selectExit'].includes(
       method,
     )
   )
-    return /** @type {Record<string, any>} */ (peer)[method](...args)
+    return (peer as Record<string, any>)[method](...args)
   throw Error('Unknown operation')
 }
 self.onmessage = async ({ data: { id, method, args } }) => {

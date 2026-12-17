@@ -6,8 +6,17 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { repo } from '../packaging/portable.mjs'
 import assert from 'node:assert/strict'
+import type {
+  NetbirdOptions,
+  NetbirdStatus,
+} from '../packages/netbird/index.mjs'
+type SDK = typeof import('../packages/netbird/index.mjs') &
+  Partial<typeof import('../packages/unkernel-netbird/index.mjs')>
+type Guest = typeof import('../packages/session/guest.mjs')
 const profile = mkdtempSync('/tmp/potty-nb-test-')
-const files = new Map([['/', '<!doctype html><title>NetBird test</title>']])
+const files = new Map<string, string | Buffer>([
+  ['/', '<!doctype html><title>NetBird test</title>'],
+])
 const consumer = process.argv[2] === '--consumer' ? process.argv[3] : null
 const packages = consumer
   ? join(consumer, 'node_modules/@potty')
@@ -25,7 +34,7 @@ for (const name of [
 ])
   files.set(
     '/sdk/' + name + '.mjs',
-    readFileSync(join(packages, 'netbird', name + '.mjs')),
+    readFileSync(join(packages, 'netbird/dist', name + '.mjs')),
   )
 if (consumer)
   files.set('/sdk/index.mjs', readFileSync(join(consumer, 'consumer.mjs')))
@@ -53,7 +62,7 @@ for (const kind of ['assets', 'fixture']) {
 files.set(
   '/assets/netbird-worker.mjs',
   'self.WebSocket=class {constructor(url){console.info("control "+url)} close(){}};\n' +
-    files.get('/assets/netbird-worker.mjs'),
+    files.get('/assets/netbird-worker.mjs')!,
 )
 const workspace = process.argv.includes('--workspace')
 if (workspace) {
@@ -89,13 +98,14 @@ if (workspace) {
   }
   files.set(
     '/demo/potty/netbird-worker.mjs',
-    files.get('/assets/netbird-worker.mjs'),
+    files.get('/assets/netbird-worker.mjs')!,
   )
 }
-const requests = []
+const requests: [string, string][] = []
 const server = createServer((req, res) => {
   // Full Chrome asks for this on its own. It is not a request by the page.
   if (req.url === '/favicon.ico') return res.writeHead(404).end()
+  if (!req.url || !req.method) return res.writeHead(400).end()
   requests.push([req.method, req.url])
   const bytes = files.get(req.url)
   if (!bytes || req.method !== 'GET') return res.writeHead(404).end()
@@ -116,7 +126,9 @@ let browser
 try {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  const origin = 'http://127.0.0.1:' + server.address().port
+  const origin =
+    'http://127.0.0.1:' +
+    (server.address() as import('node:net').AddressInfo).port
   browser = await chromium.launch({
     executablePath: process.env.CHROME,
     env: {
@@ -128,7 +140,7 @@ try {
     args: ['--no-proxy-server'],
   })
   const page = await browser.newPage()
-  const logs = []
+  const logs: string[] = []
   page.on('console', (m) => {
     logs.push(m.text())
   })
@@ -139,17 +151,19 @@ try {
   }
   await page.goto(origin)
   await page.evaluate(async (netbird) => {
-    const { createNetbird, netbirdBackend } = await import('/sdk/index.mjs')
+    const { createNetbird, netbirdBackend }: SDK = await import(
+      new URL('/sdk/index.mjs', location.href).href
+    )
     const peer = createNetbird({
       assets: '/fixture/',
       ...netbird,
       signal: AbortSignal.timeout(15000),
     })
-    const first = Promise.withResolvers()
+    const first = Promise.withResolvers<NetbirdStatus | null>()
     const off = peer.onStatus(first.resolve)
     await Promise.all([peer.connect(), peer.connect()])
     try {
-      if ((await first.promise).ip !== '100.99.0.1')
+      if ((await first.promise)?.ip !== '100.99.0.1')
         throw Error('Missing SDK status')
       off()
       if (netbirdBackend) {
@@ -178,19 +192,22 @@ try {
   }, netbird)
   assert.ok(!requests.some(([, path]) => /ghostty|unkernel/.test(path)))
   await page.evaluate(async (netbird) => {
-    const { createNetbird, forgetIdentity } = await import('/sdk/index.mjs')
+    const { createNetbird, forgetIdentity }: SDK = await import(
+      new URL('/sdk/index.mjs', location.href).href
+    )
     const identity = { name: 'fixture', passphrase: 'fixture only password' }
     const saved = {
       assets: '/fixture/',
       managementURL: netbird.managementURL,
       identity,
     }
-    const make = (opts) => createNetbird({ ...saved, ...opts })
-    const deny = async (action) => {
+    const make = (opts?: Partial<NetbirdOptions>) =>
+      createNetbird({ ...saved, ...opts })
+    const deny = async (action: () => Promise<unknown>) => {
       try {
         await action()
       } catch (e) {
-        if (e.code === 'IDENTITY') return
+        if (e instanceof Error && 'code' in e && e.code === 'IDENTITY') return
         throw e
       }
       throw Error('Expected saved identity protection')
@@ -223,7 +240,9 @@ try {
     timeout: 20000,
   })
   await page.evaluate(async (netbird) => {
-    const { createGuest } = await import('/guest.mjs')
+    const { createGuest }: Guest = await import(
+      new URL('/guest.mjs', location.href).href
+    )
     void createGuest({ assets: '/assets/', netbird }).catch((e) =>
       console.warn(e.message),
     )
@@ -234,9 +253,11 @@ try {
   )
   await page.reload()
   const results = await page.evaluate(async (netbird) => {
-    const { createGuest } = await import('/guest.mjs')
+    const { createGuest }: Guest = await import(
+      new URL('/guest.mjs', location.href).href
+    )
     const guest = await createGuest({ assets: '/fixture/', netbird })
-    async function run(script) {
+    async function run(script: string) {
       const end = Promise.withResolvers()
       await guest.create(
         (event) => {
@@ -269,14 +290,15 @@ try {
   }, netbird)
   assert.deepEqual(results, { http: 0, ping: 0, udp: 0, denied: 0 })
   if (workspace) {
-    const button = (name) => page.getByRole('button', { name, exact: true })
+    const button = (name: string) =>
+      page.getByRole('button', { name, exact: true })
     const key = page.getByLabel('One-off setup key')
     const joinNetwork = async () => {
       await page.getByLabel('Management URL').fill(netbird.managementURL)
       await key.fill(netbird.setupKey)
       await button('Join network').click()
     }
-    const display = (text) =>
+    const display = (text: string | RegExp) =>
       page
         .locator('pre')
         .filter({ hasText: text })
@@ -341,7 +363,7 @@ try {
       'netbird.wasm',
       'wasm_exec.mjs',
     ])
-      files.set('/demo/potty/' + name, files.get('/fixture/' + name))
+      files.set('/demo/potty/' + name, files.get('/fixture/' + name)!)
     await page.reload()
     await joinNetwork()
     await display('potty$')

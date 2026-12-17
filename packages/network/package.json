@@ -10,21 +10,28 @@
   "exports": {
     "./server": {
       "types": "./server.d.mts",
-      "import": "./server.mjs"
+      "import": "./server.ts"
     },
     ".": {
       "types": "./index.d.mts",
-      "import": "./index.mjs"
+      "import": "./index.ts"
     }
   },
   "files": [
-    "index.mjs",
-    "fetch.mjs",
-    "server.mjs",
-    "usage.mjs",
-    "codex.mjs",
-    "openai.mjs",
+    "dist",
     "server.d.mts",
     "index.d.mts"
-  ]
+  ],
+  "publishConfig": {
+    "exports": {
+      "./server": {
+        "types": "./server.d.mts",
+        "import": "./dist/server.mjs"
+      },
+      ".": {
+        "types": "./index.d.mts",
+        "import": "./dist/index.mjs"
+      }
+    }
+  }
 }

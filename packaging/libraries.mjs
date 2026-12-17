@@ -84,3 +84,16 @@ await build({
     'potty-vt-paste': join(ghost, 'dist/wasm/paste.js'),
   },
 })
+
+// Keep the browser and Node gateway entry points separate. Copy only their
+// runtime dependencies, leaving the optional NetBird WASM assets in place.
+for (const [name, modules] of Object.entries({
+  network: ['index', 'fetch', 'server', 'usage', 'codex', 'openai'],
+  netbird: ['index', 'options', 'network', 'driver', 'errors', 'identity'],
+  'unkernel-netbird': ['index', 'publish'],
+})) {
+  const root = join(repo, 'packages', name)
+  mkdirSync(join(root, 'dist'), { recursive: true })
+  for (const module of modules)
+    cpSync(join(root, module + '.mjs'), join(root, 'dist', module + '.mjs'))
+}

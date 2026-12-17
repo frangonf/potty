@@ -1,6 +1,6 @@
-/** @import { NetbirdError as PublicError } from './index.mjs' */
-/** @type {Record<PublicError['code'], string>} */
-const messages = {
+import type { NetbirdError as PublicError } from './index.mjs'
+
+const messages: Record<PublicError['code'], string> = {
   IDENTITY:
     'Cannot use saved peer. Check the passphrase, browser storage and other tabs. Forget an existing identity before replacing it.',
   DEVICE:
@@ -21,14 +21,13 @@ const messages = {
   TIMEOUT: 'NetBird operation timed out',
 }
 export class NetbirdError extends Error {
-  /** @param {string} code Unknown codes become IO. */
-  constructor(code) {
-    const known = /** @type {PublicError['code']} */ (
+  readonly code: PublicError['code']
+  constructor(code: string) {
+    const known = (
       Object.hasOwn(messages, code) ? code : 'IO'
-    )
+    ) as PublicError['code']
     super(messages[known])
     this.name = 'NetbirdError'
-    /** @readonly */
     this.code = known
   }
 }
