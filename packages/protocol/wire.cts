@@ -1,14 +1,12 @@
 // Prototype wire helpers. No Node or host APIs.
 // Validators take untrusted values. Their assertion types apply once they return.
-/** @import { Request, RequestFields, ShellProfile } from './src/index.ts' */
+import type { Request, RequestFields, ShellProfile } from './src/index.ts'
+
 const VERSION = 6
 const DEFAULT_SESSION_LIMIT = 4
 const MAX_SESSION_LIMIT = 8
-/**
- * @param {any} limit
- * @returns {asserts limit is number}
- */
-function validateSessionLimit(limit) {
+
+function validateSessionLimit(limit: any): asserts limit is number {
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_SESSION_LIMIT)
     throw Error('Expected a session limit from 1 to ' + MAX_SESSION_LIMIT)
 }
@@ -19,13 +17,10 @@ const MAX_REQUEST_BYTES = 65536
 const MAX_WORKER_FRAME_BYTES = 8 * 1024 * 1024
 const MAX_FRAME_BYTES = MAX_WORKER_FRAME_BYTES + 256
 const encoder = new TextEncoder()
-/** @param {string} text */
-const bytes = (text) => encoder.encode(text).length
-/**
- * @param {any} m
- * @returns {boolean}
- */
-const dimensions = (m) =>
+
+const bytes = (text: string) => encoder.encode(text).length
+
+const dimensions = (m: any): boolean =>
   Number.isInteger(m.cols) &&
   m.cols >= 2 &&
   m.cols <= 240 &&
@@ -33,11 +28,7 @@ const dimensions = (m) =>
   m.rows >= 2 &&
   m.rows <= 100
 
-/**
- * @param {any} p
- * @returns {asserts p is ShellProfile}
- */
-function validateProfile(p) {
+function validateProfile(p: any): asserts p is ShellProfile {
   if (
     !p ||
     typeof p !== 'object' ||
@@ -58,20 +49,16 @@ function validateProfile(p) {
 }
 
 const TRANSCRIPT_LIMIT = 65536
-/**
- * @param {unknown} value
- * @returns {value is string}
- */
-function isLinearText(value) {
+
+function isLinearText(value: unknown): value is string {
   return (
     typeof value === 'string' && !/[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(value)
   )
 }
-/**
- * @param {any} value
- * @returns {asserts value is import('./src/index.ts').Transcript | null}
- */
-function validateTranscript(value) {
+
+function validateTranscript(
+  value: any,
+): asserts value is import('./src/index.ts').Transcript | null {
   if (value === null) return
   if (
     !value ||
@@ -82,26 +69,21 @@ function validateTranscript(value) {
   )
     throw Error('Invalid task transcript')
 }
-/**
- * @param {any} argv
- * @returns {asserts argv is string[]}
- */
-function validateArgv(argv) {
+
+function validateArgv(argv: any): asserts argv is string[] {
   if (
     !Array.isArray(argv) ||
     !argv.length ||
     argv.length > 128 ||
-    argv.some(
-      (/** @type {unknown} */ v) => typeof v !== 'string' || v.includes('\0'),
-    ) ||
+    argv.some((v: unknown) => typeof v !== 'string' || v.includes('\0')) ||
     !argv[0].startsWith('/') ||
     bytes(JSON.stringify(argv)) > 16384
   )
     throw new Error('Invalid task arguments')
 }
 // Every request type and the fields it may carry.
-/** @type {RequestFields} */
-const requestFields = {
+
+const requestFields: RequestFields = {
   hello: ['type', 'version', 'vault', 'runId'],
   spawn: [
     'type',
@@ -131,15 +113,12 @@ const requestFields = {
   scroll: ['type', 'delta'],
   resize: ['type', 'cols', 'rows'],
 }
-/**
- * @param {any} m
- * @returns {asserts m is Request}
- */
-function validateRequest(m) {
+
+function validateRequest(m: any): asserts m is Request {
   if (!m || typeof m !== 'object' || Array.isArray(m))
     throw new Error('Invalid request')
   if (typeof m.type !== 'string') throw new Error('Invalid request')
-  const fields = requestFields[/** @type {Request['type']} */ (m.type)]
+  const fields = requestFields[m.type as Request['type']]
   if (!Array.isArray(fields) || Object.keys(m).some((k) => !fields.includes(k)))
     throw new Error('Invalid request')
   if (
@@ -158,9 +137,7 @@ function validateRequest(m) {
     (typeof m.folder !== 'string' ||
       bytes(m.folder) > 4096 ||
       m.folder.includes('\0') ||
-      m.folder
-        .split('/')
-        .some((/** @type {string} */ v) => !v || v === '..' || v === '.'))
+      m.folder.split('/').some((v: string) => !v || v === '..' || v === '.'))
   )
     throw new Error('Invalid folder')
   if (
@@ -196,8 +173,9 @@ function validateRequest(m) {
     (typeof m.text !== 'string' || bytes(m.text) > 16384)
   )
     throw new Error('Input size limit exceeded')
-  /** @type {(v: any, min: number, max: number) => boolean} */
-  const within = (v, min, max) => Number.isInteger(v) && v >= min && v <= max
+
+  const within: (v: any, min: number, max: number) => boolean = (v, min, max) =>
+    Number.isInteger(v) && v >= min && v <= max
   if (['key', 'mouse'].includes(m.type) && !within(m.mods, 0, 7))
     throw new Error('Invalid modifiers')
   if (
@@ -225,13 +203,11 @@ function validateRequest(m) {
     throw new Error('Invalid scroll')
 }
 
-/**
- * @param {any} s
- * @returns {asserts s is import('./src/index.ts').Snapshot}
- */
-function validateSnapshot(s) {
-  /** @type {(v: any, max: number) => boolean} */
-  const index = (v, max) => Number.isInteger(v) && v >= 0 && v < max
+function validateSnapshot(
+  s: any,
+): asserts s is import('./src/index.ts').Snapshot {
+  const index: (v: any, max: number) => boolean = (v, max) =>
+    Number.isInteger(v) && v >= 0 && v < max
   if (
     !s ||
     !dimensions(s) ||
@@ -243,8 +219,7 @@ function validateSnapshot(s) {
     !Array.isArray(s.visibleLines) ||
     s.visibleLines.length > s.rows ||
     s.visibleLines.some(
-      (/** @type {any} */ l) =>
-        !l || !index(l.row, s.rows) || typeof l.text !== 'string',
+      (l: any) => !l || !index(l.row, s.rows) || typeof l.text !== 'string',
     ) ||
     !Array.isArray(s.cells) ||
     s.cells.length > s.cols * s.rows
@@ -281,17 +256,12 @@ function validateSnapshot(s) {
   }
 }
 
-/**
- * @param {number} limit
- * @param {(message: any) => unknown} receive Return false to stop reading.
- */
-function lineReader(limit, receive) {
+function lineReader(limit: number, receive: (message: any) => unknown) {
   const decoder = new TextDecoder('utf-8', { fatal: true })
   let pending = '',
     size = 0
   return {
-    /** @param {Uint8Array} chunk */
-    write(chunk) {
+    write(chunk: Uint8Array) {
       const text = decoder.decode(chunk, { stream: true })
       const parts = text.split('\n')
       for (const [i, part] of parts.entries()) {
@@ -311,7 +281,27 @@ function lineReader(limit, receive) {
     },
   }
 }
-module.exports = {
+// Give assertion functions explicit property signatures for TypeScript callers.
+const wire: {
+  DEFAULT_SESSION_LIMIT: typeof DEFAULT_SESSION_LIMIT
+  MAX_SESSION_LIMIT: typeof MAX_SESSION_LIMIT
+  validateSessionLimit: typeof validateSessionLimit
+  VERSION: typeof VERSION
+  MAX_STARTUP_BYTES: typeof MAX_STARTUP_BYTES
+  validateProfile: typeof validateProfile
+  validateArgv: typeof validateArgv
+  validateTranscript: typeof validateTranscript
+  isLinearText: typeof isLinearText
+  TRANSCRIPT_LIMIT: typeof TRANSCRIPT_LIMIT
+  MAX_REQUEST_BYTES: typeof MAX_REQUEST_BYTES
+  MAX_WORKER_FRAME_BYTES: typeof MAX_WORKER_FRAME_BYTES
+  MAX_FRAME_BYTES: typeof MAX_FRAME_BYTES
+  bytes: typeof bytes
+  dimensions: typeof dimensions
+  validateRequest: typeof validateRequest
+  validateSnapshot: typeof validateSnapshot
+  lineReader: typeof lineReader
+} = {
   DEFAULT_SESSION_LIMIT,
   MAX_SESSION_LIMIT,
   validateSessionLimit,
@@ -331,3 +321,4 @@ module.exports = {
   validateSnapshot,
   lineReader,
 }
+export = wire

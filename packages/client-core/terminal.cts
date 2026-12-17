@@ -1,18 +1,19 @@
 // Browser-only client: receives screen snapshots, never PTY bytes.
-/** @import { Cell, Snapshot, TerminalInput } from '@potty/protocol' */
-/** @import { Appearance, KeyInput, MountOptions, Screen } from './src/index.ts' */
-/** @typedef {Extract<TerminalInput, { type: 'mouse' }>} Mouse */
-/** @typedef {Extract<TerminalInput, { type: 'key' }>} Key */
+import type { Cell, Snapshot, TerminalInput } from '@potty/protocol'
 
-/** @param {Partial<Pick<MouseEvent, 'shiftKey' | 'ctrlKey' | 'altKey'>>} e */
-function modifiers(e) {
+import type { Appearance, KeyInput, MountOptions, Screen } from './src/index.ts'
+
+type Mouse = Extract<TerminalInput, { type: 'mouse' }>
+
+type Key = Extract<TerminalInput, { type: 'key' }>
+
+function modifiers(
+  e: Partial<Pick<MouseEvent, 'shiftKey' | 'ctrlKey' | 'altKey'>>,
+) {
   return (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0)
 }
-/**
- * @param {KeyInput} e
- * @returns {Key | null}
- */
-function keyEvent(e) {
+
+function keyEvent(e: KeyInput): Key | null {
   if (
     e.isComposing ||
     e.keyCode === 229 ||
@@ -44,7 +45,6 @@ function keyEvent(e) {
     ...(text ? { text } : {}),
   }
 }
-module.exports = { keyEvent, fontStack }
 
 // Nerd Font icons are Private Use Area glyphs. Browsers do not fall back to an
 // installed Nerd Font for them, so the stack names the symbols font explicitly.
@@ -65,8 +65,8 @@ const GENERIC_FONTS = new Set([
   'ui-sans-serif',
   'ui-rounded',
 ])
-/** @param {string | undefined} family */
-function fontStack(family) {
+
+function fontStack(family: string | undefined) {
   if (typeof family !== 'string' || /[;{}<>\\\n\r]/.test(family)) family = ''
   const names = family
     .split(',')
@@ -81,12 +81,11 @@ function fontStack(family) {
 }
 const FONT_PROBE = 'M\ue0b0\uf015'
 
-/** @param {Snapshot} snapshot */
-function accessibleText(snapshot) {
+function accessibleText(snapshot: Snapshot) {
   // visibleLines contains the raw text even for SGR 8. Rebuild only affected
   // rows using cell positions, since JS string offsets differ from columns.
-  /** @type {Map<number, string[]>} */
-  const concealed = new Map()
+
+  const concealed: Map<number, string[]> = new Map()
   for (const cell of snapshot.cells)
     if (cell.invisible && !concealed.has(cell.row))
       concealed.set(cell.row, Array(snapshot.cols).fill(' '))
@@ -102,15 +101,13 @@ function accessibleText(snapshot) {
     .join('\n')
 }
 
-/**
- * @param {HTMLElement} container
- * @param {(input: TerminalInput) => boolean | void} send
- * @param {MountOptions} [options]
- * @returns {Screen}
- */
-function mountTerminal(container, send, options = {}) {
+function mountTerminal(
+  container: HTMLElement,
+  send: (input: TerminalInput) => boolean | void,
+  options: MountOptions = {},
+): Screen {
   const doc = container.ownerDocument,
-    win = /** @type {Window & typeof globalThis} */ (doc.defaultView)
+    win = doc.defaultView as Window & typeof globalThis
   const root = doc.createElement('div')
   root.className = 'potty-terminal'
   root.style.cssText =
@@ -150,21 +147,19 @@ function mountTerminal(container, send, options = {}) {
   footer.style.cssText = 'font:11px system-ui;color:#8093a2;margin-top:10px;'
   root.append(status, area, footer)
   container.replaceChildren(root)
-  const context = /** @type {CanvasRenderingContext2D} */ (
-    canvas.getContext('2d')
-  )
-  /** @type {number} */
-  let cellHeight
-  /** @type {number} */
-  let fontSize
-  /** @type {string} */
-  let background
-  /** @type {string} */
-  let foreground
-  /** @type {Appearance['cursor']} */
-  let cursor
-  /** @param {Appearance} config */
-  function appearance(config) {
+  const context = canvas.getContext('2d') as CanvasRenderingContext2D
+
+  let cellHeight: number
+
+  let fontSize: number
+
+  let background: string
+
+  let foreground: string
+
+  let cursor: Appearance['cursor']
+
+  function appearance(config: Appearance) {
     fontSize = config.fontSize || 16
     cellHeight = fontSize + 7
     cursor = config.cursor
@@ -201,12 +196,12 @@ function mountTerminal(container, send, options = {}) {
       paint()
     }
   })
-  /** @type {string} */
-  let font
-  /** @type {number} */
-  let cellWidth
-  /** @param {string | undefined} family */
-  function setFont(family) {
+
+  let font: string
+
+  let cellWidth: number
+
+  function setFont(family: string | undefined) {
     options.fontFamily = family
     font = fontSize + 'px ' + fontStack(family)
     context.font = font
@@ -223,24 +218,20 @@ function mountTerminal(container, send, options = {}) {
       .catch(() => {})
   }
   setFont(options.fontFamily)
-  /** @type {Snapshot | null} */
-  let snapshot = null
+
+  let snapshot: Snapshot | null = null
   let lastSize = '',
     alive = true
   // A selection is a pair of cell indexes. Both are set or both are null.
-  /** @type {number | null} */
-  let start = null
-  /** @type {number | null} */
-  let end = null
-  /** @type {Mouse['button'] | 'select' | null} */
-  let drag = null
+
+  let start: number | null = null
+
+  let end: number | null = null
+
+  let drag: Mouse['button'] | 'select' | null = null
   let painting = false
-  /**
-   * @param {number} row
-   * @param {number} cols
-   * @returns {[number, number]}
-   */
-  function range(row, cols) {
+
+  function range(row: number, cols: number): [number, number] {
     const from = Math.min(start ?? 0, end ?? 0) - row * cols,
       to = Math.max(start ?? 0, end ?? 0) - row * cols
     return [Math.max(0, from), Math.min(cols, to + 1)]
@@ -249,11 +240,13 @@ function mountTerminal(container, send, options = {}) {
     if (start === null || !snapshot) return ''
     const { cells, cols, rows } = snapshot
     const result = []
-    /** @type {string[][]} */
-    const lines = Array.from({ length: rows }, () => Array(cols).fill(' '))
+
+    const lines: string[][] = Array.from({ length: rows }, () =>
+      Array(cols).fill(' '),
+    )
     for (const c of cells) {
       if (!c.width) continue
-      const line = /** @type {string[]} */ (lines[c.row])
+      const line = lines[c.row] as string[]
       line[c.col] = c.invisible ? ' ' : c.text
       if (c.width === 2) line[c.col + 1] = ''
     }
@@ -300,8 +293,8 @@ function mountTerminal(container, send, options = {}) {
         cell.col < cols &&
         typeof cell.text === 'string',
     )
-    /** @type {(cell: Cell) => [string, string]} */
-    const colors = (cell) => {
+
+    const colors: (cell: Cell) => [string, string] = (cell) => {
       let fg = cell.foreground || foreground,
         bg = cell.background || background
       return cell.inverse ? [bg, fg] : [fg, bg]
@@ -390,11 +383,8 @@ function mountTerminal(container, send, options = {}) {
     }
     draw()
   }
-  /**
-   * @param {'input' | 'paste'} type
-   * @param {string | undefined} text
-   */
-  function writeText(type, text) {
+
+  function writeText(type: 'input' | 'paste', text: string | undefined) {
     if (!text) return
     if (
       new TextEncoder().encode(text).length > 16384 ||
@@ -406,8 +396,8 @@ function mountTerminal(container, send, options = {}) {
     }
     send({ type, text })
   }
-  /** @type {Map<string, Key>} */
-  const pressed = new Map()
+
+  const pressed: Map<string, Key> = new Map()
   async function copy() {
     const text = selection()
     if (!text) return
@@ -476,7 +466,7 @@ function mountTerminal(container, send, options = {}) {
     writeText('input', text)
   }
   input.addEventListener('input', (e) => {
-    if (!(/** @type {InputEvent} */ (e).isComposing)) commit()
+    if (!(e as InputEvent).isComposing) commit()
   })
   input.addEventListener('compositionend', commit)
   input.addEventListener('paste', (e) => {
@@ -496,11 +486,8 @@ function mountTerminal(container, send, options = {}) {
       send({ type: 'focus', focused: name === 'focus' })
       paint()
     })
-  /**
-   * @param {MouseEvent} e
-   * @param {Snapshot} frame
-   */
-  function position(e, frame) {
+
+  function position(e: MouseEvent, frame: Snapshot) {
     return {
       x: Math.min(
         frame.cols - 1,
@@ -512,13 +499,13 @@ function mountTerminal(container, send, options = {}) {
       ),
     }
   }
-  /**
-   * @param {MouseEvent} e
-   * @param {Snapshot} frame
-   * @param {Mouse['action']} action
-   * @param {Mouse['button']} button
-   */
-  function mouse(e, frame, action, button) {
+
+  function mouse(
+    e: MouseEvent,
+    frame: Snapshot,
+    action: Mouse['action'],
+    button: Mouse['button'],
+  ) {
     send({
       type: 'mouse',
       ...position(e, frame),
@@ -527,11 +514,8 @@ function mountTerminal(container, send, options = {}) {
       mods: modifiers(e),
     })
   }
-  /**
-   * @param {MouseEvent} e
-   * @param {Snapshot} frame
-   */
-  function index(e, frame) {
+
+  function index(e: MouseEvent, frame: Snapshot) {
     const { x, y } = position(e, frame)
     return y * frame.cols + x
   }
@@ -544,9 +528,7 @@ function mountTerminal(container, send, options = {}) {
     canvas.setPointerCapture?.(e.pointerId)
     start = end = null
     if (tracking) {
-      const button = /** @type {Mouse['button']} */ (
-        ['left', 'middle', 'right'][e.button]
-      )
+      const button = ['left', 'middle', 'right'][e.button] as Mouse['button']
       drag = button
       mouse(e, snapshot, 'press', button)
     } else {
@@ -563,8 +545,8 @@ function mountTerminal(container, send, options = {}) {
     } else if (snapshot.mouseTracking && !e.shiftKey)
       mouse(e, snapshot, 'motion', drag || 'none')
   })
-  /** @param {PointerEvent} e */
-  function release(e) {
+
+  function release(e: PointerEvent) {
     // A drag only starts on a rendered frame, and frames are never cleared.
     if (!drag || !snapshot) return
     if (drag === 'select') {
@@ -634,4 +616,4 @@ function mountTerminal(container, send, options = {}) {
     },
   }
 }
-module.exports.mountTerminal = mountTerminal
+export = { keyEvent, fontStack, mountTerminal }
