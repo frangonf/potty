@@ -75,11 +75,26 @@ try {
         JSON.stringify(['/bin/sh', '-c', `echo ${name}-done; exit ${code}`]),
       )
     await button('Run').click()
-    await page
+    // History rows are final. Report the actual result instead of timing out
+    // on an exact text locator when a worker returns an unexpected exit code.
+    const result = page
       .locator('#jobs > div')
       .filter({ hasText: name })
-      .getByText('Exit ' + code, { exact: true })
-      .waitFor()
+      .locator('small')
+    try {
+      await result.waitFor()
+    } catch (error) {
+      const { history, sessions } = await manager.overview()
+      console.error('Missing task result', {
+        task: name,
+        dialogOpen: await page.locator('dialog').isVisible(),
+        historyRows: await page.locator('#jobs > div').count(),
+        hostResult: history.find((job) => job.name === name)?.exitCode,
+        activeTasks: sessions.filter((s) => s.task).length,
+      })
+      throw error
+    }
+    assert.equal(await result.innerText(), 'Exit ' + code, name + ' result')
     await page
       .locator('#message')
       .filter({ hasText: /Exited|Unknown session/ })
