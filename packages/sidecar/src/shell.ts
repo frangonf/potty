@@ -7,14 +7,15 @@ import type { Environment, Shell } from './types.ts'
 
 // Selection does not execute a shell or read its startup files.
 
-export function resolveShell(options: any = {}): Shell {
+export function resolveShell(options: unknown = {}): Shell {
   if (!options || typeof options !== 'object' || Array.isArray(options))
     throw new Error('Invalid shell configuration')
   if (Object.keys(options).some((key) => !['mode', 'executable'].includes(key)))
     throw new Error('Unknown shell option')
-  const { mode = 'user' } = options
-  if (!['user', 'clean'].includes(mode)) throw new Error('Invalid shell mode')
-  let executable = options.executable
+  const mode =
+    'mode' in options && options.mode !== undefined ? options.mode : 'user'
+  if (mode !== 'clean' && mode !== 'user') throw new Error('Invalid shell mode')
+  let executable = 'executable' in options ? options.executable : undefined
   let source
   if (mode === 'clean') {
     if (executable !== undefined)

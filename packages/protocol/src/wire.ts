@@ -2,12 +2,24 @@
 // Validators take untrusted values. Their assertion types apply once they return.
 import type { Request, RequestFields, ShellProfile } from './index.ts'
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+function integer(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value)
+}
+function within(value: unknown, min: number, max: number): value is number {
+  return integer(value) && value >= min && value <= max
+}
+function array(value: unknown): value is unknown[] {
+  return Array.isArray(value)
+}
 const VERSION = 6
 const DEFAULT_SESSION_LIMIT = 4
 const MAX_SESSION_LIMIT = 8
 
-function validateSessionLimit(limit: any): asserts limit is number {
-  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_SESSION_LIMIT)
+function validateSessionLimit(limit: unknown): asserts limit is number {
+  if (!integer(limit) || limit < 1 || limit > MAX_SESSION_LIMIT)
     throw Error('Expected a session limit from 1 to ' + MAX_SESSION_LIMIT)
 }
 const MAX_STARTUP_BYTES = 256 * 1024
@@ -20,20 +32,16 @@ const encoder = new TextEncoder()
 
 const bytes = (text: string) => encoder.encode(text).length
 
-const dimensions = (m: any): boolean =>
-  Number.isInteger(m.cols) &&
-  m.cols >= 2 &&
-  m.cols <= 240 &&
-  Number.isInteger(m.rows) &&
-  m.rows >= 2 &&
-  m.rows <= 100
+function dimensions(
+  m: unknown,
+): m is Record<string, unknown> & import('./index.ts').Grid {
+  return isRecord(m) && within(m.cols, 2, 240) && within(m.rows, 2, 100)
+}
 
-function validateProfile(p: any): asserts p is ShellProfile {
+function validateProfile(p: unknown): asserts p is ShellProfile {
   if (
-    !p ||
-    typeof p !== 'object' ||
-    Array.isArray(p) ||
-    !['user', 'clean'].includes(p.mode) ||
+    !isRecord(p) ||
+    (p.mode !== 'user' && p.mode !== 'clean') ||
     Object.keys(p).some((key) => !['mode', 'executable'].includes(key))
   )
     throw new Error('Invalid shell profile')
@@ -57,11 +65,11 @@ function isLinearText(value: unknown): value is string {
 }
 
 function validateTranscript(
-  value: any,
+  value: unknown,
 ): asserts value is import('./index.ts').Transcript | null {
   if (value === null) return
   if (
-    !value ||
+    !isRecord(value) ||
     typeof value.truncated !== 'boolean' ||
     !isLinearText(value.text) ||
     value.text.length > TRANSCRIPT_LIMIT ||
@@ -70,12 +78,13 @@ function validateTranscript(
     throw Error('Invalid task transcript')
 }
 
-function validateArgv(argv: any): asserts argv is string[] {
+function validateArgv(argv: unknown): asserts argv is [string, ...string[]] {
   if (
-    !Array.isArray(argv) ||
+    !array(argv) ||
     !argv.length ||
     argv.length > 128 ||
     argv.some((v: unknown) => typeof v !== 'string' || v.includes('\0')) ||
+    typeof argv[0] !== 'string' ||
     !argv[0].startsWith('/') ||
     bytes(JSON.stringify(argv)) > 16384
   )
@@ -114,10 +123,10 @@ const requestFields: RequestFields = {
   resize: ['type', 'cols', 'rows'],
 }
 
-function validateRequest(m: any): asserts m is Request {
-  if (!m || typeof m !== 'object' || Array.isArray(m))
+function validateRequest(m: unknown): asserts m is Request {
+  if (!isRecord(m)) throw new Error('Invalid request')
+  if (typeof m.type !== 'string' || !Object.hasOwn(requestFields, m.type))
     throw new Error('Invalid request')
-  if (typeof m.type !== 'string') throw new Error('Invalid request')
   const fields = requestFields[m.type as Request['type']]
   if (!Array.isArray(fields) || Object.keys(m).some((k) => !fields.includes(k)))
     throw new Error('Invalid request')
@@ -143,9 +152,7 @@ function validateRequest(m: any): asserts m is Request {
   if (
     m.type === 'spawn' &&
     m.scrollback !== undefined &&
-    (!Number.isInteger(m.scrollback) ||
-      m.scrollback < 0 ||
-      m.scrollback > 20000)
+    !within(m.scrollback, 0, 20000)
   )
     throw new Error('Invalid scrollback')
   if (
@@ -174,8 +181,6 @@ function validateRequest(m: any): asserts m is Request {
   )
     throw new Error('Input size limit exceeded')
 
-  const within: (v: any, min: number, max: number) => boolean = (v, min, max) =>
-    Number.isInteger(v) && v >= min && v <= max
   if (['key', 'mouse'].includes(m.type) && !within(m.mods, 0, 7))
     throw new Error('Invalid modifiers')
   if (
@@ -184,6 +189,7 @@ function validateRequest(m: any): asserts m is Request {
       !/^(?:Enter|Tab|Escape|Backspace|Arrow(?:Up|Down|Left|Right)|Home|End|Insert|Delete|PageUp|PageDown|F(?:[1-9]|1[0-9]|2[0-4])|Key[A-Z]|Digit[0-9]|Space|BracketLeft|BracketRight|Backquote|Backslash|Semicolon|Quote|Comma|Period|Slash|Minus|Equal)$/.test(
         m.code,
       ) ||
+      typeof m.action !== 'string' ||
       !['press', 'repeat', 'release'].includes(m.action) ||
       (m.text !== undefined &&
         (typeof m.text !== 'string' || Array.from(m.text).length !== 1)))
@@ -193,6 +199,8 @@ function validateRequest(m: any): asserts m is Request {
     m.type === 'mouse' &&
     (!within(m.x, 0, 239) ||
       !within(m.y, 0, 99) ||
+      typeof m.button !== 'string' ||
+      typeof m.action !== 'string' ||
       !['none', 'left', 'middle', 'right', 'up', 'down'].includes(m.button) ||
       !['press', 'release', 'motion'].includes(m.action))
   )
@@ -203,35 +211,35 @@ function validateRequest(m: any): asserts m is Request {
     throw new Error('Invalid scroll')
 }
 
-function validateSnapshot(s: any): asserts s is import('./index.ts').Snapshot {
-  const index: (v: any, max: number) => boolean = (v, max) =>
-    Number.isInteger(v) && v >= 0 && v < max
+function validateSnapshot(
+  s: unknown,
+): asserts s is import('./index.ts').Snapshot {
+  const index = (v: unknown, max: number) => within(v, 0, max - 1)
   if (
-    !s ||
+    !isRecord(s) ||
     !dimensions(s) ||
     (s.mouseTracking !== undefined && typeof s.mouseTracking !== 'boolean') ||
     !index(s.cursorRow, s.rows) ||
     !index(s.cursorCol, s.cols) ||
     typeof s.cursorVisible !== 'boolean' ||
     typeof s.isAltScreen !== 'boolean' ||
-    !Array.isArray(s.visibleLines) ||
+    !array(s.visibleLines) ||
     s.visibleLines.length > s.rows ||
     s.visibleLines.some(
-      (l: any) => !l || !index(l.row, s.rows) || typeof l.text !== 'string',
+      (l) =>
+        !isRecord(l) || !index(l.row, s.rows) || typeof l.text !== 'string',
     ) ||
-    !Array.isArray(s.cells) ||
+    !array(s.cells) ||
     s.cells.length > s.cols * s.rows
   )
     throw new Error('Invalid snapshot')
   for (const c of s.cells) {
     if (
-      !c ||
+      !isRecord(c) ||
       !index(c.row, s.rows) ||
       !index(c.col, s.cols) ||
       typeof c.text !== 'string' ||
-      !Number.isInteger(c.width) ||
-      c.width < 0 ||
-      c.width > 2
+      !within(c.width, 0, 2)
     )
       throw new Error('Invalid snapshot cell')
     for (const k of [
@@ -254,7 +262,7 @@ function validateSnapshot(s: any): asserts s is import('./index.ts').Snapshot {
   }
 }
 
-function lineReader(limit: number, receive: (message: any) => unknown) {
+function lineReader(limit: number, receive: (message: unknown) => unknown) {
   const decoder = new TextDecoder('utf-8', { fatal: true })
   let pending = '',
     size = 0
@@ -281,6 +289,8 @@ function lineReader(limit: number, receive: (message: any) => unknown) {
 }
 // Give assertion functions explicit property signatures for TypeScript callers.
 const wire: {
+  isRecord: typeof isRecord
+  integer: typeof integer
   DEFAULT_SESSION_LIMIT: typeof DEFAULT_SESSION_LIMIT
   MAX_SESSION_LIMIT: typeof MAX_SESSION_LIMIT
   validateSessionLimit: typeof validateSessionLimit
@@ -300,6 +310,8 @@ const wire: {
   validateSnapshot: typeof validateSnapshot
   lineReader: typeof lineReader
 } = {
+  isRecord,
+  integer,
   DEFAULT_SESSION_LIMIT,
   MAX_SESSION_LIMIT,
   validateSessionLimit,

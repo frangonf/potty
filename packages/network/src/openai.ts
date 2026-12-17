@@ -4,20 +4,26 @@ import type { GatewayOptions } from './server.ts'
 // Support local tool calls and inline text only. Never accept remote tools,
 // stored item references, file IDs, image URLs or caller-selected destinations.
 
-function textContent(value: any): boolean {
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function textContent(value: unknown): boolean {
   return (
     typeof value === 'string' ||
     (Array.isArray(value) &&
       value.every(
-        (part) =>
-          ['input_text', 'output_text'].includes(part?.type) &&
+        (part: unknown) =>
+          isRecord(part) &&
+          (part.type === 'input_text' || part.type === 'output_text') &&
           typeof part.text === 'string',
       ))
   )
 }
 
-function allowedItem(item: any): boolean {
-  switch (item?.type) {
+function allowedItem(item: unknown): boolean {
+  if (!isRecord(item)) return false
+  switch (item.type) {
     case 'message':
       return textContent(item.content)
     case 'function_call_output':
@@ -33,14 +39,15 @@ function allowedItem(item: any): boolean {
   }
 }
 
-function localTool(tool: any): boolean {
-  return ['function', 'custom'].includes(tool?.type)
+function localTool(tool: unknown): boolean {
+  return isRecord(tool) && (tool.type === 'function' || tool.type === 'custom')
 }
 
-function allowedTool(tool: any): boolean {
+function allowedTool(tool: unknown): boolean {
   return (
     localTool(tool) ||
-    (tool?.type === 'namespace' &&
+    (isRecord(tool) &&
+      tool.type === 'namespace' &&
       Array.isArray(tool.tools) &&
       tool.tools.every(localTool))
   )
@@ -53,7 +60,7 @@ export function openaiResponses(
   codexArgs(model)
   if (typeof apiKey !== 'string' || !/^[\x21-\x7e]{1,1024}$/.test(apiKey))
     throw Error('Expected a provider API key')
-  return async (data: any, signal) => {
+  return async (data, signal) => {
     const {
       input,
       tools = [],
@@ -63,6 +70,11 @@ export function openaiResponses(
     } = data
     if (
       data.model !== model ||
+      (reasoning != null &&
+        (!isRecord(reasoning) ||
+          (reasoning.effort != null && typeof reasoning.effort !== 'string') ||
+          (reasoning.summary != null &&
+            typeof reasoning.summary !== 'string'))) ||
       !(
         typeof input === 'string' ||
         (Array.isArray(input) && input.every(allowedItem))

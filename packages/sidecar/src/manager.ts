@@ -67,6 +67,28 @@ type SessionState = {
 
 type Session = SessionState & Grid
 
+function validateConfiguration(
+  value: Record<string, unknown>,
+): asserts value is Record<string, unknown> & Configuration {
+  for (const flag of [
+    'guarded',
+    'persistent',
+    'cleanOnly',
+    'tasks',
+    'journal',
+    'standalone',
+  ]) {
+    if (value[flag] !== undefined && typeof value[flag] !== 'boolean')
+      throw Error('Invalid launch configuration')
+  }
+  if (value.directory !== undefined && typeof value.directory !== 'string')
+    throw Error('Invalid launch configuration')
+  if (value.sessionLimit !== undefined)
+    wire.validateSessionLimit(value.sessionLimit)
+  if (value.environment !== undefined)
+    context.validateEnvironment(value.environment)
+}
+
 // The in-process test harness can supply its worker entry. The CLI and
 // private launch configuration always start the packaged native worker.
 
@@ -303,11 +325,13 @@ export async function startManager(
       }),
     )
     const reader = lineReader(MAX_WORKER_FRAME_BYTES, (message) => {
+      if (!wire.isRecord(message)) throw Error('Invalid worker message')
       if (
         message.type === 'ready' &&
         !s.pid &&
         message.version === 1 &&
-        Number.isInteger(message.pid)
+        wire.integer(message.pid) &&
+        (message.shell === undefined || context.isShell(message.shell))
       ) {
         s.pid = message.pid
         s.shell = message.shell
@@ -334,16 +358,19 @@ export async function startManager(
         message.type === 'exit' &&
         s.pid &&
         !s.result &&
-        Number.isInteger(message.exitCode) &&
+        wire.integer(message.exitCode) &&
         message.exitCode >= 0 &&
         message.exitCode <= 255 &&
-        (message.signal == null || Number.isInteger(message.signal))
+        (message.signal == null || wire.integer(message.signal))
       ) {
         if (m.capture === true) {
           wire.validateTranscript(message.transcript)
           s.transcript = message.transcript
         }
-        s.result = { exitCode: message.exitCode, signal: message.signal }
+        s.result = {
+          exitCode: message.exitCode,
+          signal: message.signal ?? undefined,
+        }
         s.stopping = true
       } else throw new Error('Invalid worker message')
     })
@@ -617,6 +644,9 @@ if (
         )
         const onEnd = () => settle(new Error('Missing launch configuration'))
         const reader = lineReader(MAX_STARTUP_BYTES, (message) => {
+          if (!wire.isRecord(message))
+            throw Error('Invalid launch configuration')
+          validateConfiguration(message)
           settle(null, message)
           return false
         })

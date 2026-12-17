@@ -8,7 +8,7 @@ import type { IPty } from '@lydell/node-pty'
 
 import type { Grid } from '@potty/protocol'
 
-import type { CreateTerminal, Terminal } from './types.ts'
+import type { CreateTerminal, Environment, Terminal } from './types.ts'
 
 const { spawn }: typeof import('@lydell/node-pty') = createRequire(
   import.meta.url,
@@ -96,59 +96,70 @@ export function runSession(createTerminal: CreateTerminal) {
   })
   process.stdout.on('error', close)
 
-  function dimensions(m: any) {
-    return (
-      Number.isInteger(m.cols) &&
-      m.cols >= 2 &&
-      m.cols <= 240 &&
-      Number.isInteger(m.rows) &&
-      m.rows >= 2 &&
-      m.rows <= 100
-    )
-  }
-
-  function receive(m: any) {
+  function receive(m: unknown) {
     if (stopped) return
+    if (!wire.isRecord(m)) throw Error('Invalid session message')
     if (!pty) {
-      if (m?.type !== 'hello' || m.version !== 1 || !dimensions(m))
-        throw new Error('Incompatible handshake')
-      const { guarded, directory } = context.validateContext(
-        m.vault,
-        m.runId,
-        m,
+      if (
+        m.type !== 'hello' ||
+        m.version !== 1 ||
+        !wire.dimensions(m) ||
+        typeof m.vault !== 'string' ||
+        typeof m.runId !== 'string' ||
+        (m.guarded !== undefined && typeof m.guarded !== 'boolean') ||
+        (m.directory !== undefined && typeof m.directory !== 'string')
       )
-      const profile = m.profile || { mode: guarded ? 'clean' : 'user' }
-      wire.validateProfile(profile)
+        throw new Error('Incompatible handshake')
+      const { guarded, directory } = context.validateContext(m.vault, m.runId, {
+        guarded: m.guarded,
+        directory: m.directory,
+      })
+      const launch = {
+        type: 'spawn' as const,
+        cols: m.cols,
+        rows: m.rows,
+        argv: m.argv,
+        capture: m.capture,
+        folder: m.folder,
+        scrollback: m.scrollback,
+        profile: m.profile,
+      }
+      wire.validateRequest(launch)
+      const profile = launch.profile ?? { mode: guarded ? 'clean' : 'user' }
       if (guarded && profile.mode !== 'clean')
         throw new Error('User shell is disabled in the guarded diagnostic')
-      if (profile.mode === 'user') context.validateEnvironment(m.environment)
+      let environment: Environment | undefined
+      if (profile.mode === 'user') {
+        context.validateEnvironment(m.environment)
+        environment = m.environment
+      }
       const shell = createShellLaunch(profile, {
         directory,
-        environment: m.environment,
+        environment,
       })
       size = m
-      if (m.argv) {
+      if (launch.argv) {
         if (guarded) throw new Error('Task launches disabled')
-        wire.validateArgv(m.argv)
-        shell.executable = m.argv[0]
-        shell.args = m.argv.slice(1)
+        wire.validateArgv(launch.argv)
+        shell.executable = launch.argv[0]
+        shell.args = launch.argv.slice(1)
         shell.source = 'task'
       }
       terminal = createTerminal({
         cols: m.cols,
         rows: m.rows,
-        scrollbackLimit: m.scrollback ?? 5000,
+        scrollbackLimit: launch.scrollback ?? 5000,
       })
       pty = spawn(shell.executable, shell.args, {
         cols: m.cols,
         rows: m.rows,
         encoding: null,
-        cwd: context.shellFolder(m.vault, m.folder),
+        cwd: context.shellFolder(m.vault, launch.folder),
         env: shell.env,
       })
       clearTimeout(handshakeTimer)
       const transcript =
-        m.argv && m.capture === true ? new TaskTranscript() : null
+        launch.argv && launch.capture === true ? new TaskTranscript() : null
       pty.onData((data) => {
         // encoding: null delivers bytes. The binding's types only cover strings.
         const bytes = data as unknown as Buffer
@@ -196,8 +207,9 @@ export function runSession(createTerminal: CreateTerminal) {
     if (!terminal) return
     wire.validateRequest(m)
     if (
-      ['input', 'paste', 'key'].includes(m.type) &&
-      (m as { action?: string }).action !== 'release' &&
+      (m.type === 'input' ||
+        m.type === 'paste' ||
+        (m.type === 'key' && m.action !== 'release')) &&
       scrolled
     ) {
       terminal.bottom?.()
