@@ -6,9 +6,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-const probe = fileURLToPath(new URL('./native.mjs', import.meta.url))
+const probe = fileURLToPath(new URL('./runtime.mjs', import.meta.url))
 
-test('native probe feeds actual PTY bytes into a full Ghostty snapshot', () => {
+test('runtime probe feeds actual PTY bytes into a full Ghostty snapshot', () => {
   const result = spawnSync(process.execPath, [probe], {
     encoding: 'utf8',
     timeout: 15_000,
@@ -30,13 +30,16 @@ test('native probe feeds actual PTY bytes into a full Ghostty snapshot', () => {
     report.snapshot.cells.find((cell) => cell.row === 0 && cell.col === 0).bold,
     true,
   )
-  assert.equal(report.native.packageVersion, '0.1.0-beta.7')
+  assert.deepEqual(report.engine, {
+    kind: 'wasm',
+    version: '1.1.0',
+  })
 })
 
-test('native probe reports missing dependencies as JSON and exits with failure', (t) => {
-  const directory = mkdtempSync(join(tmpdir(), 'potty-native-test-'))
+test('runtime probe reports missing dependencies as JSON and exits with failure', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'potty-runtime-test-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
-  const isolatedProbe = join(directory, 'native.mjs')
+  const isolatedProbe = join(directory, 'runtime.mjs')
   copyFileSync(probe, isolatedProbe)
   const result = spawnSync(process.execPath, [isolatedProbe], {
     env: { ...process.env, NODE_PATH: '', NODE_OPTIONS: '' },
@@ -47,6 +50,6 @@ test('native probe reports missing dependencies as JSON and exits with failure',
   assert.equal(result.status, 1, result.stderr)
   const report = JSON.parse(result.stdout)
   assert.equal(report.ok, false)
-  assert.match(report.error, /Cannot find package '@coder\/libghostty-vt-node'/)
+  assert.match(report.error, /Cannot find module .*vt\.mjs/)
   assert.equal(report.runtime.node, process.versions.node)
 })

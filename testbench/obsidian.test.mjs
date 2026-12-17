@@ -45,11 +45,12 @@ test('deployment builds only a fresh marked vault and leaves plugins disabled', 
   mkdirSync(join(bundle, 'runtime'), { recursive: true })
   mkdirSync(join(bundle, 'probes'))
   writeFileSync(join(bundle, 'runtime/node'), 'synthetic runtime')
-  writeFileSync(join(bundle, 'probes/native.mjs'), 'synthetic probe')
+  writeFileSync(join(bundle, 'probes/runtime.mjs'), 'synthetic probe')
   const prepared = prepareObsidian(f.root, bundle)
   assert.notEqual(prepared.vault, f.vault)
   for (const file of [
     'sidecar/session.mjs',
+    'sidecar/worker.mjs',
     'sidecar/shell.mjs',
     'sidecar/context.cjs',
     'sidecar/manager.mjs',
@@ -101,7 +102,7 @@ test('runs a bounded diagnostic with test-owned environment and retains evidence
   mkdirSync(join(plugin, 'bundle/probes'))
   cpSync(process.execPath, join(plugin, 'bundle/runtime/node'))
   writeFileSync(
-    join(plugin, 'bundle/probes/native.mjs'),
+    join(plugin, 'bundle/probes/runtime.mjs'),
     `
     import assert from 'node:assert/strict'
     assert.equal(process.env.SSH_AUTH_SOCK, undefined)
@@ -115,7 +116,7 @@ test('runs a bounded diagnostic with test-owned environment and retains evidence
   assert.equal(JSON.parse(readFileSync(result.reportPath)).probe.pty.bytes, 26)
   assert.ok(result.reportPath.startsWith(join(f.directory, 'reports') + '/'))
   writeFileSync(
-    join(plugin, 'bundle/probes/native.mjs'),
+    join(plugin, 'bundle/probes/runtime.mjs'),
     `console.log(JSON.stringify({ok:true,pty:{exitCode:0,bytes:26},snapshot:{visibleLines:[{text:123}],cells:{}}}))`,
   )
   assert.equal(
@@ -136,7 +137,7 @@ test('plugin refuses the wrong vault before registering commands or spawning any
   mkdirSync(join(bundle, 'runtime'), { recursive: true })
   mkdirSync(join(bundle, 'probes'))
   writeFileSync(join(bundle, 'runtime/node'), 'unused')
-  writeFileSync(join(bundle, 'probes/native.mjs'), 'unused')
+  writeFileSync(join(bundle, 'probes/runtime.mjs'), 'unused')
   const binding = prepareObsidian(f.root, bundle)
   let registered = 0
   const notices = []
@@ -181,7 +182,7 @@ test('explicit plugin command records failure evidence and supports unload cance
   mkdirSync(join(bundle, 'probes'))
   cpSync(process.execPath, join(bundle, 'runtime/node'))
   writeFileSync(
-    join(bundle, 'probes/native.mjs'),
+    join(bundle, 'probes/runtime.mjs'),
     'console.log("not JSON"); process.exitCode=1',
   )
   const binding = prepareObsidian(f.root, bundle)
@@ -232,7 +233,7 @@ test('explicit plugin command records failure evidence and supports unload cance
   )
   assert.match(notices.join(' '), /failed/)
   writeFileSync(
-    join(binding.plugin, 'bundle/probes/native.mjs'),
+    join(binding.plugin, 'bundle/probes/runtime.mjs'),
     'setInterval(()=>{},1000)',
   )
   const pending = command.callback()

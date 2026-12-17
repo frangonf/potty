@@ -1,28 +1,40 @@
 // Browser-only client: receives screen snapshots, never PTY bytes.
-function keyBytes(event) {
-  if (event.isComposing || event.metaKey || event.altKey) return null
-  if (event.ctrlKey) {
-    const key = event.key.toLowerCase()
-    if (/^[a-z]$/.test(key)) return String.fromCharCode(key.charCodeAt(0) - 96)
-    return key === ' ' ? '\0' : null
-  }
-  return (
-    {
-      Enter: '\r',
-      Backspace: '\x7f',
-      Tab: '\t',
-      Escape: '\x1b',
-      ArrowUp: '\x1b[A',
-      ArrowDown: '\x1b[B',
-      ArrowRight: '\x1b[C',
-      ArrowLeft: '\x1b[D',
-      Home: '\x1b[H',
-      End: '\x1b[F',
-      Delete: '\x1b[3~',
-    }[event.key] ?? null
-  )
+function modifiers(e) {
+  return (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0)
 }
-module.exports = { keyBytes, fontStack }
+function keyEvent(e) {
+  if (
+    e.isComposing ||
+    e.keyCode === 229 ||
+    e.metaKey ||
+    e.getModifierState?.('AltGraph') ||
+    ['Dead', 'Process'].includes(e.key)
+  )
+    return null
+  const code = e.code || e.key
+  const special =
+    /^(?:Enter|Tab|Escape|Backspace|Arrow(?:Up|Down|Left|Right)|Home|End|Insert|Delete|PageUp|PageDown|F(?:[1-9]|1[0-9]|2[0-4]))$/.test(
+      code,
+    )
+  const printable =
+    /^(?:Key[A-Z]|Digit[0-9]|Space|BracketLeft|BracketRight|Backquote|Backslash|Semicolon|Quote|Comma|Period|Slash|Minus|Equal)$/.test(
+      code,
+    )
+  if (!special && !printable) return null
+  const text =
+    printable && Array.from(e.key).length === 1 && !e.ctrlKey
+      ? e.key
+      : undefined
+  if (printable && !text && !e.ctrlKey) return null
+  return {
+    type: 'key',
+    code,
+    mods: modifiers(e),
+    action: e.repeat ? 'repeat' : 'press',
+    ...(text ? { text } : {}),
+  }
+}
+module.exports = { keyEvent, fontStack }
 
 // Nerd Font icons are Private Use Area glyphs. Browsers do not fall back to an
 // installed Nerd Font for them, so the stack names the symbols font explicitly.
@@ -58,6 +70,25 @@ function fontStack(family) {
 }
 const FONT_PROBE = 'M\ue0b0\uf015'
 
+function accessibleText(snapshot) {
+  // visibleLines contains the raw text even for SGR 8. Rebuild only affected
+  // rows using cell positions, since JS string offsets differ from columns.
+  const concealed = new Map()
+  for (const cell of snapshot.cells)
+    if (cell.invisible && !concealed.has(cell.row))
+      concealed.set(cell.row, Array(snapshot.cols).fill(' '))
+  if (concealed.size)
+    for (const cell of snapshot.cells) {
+      const row = concealed.get(cell.row)
+      if (!row || !cell.width) continue
+      row[cell.col] = cell.invisible ? ' '.repeat(cell.width) : cell.text
+      if (cell.width === 2) row[cell.col + 1] = ''
+    }
+  return snapshot.visibleLines
+    .map((line) => concealed.get(line.row)?.join('').trimEnd() ?? line.text)
+    .join('\n')
+}
+
 function mountTerminal(container, send, options = {}) {
   const doc = container.ownerDocument,
     win = doc.defaultView
@@ -67,7 +98,9 @@ function mountTerminal(container, send, options = {}) {
     'height:100%;min-height:140px;display:flex;flex-direction:column;background:#111820;color:#d8e4ed;padding:12px;border-radius:8px;box-sizing:border-box;'
   const status = doc.createElement('div')
   status.style.cssText = 'font:12px system-ui;color:#8eb3c5;margin-bottom:10px;'
-  status.textContent = 'Starting test shell…'
+  status.textContent = options.replay
+    ? 'Offline replay · Read only'
+    : 'Connecting…'
   status.setAttribute('role', 'status')
   const area = doc.createElement('div')
   area.style.cssText =
@@ -76,7 +109,11 @@ function mountTerminal(container, send, options = {}) {
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;'
   canvas.setAttribute('aria-hidden', 'true')
   const input = doc.createElement('textarea')
-  input.setAttribute('aria-label', 'Potty terminal input')
+  input.setAttribute(
+    'aria-label',
+    options.replay ? 'Replay selection' : 'Potty terminal input',
+  )
+  if (options.replay) input.readOnly = true
   input.setAttribute('autocapitalize', 'off')
   input.setAttribute('autocomplete', 'off')
   input.spellcheck = false
@@ -88,16 +125,55 @@ function mountTerminal(container, send, options = {}) {
     'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);'
   area.append(canvas, input, accessible)
   const footer = doc.createElement('div')
-  footer.textContent =
-    'Test shell · pane close detaches · plugin unload stops sessions · Ctrl+C interrupts'
+  footer.textContent = options.replay
+    ? 'Drag to select · Ctrl+Shift+C to copy'
+    : 'Shift-drag to select · Ctrl+Shift+C to copy · Ctrl+C interrupts'
   footer.style.cssText = 'font:11px system-ui;color:#8093a2;margin-top:10px;'
   root.append(status, area, footer)
   container.replaceChildren(root)
   const context = canvas.getContext('2d')
-  const cellHeight = 23
+  let cellHeight, fontSize, background, foreground, cursor
+  function appearance(config) {
+    fontSize = config.fontSize || 16
+    cellHeight = fontSize + 7
+    cursor = config.cursor
+    background = '#111820'
+    foreground = '#d8e4ed'
+    if (config.palette === 'paper') {
+      background = '#faf8f2'
+      foreground = '#212934'
+    }
+    if (config.palette === 'obsidian') {
+      const css = win.getComputedStyle?.(container)
+      foreground = css?.getPropertyValue('--text-normal').trim() || foreground
+      background =
+        css?.getPropertyValue('--background-primary').trim() || background
+    }
+    root.style.background = background
+    root.style.color = foreground
+    status.style.color = footer.style.color = foreground
+  }
+  appearance(options)
+  const search = doc.createElement('input')
+  search.type = 'search'
+  search.hidden = true
+  search.placeholder = 'Find on screen · Esc to close'
+  search.setAttribute('aria-label', 'Find on terminal screen')
+  root.append(search)
+  search.addEventListener('input', () => paint())
+  search.addEventListener('keydown', (e) => {
+    e.stopPropagation()
+    if (e.key === 'Escape') {
+      search.hidden = true
+      search.value = ''
+      input.focus()
+      paint()
+    }
+  })
   let font, cellWidth
   function setFont(family) {
-    font = '16px ' + fontStack(family)
+    options.fontFamily = family
+    font = fontSize + 'px ' + fontStack(family)
     context.font = font
     cellWidth = context.measureText('M').width
     // Installed fonts can finish loading after the first measurement.
@@ -115,6 +191,47 @@ function mountTerminal(container, send, options = {}) {
   let snapshot = null,
     lastSize = '',
     alive = true
+  let start = null,
+    end = null,
+    drag = null,
+    painting = false
+  function range(row) {
+    const from = Math.min(start, end) - row * snapshot.cols,
+      to = Math.max(start, end) - row * snapshot.cols
+    return [Math.max(0, from), Math.min(snapshot.cols, to + 1)]
+  }
+  function selection() {
+    if (start === null || !snapshot) return ''
+    const result = []
+    const lines = Array.from({ length: snapshot.rows }, () =>
+      Array(snapshot.cols).fill(' '),
+    )
+    for (const c of snapshot.cells) {
+      if (!c.width) continue
+      lines[c.row][c.col] = c.invisible ? ' ' : c.text
+      if (c.width === 2) lines[c.row][c.col + 1] = ''
+    }
+    for (const [row, line] of lines.entries()) {
+      const [a, b] = range(row)
+      if (b > a)
+        result.push(
+          line
+            .slice(a > 0 && line[a] === '' ? a - 1 : a, b)
+            .join('')
+            .trimEnd(),
+        )
+    }
+    return result.join('\n')
+  }
+  function paint() {
+    if (painting || !alive) return
+    if (!win.requestAnimationFrame) return draw()
+    painting = true
+    win.requestAnimationFrame(() => {
+      painting = false
+      draw()
+    })
+  }
   function draw() {
     if (!alive) return
     const width = area.clientWidth,
@@ -123,7 +240,7 @@ function mountTerminal(container, send, options = {}) {
     canvas.width = Math.max(1, Math.floor(width * scale))
     canvas.height = Math.max(1, Math.floor(height * scale))
     context.setTransform(scale, 0, 0, scale, 0, 0)
-    context.fillStyle = '#111820'
+    context.fillStyle = background
     context.fillRect(0, 0, width, height)
     if (!snapshot) return
     const cells = (snapshot.cells || []).filter(
@@ -137,8 +254,8 @@ function mountTerminal(container, send, options = {}) {
         typeof cell.text === 'string',
     )
     const colors = (cell) => {
-      let fg = cell.foreground || '#d8e4ed',
-        bg = cell.background || '#111820'
+      let fg = cell.foreground || foreground,
+        bg = cell.background || background
       return cell.inverse ? [bg, fg] : [fg, bg]
     }
     // Backgrounds first, so a wide icon is not covered by the next cell's background.
@@ -160,22 +277,56 @@ function mountTerminal(container, send, options = {}) {
       context.globalAlpha = cell.faint ? 0.6 : 1
       context.font =
         (cell.italic ? 'italic ' : '') + (cell.bold ? 'bold ' : '') + font
-      context.fillText(cell.text, x, y + 18)
-      if (cell.underline) context.fillRect(x, y + 21, w, 1)
-      if (cell.strikethrough) context.fillRect(x, y + 12, w, 1)
+      context.fillText(cell.text, x, y + fontSize + 2)
+      if (cell.underline) context.fillRect(x, y + cellHeight - 2, w, 1)
+      if (cell.strikethrough)
+        context.fillRect(x, y + Math.ceil(cellHeight / 2), w, 1)
       context.globalAlpha = 1
     }
+    if (start !== null) {
+      context.fillStyle = 'rgba(99,165,248,0.36)'
+      for (let row = 0; row < snapshot.rows; row++) {
+        const [a, b] = range(row)
+        if (b > a)
+          context.fillRect(
+            a * cellWidth,
+            row * cellHeight,
+            (b - a) * cellWidth,
+            cellHeight,
+          )
+      }
+    }
+    if (search.value) {
+      const query = search.value.toLowerCase()
+      context.fillStyle = 'rgba(254,182,32,0.28)'
+      accessible.textContent.split('\n').forEach((line, i) => {
+        if (line.toLowerCase().includes(query))
+          context.fillRect(0, i * cellHeight, width, cellHeight)
+      })
+    }
     if (snapshot.cursorVisible) {
+      input.style.left = snapshot.cursorCol * cellWidth + 'px'
+      input.style.top = snapshot.cursorRow * cellHeight + 'px'
       context.strokeStyle = doc.activeElement === input ? '#80d4b0' : '#536777'
       context.strokeRect(
         snapshot.cursorCol * cellWidth,
-        snapshot.cursorRow * cellHeight,
-        cellWidth,
-        cellHeight,
+        snapshot.cursorRow * cellHeight +
+          (cursor === 'underline' ? cellHeight - 2 : 0),
+        cursor === 'beam' ? 1 : cellWidth,
+        cursor === 'underline' ? 1 : cellHeight,
       )
     }
   }
   function resize() {
+    // ResizeObserver can fire after DOM removal and before React cleanup.
+    // An invisible view has no grid to report to the running PTY.
+    if (
+      !alive ||
+      area.isConnected === false ||
+      !area.clientWidth ||
+      !area.clientHeight
+    )
+      return
     const cols = Math.max(
       2,
       Math.min(240, Math.floor(area.clientWidth / cellWidth)),
@@ -186,31 +337,177 @@ function mountTerminal(container, send, options = {}) {
     )
     const size = cols + ':' + rows
     if (size !== lastSize) {
-      lastSize = size
-      send({ type: 'resize', cols, rows })
+      // Font loading and ResizeObserver can run before the session attaches.
+      if (send({ type: 'resize', cols, rows }) !== false) lastSize = size
     }
     draw()
   }
-  input.addEventListener('keydown', (event) => {
-    const bytes = keyBytes(event)
-    if (bytes !== null) {
-      event.preventDefault()
-      event.stopPropagation()
-      send({ type: 'input', text: bytes })
-    } else if (!event.metaKey && !event.altKey) event.stopPropagation()
+  function writeText(type, text) {
+    if (!text) return
+    if (
+      new TextEncoder().encode(text).length > 16384 ||
+      new TextEncoder().encode(JSON.stringify(text)).length > 65000
+    ) {
+      status.textContent =
+        'Text exceeds the input limit. Send a smaller selection.'
+      return
+    }
+    send({ type, text })
+  }
+  const pressed = new Map()
+  async function copy() {
+    const text = selection()
+    if (!text) return
+    try {
+      await win.navigator.clipboard.writeText(text)
+    } catch {
+      status.textContent = 'Clipboard access failed.'
+    }
+  }
+  input.addEventListener('keydown', (e) => {
+    if (
+      (e.metaKey || (e.ctrlKey && e.shiftKey)) &&
+      e.key.toLowerCase() === 'c' &&
+      start !== null
+    ) {
+      e.preventDefault()
+      e.stopPropagation()
+      void copy()
+      return
+    }
+    if (options.replay) return
+    if (
+      (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'v') ||
+      (e.shiftKey && e.key === 'Insert')
+    ) {
+      e.preventDefault()
+      e.stopPropagation()
+      void (async () => {
+        try {
+          const text = await win.navigator.clipboard.readText()
+          if (alive) writeText('paste', text)
+        } catch {
+          status.textContent = 'Clipboard access failed.'
+        }
+      })()
+      return
+    }
+    if (e.shiftKey && ['PageUp', 'PageDown'].includes(e.key)) {
+      e.preventDefault()
+      e.stopPropagation()
+      send({
+        type: 'scroll',
+        delta: (snapshot?.rows || 24) * (e.key === 'PageUp' ? -1 : 1),
+      })
+      return
+    }
+    const key = keyEvent(e)
+    if (key) {
+      e.preventDefault()
+      e.stopPropagation()
+      pressed.set(key.code, key)
+      send(key)
+    } else if (!e.metaKey && !e.altKey) e.stopPropagation()
   })
-  input.addEventListener('input', (event) => {
-    if (event.isComposing) return
+  input.addEventListener('keyup', (e) => {
+    const code = e.code || e.key,
+      key = pressed.get(code)
+    if (key) {
+      pressed.delete(code)
+      send({ ...key, action: 'release' })
+    }
+  })
+  function commit() {
     const text = input.value
     input.value = ''
-    if (text) send({ type: 'input', text })
+    writeText('input', text)
+  }
+  input.addEventListener('input', (e) => {
+    if (!e.isComposing) commit()
   })
-  input.addEventListener('paste', (event) => {
-    event.preventDefault()
-    status.textContent = 'Paste is not supported in this first prototype.'
+  input.addEventListener('compositionend', commit)
+  input.addEventListener('paste', (e) => {
+    if (options.replay) return
+    e.preventDefault()
+    e.stopPropagation()
+    writeText('paste', e.clipboardData?.getData('text/plain'))
   })
-  input.addEventListener('focus', draw)
-  input.addEventListener('blur', draw)
+  input.addEventListener('copy', (e) => {
+    if (start === null) return
+    e.preventDefault()
+    e.clipboardData.setData('text/plain', selection())
+  })
+  for (const name of ['focus', 'blur'])
+    input.addEventListener(name, () => {
+      if (name === 'blur') pressed.clear()
+      send({ type: 'focus', focused: name === 'focus' })
+      paint()
+    })
+  function position(e) {
+    return {
+      x: Math.min(
+        snapshot.cols - 1,
+        Math.max(0, Math.floor(e.offsetX / cellWidth)),
+      ),
+      y: Math.min(
+        snapshot.rows - 1,
+        Math.max(0, Math.floor(e.offsetY / cellHeight)),
+      ),
+    }
+  }
+  function mouse(e, action, button) {
+    send({ type: 'mouse', ...position(e), action, button, mods: modifiers(e) })
+  }
+  function index(e) {
+    const { x, y } = position(e)
+    return y * snapshot.cols + x
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!snapshot || e.button > 2) return
+    const tracking = snapshot.mouseTracking && !e.shiftKey
+    if (!tracking && e.button !== 0) return
+    e.preventDefault()
+    input.focus()
+    canvas.setPointerCapture?.(e.pointerId)
+    drag = tracking ? ['left', 'middle', 'right'][e.button] : 'select'
+    start = end = null
+    if (tracking) mouse(e, 'press', drag)
+    else start = end = index(e)
+    paint()
+  })
+  canvas.addEventListener('pointermove', (e) => {
+    if (!snapshot) return
+    if (drag === 'select') {
+      end = index(e)
+      paint()
+    } else if (snapshot.mouseTracking && !e.shiftKey)
+      mouse(e, 'motion', drag || 'none')
+  })
+  function release(e) {
+    if (!drag) return
+    if (drag === 'select') {
+      end = index(e)
+      if (start === end) start = null
+      paint()
+    } else mouse(e, 'release', drag)
+    drag = null
+  }
+  canvas.addEventListener('pointerup', release)
+  canvas.addEventListener('pointercancel', release)
+  canvas.addEventListener('contextmenu', (e) => {
+    if (snapshot?.mouseTracking && !e.shiftKey) e.preventDefault()
+  })
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (options.replay || !snapshot || !e.deltaY || e.ctrlKey) return
+      e.preventDefault()
+      if (snapshot.mouseTracking && !e.shiftKey)
+        mouse(e, 'press', e.deltaY < 0 ? 'up' : 'down')
+      else send({ type: 'scroll', delta: 3 * Math.sign(e.deltaY) })
+    },
+    { passive: false },
+  )
   area.addEventListener('mousedown', (event) => {
     if (event.button !== 0) return
     // The canvas click's default action would undo the input focus below.
@@ -220,12 +517,22 @@ function mountTerminal(container, send, options = {}) {
   const observer = new win.ResizeObserver(resize)
   observer.observe(area)
   return {
+    selection,
+    copy,
+    find() {
+      search.hidden = false
+      search.focus()
+    },
+    setAppearance(config) {
+      appearance(config)
+      setFont(options.fontFamily)
+      resize()
+    },
     render(next) {
+      if (!drag) start = null
       snapshot = next
-      accessible.textContent = next.visibleLines
-        .map((line) => line.text)
-        .join('\n')
-      draw()
+      accessible.textContent = accessibleText(next)
+      paint()
     },
     status(text) {
       status.textContent = text

@@ -1,0 +1,25 @@
+{
+  "name": "@potty/react",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist",
+    "index.d.mts"
+  ],
+  "peerDependencies": {
+    "react": "^18.2.0 || ^19.0.0",
+    "@potty/session": "1.0.0-rc.1"
+  },
+  "devDependencies": {
+    "@potty/session": "workspace:*",
+    "react": "19.3.1"
+  }
+}

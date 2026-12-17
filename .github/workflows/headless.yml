@@ -1,0 +1,62 @@
+name: Headless acceptance
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # The dependency workflows start this on branches pushed with GITHUB_TOKEN.
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  policy:
+    name: Workflow policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # checkout reads the workflows and full history
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: Build the locked policy tools
+        run: nix-build --out-link "$RUNNER_TEMP/policy" nix/policy.nix
+      - name: Lint and audit workflows
+        env:
+          ZIZMOR_GITHUB_TOKEN: ${{ github.token }}
+        run: PATH="$RUNNER_TEMP/policy/bin:$PATH" sh testbench/policy.sh workflows
+      - name: Scan history for secrets
+        run: PATH="$RUNNER_TEMP/policy/bin:$PATH" sh testbench/policy.sh secrets
+
+  checks:
+    name: Project checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read # checkout supplies the source tree
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: Check formatting, licenses, types, protocol and synthetic PTYs
+        run: |
+          nix-build --out-link "$RUNNER_TEMP/tools" nix/ci.nix
+          export PATH="$RUNNER_TEMP/tools/bin:$PATH"
+          node --version
+          pnpm --version
+          pnpm install --frozen-lockfile
+          nixfmt --check devenv.nix nix/*.nix
+          pnpm check
+          pnpm bench
+      - name: Exercise packaged Obsidian plugin and browser clients
+        run: |
+          export PATH="$RUNNER_TEMP/tools/bin:$PATH"
+          pnpm exec playwright-core install --only-shell chromium
+          pnpm bench:clients

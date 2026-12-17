@@ -1,30 +1,142 @@
 # potty
 
-A terminal workspace for an Obsidian client and a Node sidecar.
+An embeddable terminal workspace for host shells and in-browser Linux, with optional NetBird networking.
 
-This repository contains native PTY/Ghostty probes and a guarded Obsidian terminal prototype.
-Native launch passed on macOS arm64 with a separately packaged Node runtime.
-The current source adds a [session manager](docs/session-prototype.md) with headless detach/reattach tests.
-The manager has not run inside Obsidian.
+## Overview
 
-Production entry points remain empty.
-App-restart persistence and full terminal compatibility remain incomplete.
-Refer to the [feasibility report](docs/feasibility.md) and [local development guide](docs/obsidian-local-dev.md) for test results and limits.
-The product plan is in [the PRD](specs/PRD.md).
+Potty lets you share a project's running shells across the command line,
+a browser and a Linux desktop window. The [Obsidian](https://obsidian.md/)
+plugin keeps sessions separate by vault.
 
-## Development
+Apps use [one session API](packages/session/README.md) to start, watch and
+reattach to shells. [Node.js](https://nodejs.org/) and [node-pty](https://github.com/lydell/node-pty)
+run shells on the host. [Unkernel](https://github.com/pithings/unkernel)
+runs Linux inside a browser tab. Both use libghostty-vt through
+[ghostty-vt-js](https://github.com/gkoreli/ghostty-vt-js) for terminal emulation.
+
+Web apps can also use [`@potty/netbird`](packages/netbird/README.md) on its own
+to open TCP and UDP sockets on a NetBird network. [`@potty/unkernel-netbird`](packages/unkernel-netbird/README.md)
+gives a Linux guest access to the same network.
+
+Potty is a pre-release project. Build it from source to try it locally.
+
+## Table of contents
+
+- [Why another libghostty wrapper?](#why-another-libghostty-wrapper)
+- [Prerequisites](#prerequisites)
+- [Install](#install)
+- [Quickstart](#quickstart)
+- [Usage](#usage)
+- [Security](#security)
+- [Contributing](#contributing)
+- [Maintainers](#maintainers)
+- [License](#license)
+
+## Why another libghostty wrapper?
+
+Because I wanted reusable glue between terminal and app, started from wanting to yoink my own libghostty-vt into Obsidian and got carried away.
+
+[Coder's Node binding](https://github.com/coder/libghostty-vt-node) turns
+terminal output into screen state that a Node.js app can inspect.
+[ghostty-vt-js](https://github.com/gkoreli/ghostty-vt-js/blob/main/docs/getting-started.md#react-and-pty-sessions)
+also supports React and reconnecting to a running pseudo-terminal (PTY).
+If your app already launches shells, tracks them and decides who can control
+them, you can use ghostty-vt-js directly.
+
+Potty handles those jobs for you. Start a shell named `demo` from the CLI.
+While you type, a browser can watch the session without changing its size
+or sending keystrokes. [Detach in the CLI and take control in the browser](docs/platform.md#try-a-handoff).
+The project manager keeps the same shell running, with its working directory,
+variables and foreground program intact.
+
+An embedded app can use the same `start`, `watch` and `attach` calls for
+[a host project or a browser guest](packages/session/README.md).
+The shell stays where it started. A host session can outlive a tab, while
+reloading the tab ends a browser guest.
+
+## Prerequisites
 
 Install [Nix](https://nixos.org/download/) and [devenv](https://devenv.sh/getting-started/).
-The required devenv version is in `devenv.yaml`.
+Use a browser with WebAssembly JavaScript Promise Integration (JSPI) for the demo.
+
+> [!NOTE]
+> Tested on macOS arm64 with Chromium. The [development environment](docs/development.md#toolchain)
+> requires devenv 2.4.0 and supplies Node.js 26 and [pnpm](https://pnpm.io/) 12.
+
+## Install
+
+From the repository root, install the locked dependencies and enter the
+development shell.
 
 ```sh
 devenv tasks run workspace:install
-devenv tasks run potty:check
+devenv shell
 ```
 
-See [development notes](docs/development.md) for the layout and checks.
-Maintained by [frangonf](https://github.com/frangonf). Discuss changes before expanding the scaffold.
+## Quickstart
+
+Build the browser workspace in `dist/workspace/` and start the local demo server.
+
+```sh
+pnpm build:workspace
+pnpm demo
+```
+
+Open the URL printed by the server. This demo runs Linux inside the tab.
+At the `potty$` prompt, set a variable.
+
+```sh
+message=hello
+```
+
+Click **Detach**, then select the same session in the sidebar. Run the
+following command to check that the shell kept your variable.
+
+```sh
+echo "$message"
+```
+
+Expect `hello` on its own line. Press Ctrl+C in the terminal running
+`pnpm demo` to stop the server.
+
+> [!WARNING]
+> Reloading or closing the page discards the guest and its files.
+
+## Usage
+
+- [Switch clients on the same host](docs/platform.md#try-a-handoff) or
+  [connect to a running Obsidian session](docs/react-workspace.md#handoff-across-clients).
+- Embed the [React panel](docs/react-workspace.md) or
+  [standalone terminal component](packaging/SDK.md) in a web app.
+  [Build the SDK packages locally](docs/react-workspace.md#build-and-install-the-sdk-packages).
+  The package manifests disable
+  [npm publishing](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#private).
+- [Connect a guest to NetBird](docs/netbird.md) or
+  [use the browser sockets directly](packages/netbird/README.md#standalone-browser-sockets).
+  The [architecture notes](docs/netbird-architecture.md) explain how the packages fit together.
+- [Route model requests through the host](docs/react-workspace.md#use-the-host-connection-for-codex)
+  or use the [network SDK](packages/network/README.md) with a cooperating HTTPS service.
+
+## Security
+
+Host shells run with your account permissions. The default profile can load
+your shell startup files. Keep gateway links private and read the
+[testing precautions](docs/testing-safety.md) before trying the plugin.
+
+## Contributing
+
+Use the [development guide](docs/development.md) to set up a checkout and the
+[testing guide](docs/testing.md) to choose checks and report results.
+[Issues](https://github.com/frangonf/potty/issues) are welcome. We accept
+pull requests from collaborators only. Report vulnerabilities privately
+through the [security policy](SECURITY.md).
+
+## Maintainers
+
+[frangonf](https://github.com/frangonf) maintains Potty.
 
 ## License
 
-A project license has not been selected. All workspace packages are private.
+Potty's source uses the [MIT license](LICENSE). Builds include components
+under other licenses. Review the [redistribution checklist](THIRD_PARTY.md#before-distributing-builds)
+before sharing packages or hosting a browser build.

@@ -23,6 +23,13 @@ in
     "potty:typecheck" = workspace "pnpm run typecheck";
     "potty:test" = workspace "pnpm test";
     "potty:bench" = workspace "pnpm bench";
+    "potty:policy" = {
+      exec = ''
+        tools="$(nix-build --no-out-link nix/policy.nix)"
+        PATH="$tools/bin:$PATH" sh testbench/policy.sh
+      '';
+      cwd = config.devenv.root;
+    };
     "potty:check".after = [
       "potty:format-check"
       "potty:typecheck"

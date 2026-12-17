@@ -1,9 +1,12 @@
 # Obsidian local development
 
+> Historical evidence and procedures. See the [1.0 candidate](1.0-acceptance.md) for the current engine, packaging, session lifetime and open checks.
+
 Status: the native diagnostic passed inside real Obsidian on 2026-11-06.
 The installed test plugin also provides the first interactive terminal prototype.
-The current source adds a [session manager](session-prototype.md), tested without Obsidian.
-That manager has not run inside the installed app.
+The [session manager](session-prototype.md) has headless tests and was deployed to the approved synthetic vault on 2026-11-12.
+The November 6 sections below describe an earlier version. Live reconnect acceptance remains open.
+A [standalone test package and user checklist](phase-1-testing.md) are now available.
 Neither version is a production terminal.
 Vault checks prevent accidental targeting. They do not provide a filesystem boundary.
 
@@ -17,7 +20,7 @@ The existing `pnpm test` includes its guard and lifecycle tests.
 The generated plugin embeds the canonical vault path and fixture identity. It
 refuses another vault on load and rechecks before each diagnostic and report write.
 The bundled runtime and run directories must resolve to their expected paths.
-The command runs only the fixed native probe, with test-owned HOME/TMP/XDG paths,
+The command runs only the fixed PTY and engine probe, with test-owned HOME/TMP/XDG paths,
 a small environment, a 15-second deadline, and a 1 MiB output bound. Concurrent
 diagnostic runs are refused; unloading the plugin aborts its active probe.
 The **Open Potty terminal** command starts the experimental shell.
@@ -35,14 +38,13 @@ has `host.electron: null`; it must not be presented as real Obsidian evidence.
 The user has explicitly selected normal local Obsidian testing without a VM.
 The guest instructions below are an optional future isolation workflow, not a
 prerequisite for the current diagnostic. Prepare the vault at its final local path,
-open that exact folder through Obsidian's vault picker once, and enable only Potty
-Diagnostic there. CLI commands must name the registered test vault explicitly and
+open that exact folder through Obsidian's vault picker once, and enable only the
+approved Potty plugins there. The normal `potty` plugin was separately approved on November 12; see its deployment section below. CLI commands must name the registered test vault explicitly and
 verify its returned canonical path before any action. Never use active-vault defaults.
 No app-wide restart, crash, or persistence test is approved by this workflow.
 
 Prepared fixture: `.potty-dev/run-ZcDVaY/vault` in the repository. Its identity is
-`run-ZcDVaY`; the generated plugin embeds the full canonical path. Preparation and one-time registration are complete. The registered vault ID is
-`77285bc81bbda909`; an explicitly targeted CLI path query returned the exact
+`run-ZcDVaY`; the generated plugin embeds the full canonical path. Preparation and one-time registration are complete. The local registration has a machine-specific vault ID; an explicitly targeted CLI path query returned the exact
 fixture path. Folder-path launching now opens this test vault. The user approved the first-open plugin trust prompt; the diagnostic is enabled
 and its real Obsidian run passed. The installed
 CLI responds through `/Volumes/Apps/Obsidian.app/Contents/MacOS/Obsidian`, but an
@@ -127,7 +129,10 @@ This is an automated native-input test, not a physical-keyboard acceptance resul
 User confirmation and visual acceptance remain open.
 Evidence: `.potty-dev/run-ZcDVaY/reports/input-focus-fix-2026-11-12.json`.
 
-## Current source: session manager (2026-11-12)
+## Session manager readiness before deployment (2026-11-12)
+
+This section records the earlier readiness attempts. Deployment followed later that day,
+as recorded in [Shell profiles deployment](#shell-profiles-deployment-2026-11-12).
 
 The new manager separates pane lifetime from session lifetime.
 Pane closure detaches the connection. Pane reopening attaches to the same live shell.
@@ -187,9 +192,9 @@ The normal plugin's state root is now `~/.local/state/potty` on every platform.
 
 Live acceptance of these items is open:
 
-1. **Potty: Open Potty terminal** starts your account shell. The status line shows "User shell" and its path.
+1. **Potty Terminal: Open Potty terminal** starts your account shell. The status line shows "User shell" and its path.
 2. Prompt, aliases, and PATH from your startup files are present.
-3. `env | grep -E '^(ELECTRON_|TERM_PROGRAM|TMUX)'` prints nothing, and `locale` shows a UTF-8 value.
+3. `env | grep -E '^(ELECTRON_|TMUX)'` prints nothing; `printf '%s\n' "$TERM_PROGRAM"` prints `potty`; `locale` shows a UTF-8 value.
 4. `echo café 界` renders correctly.
 5. Close the tab and reopen it. The same shell returns with its screen.
 6. Switch the setting to **Clean environment**. The open shell stays in user mode. After `exit` and reopen, the status line shows "Clean environment".
@@ -219,12 +224,13 @@ Drawing five Nerd icons gave one identical pixel pattern with the old stack and 
 ## Reopen the registered local test vault
 
 ```sh
-open -a /Volumes/Apps/Obsidian.app /Users/fran/Documents/Projects/github.com/frangonf/potty/.potty-dev/run-ZcDVaY/vault
-/Volumes/Apps/Obsidian.app/Contents/MacOS/Obsidian vault=77285bc81bbda909 vault info=path
+open -a /Volumes/Apps/Obsidian.app "$PWD/.potty-dev/run-ZcDVaY/vault"
+/Volumes/Apps/Obsidian.app/Contents/MacOS/Obsidian vault=VAULT_ID vault info=path
 ```
 
-The reported path must equal the test folder above before any plugin command.
-This ID belongs to this machine's registration; do not reuse it on another machine.
+Run these from the repository root. Replace `VAULT_ID` with the ID that this
+machine assigned to the fixture. The reported path must equal the test folder
+above before any plugin command.
 
 ## Optional isolated guest workflow
 
@@ -257,7 +263,7 @@ this repo intentionally has no unverified automatic VM launcher.
 ## Build and load inside the guest
 
 Use the portable runtime from the signed-archive procedure in
-[portable-runtime.md](portable-runtime.md), with `runtime/node`, `probes/native.mjs`,
+[portable-runtime.md](portable-runtime.md), with `runtime/node`, `probes/runtime.mjs`,
 and the packaged native dependencies. Review provenance before passing a bundle:
 preparation checks paths, not whether executable code is trustworthy. All files in
 that input bundle are copied. Use a dedicated package containing no personal data.

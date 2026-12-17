@@ -5,9 +5,10 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { createTerminal } from '@coder/libghostty-vt-node'
+import { loadWasm } from '../vt.mjs'
 
 const { spawn } = createRequire(import.meta.url)('@lydell/node-pty')
+const { createTerminal } = await loadWasm(process.env.POTTY_VT_WASM)
 
 test('a real shell receives PTY input and observes the resized grid', async (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'potty-pty-test-'))

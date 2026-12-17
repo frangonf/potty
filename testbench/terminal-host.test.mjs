@@ -25,7 +25,7 @@ function deployment(t) {
   mkdirSync(join(bundle, 'runtime'), { recursive: true })
   mkdirSync(join(bundle, 'probes'))
   cpSync(process.execPath, join(bundle, 'runtime/node'))
-  writeFileSync(join(bundle, 'probes/native.mjs'), '')
+  writeFileSync(join(bundle, 'probes/runtime.mjs'), '')
   const binding = prepareObsidian(root, bundle)
   writeFileSync(
     join(binding.plugin, 'bundle/sidecar/session.mjs'),
@@ -306,7 +306,7 @@ test('shutdown rejects new work on already connected clients while workers are s
   socket.write(
     JSON.stringify({
       type: 'hello',
-      version: 3,
+      version: 6,
       vault: binding.vault,
       runId: binding.runId,
     }) + '\n',
@@ -324,4 +324,132 @@ test('shutdown rejects new work on already connected clients while workers are s
     false,
     'shutdown must not start another session',
   )
+})
+
+test('a session list distinguishes independent live and detached tabs', async (t) => {
+  const { binding } = deployment(t)
+  const manager = createSessionManager(binding, binding.vault)
+  t.after(() => manager.close())
+  const one = await manager.open(() => {})
+  const two = await manager.open(() => {})
+  assert.notEqual(one.id, two.id)
+  one.send({ type: 'rename', name: 'Build' })
+  await one.detach()
+  const sessions = await manager.list()
+  assert.equal(sessions.find((s) => s.id === one.id).name, 'Build')
+  assert.equal(sessions.find((s) => s.id === one.id).attached, false)
+  assert.equal(sessions.find((s) => s.id === two.id).attached, true)
+  assert.equal((await manager.open(() => {}, one.id)).pid, one.pid)
+})
+
+test('a second host discovers the same foreground broker and only explicit stop ends it', async (t) => {
+  const { binding } = deployment(t)
+  const options = {
+    guarded: false,
+    environment: { HOME: join(binding.directory, 'home') },
+  }
+  const first = createSessionManager(binding, binding.vault, options)
+  t.after(() => first.close())
+  const one = await first.open(() => {}, undefined, { mode: 'clean' })
+  const second = createSessionManager(
+    { ...binding, runId: 'different' },
+    binding.vault,
+    options,
+  )
+  assert.equal(second.pid, first.pid)
+  assert.equal((await second.list())[0].id, one.id)
+  await second.close()
+  assert.equal((await first.list()).length, 1)
+  const third = createSessionManager(
+    { ...binding, runId: 'different' },
+    binding.vault,
+    options,
+  )
+  await third.stop()
+  await first.closed
+  assert.equal(existsSync(join(binding.directory, 'ipc/sidecar.sock')), false)
+  assert.equal(existsSync(join(binding.directory, 'ipc/manager.json')), false)
+})
+
+test('incompatible and stale discovery metadata never trigger a new launch or cleanup', (t) => {
+  const { binding } = deployment(t)
+  const ipc = join(binding.directory, 'ipc')
+  mkdirSync(ipc, { mode: 0o700 })
+  const file = join(ipc, 'manager.json')
+  const options = {
+    guarded: false,
+    environment: { HOME: join(binding.directory, 'home') },
+  }
+  for (const [version, error] of [
+    [-1, /Incompatible/],
+    [6, /Stale/],
+  ]) {
+    writeFileSync(
+      file,
+      JSON.stringify({
+        version,
+        runId: binding.runId,
+        pid: 1,
+        persistent: true,
+      }),
+      { mode: 0o600 },
+    )
+    assert.throws(
+      () => createSessionManager(binding, binding.vault, options),
+      error,
+    )
+    assert.ok(existsSync(file))
+  }
+  assert.throws(
+    () => createSessionManager(binding, binding.vault, { persistent: true }),
+    /guarded/,
+  )
+})
+
+test('Obsidian pane watches a busy browser session, then takes control after detach', async (t) => {
+  const { binding } = deployment(t)
+  writeFileSync(
+    join(binding.plugin, 'terminal-client.cjs'),
+    'module.exports.mountTerminal=(_,send)=>({send,status(text){this.label=text},render(){},resize(){},focus(){},dispose(){}})',
+  )
+  const manager = createSessionManager(binding, binding.vault)
+  t.after(() => manager.close())
+  const { serveWeb } = await import('../apps/web/server.mjs')
+  const { hostWorkspace } = await import('../packages/session/index.mjs')
+  const web = await serveWeb(manager, {
+    root: binding.vault,
+    profile: { mode: 'clean' },
+  })
+  t.after(() => web.close())
+  const { origin } = new URL(web.url)
+  const browser = hostWorkspace(web.url, (url, o) =>
+    fetch(url, { ...o, headers: { ...o.headers, origin } }),
+  )
+  const lease = await browser.create(() => {})
+  const owner = { manager, requests: new WeakMap(), terminals: new Set() }
+  const View = require('../apps/obsidian/terminal-view.cjs')(
+    binding,
+    owner,
+    class {
+      constructor() {
+        this.leaf = {}
+      }
+    },
+  )
+  const view = new View()
+  owner.requests.set(view.leaf, { id: lease.sessionId, observe: true })
+  await view.onOpen()
+  assert.match(view.screen.label, /Watching/)
+  assert.equal(view.screen.send({ type: 'input', text: 'no' }), false)
+  assert.equal((await manager.list())[0].observers, 1)
+  await lease.detach()
+  const pid = view.shellPid
+  await view.takeControl()
+  assert.equal(view.shellPid, pid)
+  assert.equal(view.readOnly, false)
+  assert.equal((await manager.list())[0].attached, true)
+  await view.onClose()
+  const again = await browser.attach(lease.sessionId, () => {})
+  assert.equal(again.sessionId, lease.sessionId)
+  await browser.dispose()
 })

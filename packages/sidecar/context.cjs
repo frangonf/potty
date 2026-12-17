@@ -60,4 +60,15 @@ function validateEnvironment(environment) {
   )
     throw new Error('Invalid user environment')
 }
-module.exports = { validateContext, validateEnvironment }
+function shellFolder(vault, folder) {
+  if (folder === undefined) return vault
+  const path = join(vault, folder)
+  if (
+    !path.startsWith(vault + '/') ||
+    realpathSync(path) !== path ||
+    !lstatSync(path).isDirectory()
+  )
+    throw new Error('Unsafe shell folder')
+  return path
+}
+module.exports = { validateContext, validateEnvironment, shellFolder }

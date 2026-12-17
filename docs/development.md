@@ -1,13 +1,9 @@
 # Development
 
-This repository contains a workspace scaffold, native probes, and a test-only terminal prototype.
-Production TypeScript entry points remain empty.
-The [development plugin](obsidian-local-dev.md) provides a diagnostic and a shell pane in a synthetic vault.
-Its native smoke check passed inside local Obsidian 1.15.0.
-The current source adds a [session manager](session-prototype.md) with headless detach/reattach tests.
-This manager has not run inside Obsidian.
-Production packaging, app-restart persistence, and full terminal compatibility remain incomplete.
-Refer to [the feasibility report](feasibility.md) for test results and limits.
+Use the [testing guide](testing.md) to choose checks for a change and record
+results. The [platform guide](platform.md) covers packaging and client handoff.
+For historical evidence, see the [original plugin candidate](1.0-acceptance.md),
+[Obsidian diagnostic](obsidian-local-dev.md) and [feasibility results](feasibility.md).
 
 ## Toolchain
 
@@ -37,10 +33,40 @@ devenv test
 ```
 
 `potty:check` checks formatting, Nix formatting, TypeScript configuration, harness
-tests, and native probe tests. `devenv test` checks the configured tool versions.
+tests, and PTY and engine probe tests. `devenv test` checks the configured tool versions.
+`devenv tasks run potty:policy` lints and audits the GitHub workflows with
+actionlint and zizmor, then scans the full git history with gitleaks. CI runs the
+same script. `pnpm check:licenses` fails on a dependency license that has not been
+reviewed in `packaging/licenses.mjs`.
+
+Dependabot groups weekly npm and Actions updates. Patch and minor updates merge
+on their own after both checks pass. Terminal engine packages, major versions and
+minor bumps below 1.0 wait for review. Dependabot cannot read `devenv.lock`, so
+the monthly `nix-update.yml` workflow opens that pull request, which always needs
+review. NetBird, the Alpine image and the source pins are updated by hand.
+
 `pnpm test` runs the harness and probe tests independently. They require Unix and
-available native prebuilds; only macOS arm64 has been tested. There are no build,
-dev-server, or full-application tests yet.
+available native prebuilds. The current platform tests ran on Linux x64.
+Project checks also run `pnpm bench:clients` on each PR, including dependency
+updates. To repeat locally on macOS arm64 or Linux x64 after the locked install,
+set `CHROME` to a compatible Chromium executable or install the headless shell
+with `pnpm exec playwright-core install --only-shell chromium`.
+
+The client suite downloads the official Node archive or accepts a local
+`POTTY_NODE_ARCHIVE` tarball. Both paths check the archive hash before extraction.
+Update the pins in `testbench/clients.sh` with [the signed runtime checksums](portable-runtime.md#current-runtime-input)
+when changing Node. The suite deploys the sidecar from the pnpm store, tests
+the relocated plugin with a simulated Obsidian host and real PTYs, then runs
+the workspace, SDK and offline replay in isolated Chromium. The clipboard test
+uses memory only. Repeat physical input, IME, accessibility and installed-plugin
+checks separately in an approved test environment.
+
+The Linux WebKit window and clean-machine install checks run separately from CI.
+See [platform packaging](platform.md#build-and-check) for the commands.
+
+For performance runs, see [headless measurements](performance.md).
+For the separate `pnpm bench:package` smoke check with an official runtime,
+see [relocated package testing](phase-1-testing.md#relocated-package-check).
 
 Use `pnpm bench` or `devenv tasks run potty:bench` for the core native suite with
 fresh synthetic vault/HOME/TMP/XDG directories and retained JSON/JUnit reports.
@@ -63,29 +89,39 @@ Use `devenv update` only for an intentional environment update.
 
 ## Layout
 
-- `packages/protocol`: private package with prototype framing and validation helpers.
-- `packages/sidecar`: Unix session manager, PTY/engine child worker, and native probes.
-- `packages/client-core`: browser-compatible canvas renderer and basic keyboard input.
-- `apps/obsidian`: prototype view and plugin-owned manager/socket adapter.
+- `packages/protocol`: private package with v6 framing and validation helpers.
+- `packages/sidecar`: Unix session manager, PTY/engine child worker, and probes.
+- `packages/client-core`: browser-compatible canvas renderer and semantic input.
+- `apps/obsidian`: workspace views, commands, settings and local transport.
   The guarded development plugin loader lives under `testbench/obsidian`.
-- `apps/web`: reserved directory; not an application or workspace package yet.
+- `apps/cli`: project commands, terminal input and replay.
+- `apps/web`: loopback gateway, browser workspace and custom element.
+- `apps/desktop`: Linux GTK 3 window and WebKitGTK launcher.
+- `packaging`: portable platform and browser SDK assembly.
 - `testbench`: Node-only fixture generator, headless suite runner, and harness tests.
 - `.potty-dev`: ignored run artifacts; never a source of production configuration.
 - `nix`: development tool selection and tasks.
 - `specs/PRD.md`: the product plan and references.
 
-TypeScript source entry points are empty modules. The executable `.mjs` and `.cjs`
-prototype and probes are separate and covered by behavioral tests, not TypeScript checks.
-Internal packages use `workspace:*` links.
-Keep the protocol independent of both implementations. Keep Node and Obsidian APIs
-out of client-core. Automated import-boundary enforcement is future work.
+The workspace TypeScript entries expose the JavaScript implementations.
+Type checking covers entry modules and explicit protocol and screen contracts.
+JavaScript behavior is exercised through the headless suites. Keep Node and
+Obsidian imports out of the browser client and the protocol.
 
 The [shell selection policy](shell-policy.md) defines the account default, explicit override, and clean test mode.
-The source worker explicitly selects clean Bash.
-The selector does not load personal configuration or implement a product settings UI.
+The guarded development worker explicitly selects clean Bash.
+The normal prototype plugin has settings for user shell (default), clean environment,
+an executable override, and font family. User mode loads normal startup files;
+automated tests use synthetic configuration. See [local deployment history](obsidian-local-dev.md#shell-profiles-deployment-2026-11-12).
 
 The sidecar pins native PTY and Ghostty dependencies and uses their prebuilds.
 Keep optional dependencies enabled for the PTY platform package. The Ghostty
 install script is explicitly denied; native compilation is not part of setup.
-Zig, Rust, release packaging, and CI remain future work. Development Nix packages
+`pnpm package:obsidian <trusted-portable-bundle> <absolute-new-output-dir> [version]`
+creates a standalone `potty/` folder, installation notes, and plugin-file SHA-256 checksums.
+The output parent must exist. It refuses existing output, overlapping paths, missing
+inputs, and escaping symlinks. The bundle is a trusted maintainer input; the command
+does not verify its provenance or download dependencies. See [candidate packaging and acceptance](1.0-acceptance.md).
+
+Public distribution remains future work. Development Nix packages
 are not portable release artifacts.

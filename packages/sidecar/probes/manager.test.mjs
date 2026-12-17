@@ -9,9 +9,10 @@ import {
   readFileSync,
   symlinkSync,
   lstatSync,
+  existsSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { createConnection } from 'node:net'
 import { once } from 'node:events'
 import { spawn } from 'node:child_process'
@@ -19,7 +20,7 @@ import { fileURLToPath } from 'node:url'
 import { createFixture } from '../../../testbench/fixture.mjs'
 import { startManager } from '../manager.mjs'
 
-async function setup(t, configure = () => ({})) {
+async function setup(t, configure = () => ({}), workerArgs) {
   const root = mkdtempSync(join(tmpdir(), 'potty-manager-'))
   const fixture = createFixture(root)
   const clients = []
@@ -29,7 +30,12 @@ async function setup(t, configure = () => ({})) {
     await manager?.close()
     rmSync(root, { recursive: true, force: true })
   })
-  manager = await startManager(fixture.vault, fixture.runId, configure(fixture))
+  manager = await startManager(
+    fixture.vault,
+    fixture.runId,
+    configure(fixture),
+    workerArgs,
+  )
   async function connect() {
     const path = relative(process.cwd(), manager.socketPath)
     const socket = createConnection({ path, allowHalfOpen: true })
@@ -67,7 +73,7 @@ async function setup(t, configure = () => ({})) {
   async function hello(c) {
     c.send({
       type: 'hello',
-      version: 3,
+      version: 6,
       vault: fixture.vault,
       runId: fixture.runId,
     })
@@ -78,6 +84,32 @@ async function setup(t, configure = () => ({})) {
 const hasLine = (m, text) =>
   m.type === 'snapshot' &&
   m.snapshot.visibleLines.some((l) => l.text.trimEnd() === text)
+
+test('a resize in flight during worker shutdown preserves the exit result', async (t) => {
+  const s = await setup(t, undefined, [
+    '-e',
+    `process.stdin.once('data', () => {
+      const ready = { type: 'ready', version: 1, pid: process.pid }
+      const exit = { type: 'exit', exitCode: 7 }
+      process.stdout.write([ready, exit].map(m => JSON.stringify(m)).join('\\n') + '\\n')
+      setInterval(() => {
+        if (require('node:fs').existsSync('release')) process.exit(0)
+      }, 10)
+      setTimeout(() => process.exit(1), 5000)
+    })`,
+  ])
+  const c = await s.connect()
+  await s.hello(c)
+  c.send({ type: 'spawn', cols: 80, rows: 24 })
+  await c.wait((m) => m.type === 'attached')
+  c.send({ type: 'resize', cols: 90, rows: 24 })
+  c.send({ type: 'list' })
+  const reply = await c.wait((m) => ['sessions', 'error'].includes(m.type))
+  writeFileSync(join(s.fixture.vault, 'release'), '')
+  assert.equal(reply.type, 'sessions', reply.message)
+  assert.equal(reply.sessions[0].cols, 80)
+  assert.equal((await c.wait((m) => m.type === 'exit')).exitCode, 7)
+})
 
 test('user profiles reach a real PTY with startup files and inherited environment while clean sessions stay separate', async (t) => {
   const s = await setup(t, (f) => {
@@ -283,10 +315,10 @@ test('incompatible, wrong-vault, busy, and malformed clients cannot disrupt anot
       'INCOMPATIBLE',
     ],
     [
-      { version: 3, vault: '/not-the-test-vault', runId: s.fixture.runId },
+      { version: 6, vault: '/not-the-test-vault', runId: s.fixture.runId },
       'WRONG_FIXTURE',
     ],
-    [{ version: 3, vault: s.fixture.vault, runId: 'wrong' }, 'WRONG_FIXTURE'],
+    [{ version: 6, vault: s.fixture.vault, runId: 'wrong' }, 'WRONG_FIXTURE'],
   ]) {
     const c = await s.connect()
     c.send({ type: 'hello', ...hello })
@@ -349,6 +381,13 @@ test('refuses an unsafe IPC directory and preserves an existing endpoint', async
 
 test('bounds the number of live sessions and protects socket permissions', async (t) => {
   const s = await setup(t)
+  const guarded = await s.connect()
+  await s.hello(guarded)
+  guarded.send({ type: 'setSessionLimit', limit: 8 })
+  assert.match(
+    (await guarded.wait((m) => m.type === 'error')).message,
+    /Session limit unavailable/,
+  )
   assert.equal(lstatSync(s.manager.socketPath).mode & 0o777, 0o600)
   assert.equal(lstatSync(join(s.fixture.directory, 'ipc')).mode & 0o777, 0o700)
   for (let i = 0; i < 4; i++) {
@@ -364,4 +403,154 @@ test('bounds the number of live sessions and protects socket permissions', async
   await s.hello(fifth)
   fifth.send({ type: 'spawn', cols: 80, rows: 20 })
   assert.equal((await fifth.wait((m) => m.type === 'error')).code, 'LIMIT')
+})
+
+test('reports the shell status even when its worker exits normally', async (t) => {
+  const s = await setup(t)
+  const c = await s.connect()
+  await s.hello(c)
+  c.send({ type: 'spawn', cols: 80, rows: 24 })
+  await c.wait((m) => m.type === 'attached')
+  c.send({ type: 'input', text: 'exit 7\r' })
+  assert.equal((await c.wait((m) => m.type === 'exit')).exitCode, 7)
+})
+
+test('a fully styled maximum grid survives detach, attach and resize', async (t) => {
+  const s = await setup(t)
+  const c = await s.connect()
+  await s.hello(c)
+  c.send({ type: 'spawn', cols: 240, rows: 100 })
+  const { sessionId } = await c.wait((m) => m.type === 'attached')
+  c.send({
+    type: 'input',
+    text: "stty -echo; printf '\\033[H\\033[1;2;3;4;7;9;38;2;100;150;200;48;2;10;20;30m%24000s' '' | tr ' ' x; read -r line\r",
+  })
+  const full = (m) =>
+    m.type === 'snapshot' &&
+    m.snapshot.cells.filter((x) => x.text === 'x' && x.strikethrough && x.faint)
+      .length === 24000
+  const screen = await c.wait((m) => full(m) || m.type === 'exit')
+  assert.equal(screen.type, 'snapshot', screen.message)
+  c.send({ type: 'detach' })
+  await c.wait((m) => m.type === 'detached')
+  const second = await s.connect()
+  await s.hello(second)
+  second.send({ type: 'attach', sessionId })
+  await second.wait(full)
+  second.send({ type: 'resize', cols: 80, rows: 24 })
+  await second.wait((m) => m.type === 'snapshot' && m.snapshot.cols === 80)
+})
+
+test('WASM worker answers a detached PTY query and restores the resized screen', async (t) => {
+  const worker = [fileURLToPath(new URL('./wasm-session.mjs', import.meta.url))]
+  if (process.env.POTTY_VT_WASM) worker.push(resolve(process.env.POTTY_VT_WASM))
+  const s = await setup(t, undefined, worker)
+  const c = await s.connect()
+  await s.hello(c)
+  c.send({ type: 'spawn', cols: 80, rows: 24 })
+  const first = await c.wait((m) => m.type === 'attached')
+  c.send({ type: 'resize', cols: 90, rows: 22 })
+  await c.wait((m) => m.type === 'snapshot' && m.snapshot.cols === 90)
+  // Synchronize through a file in the synthetic vault so the query cannot
+  // reach the terminal until the client has detached.
+  c.send({
+    type: 'input',
+    text: "stty -echo; while [ ! -f go ]; do sleep 0.02; done; printf '\\033[2J\\033[2;5H\\033[6n'; IFS= read -r -s -n 6 -t 3 response; if [[ $response = $'\\033[2;5R' ]]; then printf '\\nPTY_REPLY_OK\\n'; fi; touch done\r",
+  })
+  c.send({ type: 'detach' })
+  await c.wait((m) => m.type === 'detached')
+  writeFileSync(join(s.fixture.vault, 'go'), '')
+  const deadline = Date.now() + 5000
+  while (!existsSync(join(s.fixture.vault, 'done')) && Date.now() < deadline)
+    await new Promise((r) => setTimeout(r, 20))
+  assert.ok(existsSync(join(s.fixture.vault, 'done')))
+  c.send({ type: 'attach', sessionId: first.sessionId })
+  const attached = await c.wait((m) => m.type === 'attached' && m !== first)
+  assert.equal(attached.pid, first.pid)
+  const frame = await c.wait((m) => hasLine(m, 'PTY_REPLY_OK'))
+  assert.equal(frame.snapshot.cols, 90)
+  assert.equal(frame.snapshot.rows, 22)
+})
+
+test('semantic input reaches a real clean shell and refused paste leaves it usable', async (t) => {
+  const s = await setup(t)
+  const c = await s.connect()
+  await s.hello(c)
+  c.send({ type: 'spawn', cols: 80, rows: 24 })
+  await c.wait((m) => m.type === 'attached')
+  c.send({
+    type: 'input',
+    text: "stty -echo; printf '\\033[?2004l\\033[?1h\\033[2J\\033[HWAIT'; IFS= read -rsn3 -t 5 answer; if [[ $answer = $'\\033OA' ]]; then printf '\\nMODE_OK\\n'; fi",
+  })
+  c.send({ type: 'key', code: 'Enter', action: 'press', mods: 0 })
+  await c.wait((m) => hasLine(m, 'WAIT'))
+  c.send({ type: 'paste', text: 'evil\n' })
+  await c.wait((m) => m.type === 'notice')
+  c.send({ type: 'key', code: 'ArrowUp', action: 'press', mods: 0 })
+  await c.wait((m) => hasLine(m, 'MODE_OK'))
+})
+
+test('Open here binds the shell to a real vault folder and rejects an escaping link', async (t) => {
+  const s = await setup(t)
+  const c = await s.connect()
+  await s.hello(c)
+  const dir = 'one two'
+  mkdirSync(join(s.fixture.vault, dir))
+  c.send({ type: 'spawn', cols: 120, rows: 24, folder: dir, scrollback: 200 })
+  await c.wait((m) => m.type === 'attached')
+  // The retained bench nests this vault under a longer temporary path.
+  // Read a marker unique to the requested folder instead of matching a wrapped PWD.
+  writeFileSync(join(s.fixture.vault, dir, 'where'), 'HERE_OK\n')
+  c.send({ type: 'input', text: 'cat ./where\r' })
+  await c.wait((m) => hasLine(m, 'HERE_OK'))
+  c.send({ type: 'detach' })
+  await c.wait((m) => m.type === 'detached')
+  symlinkSync('..', join(s.fixture.vault, 'outside'))
+  c.send({ type: 'spawn', cols: 80, rows: 24, folder: 'outside' })
+  assert.match((await c.wait((m) => m.type === 'error')).message, /folder/)
+})
+
+test('observers follow the same screen across handoff and cannot write, resize or kill', async (t) => {
+  const s = await setup(t)
+  async function client() {
+    const c = await s.connect()
+    await s.hello(c)
+    return c
+  }
+  const first = await client()
+  first.send({ type: 'spawn', cols: 70, rows: 18 })
+  const { sessionId, pid } = await first.wait((m) => m.type === 'attached')
+  const observer = await client()
+  observer.send({ type: 'observe', sessionId })
+  assert.equal(
+    (await observer.wait((m) => m.type === 'attached')).readOnly,
+    true,
+  )
+  for (const denied of [
+    { type: 'resize', cols: 10, rows: 4 },
+    { type: 'input', text: 'exit\r' },
+    { type: 'kill' },
+    { type: 'rename', name: 'other' },
+  ]) {
+    const c = await client()
+    c.send({ type: 'observe', sessionId })
+    await c.wait((m) => m.type === 'attached')
+    c.send(denied)
+    assert.equal((await c.wait((m) => m.type === 'error')).code, 'READ_ONLY')
+    c.socket.destroy()
+  }
+  first.send({ type: 'input', text: "printf '\\nBEFORE\\n'\r" })
+  const before = await observer.wait((m) => hasLine(m, 'BEFORE'))
+  first.send({ type: 'detach' })
+  await first.wait((m) => m.type === 'detached')
+  const next = await client()
+  next.send({ type: 'attach', sessionId })
+  assert.equal((await next.wait((m) => m.type === 'attached')).pid, pid)
+  next.send({ type: 'input', text: "printf '\\nAFTER\\n'\r" })
+  const after = await observer.wait((m) => hasLine(m, 'AFTER'))
+  assert.ok(after.sequence > before.sequence)
+  assert.equal(after.snapshot.cols, 70)
+  next.send({ type: 'input', text: 'exit 7\r' })
+  assert.equal((await observer.wait((m) => m.type === 'exit')).exitCode, 7)
+  assert.equal((await next.wait((m) => m.type === 'exit')).exitCode, 7)
 })

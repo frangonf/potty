@@ -1,0 +1,274 @@
+import { chromium } from 'playwright-core'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { mkdtempSync, readFileSync, mkdirSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { serveWeb } from '../apps/web/server.mjs'
+import host from '../packages/sidecar/host.cjs'
+import assert from 'node:assert/strict'
+const base = mkdtempSync('/tmp/pc-work-')
+const root = join(base, 'project')
+mkdirSync(root)
+const dist = resolve(process.argv[2] || 'dist/workspace')
+const files = new Map()
+for (const name of [
+  'index.html',
+  'config.mjs',
+  'workspace.mjs',
+  'workspace.css',
+  'potty/worker.mjs',
+  'potty/ghostty.wasm',
+  'potty/unkernel.wasm',
+]) {
+  const type = {
+    html: 'text/html',
+    mjs: 'text/javascript',
+    css: 'text/css',
+    wasm: 'application/wasm',
+  }[name.split('.').pop()]
+  files.set('/' + name, { type, bytes: readFileSync(join(dist, name)) })
+}
+const server = createServer((req, res) => {
+  const file = files.get(req.url)
+  if (!file || req.method !== 'GET') return res.writeHead(404).end()
+  res.writeHead(200, { 'Content-Type': file.type })
+  res.end(file.bytes)
+})
+let browser, manager, gateway
+try {
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const appOrigin = 'http://127.0.0.1:' + server.address().port
+  manager = host.connectProject(
+    host.projectBinding(root, { stateRoot: join(base, 'state') }),
+    { cleanOnly: true, tasks: true },
+  )
+  gateway = await serveWeb(manager, {
+    appOrigin,
+    root,
+    profile: { mode: 'clean' },
+    allowTasks: true,
+  })
+  browser = await chromium.launch({
+    executablePath: process.env.CHROME,
+    env: { HOME: base, TMPDIR: base, PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
+    args: ['--no-proxy-server'],
+  })
+  const page = await browser.newPage()
+  page.setDefaultTimeout(15000)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const check = async (text) =>
+    page.locator('pre').filter({ hasText: text }).waitFor({ state: 'attached' })
+  const input = async (cmd) => {
+    await page.locator('textarea').focus()
+    await page.keyboard.type(cmd, { delay: 10 })
+    await page.keyboard.press('Enter')
+  }
+  async function quickTask(name, code) {
+    await button('Run…').click()
+    await page.getByLabel('Session name').fill(name)
+    await page
+      .getByLabel('Arguments')
+      .fill(
+        JSON.stringify(['/bin/sh', '-c', `echo ${name}-done; exit ${code}`]),
+      )
+    await button('Run').click()
+    // History rows are final. Report the actual result instead of timing out
+    // on an exact text locator when a worker returns an unexpected exit code.
+    const result = page
+      .locator('#jobs > div')
+      .filter({ hasText: name })
+      .locator('small')
+    try {
+      await result.waitFor()
+    } catch (error) {
+      const { history, sessions } = await manager.overview()
+      console.error('Missing task result', {
+        task: name,
+        dialogOpen: await page.locator('dialog').isVisible(),
+        historyRows: await page.locator('#jobs > div').count(),
+        hostResult: history.find((job) => job.name === name)?.exitCode,
+        activeTasks: sessions.filter((s) => s.task).length,
+      })
+      throw error
+    }
+    assert.equal(await result.innerText(), 'Exit ' + code, name + ' result')
+    await page
+      .locator('#message')
+      .filter({ hasText: /Exited|Unknown session/ })
+      .waitFor()
+    assert.equal(await page.locator('#message').innerText(), 'Exited · ' + code)
+    await check(name + '-done')
+    await button('Dismiss').click()
+    await page.locator('#empty').waitFor()
+  }
+  await page.goto(appOrigin + '/index.html')
+  await check('potty$')
+  await input('echo GUEST-$$')
+  await check(/GUEST-\d+/)
+  await button('Run…').click()
+  await page.getByLabel('Session name').fill('Review')
+  await button('Run').click()
+  await page.locator('#name').filter({ hasText: 'Review' }).waitFor()
+  await page.locator('nav button').nth(1).waitFor()
+  await button('Detach').click()
+  await page.locator('nav button').first().click()
+  await check(/GUEST-\d+/)
+  const guestLimit = page.getByLabel('Guest session limit')
+  await guestLimit.selectOption('1')
+  await page.locator('header button.primary:disabled').waitFor()
+  assert.ok(await button('Run…').isDisabled())
+  await input('echo LIVE-$$')
+  await check(/LIVE-\d+/)
+  await guestLimit.selectOption('6')
+  await page.locator('header button.primary:enabled').waitFor()
+  await quickTask('Success', 0)
+  await quickTask('Failure', 7)
+  await page.locator('nav button').first().click()
+  await check(/GUEST-\d+/)
+  await button('Change backend').click()
+  await page.locator('[name=link]').fill(gateway.url)
+  await button('Connect to host').click()
+  await button('＋ New shell').click()
+  await check('potty$')
+  const [{ id, pid }] = await manager.list()
+  assert.equal(await guestLimit.count(), 0)
+  await manager.setSessionLimit(1)
+  await page.locator('header button.primary:disabled').waitFor()
+  await manager.setSessionLimit(4)
+  await page.locator('header button.primary:enabled').waitFor()
+  await input('echo HOST-$$')
+  await check('HOST-' + pid)
+  await button('Detach').click()
+  for (let n = 0; n < 100 && (await manager.list())[0].attached; n++)
+    await page.waitForTimeout(20)
+  const native = await manager.open(() => {}, id)
+  assert.equal(native.pid, pid)
+  await page.locator('nav button').filter({ hasText: 'Active' }).waitFor()
+  await page.locator('nav button').first().click()
+  await page
+    .locator('#message')
+    .filter({ hasText: 'Watching · input disabled' })
+    .waitFor()
+  native.send({ type: 'input', text: 'echo NATIVE-$$\r' })
+  await check('NATIVE-' + pid)
+  await native.detach()
+  await button('Take control').click()
+  await page.locator('#message').filter({ hasText: 'Connected' }).waitFor()
+  await input('echo RETURN-$$')
+  await check('RETURN-' + pid)
+  await quickTask('Host', 7)
+
+  // Use the standalone gateway UI. Another client takes the last slot
+  // between the browser's list refresh and the manager's spawn decision.
+  await page.goto(gateway.url).catch(() => {
+    throw Error('Could not navigate to the private gateway')
+  })
+  await check('RETURN-' + pid)
+  await input('MARK=kept')
+  const extra = []
+  await page.route(
+    '**/open',
+    async (route) => {
+      for (let n = 0; n < 3; n++) extra.push(await manager.open(() => {}))
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  await page.locator('#new').click()
+  await page.getByText('Session limit reached', { exact: true }).waitFor()
+  const full = await manager.list()
+  assert.equal(full.length, 4)
+  assert.ok(full.some((s) => s.id === id && s.attached))
+  assert.equal(await page.locator('potty-terminal').count(), 1)
+  await check('RETURN-' + pid)
+  await input('echo AFTER-$$-$MARK')
+  await check('AFTER-' + pid + '-kept')
+  await page.locator('#count').filter({ hasText: '4 / 4' }).waitFor()
+  assert.ok(await page.locator('#new').isDisabled())
+  await manager.setSessionLimit(2)
+  await page.locator('#count').filter({ hasText: '4 / 2' }).waitFor()
+  assert.ok(await page.locator('#new').isDisabled())
+  await manager.setSessionLimit(4)
+  const last = extra.pop()
+  last.send({ type: 'kill' })
+  await last.closed
+  await page.locator('#new:enabled').waitFor()
+  await page.locator('#new').click()
+  await page
+    .locator('#sessions button')
+    .filter({ hasText: 'Detached · ' + pid })
+    .waitFor()
+  await check('potty$')
+  await page.locator('#count').filter({ hasText: '4 / 4' }).waitFor()
+  assert.ok(await page.locator('#new').isDisabled())
+  const replaced = await manager.list()
+  assert.equal(replaced.length, 4)
+  assert.equal(replaced.find((s) => s.id === id).attached, false)
+  await page
+    .locator('#sessions button')
+    .filter({ hasText: 'Detached · ' + pid })
+    .click()
+  await check('AFTER-' + pid + '-kept')
+
+  // Use only an in-memory clipboard. Never read or replace the system clipboard.
+  await page.evaluate(() => {
+    let text = ''
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (value) => {
+          text = value
+        },
+        readText: async () => text,
+      },
+    })
+  })
+  await button('Find').click()
+  const search = page.getByLabel('Find on terminal screen')
+  await search.fill('after-')
+  await search.press('Escape')
+  await search.waitFor({ state: 'hidden' })
+  assert.equal(await search.inputValue(), '')
+  assert.ok(
+    await page
+      .locator('textarea')
+      .evaluate((el) => el === document.activeElement),
+  )
+  await input('clear; echo CLIPBOARD')
+  await check(/^CLIPBOARD\n/)
+  const canvas = page.locator('potty-terminal canvas')
+  const box = await canvas.boundingBox()
+  await page.keyboard.down('Shift')
+  await page.mouse.move(box.x + 2, box.y + 5)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2, box.y + 5)
+  await page.mouse.up()
+  await page.keyboard.up('Shift')
+  await button('Copy').click()
+  assert.equal(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    'CLIPBOARD',
+  )
+  await page.locator('textarea').focus()
+  await page.keyboard.type('echo PASTED-')
+  await page.keyboard.press('Control+Shift+v')
+  await check('echo PASTED-CLIPBOARD')
+  await page.keyboard.press('Enter')
+  await check(/\nPASTED-CLIPBOARD\n/)
+
+  for (const shell of extra) await shell.detach()
+  assert.deepEqual(errors, [])
+  console.log(
+    'Workspace: guest and host task exits, handoff, observer promotion and standalone shell capacity passed',
+    pid,
+  )
+} finally {
+  await browser?.close()
+  await gateway?.close()
+  await manager?.close()
+  server.close()
+  server.closeAllConnections()
+  rmSync(base, { recursive: true, force: true })
+}

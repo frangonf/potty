@@ -1,0 +1,23 @@
+{
+  "name": "@potty/netbird",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "import": "./index.mjs"
+    }
+  },
+  "files": [
+    "index.mjs",
+    "options.mjs",
+    "network.mjs",
+    "driver.mjs",
+    "errors.mjs",
+    "identity.mjs",
+    "*.d.mts",
+    "dist"
+  ]
+}

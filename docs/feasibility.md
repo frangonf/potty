@@ -1,10 +1,13 @@
 # Sidecar feasibility
 
+> Historical evidence and procedures. See the [1.0 candidate](1.0-acceptance.md) for the current engine, packaging, session lifetime and open checks.
+
 ## Status: host launch passed; session manager passed headless tests
 
 The native and first interactive results below are from 2026-11-06.
 The current source also has a [session manager](session-prototype.md), tested without Obsidian on 2026-11-12.
-The new manager has not run inside the app.
+The manager was deployed to the approved synthetic vault later that day.
+Deployment is not live reconnect acceptance. A [standalone test package](phase-1-testing.md) now passes relocated headless checks.
 Phase 1 of [the PRD](../specs/PRD.md#6-plan) remains incomplete.
 
 The native dependencies work together under the development Node runtime on the
@@ -168,7 +171,7 @@ runtime and packaging observations above remain historical results.
 PTY bytes, known Unicode/styled snapshot output, dependency-load errors, runtime
 selection, non-JSON output, missing executables, nonzero exits, timeout handling,
 and CLI exit status. The tests require Unix and native prebuilds for the host;
-only macOS arm64 has been exercised here. They do not launch Obsidian.
+macOS arm64 and Linux x64 have headless coverage. They do not launch Obsidian.
 
 The probes use `.mjs` so the chosen runtime can execute them without a TypeScript
 loader or build step. Workspace TypeScript checks do not type-check these scripts.
@@ -191,9 +194,8 @@ Finish the approved keyboard, visual, resize, and pane-closure checks.
 Use the required approval and isolation for live persistent-session tests.
 Measure responsiveness, memory, and sustained-output behavior before production decisions.
 
-Wait for Coder to adopt a released `libghostty-vt` tag.
-Check its Node API coverage before an upgrade.
-Defer custom binding and WASM work until an API gap blocks an acceptance milestone.
+December 12 update. Mode-aware input and replies now block compatibility.
+Compare official WASM 1.1.0 in the sidecar while keeping the existing native baseline.
 Refer to the [engine release policy](session-prototype.md#engine-release-policy).
 
 ## Original next decision (before the host test)

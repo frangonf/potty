@@ -9,9 +9,12 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
       return owner.viewType
     }
     getDisplayText() {
-      return owner.viewType === 'potty-terminal'
-        ? 'Potty terminal'
-        : 'Potty diagnostic terminal'
+      return (
+        this.sessionName ||
+        (owner.viewType === 'potty-terminal'
+          ? 'Potty terminal'
+          : 'Potty diagnostic terminal')
+      )
     }
     getIcon() {
       return 'terminal'
@@ -21,51 +24,90 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
       this.closed = false
       this.screen = mountTerminal(
         this.contentEl,
-        (message) => this.session?.send(message),
-        { fontFamily: owner.getFontFamily?.() },
+        (message) =>
+          this.readOnly ? false : (this.session?.send(message) ?? false),
+        { fontFamily: owner.getFontFamily?.(), ...owner.appearance?.() },
       )
       const previous = owner.opening
       owner.opening = this.attachSession(previous)
       await owner.opening
     }
+    async takeControl() {
+      if (this.closed || !this.readOnly || this.taking) return
+      this.taking = true
+      try {
+        const id = this.session.id
+        await this.session.detach()
+        if (this.closed) return
+        owner.requests.set(this.leaf, { id })
+        await this.attachSession()
+      } finally {
+        this.taking = false
+      }
+    }
     async attachSession(previous) {
       try {
         await previous
         if (owner.unloading) return
-        owner.manager ||= createSessionManager(
-          binding,
-          this.app.vault.adapter.getBasePath(),
-          owner.managerOptions,
-        )
+        owner.manager =
+          owner.getManager?.() ||
+          owner.manager ||
+          createSessionManager(
+            binding,
+            this.app.vault.adapter.getBasePath(),
+            owner.managerOptions,
+          )
+        const request = owner.requests?.get(this.leaf) || {}
+        owner.requests?.delete(this.leaf)
+        const detached =
+          request.fresh || request.id
+            ? null
+            : (await owner.manager.list()).find((s) => !s.attached && s.pid)
+        const id = request.id || detached?.id
+        const options = {
+          observe: !!request.observe,
+          folder: request.folder,
+          scrollback: Number(owner.settings?.scrollback ?? 5000),
+        }
         const receive = (message) => {
           if (this.closed) return
           if (message.type === 'ready') {
+            this.failed = false
+            this.readOnly = message.readOnly === true
             this.shellPid = message.pid
+            this.sessionName = message.name
             this.screen.status(
-              'Running · ' +
+              (this.readOnly ? 'Watching · input disabled · ' : 'Running · ') +
                 (message.shell.mode === 'user'
                   ? 'User shell'
                   : 'Clean environment') +
                 ' · ' +
                 message.shell.executable +
-                ' · pane close detaches',
+                ' · pane close detaches · ' +
+                (owner.manager.persistent ? 'persistent' : 'foreground'),
             )
           }
           if (message.type === 'snapshot') {
             this.latestSnapshot = message.snapshot
             this.screen.render(message.snapshot)
           }
-          if (message.type === 'error')
+          if (message.type === 'notice') this.screen.status(message.message)
+          if (message.type === 'error') {
+            this.failed = true
             this.screen.status('Terminal error: ' + message.message)
+          }
           if (message.type === 'exit') {
-            owner.sessionId = null
+            this.exited = true
+            const reason =
+              message.message ||
+              (message.signal ? 'signal ' + message.signal : message.exitCode)
             this.screen.status(
               'Shell exited (' +
-                message.exitCode +
+                reason +
                 '). Close and reopen to start another.',
             )
           }
-          if (message.type === 'closed')
+          if (message.type === 'closed' && !this.exited && !this.failed)
             this.screen.status(
               message.message
                 ? 'Stopped: ' + message.message
@@ -75,19 +117,26 @@ module.exports = function createTerminalViewClass(binding, owner, ItemView) {
         try {
           this.session = await owner.manager.open(
             receive,
-            owner.sessionId,
-            owner.sessionId ? undefined : owner.getShellProfile?.(),
+            id,
+            id ? undefined : owner.getShellProfile?.(),
+            options,
           )
         } catch (error) {
-          if (error.code !== 'NO_SESSION') throw error
-          owner.sessionId = null
-          this.session = await owner.manager.open(
-            receive,
-            undefined,
-            owner.getShellProfile?.(),
-          )
+          if (error.code === 'BUSY' && id && !options.observe) {
+            this.session = await owner.manager.open(receive, id, undefined, {
+              observe: true,
+            })
+          } else {
+            if (request.id || error.code !== 'NO_SESSION') throw error
+            this.session = await owner.manager.open(
+              receive,
+              undefined,
+              owner.getShellProfile?.(),
+              options,
+            )
+          }
         }
-        owner.sessionId = this.session.id
+        this.leaf?.updateHeader?.()
         if (this.closed) await this.session.detach()
         else {
           this.screen.resize()

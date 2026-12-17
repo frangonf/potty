@@ -1,9 +1,9 @@
-# PRD — Potty: a Ghostty-Powered Terminal for Obsidian and the Web
+# Potty terminal platform
 
-- **Date:** 2026-11-04
-- **Status:** Draft; Phase 1 remains incomplete. The 2026-11-06 [host diagnostic](../docs/obsidian-local-dev.md) passed inside Obsidian 1.15.0 on macOS arm64 using a bundled official Node runtime. The first interactive prototype has live transport, resize, interrupt, and unload evidence. The 2026-11-12 [session-manager prototype](../docs/session-prototype.md) adds headless-tested detach/reattach and bounded local transport; it has not been loaded into Obsidian. Physical-keyboard/visual acceptance, app-restart persistence, full terminal compatibility, performance targets, and release distribution remain unproven.
+- **Original plan:** 2026-11-04
+- **Status:** Private [Platform 1.0 candidate](../docs/platform.md) as of 2026-12-12. The CLI, local browser client, Linux desktop window and embeddable browser component now join the Obsidian plugin. Physical input, isolated lifecycle, clean-machine installation and redistribution review remain open. The phases below preserve the original sequencing and assumptions. Use the [current acceptance matrix](../docs/platform.md#acceptance) for release scope.
 - **Author:** Fran (frangonf)
-- **Product:** Potty is a terminal stack. A local Node sidecar owns pseudo-terminals and a Ghostty-based engine. The first client is an Obsidian plugin. A browser client is a future goal.
+- **Product:** Potty is a terminal stack. A local Node sidecar owns pseudo-terminals and a Ghostty-based engine. Standalone clients share sessions by project. The Obsidian plugin keeps a separate vault scope.
 - **Writing target:** Plain technical English, guided by ASD-STE100. Formal compliance has not been verified. See Section 1.1.
 
 ### Name and naming rules
@@ -81,14 +81,16 @@ Reproduce and profile the behavior before attributing the hang to a particular c
 
 The original observations below come from the review on 2026-11-04.
 The 2026-11-11 review confirmed a stable C ABI and official WASM artifacts in `libghostty-vt` 1.0.
-Potty's pinned Node binding predates that release. It lacks required input/reply APIs.
-Keep the exact dependency versions. Wait for Coder to adopt a released library tag.
+Upstream released `libghostty-vt` 1.1.0 on 2026-12-10.
+Potty's pinned Node binding still bundles the older Ghostty v1.4.0 engine and lacks required input/reply APIs.
+Keep the exact dependency versions. Evaluate WASM separately while Coder tracks the older engine.
 A dependency update does not itself establish API coverage.
 Refer to the [engine release policy](../docs/session-prototype.md#engine-release-policy).
 Versions and availability can change.
 
 - The source tag `v0.4.0` of `coder/ghostty-web` points its Ghostty submodule at commit `5714ed0`, dated 2025-12-01. The reviewed `main` branch used the same pin. This comparison does not prove which Ghostty changes affect VT behavior, or establish the build provenance of an installed plugin.
 - `@coder/libghostty-vt-node` is a beta Node-API binding. Its reviewed release pins Ghostty `v1.4.0`. Its public API includes feed, resize, snapshots, and mouse encoding. The reviewed API does not expose a key encoder.
+- `@gkoreli/ghostty-vt-js` 1.1.0 is a JavaScript binding over the official `libghostty-vt` WASM module. The 2026-12-04 review recorded it as the E2 reference candidate, not a selected dependency. Its runtime code uses the key encoder, paste, the mouse encoder, and reply handlers. Section 5.2 lists its limits.
 - `frangonf/shitty` uses Rust bindings to `libghostty-vt`. It owns the Ghostty engine on a dedicated thread and sends versioned snapshots to its client.
 - JetBrains uses libghostty for terminal parsing and state while the IDE handles rendering. `herdr` and `cmux` are other examples of native Ghostty integration.
 - xterm.js is a mature alternative. A fair performance and feature comparison requires tests with the target workload.
@@ -249,7 +251,7 @@ Keep a separate clean test mode with fixed Bash, test-owned environment director
 The guarded development plugin must explicitly use that mode.
 User mode does not change the account's shell setting or process privileges.
 
-The source plugin offers a user shell (default) and a clean environment in its settings.
+The prototype plugin offers a user shell (default) and a clean environment in its settings.
 User mode passes login and interactive flags to recognized shells and inherits the user environment.
 Settings apply to new sessions only. Live acceptance in Obsidian remains open.
 Refer to the [shell selection policy](../docs/shell-policy.md).
@@ -258,8 +260,13 @@ Refer to the [shell selection policy](../docs/shell-policy.md).
 
 Evaluate the options behind a small engine interface. The interface must cover the behavior proven necessary by tests, not just the methods that are convenient to expose.
 
-- **E1 — retained candidate:** `@coder/libghostty-vt-node`, pinned at `0.1.0-beta.7`. Wait for Coder to adopt a released `libghostty-vt` tag. Then inspect and test its Node APIs for mode-aware keyboard input, paste, terminal-generated responses, snapshots, scrollback, and lifecycle. Do not build a custom binding or expand the basic JavaScript key mapper merely because upstream released a new version. Reconsider integration only when an API gap blocks the next acceptance milestone.
-- **E2 — deferred research option:** official `libghostty-vt` 1.0 WASM artifacts now provide a concrete upstream starting point. A JavaScript bridge and the same compatibility/performance tests as E1 are still required. If E1 blocks acceptance, compare a local binding extension with WASM inside the sidecar. Do not move live PTY parsing into the Obsidian renderer. `coder/ghostty-web` remains a reference, not a drop-in replacement.
+- **E1 — native baseline.** Keep Coder beta.7 pinned. It can encode mouse input.
+  It lacks the mode-aware key, paste and PTY reply APIs needed for acceptance.
+- **E2 — active experiment, December 12.** Compare official libghostty-vt 1.1.0
+  WASM in the Node sidecar against E1. Test the same byte streams, rendering,
+  input, callback ordering, resizing and reconnect behavior. Keep the existing
+  production dependency pins during evaluation. See the [engine decision](../docs/decisions.md#runtime-and-engine)
+  for the distinction between the published wrapper and newer upstream code.
 
 `frangonf/shitty` is a reference for the required behaviors and test cases. Its Rust engine uses Ghostty's key encoder. A JavaScript implementation is not directly reusable from it. No upstream change or pull request is planned for either engine option.
 
@@ -332,7 +339,7 @@ Use devenv and Nix for the development toolchain and tasks. Keep the initial set
 
 ### 5.6.1 Release pipeline
 
-The Obsidian app package should build the client and sidecar separately. An initial **manual** installation might have this shape:
+The Obsidian app package should build the client and sidecar separately. The current prototype has a [standalone manual test package](../docs/phase-1-testing.md) with source JavaScript, a bundled official runtime, and native dependencies. It is not a public release pipeline. An eventual **manual** installation might have this shape:
 
 ```text
 potty/                        # manually installed plugin directory
@@ -387,28 +394,33 @@ The user approved local diagnostic tests in the exact guarded synthetic vault.
 The approval also includes ordinary keyboard, resize, and pane-closure tests for the first prototype.
 A disposable vault is not a filesystem sandbox.
 App-wide restart/crash and persistent-session lifecycle tests require an approved isolated guest or test machine.
-Do not automatically deploy the session manager into the installed app.
+The user also approved the normal `potty` plugin in that synthetic vault, including user-shell startup files and outside-vault state. Automated tests still use synthetic configuration only.
+Prepare artifacts without automatically opening Obsidian, reloading plugins, or running live persistent-session lifecycle tests.
 Do not inspect or copy personal configuration.
 The [core testbench](../docs/testbench.md) does not launch Obsidian.
 Neovim is outside its current scope.
 
 ### Phase 1 — Feasibility and skeleton
 
-Progress as of 2026-11-12:
+Progress as of 2026-12-12:
 
 - Native loading, bundled-runtime host launch, and the first interactive shell path have test evidence.
 - The current source adds a versioned Unix socket manager and session listing.
 - Headless tests verify attach/detach, full-snapshot reattachment, validation, and bounded output.
 - Each session uses one existing PTY/engine child worker. This is not the final production process structure.
 - Source settings select a user shell (default) or a clean environment for new sessions. The guarded diagnostic stays locked to clean Bash. Live acceptance remains open.
-- Reconnect in Obsidian, release installation, and performance acceptance remain open.
+- The session-manager source was deployed to the approved synthetic vault. This is not live reconnect acceptance.
+- A standalone offline plugin package passes relocated headless shell, resize, detach/reattach, and cleanup checks with the official runtime.
+- Live reconnect, physical-keyboard/visual acceptance, clean-machine installation, and performance acceptance remain open.
 
-Refer to the [prototype contract and live checklist](../docs/session-prototype.md).
+Refer to the [prototype contract](../docs/session-prototype.md), [decisions](../docs/decisions.md), and [Phase 1 testing handoff](../docs/phase-1-testing.md).
+The handoff maps the remaining Phase 1 work without treating later-phase features as completed.
 Finish the approved live acceptance checks.
 Use the required approval and isolation to test live reconnect.
 Measure latency, memory, and slow-client behavior.
-Keep the exact engine dependency version while you wait for Coder.
-Review binding APIs when the terminal-compatibility milestone requires them.
+Keep the native pin while comparing the experimental sidecar adapter.
+The [Linux baseline](../docs/performance.md) covers engine placement and input-to-snapshot
+timing. It excludes visible echo and target-host responsiveness.
 
 1. Reproduce and profile the reported Obsidian hang if the original test environment is available. Record what was tested. Do not delay the Potty prototype until the cause is known.
 2. Test Node sidecar startup from the target Obsidian installation. Check the Electron fuse, native module ABI, process lifetime, and reconnect behavior.
@@ -494,7 +506,7 @@ Manual distribution is the primary path. Listing in the Obsidian community direc
 
 ## 9. References
 
-Version and popularity observations below are from the 2026-11-04 review. Recheck them before use. A reference is not a claim that its implementation solves Potty's requirements.
+Version and popularity observations below are from the 2026-11-04 review, unless a bullet gives the 2026-12-04 review date. Recheck them before use. A reference is not a claim that its implementation solves Potty's requirements.
 
 ### 9.1 The starting points
 
@@ -512,6 +524,9 @@ Version and popularity observations below are from the 2026-11-04 review. Rechec
 - Mitchell Hashimoto, "Libghostty Is Coming": https://mitchellh.com/writing/libghostty-is-coming
 - Parser and terminal C API discussion: https://github.com/ghostty-org/ghostty/discussions/11348
 - Default modes discussion: https://github.com/ghostty-org/ghostty/discussions/13474
+- libghostty-vt release notes: https://lib.ghostty.org/vt/release-notes.html
+- libghostty-vt 1.0.2 checksums: https://release.files.ghostty.org/libghostty-vt/1.0.2/SHA256SUMS
+- libghostty-vt WebAssembly example: https://github.com/ghostty-org/ghostty/tree/main/example/wasm-vt
 
 ### 9.3 Engine bindings and packages
 
@@ -522,6 +537,7 @@ Version and popularity observations below are from the 2026-11-04 review. Rechec
 - Rust crate: https://crates.io/crates/libghostty-vt
 - Node bindings: https://github.com/coder/libghostty-vt-node
 - Node bindings npm package: https://www.npmjs.com/package/@coder/libghostty-vt-node
+- JavaScript binding over the official WASM module, E2 reference candidate: https://github.com/gkoreli/ghostty-vt-js and https://www.npmjs.com/package/@gkoreli/ghostty-vt-js
 - PTY candidate: https://www.npmjs.com/package/@lydell/node-pty
 - PTY candidate source and platform packaging: https://github.com/lydell/node-pty
 - Upstream node-pty: https://github.com/microsoft/node-pty
@@ -573,6 +589,10 @@ These examples do not guarantee approval of Potty's distribution, sidecar lifeti
 - The reviewed `ghostty-web` npm stable tag was `0.4.0`. Its source tag and the reviewed `main` branch pointed their Ghostty submodule at `5714ed0`.
 - The reviewed `@coder/libghostty-vt-node` beta was `0.1.0-beta.7`. Its npm archive included macOS arm64, Linux arm64, and Linux x64 prebuilds. The reviewed README listed Windows as unsupported initially.
 - The reviewed `frangonf/shitty` checkout pinned Rust `libghostty-vt` `0.2.2`.
+- 2026-12-04 review: `libghostty-vt` 1.0.2 was released on 2026-11-24. Between `vt-1.0.1` and `vt-1.0.2`, files under `include/` changed only in comments and version macros. No function signature changed. The release includes two WASM modules and `SHA256SUMS`.
+- 2026-12-04 review: `@coder/libghostty-vt-node` remained at `0.1.0-beta.7`, with no later tag, commit, or open pull request. Its build pins Ghostty commit `83fb9562` (`v1.4.0`). Its npm `latest` tag points at `0.1.0-beta.0`. Only the `beta` tag is beta.7, so an unpinned install does not get the reviewed version.
+- 2026-12-04 review: `@gkoreli/ghostty-vt-js` 1.1.0 ships the official `ghostty-vt-1.0.2-small.wasm`. See Section 5.2 for the checked hash and the limits.
+- 2026-12-04 review: the search found no other JavaScript binding that combines a released `libghostty-vt` tag with key, paste, and reply APIs. The search was not exhaustive. `ghostty-webgpu` 0.3.38 builds its own WASM from upstream `main`. `@wterm/ghostty` 0.6.1 and `@adhdev/ghostty-vt-node` 1.0.82 do not call the key-encoder or paste APIs. `@adhdev/ghostty-vt-node` uses AGPL-3.0-or-later and ships a library named `libghostty-vt.0.1.0.dylib`. `@termless/ghostty-native` 0.11.0 pins Ghostty `v1.4.0`. `libghostty-vt`, `libghostty-vt-node`, `khostty-libghostty-vt-wasm`, and `@slopus/ghostty-wasm` had no release after 2026-09-24.
 - Upstream Ghostty's repository-wide commit count is not a measure of missing VT features. Confirm package build provenance and relevant API behavior before making freshness claims.
 
 ### 9.8 Verification notes
@@ -580,12 +600,12 @@ These examples do not guarantee approval of Potty's distribution, sidecar lifeti
 - The cloned source was inspected, but the reported Obsidian hang was not profiled.
 - Obsidian policy and release documentation were reviewed. Community acceptance has not been confirmed.
 - Electron documents a fuse that can disable `ELECTRON_RUN_AS_NODE`. The 2026-11-06 feasibility probe found `RunAsNode` disabled in the installed Obsidian 1.15.0. Native modules passed under the development Node runtime and a separately packaged official Node runtime, not Obsidian's runtime. See `docs/feasibility.md` and `docs/portable-runtime.md`.
-- No Potty sidecar, engine adapter, recording format, or release package has been implemented or tested.
+- A prototype sidecar, engine worker, browser-compatible canvas client, and Obsidian adapter now have behavioral tests. A private standalone plugin package has relocated headless verification. Production TypeScript entry points remain empty; no recording format or public release is implemented.
 
 ## 10. Open questions
 
-1. Can the target Obsidian installation run the Node sidecar with its bundled runtime and load both native dependencies?
-2. Does E1 provide the required modes, input encoding, terminal responses, scrollback, and events? If not, what is the smallest maintainable integration?
+1. Host launch with a separately bundled official Node runtime passed. Will the complete package pass live reconnect acceptance and offline installation on a clean target machine?
+2. Does E1 provide the required modes, input encoding, terminal responses, scrollback, and events? If not, what is the smallest maintainable integration? Can the E2 reference candidate supply a cell-level snapshot and safe reply callbacks inside the sidecar, or is a local bridge smaller?
 3. If community distribution is pursued later, how can its installer deliver the sidecar and native dependencies? Is an approved path available?
 4. What are the measured responsiveness, latency, and memory budgets on the first supported platform?
 5. Which parts of `frangonf/shitty` can be reused directly after ownership, license, and host-dependency review?

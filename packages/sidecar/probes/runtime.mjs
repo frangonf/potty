@@ -22,10 +22,10 @@ const report = {
 
 try {
   const require = createRequire(import.meta.url)
-  const { createTerminal, getNativeInfo } =
-    await import('@coder/libghostty-vt-node')
+  const { loadWasm } = await import('../vt.mjs')
   const { spawn } = require('@lydell/node-pty')
-  report.native = getNativeInfo()
+  const { createTerminal, version } = await loadWasm(process.env.POTTY_VT_WASM)
+  report.engine = { kind: 'wasm', version }
   report.pty = {
     packageVersion: JSON.parse(
       readFileSync(

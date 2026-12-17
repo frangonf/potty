@@ -58,7 +58,7 @@ pnpm bench:prepare
 
 This creates the same fixture directories without running tests. It **does not
 open or register the vault**, and does not install an empty application entry point
-as a plugin. There is still no product terminal adapter. A separate opt-in
+as a plugin. A separate opt-in
 [diagnostic preparation command](obsidian-local-dev.md) creates an additional fixture
 with a disabled development plugin for isolated guest testing.
 
@@ -134,3 +134,47 @@ transport, and verify live state across guest Obsidian quit/restart. Until those
 exist and pass, this testbench must not be described as testing terminal UI,
 mode-aware keyboard input, paste, terminal replies, session persistence, or
 Obsidian compatibility.
+
+## Engine compatibility
+
+The [shared cases](../packages/sidecar/probes/engine-contract.mjs) exercise
+split UTF-8 bytes, cell width and styling, alternate screens, resize, OSC 8
+link text, hidden cursors and SGR mouse reporting. The mouse case checks the
+binding directly. The plugin does not yet send mouse events.
+
+The input cases need an adapter with key, paste and reply hooks. They require application
+cursor mode transitions, refusal of unsafe paste, bracketed Unicode paste and
+single, ordered replies to split cursor queries without rendering a frame.
+
+### Sidecar WASM experiment
+
+Every probe, benchmark and the Obsidian diagnostic use the same WASM adapter as
+the product.
+
+The suite uses the pinned wrapper 1.11.1 and its bundled 1.1.0 small
+module. A separately downloaded [official 1.1.0 small module](https://release.files.ghostty.org/libghostty-vt/1.1.0/ghostty-vt-1.1.0-small.wasm)
+must be byte-identical. Verify its signature with the
+[official release key](https://lib.ghostty.org/vt/installing.html) before use.
+The probe checks the release SHA-256 and embedded version. It downloads nothing.
+
+From the repository root in the pinned shell, run the following with the
+absolute path to the verified file.
+
+```sh
+POTTY_VT_WASM=/absolute/path/ghostty-vt-1.1.0-small.wasm \
+  node --test packages/sidecar/probes/{manager,wasm}.test.mjs
+```
+
+The manager starts a clean Bash PTY with the experimental worker, resizes it,
+detaches, then lets the shell ask for its cursor position. Reattachment must
+recover the same PID and the shell's confirmation. The adapter buffers up to
+64 KiB of reply bytes per drain. It writes them after the parser returns and
+fails explicitly on overflow. Engine-level tests cover a single arrow,
+left-button SGR events, bracketed paste, Unicode and cell attributes. These
+are limited probes. See [the candidate](1.0-acceptance.md) for wire and package coverage.
+
+The Node adapter uses the browser entry without a DOM and two private
+wrapper files for effects and paste. The standalone plugin uses this worker.
+
+[Headless performance measurements](performance.md) describe the separate
+`pnpm bench:perf` workload. The normal correctness suite has no latency thresholds.

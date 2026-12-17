@@ -1,10 +1,10 @@
 # Agent instructions
 
 Read `specs/PRD.md` for the product plan and `docs/development.md` for the current setup.
-This repository has headless feasibility probes and a test-only interactive terminal
-prototype. The production TypeScript entry points remain empty; do not describe
-the prototype as a finished terminal product. See `docs/feasibility.md`
-for measured results and current blockers.
+The private test candidate includes standalone clients, browser guests and an
+Obsidian adapter. Do not describe the prototype as a finished terminal product.
+See `docs/testing.md` for acceptance checks and `docs/feasibility.md`
+for earlier measurements.
 
 ## Protect the real setup
 
@@ -38,16 +38,18 @@ the real Obsidian executable to the generic runtime probe.
 - `packages/sidecar`: Node runtime, PTY, and engine integration.
 - `packages/client-core`: browser-compatible rendering and input; no Node or Obsidian APIs.
 - `apps/obsidian`: Obsidian-specific host adapter.
-- `apps/web`: reserved for a future browser client.
+- `apps/web`: local web client and host gateway.
+- `apps/workspace`: React workspace for host and browser guests.
 
 Use devenv/Nix as the toolchain authority and pnpm workspaces for JavaScript dependencies.
-Keep packages private until publication and licensing have been decided.
+The source is MIT. Keep `private: true` in every package until npm publication has been decided.
+Record new bundled dependencies in `THIRD_PARTY.md`.
 The current checks are `devenv tasks run potty:check` and `devenv test`.
-The first includes harness and native probe tests (`pnpm test`); the second checks tool versions.
-`devenv tasks run potty:bench` runs native probes with fresh test-owned environment
+The first includes harness and probe tests (`pnpm test`); the second checks tool versions.
+`devenv tasks run potty:bench` runs the PTY and engine probes with fresh test-owned environment
 state and retained reports. They cover shell input/resize and engine snapshots,
 not a functional terminal product.
-They have been exercised on macOS arm64 only. Add meaningful tests before implementing
+The original macOS arm64 probes also run on Linux x64. Add meaningful tests before implementing
 new runtime behavior.
 
 Use the cloned Obsidian Ghostty plugin as a behavioral reference only. Do not copy its code,

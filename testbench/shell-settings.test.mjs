@@ -7,6 +7,7 @@ import {
   rmSync,
   lstatSync,
   chmodSync,
+  symlinkSync,
   realpathSync,
   readdirSync,
   existsSync,
@@ -120,7 +121,7 @@ function fixture(t) {
   mkdirSync(join(bundle, 'runtime'), { recursive: true })
   mkdirSync(join(bundle, 'probes'))
   writeFileSync(join(bundle, 'runtime/node'), 'must not execute on load')
-  writeFileSync(join(bundle, 'probes/native.mjs'), '')
+  writeFileSync(join(bundle, 'probes/runtime.mjs'), '')
   return prepareObsidian(root, bundle)
 }
 
@@ -184,7 +185,19 @@ test('the normal plugin binds its actual vault and keeps private state outside t
   assert.equal(plugin.manager, undefined)
   assert.deepEqual(
     plugin.commands.map((c) => c.id),
-    ['open-terminal'],
+    [
+      'stop-sidecar',
+      'restart-sidecar',
+      'new-terminal',
+      'split-terminal',
+      'switch-session',
+      'rename-session',
+      'end-session',
+      'copy-selection',
+      'find-text',
+      'open-selection',
+      'open-terminal',
+    ],
   )
 })
 
@@ -439,4 +452,102 @@ test('detected fonts become a dropdown with an automatic Nerd Font default appli
     'Removed Font (not found)',
   )
   assert.equal(again.control.value, 'Removed Font')
+})
+
+test('product state cannot enter the vault through direct or aliased parents', (t) => {
+  const { vault } = fixture(t)
+  const alias = join(stateRoot(t), 'alias')
+  mkdirSync(join(alias, '..'), { recursive: true })
+  symlinkSync(vault, alias)
+  for (const parent of [vault, alias]) {
+    assert.throws(
+      () =>
+        createProductBinding(owner(vault), {
+          stateRoot: join(parent, 'new-state', 'potty'),
+        }),
+      /vault/,
+    )
+    assert.equal(existsSync(join(vault, 'new-state')), false)
+  }
+})
+
+test('appearance, scrollback and selected links stay within the supported subset', async (t) => {
+  const binding = fixture(t),
+    obsidian = api()
+  const Plugin = createPlugin(obsidian, { binding })
+  const plugin = new Plugin()
+  plugin.app = { vault: { adapter: { getBasePath: () => binding.vault } } }
+  plugin.saved = { fontSize: '900', scrollback: -5, cursor: 'beam' }
+  await plugin.onload()
+  plugin.tabs[0].display()
+  assert.equal(plugin.appearance().fontSize, 16)
+  assert.equal(plugin.appearance().cursor, 'beam')
+  await obsidian.rows.find((r) => r.name === 'Font size').control.change('20')
+  assert.equal(plugin.appearance().fontSize, 20)
+  assert.equal(plugin.settings.scrollback, undefined)
+  const { target } = require('../apps/obsidian/workspace.cjs')
+  assert.equal(target('https://example.org/a').url, 'https://example.org/a')
+  assert.equal(target('Folder/My note.md').path, 'Folder/My note.md')
+  for (const text of [
+    'javascript:evil',
+    'file:///etc/hosts',
+    'https://user@evil.example',
+    '../secret.md',
+    '/outside.md',
+    'obsidian://open',
+    'https://bad host',
+  ])
+    assert.equal(target(text), undefined)
+})
+
+test('stop and restart require confirmation, and persistence is opt-in for the next manager', async (t) => {
+  const binding = fixture(t),
+    obsidian = api()
+  obsidian.Notice = class {}
+  let stopped = 0,
+    modal
+  obsidian.Modal = class {
+    constructor() {
+      modal = this
+      this.buttons = []
+      this.contentEl = {
+        createEl: (tag, options) => {
+          const el = { tag, ...options }
+          if (tag === 'button') this.buttons.push(el)
+          return el
+        },
+      }
+    }
+    open() {
+      this.onOpen()
+    }
+    close() {}
+  }
+  const Plugin = createPlugin(obsidian, { binding })
+  const plugin = new Plugin()
+  plugin.app = { vault: { adapter: { getBasePath: () => binding.vault } } }
+  await plugin.onload()
+  assert.equal(plugin.managerOptions.persistent, false)
+  plugin.tabs[0].display()
+  await obsidian.rows
+    .find((r) => r.name === 'Session lifetime')
+    .control.change('persistent')
+  assert.equal(plugin.managerOptions.persistent, true)
+  const manager = {
+    list: async () => [{ id: 'fake' }],
+    stop: async () => {
+      stopped++
+    },
+  }
+  plugin.manager = manager
+  for (const id of ['restart-sidecar', 'stop-sidecar']) {
+    await plugin.commands.find((c) => c.id === id).callback()
+    assert.equal(stopped, 0)
+    modal.buttons[0].onclick()
+    assert.equal(stopped, 0)
+  }
+  await plugin.commands.find((c) => c.id === 'stop-sidecar').callback()
+  await modal.buttons[1].onclick()
+  assert.equal(stopped, 1)
+  assert.equal(plugin.manager, null)
 })

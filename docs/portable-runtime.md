@@ -1,11 +1,14 @@
 # Portable Node runtime experiment
 
+> Historical evidence and procedures. See the [1.0 candidate](1.0-acceptance.md) for the current engine, packaging, session lifetime and open checks.
+
 ## Result
 
 Follow-up: the [guarded host diagnostic](obsidian-local-dev.md#recorded-real-obsidian-result) passed inside Obsidian on 2026-11-06.
 The current [session manager](session-prototype.md) has separate headless test results.
-It has not run inside Obsidian.
-The experiment below does not establish release installation or app-restart persistence.
+It was later deployed to the approved synthetic vault; live reconnect acceptance remains open.
+The [standalone plugin handoff](phase-1-testing.md) adds relocated headless package verification.
+Neither experiment establishes clean-machine release installation or app-restart persistence.
 
 On 2026-11-06, the existing PTY/Ghostty probe and all nine probe tests passed with
 an official Node binary included in a relocated package. The test used macOS
@@ -23,6 +26,19 @@ This establishes a **standalone runtime candidate on this machine**. It does not
 establish Obsidian renderer launch, session persistence, clean-machine installation,
 Gatekeeper acceptance of a downloaded Potty package, or support for another OS.
 The installed Obsidian `RunAsNode` fuse remains disabled and unchanged.
+
+## Current runtime input
+
+New packages use official Node 26.15.0, a security release. Its signed checksum
+document was verified on 2026-12-17 with the keyring revision below. Packages
+built earlier still contain 26.13.0 and need rebuilding.
+
+| Target       | Archive SHA-256                                                    | `bin/node` SHA-256                                                 |
+| ------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| darwin-arm64 | `6de622de10ad1bd66a25d6d5d9cef09aafc9b9985a79e83dfa0d52f0c93be406` | `01664f317e265db40aafb46abcc7c3800fda6f315a07349219d9041da0722e8b` |
+| linux-x64    | `a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0` | `8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6` |
+
+The LICENSE hash is unchanged. The measurements below are from 26.13.0.
 
 ## Provenance and observations
 
@@ -67,7 +83,7 @@ development toolchain authority.
 ```sh
 set -eu
 work=$(mktemp -d /tmp/potty-portable.XXXXXX)
-version=v26.13.0
+version=v26.15.0
 archive=node-$version-darwin-arm64.tar.gz
 base=https://nodejs.org/dist/$version
 key_revision=481637f813e912c4aa3622d7964ab426c97b8e8d
@@ -121,9 +137,9 @@ policy='(version 1)(allow default)(deny network*)(deny file-read* (subpath "/nix
 (
   cd "$work/relocated package"
   env -i PATH=/usr/bin:/bin /usr/bin/sandbox-exec -p "$policy" \
-    ./runtime/node probes/native.mjs > "$work/portable-native-report.json"
+    ./runtime/node probes/runtime.mjs > "$work/portable-native-report.json"
   env -i PATH=/usr/bin:/bin /usr/bin/sandbox-exec -p "$policy" \
-    ./runtime/node --test probes/engine.test.mjs probes/native.test.mjs \
+    ./runtime/node --test probes/wasm.test.mjs probes/runtime.test.mjs \
       probes/pty.test.mjs probes/run.test.mjs
 )
 ```

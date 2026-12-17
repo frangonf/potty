@@ -1,23 +1,20 @@
+import { canvasHarness } from './canvas.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createRequire } from 'node:module'
-const { keyBytes, mountTerminal } = createRequire(import.meta.url)(
+const { keyEvent, mountTerminal } = createRequire(import.meta.url)(
   '../packages/client-core/terminal.cjs',
 )
-test('basic shell keys encode controls and leave text composition and app shortcuts alone', () => {
-  for (const [key, expected] of [
-    ['Enter', '\r'],
-    ['Backspace', '\x7f'],
-    ['Tab', '\t'],
-    ['ArrowUp', '\x1b[A'],
-    ['ArrowLeft', '\x1b[D'],
-  ])
-    assert.equal(keyBytes({ key }), expected)
-  assert.equal(keyBytes({ key: 'c', ctrlKey: true }), '\x03')
-  assert.equal(keyBytes({ key: 'd', ctrlKey: true }), '\x04')
-  assert.equal(keyBytes({ key: 'c', metaKey: true }), null)
-  assert.equal(keyBytes({ key: '界' }), null)
-  assert.equal(keyBytes({ key: 'Enter', isComposing: true }), null)
+test('physical keys preserve modifiers and skip composition and host shortcuts', () => {
+  assert.deepEqual(keyEvent({ key: 'c', code: 'KeyC', ctrlKey: true }), {
+    type: 'key',
+    code: 'KeyC',
+    mods: 2,
+    action: 'press',
+  })
+  assert.equal(keyEvent({ key: 'c', code: 'KeyC', metaKey: true }), null)
+  assert.equal(keyEvent({ key: 'Enter', isComposing: true }), null)
+  assert.equal(keyEvent({ key: 'ArrowUp', repeat: true }).action, 'repeat')
 })
 
 test('mounted input, click focus, resize, drawing, accessible text, and cleanup follow the client contract', () => {
@@ -99,7 +96,12 @@ test('mounted input, click focus, resize, drawing, accessible text, and cleanup 
     },
   })
   assert.equal(prevented && stopped, true)
-  assert.deepEqual(sent.shift(), { type: 'input', text: '\r' })
+  assert.deepEqual(sent.shift(), {
+    type: 'key',
+    code: 'Enter',
+    mods: 0,
+    action: 'press',
+  })
   input.value = 'café 界'
   input.listeners.input({ isComposing: false })
   assert.deepEqual(sent.shift(), { type: 'input', text: 'café 界' })
@@ -197,68 +199,6 @@ test('the font stack puts the chosen family first and always falls back to Nerd 
     assert.equal(fontStack(unsafe), fontStack(''), String(unsafe))
 })
 
-function canvasHarness(widthFor = () => 10) {
-  const calls = [],
-    sent = [],
-    observers = []
-  const context = {
-    measureText() {
-      return { width: widthFor(this.font) }
-    },
-    setTransform() {},
-    fillRect(x, y, w, h) {
-      calls.push({ op: 'rect', x, y, w, h, color: this.fillStyle })
-    },
-    strokeRect() {},
-    fillText(text, x, y) {
-      calls.push({ op: 'text', text, x, y, font: this.font })
-    },
-  }
-  const doc = {
-    fonts: {
-      loads: [],
-      load(font, text) {
-        this.loads.push({ font, text })
-        return Promise.resolve([])
-      },
-    },
-    defaultView: {
-      devicePixelRatio: 1,
-      ResizeObserver: class {
-        constructor(cb) {
-          observers.push(cb)
-        }
-        observe() {}
-        disconnect() {}
-      },
-    },
-    createElement(tag) {
-      return {
-        tag,
-        ownerDocument: doc,
-        style: {},
-        children: [],
-        listeners: {},
-        clientWidth: 100,
-        clientHeight: 92,
-        setAttribute() {},
-        append(...c) {
-          this.children.push(...c)
-        },
-        replaceChildren(...c) {
-          this.children = c
-        },
-        addEventListener(t, cb) {
-          this.listeners[t] = cb
-        },
-        getContext: () => context,
-        focus() {},
-        remove() {},
-      }
-    },
-  }
-  return { doc, calls, sent, context }
-}
 const nerdSnapshot = {
   cols: 10,
   rows: 4,
@@ -323,4 +263,128 @@ test('changing the font applies live, remeasures cells, and resizes the session 
   const text = h.calls.find((c) => c.op === 'text')
   assert.match(text.font, /^16px "Wide Nerd Font"/)
   assert.equal(h.calls.find((c) => c.op === 'text' && c.text === 'x').x, 40)
+})
+
+test('hidden and detached panels preserve the last real PTY dimensions', () => {
+  const h = canvasHarness()
+  const container = h.doc.createElement('container')
+  const screen = mountTerminal(container, (m) => h.sent.push(m))
+  const area = container.children[0].children[1]
+  screen.resize()
+  for (const [width, height] of [
+    [0, 92],
+    [100, 0],
+    [0, 0],
+    [100, 92],
+  ]) {
+    area.clientWidth = width
+    area.clientHeight = height
+    screen.resize()
+  }
+  area.clientWidth = 120
+  area.isConnected = false
+  screen.resize()
+  assert.deepEqual(h.sent, [{ type: 'resize', cols: 10, rows: 4 }])
+  area.isConnected = true
+  screen.resize()
+  assert.deepEqual(h.sent.at(-1), { type: 'resize', cols: 12, rows: 4 })
+  screen.dispose()
+})
+
+test('a grid measured before attach is retried once the session accepts sends', async () => {
+  const h = canvasHarness()
+  let attached = false
+  const screen = mountTerminal(h.doc.createElement('container'), (m) => {
+    if (!attached) return false
+    h.sent.push(m)
+    return true
+  })
+  await Promise.resolve()
+  attached = true
+  screen.resize()
+  screen.resize()
+  assert.deepEqual(h.sent, [{ type: 'resize', cols: 10, rows: 4 }])
+  screen.dispose()
+})
+
+test('accessible output masks concealed wide cells while preserving adjacent text', () => {
+  const h = canvasHarness()
+  const container = h.doc.createElement('container')
+  const screen = mountTerminal(container, () => {})
+  screen.render({
+    ...nerdSnapshot,
+    visibleLines: [{ row: 0, text: 'A界B' }],
+    cells: [
+      { row: 0, col: 0, text: 'A', width: 1 },
+      { row: 0, col: 1, text: '界', width: 2, invisible: true },
+      { row: 0, col: 2, text: '', width: 0 },
+      { row: 0, col: 3, text: 'B', width: 1 },
+    ],
+  })
+  const accessible = container.children[0].children[1].children.find(
+    (n) => n.tag === 'pre',
+  )
+  assert.equal(accessible.textContent, 'A  B')
+  screen.dispose()
+})
+
+test('mouse tracking, paste, composition, scroll and selection share one terminal', async () => {
+  const h = canvasHarness()
+  const container = h.doc.createElement('div')
+  const screen = mountTerminal(container, (m) => h.sent.push(m))
+  const area = container.children[0].children[1]
+  const [canvas, input] = area.children
+  const event = {
+    preventDefault() {},
+    stopPropagation() {},
+    button: 0,
+    offsetX: 0,
+    offsetY: 3,
+  }
+  input.listeners.paste({ ...event, clipboardData: { getData: () => 'α\nβ' } })
+  assert.deepEqual(h.sent.pop(), { type: 'paste', text: 'α\nβ' })
+  input.value = '漢'
+  input.listeners.input({ isComposing: true })
+  input.listeners.compositionend()
+  input.listeners.input({ isComposing: false })
+  assert.deepEqual(h.sent.pop(), { type: 'input', text: '漢' })
+  assert.equal(h.sent.length, 0)
+  const frame = {
+    cols: 10,
+    rows: 4,
+    visibleLines: [{ row: 0, text: '界x!' }],
+    cells: [
+      { col: 0, row: 0, width: 2, text: '界' },
+      { col: 2, row: 0, width: 1, text: 'x' },
+      { col: 3, row: 0, width: 1, text: '!', invisible: true },
+    ],
+  }
+  screen.render({ ...frame, mouseTracking: true })
+  canvas.listeners.pointerdown(event)
+  assert.equal(h.sent.pop().type, 'mouse')
+  canvas.listeners.pointerup(event)
+  assert.equal(h.sent.pop().action, 'release')
+  screen.render(frame)
+  canvas.listeners.pointerdown(event)
+  canvas.listeners.pointermove({ ...event, offsetX: 36 })
+  canvas.listeners.pointerup({ ...event, offsetX: 36 })
+  assert.equal(screen.selection(), '界x')
+  canvas.listeners.wheel({ ...event, deltaY: -10 })
+  assert.equal(h.sent.pop().delta, -3)
+  screen.dispose()
+})
+
+test('reject malformed semantic input at the protocol boundary', () => {
+  const { validateRequest } = createRequire(import.meta.url)(
+    '../packages/protocol/wire.cjs',
+  )
+  for (const m of [
+    { type: 'key', code: 'constructor', action: 'press', mods: 0 },
+    { type: 'mouse', x: -1, y: 0, button: 'up', action: 'press', mods: 0 },
+    { type: 'scroll', delta: 101 },
+    { type: 'focus', focused: 1 },
+    { type: 'paste', text: '界'.repeat(6000) },
+    { type: 'toString' },
+  ])
+    assert.throws(() => validateRequest(m))
 })

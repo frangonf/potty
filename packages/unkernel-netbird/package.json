@@ -1,0 +1,24 @@
+{
+  "name": "@potty/unkernel-netbird",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "import": "./index.mjs"
+    }
+  },
+  "files": [
+    "*.mjs",
+    "*.d.mts",
+    "dist"
+  ],
+  "dependencies": {
+    "@potty/netbird": "workspace:*"
+  },
+  "peerDependencies": {
+    "unkernel": "0.3.0-261211-8c60aa6"
+  }
+}

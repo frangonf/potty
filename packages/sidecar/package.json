@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "exports": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc --project tsconfig.json",
@@ -11,8 +11,8 @@
     "probe": "node probes/run.mjs"
   },
   "dependencies": {
-    "@coder/libghostty-vt-node": "0.1.0-beta.7",
     "@lydell/node-pty": "1.2.0-beta.18",
-    "@potty/protocol": "workspace:*"
+    "@potty/protocol": "workspace:*",
+    "@gkoreli/ghostty-vt-js": "1.11.1"
   }
 }

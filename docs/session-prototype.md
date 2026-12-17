@@ -1,24 +1,28 @@
 # Session manager prototype
 
+> Historical evidence and procedures. See the [1.0 candidate](1.0-acceptance.md) for the current engine, packaging, session lifetime and open checks.
+
 ## Status (2026-11-12)
 
-The current source includes a session manager for the guarded development plugin.
-Tests run without Obsidian. These are headless tests.
+The current source includes a session manager for the guarded diagnostic and normal `potty` plugin.
+Automated session tests run without Obsidian. These are headless tests.
 This is not a production terminal. The production TypeScript entry points remain empty.
 
-The installed test plugin is the earlier prototype from November 6.
-The Obsidian test results apply to that version.
-The new session manager has not run inside Obsidian.
+On November 12, the manager and shell profiles were deployed to both plugins in the approved synthetic vault.
+See the [deployment history](obsidian-local-dev.md#shell-profiles-deployment-2026-11-12).
+Earlier November 6 interactive evidence applies to the pipe-based version, not this manager.
+Enabling the new plugin and verifying font rendering do not establish live reconnect acceptance.
+The [Phase 1 handoff](phase-1-testing.md) records the standalone package checks and remaining acceptance work.
 
-The engine and its exact dependency versions did not change.
-This work adds no custom Ghostty binding, WASM integration, or background service.
+The plugin uses the [WASM engine](testbench.md#sidecar-wasm-experiment).
 
 ## Process ownership
 
 One plugin instance starts one manager when its first terminal opens.
-The manager uses a Unix socket in the test fixture's `ipc/` directory.
+The manager uses a Unix socket under the guarded fixture's `ipc/` directory,
+or in the normal plugin's private outside-vault state directory.
 Each session uses the existing `session.mjs` child worker.
-Each worker owns one Bash PTY and one Ghostty engine.
+Each worker owns one shell PTY and one Ghostty engine.
 These workers are child processes, not worker threads.
 
 This structure uses the tested engine integration.
@@ -27,11 +31,11 @@ Measure this cost before you select the production process structure.
 
 ## Shell selection
 
-The source worker explicitly uses [clean shell mode](shell-policy.md).
-It keeps fixed Bash, test-owned environment directories, and the existing startup-file restrictions.
-The separate product selector defaults to the account shell and permits an explicit executable override.
-The guarded session protocol does not expose those options to clients.
-A normal product launch path and shell-settings UI remain incomplete.
+The guarded worker explicitly uses [clean shell mode](shell-policy.md).
+It keeps fixed Bash, test-owned environment directories, and startup-file restrictions.
+The normal plugin defaults to the account shell and permits an explicit executable override.
+Its settings also offer clean mode; changes apply to new sessions, not reattachments.
+The guarded session protocol rejects user profiles. Live shell-profile acceptance remains open.
 
 ## Session lifetime
 
@@ -107,20 +111,27 @@ An incompatible client does not cause a manager restart.
 
 These limits protect the prototype. They are not measured product acceptance targets.
 
-| Item                           | Limit                                  |
-| ------------------------------ | -------------------------------------- |
-| Sessions                       | 4                                      |
-| Client connections             | 8                                      |
-| Connection handshake           | 5 seconds                              |
-| Request frame                  | 64 KiB of UTF-8 data                   |
-| Input text                     | 16 KiB per request                     |
-| Input queue to each worker     | 64 KiB                                 |
-| Terminal dimensions            | 2–240 columns and 2–100 rows           |
-| Scrollback                     | Disabled                               |
-| Worker or client display frame | 4 MiB                                  |
-| Pending client snapshot        | One; a newer full snapshot replaces it |
-| Written client output          | 4 MiB plus 64 KiB of control traffic   |
-| Stderr tail                    | 4 KiB                                  |
+| Item                       | Limit                                           |
+| -------------------------- | ----------------------------------------------- |
+| Sessions                   | 4                                               |
+| Client connections         | 8                                               |
+| Connection handshake       | 5 seconds                                       |
+| Request frame              | 64 KiB of UTF-8 data                            |
+| Input text                 | 16 KiB per request                              |
+| Input queue to each worker | 64 KiB                                          |
+| Terminal dimensions        | 2–240 columns and 2–100 rows                    |
+| Scrollback                 | Disabled                                        |
+| Worker display frame       | 8 MiB                                           |
+| Client display frame       | 8 MiB plus 256 bytes for the envelope           |
+| Pending client snapshot    | One; a newer full snapshot replaces it          |
+| Written client output      | One client frame plus 64 KiB of control traffic |
+| Stderr tail                | 4 KiB                                           |
+
+The styled 240×100 regression exceeded the earlier 4 MiB frame limit. The new
+bound covers that grid, including a separate client envelope allowance.
+On natural shell exit the worker can enqueue one final dirty frame behind the
+in-flight frame, followed by the PTY exit status. It allows three seconds to drain.
+A nonzero worker exit or missing PTY result indicates worker failure.
 
 An oversized worker frame stops that worker with an error.
 The manager does not truncate the frame.
@@ -164,8 +175,9 @@ Investigate this behavior before terminal-compatibility acceptance.
 
 ## Automated verification
 
-Verification on 2026-11-12 passed on macOS arm64 with Node 26.13.0.
-The full suite passed 64 tests. The fresh core testbench passed 36 native/protocol/shell tests.
+The earlier manager iteration's verification on 2026-11-12 passed on macOS arm64 with Node 26.13.0.
+For the earlier 96-test suite and standalone package verification, see the [Phase 1 handoff](phase-1-testing.md#rebuild-and-checks).
+That earlier full suite passed 64 tests. The fresh core testbench passed 36 native/protocol/shell tests.
 The formatting, TypeScript, and tool-version checks also passed.
 After the character-counter correction, 15 consecutive slow-client test runs passed.
 Core test reports are in `.potty-dev/run-vPUqjT/reports/`.
@@ -187,7 +199,7 @@ A controlled writable stream verifies the pending-snapshot limit.
 It also verifies that the final pending snapshot precedes the session exit message.
 This test separates application queues from OS socket buffers.
 Host tests use a real manager and socket, but substitute a small fake for the native worker.
-Separate native probes use the real PTY and Ghostty engine.
+Separate probes use the real PTY and Ghostty engine.
 
 A DOM/canvas fake verifies input messages, resize messages, drawing calls, accessible text, and observer cleanup.
 It does not verify actual pixels or a physical keyboard.
@@ -202,28 +214,18 @@ The [local development guide](obsidian-local-dev.md) records the earlier host an
 | Physical keyboard and focus | Installed client: native Electron click, text, Backspace, and Enter passed. Physical keyboard and shortcuts: pending.                        |
 | Visual rendering            | Pending. Check ASCII, `café 界`, bold green cells, cursor position, line wrapping, and clipping at the actual display scale.                 |
 | UI resize                   | The earlier transport-driven test passed. Current source: pending. Drag the pane boundary. Compare `stty size` with the snapshot dimensions. |
-| Pane close/reopen           | Headless test passed. Live test: pending. Under separate approval, verify the same shell PID and variable after reattachment.                |
+| Pane close/reopen           | Headless test passed. Live test: pending in the approved synthetic vault. Verify the same shell PID and variable after reattachment.         |
 | Plugin unload               | Headless cleanup passed. Current live test: pending. Confirm that the recorded owned PIDs disappear.                                         |
 | Obsidian restart/crash      | Deferred. Use an approved isolated guest or test machine. This prototype does not keep sessions after unload.                                |
 
-Do not automatically deploy the session manager into the installed app.
-Do not automatically run persistent-session lifecycle tests there.
+Do not automatically update the installed plugins or open Obsidian during packaging.
+Do not automatically run persistent-session lifecycle tests in the installed app.
 Follow the approval limits in [testing safety](testing-safety.md).
 Never use the active vault as a fallback.
 
 ## Engine release policy
 
-Keep `@coder/libghostty-vt-node` at `0.1.0-beta.7`.
 Keep `@lydell/node-pty` at `1.2.0-beta.18`.
-Wait for Coder to adopt a released `libghostty-vt` tag before custom integration work.
-
-At the next engine-compatibility milestone, review [Coder's releases](https://github.com/coder/libghostty-vt-node/releases).
-This is a manual review. No automatic update or polling service is installed.
-
-Check both the dependency version and the exposed Node APIs.
-A stable upstream ABI does not establish Node API coverage.
-Check keyboard encoding, mode-aware paste, terminal replies, source provenance, and native prebuilds.
-
-Consider a local binding extension or official WASM only if an API gap blocks the next acceptance milestone.
-The [libghostty 1.0 release](https://mitchellh.com/writing/libghostty-1-0) does not itself close these binding gaps.
-It does not keep live sessions after process failure.
+Review the [December 12 engine decision](decisions.md#runtime-and-engine).
+Keep live PTY parsing outside the Obsidian renderer. Check API coverage, native
+prebuilds, lifecycle, provenance and performance before any production change.

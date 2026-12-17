@@ -1,0 +1,173 @@
+body {
+  display: block;
+}
+#root {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.label select {
+  color: var(--light);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.mark {
+  font: bold 16px monospace;
+  color: #142124;
+  background: var(--green);
+  padding: 6px;
+  border-radius: 8px;
+}
+.placeholder {
+  grid-row: 1/4;
+  display: grid;
+  place-items: center;
+  line-height: 1.55;
+  padding: 20px;
+}
+.placeholder > div {
+  max-width: 440px;
+  width: 100%;
+}
+label {
+  display: block;
+  color: var(--dim);
+  margin-top: 16px;
+}
+input {
+  display: block;
+  margin: 6px 0 12px;
+  color: var(--light);
+  font: 13px monospace;
+}
+dialog {
+  width: min(490px, 92vw);
+}
+dialog p {
+  overflow-wrap: anywhere;
+}
+.hint code,
+.hint details {
+  overflow-wrap: anywhere;
+}
+.hint details {
+  max-height: 28vh;
+  overflow: auto;
+}
+.hint summary {
+  cursor: pointer;
+}
+#message {
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  #project,
+  .slash {
+    display: none;
+  }
+  header {
+    gap: 4px;
+  }
+  header button {
+    padding: 7px;
+  }
+}
+.enrollment {
+  overflow: auto;
+  background: radial-gradient(ellipse at top, #172b30, var(--base) 65%);
+}
+.enrollment > div {
+  padding: clamp(18px, 5vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+}
+.brand {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-weight: 600;
+}
+.brand > span:nth-child(2),
+.enrollment small {
+  color: var(--dim);
+}
+.enrollment h1 {
+  margin-bottom: 0;
+  letter-spacing: -0.02em;
+}
+.peer-card select,
+.enrollment select {
+  color: inherit;
+  font: inherit;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.peer-card select,
+.enrollment select,
+.enrollment input {
+  background: var(--base);
+  padding: 11px;
+}
+.exit-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--light);
+  cursor: pointer;
+}
+.exit-choice input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--green);
+}
+.enrollment button {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px;
+}
+.enrollment [role='status']:empty {
+  margin: 0;
+}
+.peer-card {
+  margin: 14px 3px 4px;
+  padding: 10px 6px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.peer-card summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--green);
+}
+.peer-card strong {
+  display: block;
+  margin: 8px 0 5px;
+  color: var(--light);
+}
+.peer-card code {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--light);
+  user-select: all;
+}
+.peer-card small {
+  font-size: 11px;
+}
+.ping-result {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+}
+@media (max-width: 720px) {
+  .peer-card {
+    margin: 3px 0;
+    padding: 4px 8px;
+    max-height: 28vh;
+    overflow: auto;
+  }
+}
