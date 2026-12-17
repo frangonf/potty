@@ -105,6 +105,12 @@ Use `devenv update` only for an intentional environment update.
 
 ## TypeScript and runtime builds
 
+TypeScript 7 provides `tsc` for workspace checks and SDK contract tests.
+The packaging scripts import the `typescript6` alias for the compiler API
+they use to rewrite imports, extract protocol types and emit declarations.
+Keep that alias on 6.x until those scripts support the native compiler API.
+Neither compiler ships with Potty.
+
 Edit runtime code in each app or package's `src/` directory. Use `.ts` for
 modules and `.tsx` for components with JSX. Use explicit `.ts` extensions for
 relative imports of source modules. The SDK build generates `.d.mts` files for the ES modules that consumers

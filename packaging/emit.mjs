@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { join, relative, dirname } from 'node:path'
-import ts from 'typescript'
+import ts from 'typescript6'
 import { repo, runtime } from './portable.mjs'
 
 // The plugin and the shared helpers loaded through require() must expose

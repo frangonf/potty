@@ -1,6 +1,6 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import ts from 'typescript'
+import ts from 'typescript6'
 import { repo } from './portable.mjs'
 
 // Declarations sit next to the packed ES modules. No source path or private
