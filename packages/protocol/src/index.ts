@@ -33,10 +33,11 @@ export type Request =
       profile?: ShellProfile
       name?: string
       argv?: string[]
+      capture?: true
       folder?: string
       scrollback?: number
     } & Grid)
-  | { type: 'attach' | 'observe'; sessionId: string }
+  | { type: 'attach' | 'observe' | 'transcript'; sessionId: string }
   | { type: 'rename'; name: string }
   | { type: 'setSessionLimit'; limit: number }
   | { type: 'list' | 'detach' | 'kill' | 'shutdown' }
