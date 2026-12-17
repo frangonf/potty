@@ -91,3 +91,40 @@ test('valid grid requests reject out-of-range dimensions and unrelated fields', 
     },
   )
 })
+
+test('snapshot coordinates use zero-based bounds on both axes', () => {
+  fc.assert(
+    fc.property(grid, ({ cols, rows }) => {
+      const row = rows - 1
+      const col = cols - 1
+      const cell = { row, col, text: 'a', width: 1 }
+      const snapshot = {
+        cols,
+        rows,
+        cursorVisible: true,
+        isAltScreen: false,
+        cursorRow: row,
+        cursorCol: col,
+        visibleLines: [{ row, text: 'a' }],
+        cells: [cell],
+      }
+      wire.validateSnapshot(snapshot)
+      for (const change of [
+        { cursorCol: cols },
+        { cursorRow: rows },
+        { cursorRow: -1 },
+        { cursorCol: -1 },
+        { visibleLines: [{ row: rows, text: 'a' }] },
+        { cells: [{ ...cell, col: cols }] },
+        { cells: [{ ...cell, row: rows }] },
+        { cells: [{ ...cell, col: -1 }] },
+        { cells: [{ ...cell, row: -1 }] },
+      ])
+        assert.throws(
+          () => wire.validateSnapshot({ ...snapshot, ...change }),
+          /Invalid snapshot/,
+        )
+    }),
+    { seed: 0x63656c6c, numRuns: 100 },
+  )
+})
