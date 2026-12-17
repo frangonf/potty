@@ -77,6 +77,8 @@ function bundle(t) {
 
 test('packages a standalone potty plugin with checksums and no test probes', (t) => {
   const b = bundle(t)
+  // The caller's umask can narrow the fixture's requested 0755 mode.
+  const sourceMode = lstatSync(join(b.source, 'runtime/node')).mode & 0o777
   const output = join(b.root, 'release')
   const result = packageObsidian(b.source, output, { version: '0.1.0-test' })
   const plugin = join(output, 'potty')
@@ -95,10 +97,10 @@ test('packages a standalone potty plugin with checksums and no test probes', (t)
       'utf8',
     ),
   )
-  assert.equal(
-    lstatSync(join(plugin, 'bundle/runtime/node')).mode & 0o111,
-    0o111,
-  )
+  const runtimeMode =
+    lstatSync(join(plugin, 'bundle/runtime/node')).mode & 0o777
+  assert.ok(runtimeMode & 0o100)
+  assert.equal(runtimeMode, sourceMode)
   assert.equal(
     readFileSync(join(plugin, 'bundle/runtime/LICENSE'), 'utf8'),
     'Node license',
@@ -152,6 +154,16 @@ test('packages a standalone potty plugin with checksums and no test probes', (t)
     assert.equal(actual, hash, path)
   }
   assert.ok(lines.some((l) => l.endsWith('  potty/main.js')))
+})
+
+test('packaging preserves an owner-only runtime', (t) => {
+  const { root, source } = bundle(t)
+  chmodSync(join(source, 'runtime/node'), 0o700)
+  const { plugin } = packageObsidian(source, join(root, 'release'))
+  assert.equal(
+    lstatSync(join(plugin, 'bundle/runtime/node')).mode & 0o777,
+    0o700,
+  )
 })
 
 test('the packaged entry loads the way Obsidian evaluates main.js', (t) => {
