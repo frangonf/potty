@@ -26,7 +26,7 @@ export interface GuestOptions {
   sessionLimit?: number
   network?:
     | { kind: 'direct'; endpoint: string }
-    | { kind: 'gateway'; endpoint: string; token: string }
+    | { kind: 'gateway'; endpoint?: string; token: string }
   /** Requires the optional NetBird assets. */
   netbird?: Enrollment & { publish?: { port: number; guestPort: number }[] }
   internet?: { hosts: string[] }

@@ -1,9 +1,18 @@
 // Shell settings choose a new session's profile and never replace a running shell.
 // The font is display-only, so it applies to open terminals immediately.
+/** @import { ShellProfile } from '@potty/protocol' */
+/** @import { Appearance } from '@potty/client-core' */
+/** @import { Api, Choice, PluginOptions, PottyPlugin } from './src/types.ts' */
+
+/**
+ * @param {PottyPlugin} plugin
+ * @param {Api} api
+ * @param {Pick<PluginOptions, 'guarded' | 'listFonts'> & { validateProfile(profile: unknown): void }} options
+ */
 module.exports = async function installShellSettings(
   plugin,
   api,
-  { guarded, validateProfile, listFonts },
+  { guarded = false, validateProfile, listFonts },
 ) {
   const { PluginSettingTab, Setting } = api
   const fonts = require('./fonts.cjs')
@@ -16,6 +25,7 @@ module.exports = async function installShellSettings(
         shellExecutable: data?.shellExecutable ?? '',
         fontFamily,
       }
+  /** @type {[key: Choice, label: string, values: string[]][]} */
   const choices = [
     ['fontSize', 'Font size', ['16', '12', '14', '18', '20', '24']],
     ['cursor', 'Cursor shape', ['outline', 'beam', 'underline']],
@@ -31,14 +41,15 @@ module.exports = async function installShellSettings(
   for (const [key, , values] of choices)
     if (values.includes(data?.[key])) plugin.settings[key] = data[key]
   plugin.managerOptions.persistent = plugin.settings.lifetime === 'persistent'
-  plugin.appearance = () => ({
+  const appearance = () => ({
     fontSize: Number(plugin.settings.fontSize || 16),
-    cursor: plugin.settings.cursor,
-    palette: plugin.settings.palette,
+    cursor: /** @type {Appearance['cursor']} */ (plugin.settings.cursor),
+    palette: /** @type {Appearance['palette']} */ (plugin.settings.palette),
   })
+  plugin.appearance = appearance
   // Empty means automatic: the first installed Nerd Font Mono, else Obsidian's
   // monospace font (Settings → Appearance → Font).
-  plugin.getFontFamily = () => {
+  const getFontFamily = () => {
     const chosen = plugin.settings.fontFamily.trim()
     if (chosen) return chosen
     const automatic = fonts.automaticFont(plugin.fonts)
@@ -52,9 +63,10 @@ module.exports = async function installShellSettings(
       return ''
     }
   }
+  plugin.getFontFamily = getFontFamily
   const applyFont = () => {
     for (const view of plugin.terminals || [])
-      view.screen?.setFont(plugin.getFontFamily())
+      view.screen?.setFont(getFontFamily())
   }
   // undefined while loading, null when the system cannot list fonts.
   plugin.fonts = undefined
@@ -79,7 +91,7 @@ module.exports = async function installShellSettings(
         : {}),
     }
     validateProfile(profile)
-    return profile
+    return /** @type {ShellProfile} */ (profile)
   }
   plugin.addSettingTab(
     new (class extends PluginSettingTab {
@@ -126,22 +138,23 @@ module.exports = async function installShellSettings(
           .setDesc(
             'Applies to open terminals immediately. Nerd Fonts show icons. "Symbols Nerd Font Mono" is always tried as a fallback.',
           )
-        const save = async (value) => {
+        const save = async (/** @type {string} */ value) => {
           plugin.settings.fontFamily = value
           await plugin.saveData({ ...plugin.settings })
           applyFont()
         }
-        if (Array.isArray(plugin.fonts)) {
+        const installed = plugin.fonts
+        if (installed) {
           font.addDropdown((control) => {
-            const automatic = fonts.automaticFont(plugin.fonts)
+            const automatic = fonts.automaticFont(installed)
             control.addOption(
               '',
               'Automatic (' + (automatic || "Obsidian's monospace font") + ')',
             )
-            for (const { family, nerd } of plugin.fonts)
+            for (const { family, nerd } of installed)
               control.addOption(family, family + (nerd ? ' · Nerd Font' : ''))
             const current = plugin.settings.fontFamily
-            if (current && !plugin.fonts.some((f) => f.family === current))
+            if (current && !installed.some((f) => f.family === current))
               control.addOption(current, current + ' (not found)')
             control.setValue(current).onChange(save)
           })
@@ -152,7 +165,7 @@ module.exports = async function installShellSettings(
               .setValue(plugin.settings.fontFamily)
               .onChange(save),
           )
-          if (plugin.fonts === undefined)
+          if (installed === undefined)
             void plugin.fontsReady.then(() => this.display())
         }
         for (const [key, label, values] of choices) {
@@ -164,7 +177,7 @@ module.exports = async function installShellSettings(
           row.addDropdown((control) => {
             for (const value of values) control.addOption(value, value)
             control
-              .setValue(plugin.settings[key] || values[0])
+              .setValue(plugin.settings[key] || String(values[0]))
               .onChange(async (value) => {
                 if (!values.includes(value)) return
                 plugin.settings[key] = value
@@ -175,7 +188,7 @@ module.exports = async function installShellSettings(
                 }
                 if (key !== 'scrollback')
                   for (const view of plugin.terminals)
-                    view.screen?.setAppearance?.(plugin.appearance())
+                    view.screen?.setAppearance?.(appearance())
               })
           })
         }

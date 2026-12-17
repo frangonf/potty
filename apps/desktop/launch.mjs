@@ -2,6 +2,10 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 
+/**
+ * @param {string} url
+ * @param {string} [binary]
+ */
 export async function launchWindow(
   url,
   binary = fileURLToPath(new URL('./dist/potty-window', import.meta.url)),

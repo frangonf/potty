@@ -33,6 +33,7 @@ export type Event =
       pid: number
       name: string
       readOnly: boolean
+      shell?: { executable: string }
     }
   | {
       type: 'snapshot'
@@ -41,7 +42,7 @@ export type Event =
       sessionId: string
     }
   | { type: 'error' | 'notice'; message: string }
-  | { type: 'exit'; exitCode: number; signal?: number }
+  | { type: 'exit'; exitCode: number; signal?: number; message?: string }
 export type Listener = (event: Event) => void
 export type Action =
   TerminalInput | { type: 'kill' } | { type: 'rename'; name: string }

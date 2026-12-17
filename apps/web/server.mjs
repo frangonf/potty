@@ -4,8 +4,23 @@ import { basename } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { once } from 'node:events'
 import wire from '../../packages/protocol/wire.cjs'
+/** @import { IncomingMessage, ServerResponse } from 'node:http' */
+/** @import { AddressInfo } from 'node:net' */
+/** @import { ShellProfile } from '../../packages/protocol/src/index.ts' */
+/** @import { Connection, HostEvent, Manager } from '../../packages/sidecar/src/types.ts' */
+/** @typedef {(code: number, payload?: object) => void} Respond */
+/** @typedef {{ port?: number, appOrigin?: string }} Address */
+/**
+ * One browser attachment.
+ * @typedef {object} Stream
+ * @property {Connection} session
+ * @property {boolean} [observe]
+ * @property {() => Promise<void>} detach
+ * @property {(res: ServerResponse, respond: Respond) => void} next
+ */
 
-const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8')
+const read = (/** @type {string} */ file) =>
+  readFileSync(new URL(file, import.meta.url), 'utf8')
 function assets() {
   const core = read('../../packages/client-core/terminal.cjs')
   const files = new Map([
@@ -31,6 +46,10 @@ const allowed = new Set([
   'rename',
   'kill',
 ])
+/**
+ * @param {any} data
+ * @param {string[]} keys
+ */
 function validate(data, keys) {
   if (
     !data ||
@@ -40,6 +59,10 @@ function validate(data, keys) {
   )
     throw new Error('Invalid request')
 }
+/**
+ * @param {IncomingMessage} req
+ * @returns {Promise<any>}
+ */
 async function body(req) {
   const chunks = []
   let size = 0
@@ -53,6 +76,7 @@ async function body(req) {
   }
   return JSON.parse(Buffer.concat(chunks).toString())
 }
+/** @param {Address} address */
 export function validateGateway({ port = 0, appOrigin }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw Error('Invalid loopback port')
@@ -69,6 +93,10 @@ export function validateGateway({ port = 0, appOrigin }) {
       throw Error('Expected an exact HTTPS or localhost origin')
   }
 }
+/**
+ * @param {Manager} manager
+ * @param {Address & { root: string, profile: ShellProfile, allowTasks?: boolean }} options
+ */
 export async function serveWeb(
   manager,
   { root, profile, appOrigin, port = 0, allowTasks = false },
@@ -76,9 +104,11 @@ export async function serveWeb(
   validateGateway({ appOrigin, port })
   const token = randomBytes(32).toString('base64url')
   const auth = Buffer.from('Bearer ' + token)
-  const files = assets(),
-    streams = new Map()
-  let origin, authority
+  const files = assets()
+  /** @type {Map<string, Stream>} */
+  const streams = new Map()
+  let origin = '',
+    authority = ''
   const server = createServer(
     { requestTimeout: 10000, headersTimeout: 5000 },
     async (req, res) => {
@@ -90,13 +120,14 @@ export async function serveWeb(
         'Content-Security-Policy',
         "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
       )
+      /** @type {Respond} */
       function json(code, payload = {}) {
         res.writeHead(code, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify(payload))
       }
       if (req.headers.host !== authority) return json(403)
       if (req.method === 'GET') {
-        const asset = files.get(req.url)
+        const asset = files.get(req.url ?? '')
         if (!asset) return json(404)
         res.writeHead(200, { 'Content-Type': asset[0] + '; charset=utf-8' })
         return res.end(asset[1])
@@ -204,8 +235,19 @@ export async function serveWeb(
           const id = randomUUID()
           // WebKit can buffer the tail of a streaming response indefinitely.
           // Keep one current screen per channel and complete each pending read.
-          let session, ready, waiting, expiry, heartbeat
+          /** @type {Connection | undefined} */
+          let session
+          /** @type {HostEvent | undefined} */
+          let ready
+          /** @type {Respond | null | undefined} */
+          let waiting
+          /** @type {NodeJS.Timeout | undefined} */
+          let expiry
+          /** @type {NodeJS.Timeout | undefined} */
+          let heartbeat
+          /** @type {Map<string, HostEvent>} */
           const pending = new Map()
+          /** @param {HostEvent} event */
           function receive(event) {
             if (event.type === 'ready') {
               ready = event
@@ -244,6 +286,7 @@ export async function serveWeb(
             waiting = null
             await session?.detach()
           }
+          /** @type {Stream['next']} */
           function next(res, respond) {
             if (waiting) return respond(409)
             clearTimeout(expiry)
@@ -254,15 +297,21 @@ export async function serveWeb(
             if (pending.size) flush()
             else heartbeat = setTimeout(flush, 10000)
           }
-          session = await manager.open(receive, data.sessionId, profile, {
-            observe: data.observe,
-            argv: data.argv,
-            capture: data.capture,
-            name: data.name,
-          })
-          if (res.destroyed) return void session.detach()
+          const connection = await manager.open(
+            receive,
+            data.sessionId,
+            profile,
+            {
+              observe: data.observe,
+              argv: data.argv,
+              capture: data.capture,
+              name: data.name,
+            },
+          )
+          session = connection
+          if (res.destroyed) return void connection.detach()
           streams.set(id, {
-            session,
+            session: connection,
             observe: data.observe,
             detach,
             next,
@@ -270,7 +319,7 @@ export async function serveWeb(
           expire()
           return json(200, { id, ready })
         }
-        if (['/send', '/detach', '/next'].includes(req.url)) {
+        if (['/send', '/detach', '/next'].includes(req.url ?? '')) {
           validate(data, req.url === '/send' ? ['id', 'events'] : ['id'])
           const channel = streams.get(data.id)
           if (!channel) return json(404)
@@ -302,7 +351,7 @@ export async function serveWeb(
   server.maxConnections = 24
   server.listen(port, '127.0.0.1')
   await once(server, 'listening')
-  authority = '127.0.0.1:' + server.address().port
+  authority = '127.0.0.1:' + /** @type {AddressInfo} */ (server.address()).port
   origin = 'http://' + authority
   return {
     url: origin + '/#' + token,

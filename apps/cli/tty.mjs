@@ -1,28 +1,35 @@
 import { stdin, stdout } from 'node:process'
+/** @import { Cell, ShellProfile, Snapshot } from '../../packages/protocol/src/index.ts' */
+/** @import { Connection, Listener, Manager, OpenOptions } from '../../packages/sidecar/src/types.ts' */
+/** @typedef {{ type: 'input' | 'paste', text: string } | { type: 'detach' }} Keystroke */
+
 const esc = '\x1b['
-export const safe = (text) => text.replace(/[\x00-\x1f\x7f-\x9f]/g, '')
+export const safe = (/** @type {string} */ text) =>
+  text.replace(/[\x00-\x1f\x7f-\x9f]/g, '')
+/** @param {Cell} cell */
 function style(cell) {
   const parts = [0]
-  for (const [key, value] of [
+  for (const [key, value] of /** @type {const} */ ([
     ['bold', 1],
     ['faint', 2],
     ['italic', 3],
     ['underline', 4],
     ['inverse', 7],
     ['strikethrough', 9],
-  ])
+  ]))
     if (cell[key]) parts.push(value)
-  for (const [key, value] of [
-    ['foreground', 38],
-    ['background', 48],
-  ])
-    if (cell[key]) {
-      const n = parseInt(cell[key].slice(1), 16)
+  for (const [color, value] of /** @type {const} */ ([
+    [cell.foreground, 38],
+    [cell.background, 48],
+  ]))
+    if (color) {
+      const n = parseInt(color.slice(1), 16)
       parts.push(value, 2, n >> 16, (n >> 8) & 255, n & 255)
     }
   return esc + parts.join(';') + 'm'
 }
 // Only emit SGR and positions constructed here. PTY text is untrusted.
+/** @param {Snapshot} frame */
 export function paint(frame) {
   let out = esc + '?25l' + esc + '0m' + esc + '2J',
     row = -1,
@@ -51,12 +58,14 @@ export function paint(frame) {
       '?25h'
   return out
 }
+/** @param {(event: Keystroke) => void} send */
 export function keyboard(send) {
   const start = esc + '200~',
     end = esc + '201~'
   let pending = '',
-    pasting = false,
-    timer
+    pasting = false
+  /** @type {NodeJS.Timeout | undefined} */
+  let timer
   function flush() {
     clearTimeout(timer)
     if (pending && !pasting) {
@@ -64,7 +73,7 @@ export function keyboard(send) {
       pending = ''
     }
   }
-  return (chunk) => {
+  return (/** @type {string} */ chunk) => {
     clearTimeout(timer)
     pending += chunk
     while (pending) {
@@ -104,21 +113,29 @@ export function keyboard(send) {
         pending[n] !== '\x1d'
       )
         n++
-      if (/[\ud800-\udbff]/.test(pending[n - 1])) n++
+      if (/[\ud800-\udbff]/.test(pending.charAt(n - 1))) n++
       send({ type: 'input', text: pending.slice(0, n) })
       pending = pending.slice(n)
     }
   }
 }
+/**
+ * @param {Manager} manager
+ * @param {string | undefined} id
+ * @param {ShellProfile} profile
+ * @param {OpenOptions} [options]
+ */
 export async function interactive(manager, id, profile, options = {}) {
   if (!stdin.isTTY || !stdout.isTTY)
     throw new Error('An interactive terminal is required')
-  let latest,
-    blocked = false,
+  /** @type {Snapshot | null} */
+  let latest = null
+  /** @type {Connection | undefined} */
+  let opened
+  let blocked = false,
     ended = false,
     reason = '',
-    code = 0,
-    session
+    code = 0
   const draw = () => {
     blocked = false
     if (ended || !latest) return
@@ -129,10 +146,11 @@ export async function interactive(manager, id, profile, options = {}) {
       stdout.once('drain', draw)
     }
   }
+  /** @type {Listener} */
   const receive = (m) => {
     if (m.type === 'snapshot') {
       latest = m.snapshot
-      if (session && !blocked) draw()
+      if (opened && !blocked) draw()
     }
     if (m.type === 'exit') {
       code = m.signal ? 128 + m.signal : m.exitCode
@@ -145,7 +163,8 @@ export async function interactive(manager, id, profile, options = {}) {
     if (m.type === 'notice')
       process.stderr.write('\r\n' + safe(m.message) + '\r\n')
   }
-  session = await manager.open(receive, id, profile, options)
+  const session = await manager.open(receive, id, profile, options)
+  opened = session
   const detach = () => void session.detach()
   const resize = () => {
     if (!options.observe)
@@ -159,7 +178,7 @@ export async function interactive(manager, id, profile, options = {}) {
     if (m.type === 'detach') detach()
     else if (!options.observe) session.send(m)
   })
-  const input = (data) => {
+  const input = (/** @type {string} */ data) => {
     try {
       feed(data)
     } catch (error) {

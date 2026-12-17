@@ -1,16 +1,27 @@
 import { projectClient } from './client.mjs'
 import './element.mjs'
+/** @import { Event, SessionInfo } from '../../packages/session/index.mjs' */
+/** @import { PottyTerminal } from './element.mjs' */
+/** @typedef {NonNullable<import('../../packages/session/index.mjs').Overview['history']>[number]} Job */
+/**
+ * The page's own elements. Only a few need more than a button's properties.
+ * @typedef {{ (id: 'dialog'): HTMLDialogElement, (id: 'value'): HTMLInputElement, (id: string): HTMLButtonElement }} Lookup
+ */
 
-const $ = (id) => document.getElementById(id)
+const $ = /** @type {Lookup} */ ((id) => document.getElementById(id))
 const client = projectClient(location.hash.slice(1))
 history.replaceState(null, '', '/')
-let term = document.querySelector('potty-terminal')
-let lastJob,
-  current,
-  full = false,
+let term = /** @type {PottyTerminal} */ (
+  document.querySelector('potty-terminal')
+)
+/** @type {string | null | undefined} */
+let lastJob
+/** @type {Extract<Event, { type: 'ready' }> | null} */
+let current = null
+let full = false,
   loading = false,
   refreshing = false
-const status = (text) => ($('message').textContent = text)
+const status = (/** @type {string} */ text) => ($('message').textContent = text)
 function controls() {
   for (const id of ['copy', 'find', 'detach'])
     $(id).disabled = !term.view || loading
@@ -18,10 +29,18 @@ function controls() {
     $(id).disabled = !current || current.readOnly || loading
   $('new').disabled = loading || full
 }
+/** @param {Error} error */
 function report(error) {
   status(error.message)
   controls()
 }
+/**
+ * @param {string} title
+ * @param {string} detail
+ * @param {string} action
+ * @param {string} [value]
+ * @returns {Promise<string | null>}
+ */
 function ask(title, detail, action, value) {
   const dialog = $('dialog')
   $('question').textContent = title
@@ -46,10 +65,10 @@ async function refresh() {
       project,
       mode,
       sessions,
-      history,
+      history = [],
       sessionLimit = 4,
     } = await client.list()
-    const result = (job) =>
+    const result = (/** @type {Job} */ job) =>
       job.signal
         ? 'Signal ' + job.signal
         : job.exitCode
@@ -70,12 +89,13 @@ async function refresh() {
         return row
       }),
     )
-    if (lastJob !== undefined && history.length && lastJob !== history[0].id) {
-      const text = history[0].name + ' · ' + result(history[0])
+    const [newest] = history
+    if (lastJob !== undefined && newest && lastJob !== newest.id) {
+      const text = newest.name + ' · ' + result(newest)
       status(text)
       if (document.hidden) document.title = text + ' · Potty'
     }
-    lastJob = history[0]?.id || null
+    lastJob = newest?.id || null
     $('project').textContent = project
     $('mode').textContent =
       mode === 'clean' ? 'Clean environment' : 'User shell'
@@ -97,7 +117,7 @@ async function refresh() {
         item.append(info)
         item.onclick = () =>
           active && (!current?.readOnly || s.attached)
-            ? term.view.focus()
+            ? term.view?.focus()
             : connect(s)
         return item
       }),
@@ -107,13 +127,16 @@ async function refresh() {
     refreshing = false
   }
 }
+/** @param {SessionInfo} [session] */
 async function connect(session) {
   if (loading || (!session && full)) return
   loading = true
   controls()
   // Another client can take the last slot after refresh. Keep the current
   // terminal attached until the gateway accepts its replacement.
-  const next = document.createElement('potty-terminal')
+  const next = /** @type {PottyTerminal} */ (
+    document.createElement('potty-terminal')
+  )
   next.hidden = true
   next.addEventListener('potty-message', onMessage)
   term.after(next)
@@ -133,10 +156,13 @@ async function connect(session) {
     controls()
   }
 }
-function onMessage({ currentTarget, detail: m }) {
+/** @param {globalThis.Event} event */
+function onMessage(event) {
+  const { currentTarget, detail } = /** @type {CustomEvent<Event>} */ (event)
+  const m = detail
   if (m.type === 'ready') {
     term.remove()
-    term = currentTarget
+    term = /** @type {PottyTerminal} */ (currentTarget)
     term.hidden = false
     $('empty').hidden = true
     current = m
@@ -145,7 +171,7 @@ function onMessage({ currentTarget, detail: m }) {
     status(
       m.readOnly
         ? 'Watching · input disabled'
-        : 'Connected · ' + m.shell.executable,
+        : 'Connected · ' + m.shell?.executable,
     )
     controls()
   }
@@ -154,7 +180,11 @@ function onMessage({ currentTarget, detail: m }) {
   if (m.type === 'notice') status(m.message)
   if (m.type === 'error' || m.type === 'exit') {
     current = null
-    status(m.message || 'Shell exited · ' + m.exitCode)
+    status(
+      m.type === 'exit'
+        ? m.message || 'Shell exited · ' + m.exitCode
+        : m.message,
+    )
     controls()
     void refresh().catch(report)
   }
@@ -177,10 +207,11 @@ $('detach').onclick = async () => {
     report(error)
   }
 }
-$('find').onclick = () => term.view.find()
-$('copy').onclick = () => term.view.copy()
+$('find').onclick = () => term.view?.find()
+$('copy').onclick = () => term.view?.copy()
 $('rename').onclick = async () => {
   const active = current
+  if (!active) return
   const name = await ask(
     'Rename session',
     'Choose a name for this session.',
@@ -188,15 +219,16 @@ $('rename').onclick = async () => {
     active.name,
   )
   if (name && current === active && !/[\x00-\x1f\x7f]/.test(name)) {
-    term.channel.send({ type: 'rename', name })
-    current.name = name
+    term.channel?.send({ type: 'rename', name })
+    active.name = name
     $('name').textContent = name
-    term.view.status(name + ' · connected')
+    term.view?.status(name + ' · connected')
     document.title = name + ' · Potty'
   }
 }
 $('end').onclick = async () => {
   const active = current
+  if (!active) return
   if (
     (await ask(
       'End ' + active.name + '?',
@@ -205,12 +237,15 @@ $('end').onclick = async () => {
     )) !== null &&
     current === active
   )
-    term.channel.send({ type: 'kill' })
+    term.channel?.send({ type: 'kill' })
 }
 controls()
 $('new').disabled = true
 try {
-  const { sessions, mode } = await refresh()
+  const { sessions, mode } =
+    /** @type {NonNullable<Awaited<ReturnType<typeof refresh>>>} */ (
+      await refresh()
+    )
   controls()
   if (sessions.length || mode === 'clean')
     await connect(sessions.find((s) => !s.attached) || sessions[0])

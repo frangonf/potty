@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactElement } from 'react'
-import type { Workspace, Listener, SessionInfo } from '@potty/session'
+import type { Listener, Overview, SessionInfo, Workspace } from '@potty/session'
 export interface PanelProps extends Omit<
   HTMLAttributes<HTMLDivElement>,
   'children' | 'dangerouslySetInnerHTML'
@@ -22,6 +22,7 @@ export function useSessions(
 ): {
   sessions: SessionInfo[]
   sessionLimit?: number
+  history?: Overview['history']
   loading: boolean
   error?: unknown
   project?: string
