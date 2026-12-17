@@ -1,7 +1,9 @@
 // Import the tarballs from a consumer outside the monorepo. Only Unkernel
-// itself comes from the pinned install. No registry or live tenant is used.
+// and type dependencies come from the pinned install. No registry or live tenant is used.
 import { execFileSync } from 'node:child_process'
 import {
+  copyFileSync,
+  statSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -54,6 +56,12 @@ try {
       readFileSync(join(repo, 'packages', name, 'package.json'), 'utf8'),
     )
     assert.deepEqual(manifest.exports, source.publishConfig.exports)
+    for (const entry of Object.values<{ types: string; import: string }>(
+      manifest.exports,
+    )) {
+      for (const file of [entry.types, entry.import])
+        assert.ok(statSync(join(pkg, file)).isFile())
+    }
     assert.ok(
       !JSON.stringify(manifest.dependencies ?? {}).includes('workspace:'),
     )
@@ -63,6 +71,16 @@ try {
     join(modules, 'unkernel'),
     'dir',
   )
+  mkdirSync(join(modules, '@types'))
+  for (const name of ['node', 'react']) {
+    symlinkSync(
+      join(repo, 'node_modules/@types', name),
+      join(modules, '@types', name),
+      'dir',
+    )
+  }
+  const contracts = join(root, 'contracts.mts')
+  copyFileSync(join(repo, 'testbench/contracts/sdk.ts'), contracts)
   const example = join(root, 'consumer.mts')
   writeFileSync(
     example,
@@ -100,22 +118,26 @@ try {
       '--target',
       'es2022',
       example,
+      contracts,
     ],
     { cwd: root, stdio: 'inherit' },
   )
-  buildSync({
-    entryPoints: [example],
-    bundle: true,
-    format: 'esm',
-    platform: 'browser',
-    outfile: join(root, 'consumer.mjs'),
-  })
-  execFileSync(
-    process.execPath,
-    [join(repo, 'testbench/netbird-smoke.ts'), '--consumer', root],
-    { cwd: root, stdio: 'inherit' },
-  )
-  console.log('NetBird packed SDK, adapter and session consumer passed')
+  console.log('Packed SDK type contracts passed')
+  if (!process.argv.includes('--types-only')) {
+    buildSync({
+      entryPoints: [example],
+      bundle: true,
+      format: 'esm',
+      platform: 'browser',
+      outfile: join(root, 'consumer.mjs'),
+    })
+    execFileSync(
+      process.execPath,
+      [join(repo, 'testbench/netbird-smoke.ts'), '--consumer', root],
+      { cwd: root, stdio: 'inherit' },
+    )
+    console.log('NetBird packed SDK, adapter and session consumer passed')
+  }
 } finally {
   rmSync(root, { recursive: true, force: true })
 }

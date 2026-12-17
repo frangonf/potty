@@ -1,0 +1,42 @@
+// Compile against packed public entry points only. Never executed.
+import { hostWorkspace, type Workspace } from '@potty/session'
+import { createGuest, type GuestWorkspace } from '@potty/session/guest'
+import { PottyPanel } from '@potty/react'
+import { gateway } from '@potty/network'
+import { createGateway, openaiResponses } from '@potty/network/server'
+import { createNetbird } from '@potty/netbird'
+import { netbirdBackend } from '@potty/unkernel-netbird'
+
+const provider = { model: 'example', apiKey: 'example' }
+const server = createGateway({
+  origin: 'http://localhost',
+  upstream: openaiResponses(provider),
+})
+const network = gateway({ token: server.network.token })
+const endpoint: string = network.endpoint
+const guest: GuestWorkspace = await createGuest({
+  network: { kind: 'gateway', token: 'example' },
+})
+const host = hostWorkspace(endpoint)
+const workspaces: Workspace[] = [host, guest]
+for (const workspace of workspaces) {
+  const sessionId: string = await workspace.start({
+    argv: ['/usr/bin/true'],
+    capture: true,
+  })
+  const panel = { workspace, sessionId }
+  PottyPanel({ ...panel, appearance: { palette: 'paper' } })
+  // @ts-expect-error The panel owns its children.
+  PottyPanel({ ...panel, children: 'text' })
+  // @ts-expect-error Omit capture to disable it.
+  workspace.start({ capture: false })
+}
+netbirdBackend(createNetbird({ assets: '/', setupKey: 'example' }))
+// @ts-expect-error A default gateway endpoint still requires authentication.
+createGuest({ network: { kind: 'gateway' } })
+// @ts-expect-error The private fetch injection hook is outside the SDK.
+openaiResponses(provider, fetch)
+// @ts-expect-error Only a NetBird client can back the adapter.
+netbirdBackend(guest)
+// @ts-expect-error Listen ports must be numbers.
+createNetbird({ assets: '/', setupKey: 'example', listenPorts: ['80'] })

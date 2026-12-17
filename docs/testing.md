@@ -21,6 +21,14 @@ The tasks install locked dependencies. The [core testbench](testbench.md)
 writes a fresh report under `.potty-dev/`. Enter `devenv shell` and run
 `pnpm check` to include licenses, SDK types and the workspace build.
 
+Both contract checks run in `pnpm check`. Run `pnpm typecheck` to compare
+the protocol with the generated session types in `testbench/protocol.contract.ts`.
+Run `pnpm check:sdk` to compile `testbench/contracts/sdk.ts` against all seven
+public entry points in freshly packed tarballs. This uses a temporary consumer
+outside the workspace and needs no browser or enrollment. For rejected calls,
+explain the expected error on the `@ts-expect-error` line. The compiler fails
+the check if a future change makes the call legal.
+
 On macOS arm64 or Linux x64, set `CHROME` to a compatible Chromium executable
 or run `pnpm exec playwright-core install --only-shell chromium`. Then run
 `pnpm bench:clients`. It exercises the packaged plugin in a simulated host
