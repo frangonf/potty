@@ -94,6 +94,8 @@ if (workspace) {
 }
 const requests = []
 const server = createServer((req, res) => {
+  // Full Chrome asks for this on its own. It is not a request by the page.
+  if (req.url === '/favicon.ico') return res.writeHead(404).end()
   requests.push([req.method, req.url])
   const bytes = files.get(req.url)
   if (!bytes || req.method !== 'GET') return res.writeHead(404).end()
