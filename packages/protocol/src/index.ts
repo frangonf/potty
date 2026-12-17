@@ -41,6 +41,16 @@ export type Request =
   | { type: 'rename'; name: string }
   | { type: 'setSessionLimit'; limit: number }
   | { type: 'list' | 'detach' | 'kill' | 'shutdown' }
+/** The fields each request type may carry. Keeps the validator and the types in step. */
+export type RequestFields = {
+  [T in Request['type']]: readonly FieldOf<Request, T>[]
+}
+type FieldOf<R, T> = R extends { type: infer U }
+  ? T extends U
+    ? keyof R
+    : never
+  : never
+export type Transcript = { text: string; truncated: boolean }
 export type Cell = {
   row: number
   col: number
@@ -70,9 +80,7 @@ export type Snapshot = Grid & {
   visibleLines: { row: number; text: string }[]
 }
 
-export function validateRequest(value: unknown): asserts value is Request {
-  wire.validateRequest(value)
-}
-export function validateSnapshot(value: unknown): asserts value is Snapshot {
-  wire.validateSnapshot(value)
-}
+export const validateRequest: (value: unknown) => asserts value is Request =
+  wire.validateRequest
+export const validateSnapshot: (value: unknown) => asserts value is Snapshot =
+  wire.validateSnapshot

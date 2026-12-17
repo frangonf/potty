@@ -1,5 +1,5 @@
 import core from '../terminal.cjs'
-import type { Snapshot, TerminalInput } from '@potty/protocol'
+import type { Snapshot } from '@potty/protocol'
 
 export type Appearance = {
   fontFamily?: string
@@ -7,6 +7,26 @@ export type Appearance = {
   cursor?: 'outline' | 'beam' | 'underline'
   palette?: 'midnight' | 'paper' | 'obsidian'
 }
+export type MountOptions = Appearance & {
+  /** Present a recording. Input stays disabled. */
+  replay?: boolean
+}
+/** The parts of a keyboard event used to build a key request. */
+export type KeyInput = Pick<KeyboardEvent, 'key'> &
+  Partial<
+    Pick<
+      KeyboardEvent,
+      | 'code'
+      | 'keyCode'
+      | 'repeat'
+      | 'isComposing'
+      | 'shiftKey'
+      | 'ctrlKey'
+      | 'altKey'
+      | 'metaKey'
+      | 'getModifierState'
+    >
+  >
 export type Screen = {
   render(snapshot: Snapshot): void
   resize(): void
@@ -19,11 +39,4 @@ export type Screen = {
   setAppearance(config: Appearance): void
   dispose(): void
 }
-export function mountTerminal(
-  container: HTMLElement,
-  send: (input: TerminalInput) => boolean | void,
-  options: Appearance = {},
-): Screen {
-  return core.mountTerminal(container, send, options)
-}
-export const { fontStack, keyEvent } = core
+export const { fontStack, keyEvent, mountTerminal } = core
