@@ -67,6 +67,13 @@ Check whether the change alters behavior before adding a regression test.
 The pilot measures only the selected protocol module and has no minimum
 score. Run it separately from `pnpm check`.
 
+The Protocol mutation testing workflow runs nightly at 04:17 UTC, on
+manual dispatch and on pull requests changing the workflow or Stryker
+configuration. The summary shows how many mutations the tests caught,
+how many survived and how many timed out. Stryker counts timeouts as
+detected. The run log lists surviving changes. The workflow fails if the
+baseline fails or no mutations finish.
+
 ## Check the affected clients
 
 - **Sessions.** Follow the [handoff procedure](platform.md#try-a-handoff).

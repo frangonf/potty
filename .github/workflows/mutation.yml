@@ -1,0 +1,57 @@
+name: Protocol mutation testing
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+  # Check the job itself before changing the nightly run.
+  pull_request:
+    paths:
+      - .github/workflows/mutation.yml
+      - stryker.config.json
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    name: Protocol mutation report
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # build the protocol from this checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: Install pinned tools and dependencies
+        run: |
+          nix-build --out-link "$RUNNER_TEMP/tools" nix/ci.nix
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+          PATH="$RUNNER_TEMP/tools/bin:$PATH" pnpm install --frozen-lockfile
+      - name: Run protocol mutations
+        run: pnpm test:mutation
+      - name: Summarize protocol results
+        run: |
+          node --input-type=module >> "$GITHUB_STEP_SUMMARY" <<'JS'
+          import report from './coverage/mutation.json' with { type: 'json' }
+          const { mutants } = report.files['packages/protocol/src/wire.ts']
+          const counts = Object.groupBy(mutants, mutant => mutant.status)
+          const count = status => counts[status]?.length ?? 0
+          const killed = count('Killed')
+          const survived = count('Survived')
+          const timeouts = count('Timeout')
+          const detected = killed + timeouts
+          const total = detected + survived + count('NoCoverage')
+          if (!killed && !survived) throw Error('No completed protocol mutations')
+          console.log('### Protocol mutation testing')
+          console.log()
+          console.log('| Score | Killed | Survived | Timeouts | Scored | Excluded |')
+          console.log('| ---: | ---: | ---: | ---: | ---: | ---: |')
+          console.log(`| ${(100 * detected / total).toFixed(2)}% | ${killed} | ${survived} | ${timeouts} | ${total} | ${mutants.length - total} |`)
+          console.log()
+          console.log('The mutation step log lists surviving changes. No minimum score is enforced.')
+          JS
