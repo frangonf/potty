@@ -87,8 +87,11 @@ IP addresses, private paths, credentials and terminal contents from shared evide
 The headless workflow runs the project checks, isolated probes and packaged
 client suite on Ubuntu x64 and macOS ARM64. Linux also builds the production
 desktop launcher and runs the WebKitGTK test window under Xvfb. The macOS
-tests use a simulated Obsidian host. Pull requests get a dependency review
-for new high and critical vulnerabilities across all dependency scopes.
+tests use a simulated Obsidian host. The required Linux
+`Project checks` job rejects new high and critical dependency vulnerabilities
+in all scopes. It compares PR commits with their base, and dispatched update
+branches with the default branch. The latter covers Dependabot and Nix
+updates created with the workflow token.
 
 The NetBird relay workflow runs at 03:37 UTC nightly, on manual dispatch and
 on pull requests that change the lab or its build workflow. It uses the pinned
