@@ -56,3 +56,51 @@ upperBound(
   (n) => ({ ...spawn, argv: ['/bin/true', ...Array<string>(n - 1).fill('a')] }),
   /argument|argv/i,
 )
+
+upperBound(
+  'spawn counts JSON escaping and UTF-8 toward the 16 KiB argument limit',
+  16384,
+  (n) => {
+    const prefix = '界"'.repeat(3000)
+    const used = Buffer.byteLength(JSON.stringify(['/bin/true', prefix]))
+    return { ...spawn, argv: ['/bin/true', prefix + 'a'.repeat(n - used)] }
+  },
+  /Invalid task arguments/,
+)
+
+test('session limits are integers from one through eight', () => {
+  const request = (limit: unknown) =>
+    wire.validateRequest({ type: 'setSessionLimit', limit })
+  for (const n of [1, 4, 8]) assert.doesNotThrow(() => request(n))
+  for (const n of [0, 1.5, 9, '4', null])
+    assert.throws(() => request(n), /session limit/)
+})
+
+test('a receiver can stop before the next frame in the same chunk', () => {
+  const seen: unknown[] = []
+  const reader = wire.lineReader(64, (message) => {
+    seen.push(message)
+    return seen.length < 2
+  })
+  reader.write(Buffer.from('1\n2\n3\n'))
+  reader.end()
+  assert.deepEqual(seen, [1, 2])
+})
+
+test('transcripts allow plain text up to 65536 characters and reject control sequences', () => {
+  const valid = { text: 'a'.repeat(65534) + '\t\n', truncated: false }
+  wire.validateTranscript(valid)
+  wire.validateTranscript(null)
+  for (const invalid of [
+    { ...valid, text: valid.text + 'a' },
+    { ...valid, text: '\x1b[2J' },
+    { ...valid, text: '\u009b2J' },
+    { ...valid, text: 1 },
+    { ...valid, truncated: 0 },
+    { ...valid, extra: true },
+  ])
+    assert.throws(
+      () => wire.validateTranscript(invalid),
+      /Invalid task transcript/,
+    )
+})

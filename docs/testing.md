@@ -52,6 +52,21 @@ a fixed seed. To replay a minimized failure, add the reported `path` alongside
 the seed in that test and rerun it. Remove the path before committing and
 keep a regression example for the failing input.
 
+## Mutation testing
+
+Run `pnpm test:mutation` at the repository root. Stryker instruments
+`packages/protocol/src/wire.ts` in a temporary directory, builds it with
+the production emitter and runs a focused Node test command for each
+mutation. The initial unmodified behavior must pass. The command runner
+reports this whole group as one test. No browser, PTY or network service
+is needed.
+
+Read the terminal summary or inspect `coverage/mutation.json`. A surviving
+mutation means this group of tests still passed with that change active.
+Check whether the change alters behavior before adding a regression test.
+The pilot measures only the selected protocol module and has no minimum
+score. Run it separately from `pnpm check`.
+
 ## Check the affected clients
 
 - **Sessions.** Follow the [handoff procedure](platform.md#try-a-handoff).

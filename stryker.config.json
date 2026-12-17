@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "mutate": ["packages/protocol/src/wire.ts"],
+  "ignorePatterns": [
+    "**",
+    "!package.json",
+    "!packaging/emit.mjs",
+    "!packaging/portable.mjs",
+    "!apps/web/index.html",
+    "!apps/web/app.css",
+    "!{packages,apps}/*/src/**/*.ts",
+    "!testbench/protocol*.test.*",
+    "!testbench/terminal-client.test.mjs",
+    "!testbench/terminal-properties.test.ts",
+    "!testbench/canvas.mjs",
+    "!testbench/external-inputs.test.ts"
+  ],
+  "testRunner": "command",
+  "buildCommand": "node packaging/emit.mjs",
+  "commandRunner": {
+    "command": "node --test --test-isolation=none testbench/protocol*.test.* testbench/terminal-client.test.mjs testbench/terminal-properties.test.ts testbench/external-inputs.test.ts"
+  },
+  "coverageAnalysis": "off",
+  "concurrency": 2,
+  "tempDirName": "coverage/stryker-tmp",
+  "reporters": ["clear-text", "json"],
+  "jsonReporter": { "fileName": "coverage/mutation.json" }
+}
