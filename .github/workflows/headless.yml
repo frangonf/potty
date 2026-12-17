@@ -106,3 +106,29 @@ jobs:
           fail-on-scopes: runtime, development, unknown
           # pnpm check:licenses reviews the installed dependency tree.
           license-check: false
+
+  desktop:
+    name: Linux desktop smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # build the native launcher from this checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install WebKitGTK and virtual display dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libwebkit2gtk-4.1-dev xvfb xauth dbus-daemon
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: Install pinned tools and dependencies
+        run: |
+          nix-build --out-link "$RUNNER_TEMP/tools" nix/ci.nix
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+          PATH="$RUNNER_TEMP/tools/bin:$PATH" pnpm install --frozen-lockfile
+      - name: Compile the production launcher
+        run: pnpm build:desktop
+      - name: Exercise a clean PTY in WebKitGTK under Xvfb
+        run: pnpm bench:desktop
