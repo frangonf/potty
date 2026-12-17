@@ -46,6 +46,12 @@ modules to exercise the JavaScript clients receive.
 Run `pnpm typecheck` and `pnpm test`. For sidecar probes, also run
 `pnpm bench` to check discovery and retained reports in fresh synthetic state.
 
+Run `pnpm build:runtime && node --test testbench/*-properties.test.ts`
+for the generated protocol and keyboard cases. Each fast-check property uses
+a fixed seed. To replay a minimized failure, add the reported `path` alongside
+the seed in that test and rerun it. Remove the path before committing and
+keep a regression example for the failing input.
+
 ## Check the affected clients
 
 - **Sessions.** Follow the [handoff procedure](platform.md#try-a-handoff).
