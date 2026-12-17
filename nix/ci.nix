@@ -1,4 +1,7 @@
 # Use the same nixpkgs snapshot and tool selection as devenv on hosted runners.
+{
+  withGo ? false,
+}:
 let
   lock = builtins.fromJSON (builtins.readFile ../devenv.lock);
   source = lock.nodes.nixpkgs.locked;
@@ -14,5 +17,6 @@ pkgs.buildEnv {
     tools.node
     tools.pnpm
     pkgs.nixfmt
-  ];
+  ]
+  ++ pkgs.lib.optional withGo pkgs.go_1_26;
 }

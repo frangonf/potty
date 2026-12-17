@@ -81,3 +81,17 @@ policy violation. Report suspected vulnerabilities [privately](../SECURITY.md).
 
 Keep raw logs and measurements local in `.potty-dev/`. Omit personal details,
 IP addresses, private paths, credentials and terminal contents from shared evidence.
+
+## Continuous integration
+
+The headless workflow runs the project checks, isolated probes and packaged
+client suite on Ubuntu x64 and macOS ARM64. Linux also builds the production
+desktop launcher and runs the WebKitGTK test window under Xvfb. The macOS
+tests use a simulated Obsidian host. Pull requests get a dependency review
+for new high and critical vulnerabilities across all dependency scopes.
+
+The NetBird relay workflow runs at 03:37 UTC nightly, on manual dispatch and
+on pull requests that change the lab or its build workflow. It uses the pinned
+Go toolchain, two WASM peers, local management and disposable Chromium profiles.
+To reproduce it, run `pnpm bench:netbird-relay` in the development shell with
+Chromium installed. No tenant credentials or live setup key are needed.
