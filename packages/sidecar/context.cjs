@@ -1,7 +1,13 @@
+/** @import { Configuration } from './src/types.ts' */
 const { lstatSync, realpathSync, readFileSync } = require('node:fs')
 const { dirname, join } = require('node:path')
 
 // Only the private host/worker channel selects this policy. Socket clients cannot.
+/**
+ * @param {string} vault
+ * @param {string} runId
+ * @param {Configuration} [options]
+ */
 function validateContext(
   vault,
   runId,
@@ -33,7 +39,7 @@ function validateContext(
     if (
       realpathSync(path) !== path ||
       !stat.isDirectory() ||
-      stat.uid !== process.getuid() ||
+      stat.uid !== process.getuid?.() ||
       (stat.mode & 0o777) !== 0o700
     )
       throw new Error('Unsafe environment path')
@@ -41,6 +47,10 @@ function validateContext(
   return { guarded, directory }
 }
 
+/**
+ * @param {any} environment
+ * @returns {asserts environment is import('./src/types.ts').Environment}
+ */
 function validateEnvironment(environment) {
   if (
     !environment ||
@@ -60,6 +70,10 @@ function validateEnvironment(environment) {
   )
     throw new Error('Invalid user environment')
 }
+/**
+ * @param {string} vault
+ * @param {string | undefined} folder
+ */
 function shellFolder(vault, folder) {
   if (folder === undefined) return vault
   const path = join(vault, folder)

@@ -6,6 +6,7 @@
     "lib": ["ES2022"],
     "types": [],
     "strict": true,
+    "useUnknownInCatchVariables": false,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
     "noUnusedLocals": true,

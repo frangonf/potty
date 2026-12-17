@@ -1,14 +1,19 @@
 import { lstatSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+/** @import { JournalEntry } from './src/types.ts' */
 
+/**
+ * @param {string} directory
+ * @returns {JournalEntry[]}
+ */
 export function readHistory(directory) {
   const file = join(directory, 'history.json')
   const info = lstatSync(file, { throwIfNoEntry: false })
   if (!info) return []
   if (
     !info.isFile() ||
-    info.uid !== process.getuid() ||
+    info.uid !== process.getuid?.() ||
     (info.mode & 0o777) !== 0o600 ||
     info.size > 128 * 1024
   )
@@ -21,8 +26,13 @@ export function readHistory(directory) {
 
 // Only the project manager writes this summary. A missing end is unknown,
 // never evidence that a session survived a manager failure.
+/** @param {string} directory */
 export function createJournal(directory) {
   let entries = readHistory(directory)
+  /**
+   * @param {JournalEntry} session
+   * @param {Partial<JournalEntry>} [result]
+   */
   return function commit(session, result = {}) {
     const { id, name, started, task } = session
     const entry = { id, name, started, task, ...result }
