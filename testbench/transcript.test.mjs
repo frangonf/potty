@@ -4,10 +4,10 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, realpathSync, rmSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { TaskTranscript } from '../packages/sidecar/transcript.mjs'
-import wire from '../packages/protocol/wire.cjs'
-import host from '../packages/sidecar/host.cjs'
-import { readHistory } from '../packages/sidecar/journal.mjs'
+import { TaskTranscript } from '../dist/runtime/packages/sidecar/transcript.mjs'
+import wire from '../dist/runtime/packages/protocol/wire.cjs'
+import host from '../dist/runtime/packages/sidecar/host.cjs'
+import { readHistory } from '../dist/runtime/packages/sidecar/journal.mjs'
 
 test('only explicit jobs can request text capture', () => {
   const request = { type: 'spawn', cols: 80, rows: 24, capture: true }

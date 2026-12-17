@@ -5,5 +5,10 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
     "types": ["node"]
   },
-  "include": ["cli/*.mts", "desktop/*.mts", "web/*.mts"]
+  "include": [
+    "cli/src/*.ts",
+    "desktop/src/*.ts",
+    "web/src/*.ts",
+    "web/src/*.d.mts"
+  ]
 }

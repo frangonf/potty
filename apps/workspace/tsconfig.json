@@ -5,5 +5,5 @@
     "jsx": "react",
     "lib": ["ES2024", "DOM", "DOM.Iterable"]
   },
-  "include": ["*.mts", "*.tsx", "*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.mts", "src/**/*.tsx"]
 }

@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core'
 import { mkdtempSync, rmSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { serveDemo, readKey } from '../packaging/demo.mjs'
-import { openaiResponses } from '../packages/network/server.mjs'
+import { openaiResponses } from '../dist/runtime/packages/network/server.mjs'
 const args = process.argv.slice(2)
 const live = args[0] === '--live'
 const single = live || args[0] === '--single'

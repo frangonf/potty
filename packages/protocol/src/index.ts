@@ -1,4 +1,4 @@
-import wire from '../wire.cjs'
+import wire from './wire.ts'
 
 export const { VERSION, MAX_FRAME_BYTES, MAX_REQUEST_BYTES, lineReader } = wire
 

@@ -10,7 +10,7 @@
   "exports": {
     ".": {
       "types": "./index.d.mts",
-      "import": "./index.ts"
+      "import": "./src/index.ts"
     }
   },
   "files": [

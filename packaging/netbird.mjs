@@ -56,13 +56,13 @@ function compile(out, provider) {
     .digest('base64')
   writeFileSync(
     join(out, 'netbird.mjs'),
-    readFileSync(join(src, 'loader.mjs'), 'utf8').replace(
-      'NETBIRD_DIGEST',
-      digest,
-    ),
+    readFileSync(
+      join(repo, 'dist/runtime/packages/netbird/loader.mjs'),
+      'utf8',
+    ).replace('NETBIRD_DIGEST', digest),
   )
   buildSync({
-    entryPoints: [join(src, 'runtime.mjs')],
+    entryPoints: [join(repo, 'dist/runtime/packages/netbird/runtime.mjs')],
     outfile: join(out, 'netbird-worker.mjs'),
     bundle: true,
     format: 'esm',

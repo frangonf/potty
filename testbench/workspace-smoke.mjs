@@ -3,8 +3,8 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { mkdtempSync, readFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { serveWeb } from '../apps/web/server.mjs'
-import host from '../packages/sidecar/host.cjs'
+import { serveWeb } from '../dist/runtime/apps/web/server.mjs'
+import host from '../dist/runtime/packages/sidecar/host.cjs'
 import assert from 'node:assert/strict'
 const base = mkdtempSync('/tmp/pc-work-')
 const root = join(base, 'project')

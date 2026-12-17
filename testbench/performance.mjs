@@ -7,9 +7,9 @@ import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { release } from 'node:os'
 import { createFixture } from './fixture.mjs'
-import { startManager } from '../packages/sidecar/manager.mjs'
+import { startManager } from '../dist/runtime/packages/sidecar/manager.mjs'
 import { stats } from '../packages/sidecar/probes/throughput.mjs'
-import wire from '../packages/protocol/wire.cjs'
+import wire from '../dist/runtime/packages/protocol/wire.cjs'
 
 if (process.argv.length !== 2) throw new Error('Usage: pnpm bench:perf')
 const root = fileURLToPath(new URL('../', import.meta.url))

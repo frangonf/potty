@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { realpathSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { request } from 'node:http'
-import host from '../packages/sidecar/host.cjs'
-import { serveWeb } from '../apps/web/server.mjs'
-import { projectClient } from '../apps/web/client.mjs'
+import host from '../dist/runtime/packages/sidecar/host.cjs'
+import { serveWeb } from '../dist/runtime/apps/web/server.mjs'
+import { projectClient } from '../dist/runtime/apps/web/client.mjs'
 
 async function lateSend() {
   const poll = Promise.withResolvers()
@@ -179,7 +179,8 @@ test('browser transport controls a clean shell, streams output and only allows b
   assert.equal((await manager.list())[0].attached, false)
 })
 test('session SDK hands off the same shell across host and browser without writing control sequences', async (t) => {
-  const { sessions } = await import('../packages/session/index.mjs')
+  const { sessions } =
+    await import('../dist/runtime/packages/session/index.mjs')
   const { manager, client } = await setup(t)
   const workspace = sessions(client)
   const first = await workspace.create(() => {})
@@ -226,7 +227,8 @@ test('trusted React origin is explicit, still needs the capability and cannot la
   const appOrigin = 'http://127.0.0.1:5173'
   const web = await serveWeb(manager, { ...options, appOrigin })
   t.after(() => web.close())
-  const { hostWorkspace } = await import('../packages/session/index.mjs')
+  const { hostWorkspace } =
+    await import('../dist/runtime/packages/session/index.mjs')
   const { origin } = new URL(web.url)
   const preflight = await fetch(origin + '/list', {
     method: 'OPTIONS',
@@ -266,7 +268,8 @@ test('gateway launches separate PTY jobs only with explicit task support', async
     allowTasks: true,
   })
   t.after(() => web.close())
-  const { hostWorkspace } = await import('../packages/session/index.mjs')
+  const { hostWorkspace } =
+    await import('../dist/runtime/packages/session/index.mjs')
   const { origin } = new URL(web.url)
   const api = hostWorkspace(web.url, (url, opts) =>
     fetch(url, { ...opts, headers: { ...opts.headers, origin } }),

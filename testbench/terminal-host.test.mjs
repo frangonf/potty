@@ -16,7 +16,9 @@ import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { prepareObsidian } from './obsidian/prepare.mjs'
 const require = createRequire(import.meta.url)
-const { createSessionManager } = require('../apps/obsidian/terminal-host.cjs')
+const {
+  createSessionManager,
+} = require('../dist/runtime/apps/obsidian/terminal-host.cjs')
 
 function deployment(t) {
   const root = mkdtempSync(join(tmpdir(), 'potty-host-'))
@@ -159,7 +161,7 @@ test('closing and reopening a view reuses its session and plugin unload stops th
       this.app = { vault: { adapter: { getBasePath: () => binding.vault } } }
     }
   }
-  const View = require('../apps/obsidian/terminal-view.cjs')(
+  const View = require('../dist/runtime/apps/obsidian/terminal-view.cjs')(
     binding,
     owner,
     ItemView,
@@ -216,7 +218,7 @@ test('pane uses the selected profile only for new sessions and reports the attac
     },
     getShellProfile: () => profile,
   }
-  const View = require('../apps/obsidian/terminal-view.cjs')(
+  const View = require('../dist/runtime/apps/obsidian/terminal-view.cjs')(
     binding,
     owner,
     class {
@@ -253,7 +255,7 @@ test('closing a pane during startup does not create a second shell when it reope
     `module.exports.mountTerminal = () => ({status(){},render(){},resize(){},focus(){},dispose(){}})`,
   )
   const owner = { terminals: new Set() }
-  const View = require('../apps/obsidian/terminal-view.cjs')(
+  const View = require('../dist/runtime/apps/obsidian/terminal-view.cjs')(
     binding,
     owner,
     class {
@@ -414,8 +416,9 @@ test('Obsidian pane watches a busy browser session, then takes control after det
   )
   const manager = createSessionManager(binding, binding.vault)
   t.after(() => manager.close())
-  const { serveWeb } = await import('../apps/web/server.mjs')
-  const { hostWorkspace } = await import('../packages/session/index.mjs')
+  const { serveWeb } = await import('../dist/runtime/apps/web/server.mjs')
+  const { hostWorkspace } =
+    await import('../dist/runtime/packages/session/index.mjs')
   const web = await serveWeb(manager, {
     root: binding.vault,
     profile: { mode: 'clean' },
@@ -427,7 +430,7 @@ test('Obsidian pane watches a busy browser session, then takes control after det
   )
   const lease = await browser.create(() => {})
   const owner = { manager, requests: new WeakMap(), terminals: new Set() }
-  const View = require('../apps/obsidian/terminal-view.cjs')(
+  const View = require('../dist/runtime/apps/obsidian/terminal-view.cjs')(
     binding,
     owner,
     class {

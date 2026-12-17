@@ -12,9 +12,13 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
-import host from '../packages/sidecar/host.cjs'
-import { record, readRecording, htmlReplay } from '../apps/cli/replay.mjs'
-import { readHistory } from '../packages/sidecar/journal.mjs'
+import host from '../dist/runtime/packages/sidecar/host.cjs'
+import {
+  record,
+  readRecording,
+  htmlReplay,
+} from '../dist/runtime/apps/cli/replay.mjs'
+import { readHistory } from '../dist/runtime/packages/sidecar/journal.mjs'
 
 test('opt-in observation records complete visible frames across resize and exits cleanly', async (t) => {
   const base = realpathSync(mkdtempSync('/tmp/pr-'))

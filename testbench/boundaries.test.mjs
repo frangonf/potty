@@ -8,7 +8,7 @@ test('browser code mounts and validates a frame without Node or Obsidian globals
   function load(path) {
     const module = { exports: {} }
     const source = readFileSync(
-      new URL('../packages/' + path, import.meta.url),
+      new URL('../dist/runtime/packages/' + path, import.meta.url),
       'utf8',
     )
     runInNewContext(

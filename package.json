@@ -9,7 +9,7 @@
     "bench:platform": "pnpm build:runtime && node testbench/platform-smoke.mjs",
     "bench:desktop": "pnpm build:runtime && sh testbench/desktop-smoke.sh",
     "build:desktop": "sh apps/desktop/build.sh",
-    "potty": "pnpm build:runtime && node apps/cli/potty.mjs",
+    "potty": "pnpm build:runtime && node dist/runtime/apps/cli/potty.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm build:sdk && pnpm -r run typecheck && tsc --project apps/tsconfig.json && tsc --project testbench/tsconfig.json",

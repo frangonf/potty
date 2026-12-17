@@ -10,7 +10,7 @@ import {
   readdirSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import host from '../packages/sidecar/host.cjs'
+import host from '../dist/runtime/packages/sidecar/host.cjs'
 
 function project(t) {
   const base = realpathSync(mkdtempSync('/tmp/pt-'))

@@ -1,7 +1,7 @@
 import { mkdirSync, cpSync, writeFileSync, readFileSync } from 'node:fs'
 import { join, isAbsolute } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { repo, checksums } from './portable.mjs'
+import { repo, runtime, checksums } from './portable.mjs'
 
 export function packageSdk(target) {
   if (!isAbsolute(target)) throw new Error('SDK output must be absolute')
@@ -10,7 +10,7 @@ export function packageSdk(target) {
     writeFileSync(join(target, name), contents, { flag: 'wx' })
   const moduleText = (path, names) =>
     'const module={exports:{}}\n' +
-    readFileSync(join(repo, path), 'utf8') +
+    readFileSync(join(runtime, path), 'utf8') +
     '\nexport { ' +
     names +
     ' }\n'
@@ -33,7 +33,7 @@ export function packageSdk(target) {
     "export * from './wire.mjs'\nexport * from './core.mjs'\nexport {projectClient} from './client.mjs'\n",
   )
   for (const name of ['client.mjs', 'element.mjs'])
-    cpSync(join(repo, 'apps/web', name), join(target, name))
+    cpSync(join(runtime, 'apps/web', name), join(target, name))
   write(
     'package.json',
     JSON.stringify(

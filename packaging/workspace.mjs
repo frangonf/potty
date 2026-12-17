@@ -5,7 +5,7 @@ import { repo } from './portable.mjs'
 import { createHash } from 'node:crypto'
 import { readInventory, renderInventory } from './alpine-inventory.mjs'
 import { sourceNotice } from './sources.mjs'
-import { alpine } from '../apps/workspace/alpine.mjs'
+import { alpine } from '../dist/runtime/apps/workspace/alpine.mjs'
 const app = join(repo, 'apps/workspace')
 const netbird = process.argv.includes('--netbird')
 const out = join(repo, netbird ? 'dist/netbird' : 'dist/workspace')
@@ -60,7 +60,7 @@ writeFileSync(
     .join('\n'),
 )
 await build({
-  entryPoints: [join(app, 'workspace.tsx')],
+  entryPoints: [join(app, 'src/workspace.tsx')],
   format: 'esm',
   external: ['./config.mjs'],
   bundle: true,
@@ -68,4 +68,7 @@ await build({
   define: { NETBIRD_BUILD: JSON.stringify(netbird) },
   outfile: join(out, 'workspace.mjs'),
 })
-cpSync(join(app, 'config.mjs'), join(out, 'config.mjs'))
+cpSync(
+  join(repo, 'dist/runtime/apps/workspace/config.mjs'),
+  join(out, 'config.mjs'),
+)

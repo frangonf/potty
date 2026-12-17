@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bindPeer } from '../packages/netbird/network.mjs'
-import { guestOptions } from '../packages/session/options.mjs'
-import { publishGuest } from '../packages/unkernel-netbird/index.mjs'
+import { bindPeer } from '../dist/runtime/packages/netbird/network.mjs'
+import { guestOptions } from '../dist/runtime/packages/session/options.mjs'
+import { publishGuest } from '../dist/runtime/packages/unkernel-netbird/index.mjs'
 
 test('Guest publishing requires explicit unique TCP mappings and drops host fields', () => {
   const parse = (publish) =>

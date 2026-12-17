@@ -1,8 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createKernel } from 'unkernel'
-import { startBridge, readRequest } from '../packages/session/bridge.mjs'
-import { guestOptions } from '../packages/session/options.mjs'
+import {
+  startBridge,
+  readRequest,
+} from '../dist/runtime/packages/session/bridge.mjs'
+import { guestOptions } from '../dist/runtime/packages/session/options.mjs'
 
 test('guest cannot mix virtual service access and a general network', () => {
   const network = { kind: 'gateway', token: 'x'.repeat(43) }

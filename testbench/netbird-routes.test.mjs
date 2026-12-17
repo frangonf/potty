@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bindPeer } from '../packages/netbird/network.mjs'
-import { enrollmentOptions } from '../packages/netbird/options.mjs'
+import { bindPeer } from '../dist/runtime/packages/netbird/network.mjs'
+import { enrollmentOptions } from '../dist/runtime/packages/netbird/options.mjs'
 
 const exit = { dns: '203.0.113.53' }
 const state = {

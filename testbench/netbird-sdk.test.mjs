@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bindPeer } from '../packages/netbird/network.mjs'
-import { createNetbird, NetbirdError } from '../packages/netbird/index.mjs'
+import { bindPeer } from '../dist/runtime/packages/netbird/network.mjs'
+import {
+  createNetbird,
+  NetbirdError,
+} from '../dist/runtime/packages/netbird/index.mjs'
 
 test('standalone peer rejects an untrusted asset origin before worker creation', () => {
   assert.throws(

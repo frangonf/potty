@@ -84,7 +84,7 @@ export function Terminal(props: { workspace: Workspace; sessionId: string }) {
 }
 ```
 
-Use `observe` for a viewer. The [example application](../apps/workspace/workspace.tsx)
+Use `observe` for a viewer. The [example application](../apps/workspace/src/workspace.tsx)
 uses `useSessions(workspace)` for the switcher. Handle application focus and
 mode shortcuts outside the terminal. Give the panel a defined height and
 release the workspace with `await workspace.dispose()` only at the end of

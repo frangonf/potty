@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { createRequire } from 'node:module'
 const { validateSnapshot, validateRequest, lineReader } = createRequire(
   import.meta.url,
-)('../packages/protocol/wire.cjs')
+)('../dist/runtime/packages/protocol/wire.cjs')
 
 test('spawn accepts a bounded shell profile but never client-supplied environment or arguments', () => {
   assert.doesNotThrow(() =>

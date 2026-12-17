@@ -4,5 +4,5 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
     "types": ["node"]
   },
-  "include": ["*.mts", "*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.mts"]
 }

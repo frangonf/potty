@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, describe } from 'node:test'
-import wire from '../../protocol/wire.cjs'
+import wire from '../../../dist/runtime/packages/protocol/wire.cjs'
 
 // Test adapters accept bytes and produce the same browser-facing snapshots.
 // The input cases require a real encoder and PTY reply channel.

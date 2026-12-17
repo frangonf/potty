@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { loadWasm } from '../vt.mjs'
+import { loadWasm } from '../../../dist/runtime/packages/sidecar/vt.mjs'
 
 const { spawn } = createRequire(import.meta.url)('@lydell/node-pty')
 const { createTerminal } = await loadWasm(process.env.POTTY_VT_WASM)

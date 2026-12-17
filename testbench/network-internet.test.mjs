@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { destination, allowUpgrade, hosts } from '../packaging/internet.mjs'
-import { guestOptions } from '../packages/session/options.mjs'
+import { guestOptions } from '../dist/runtime/packages/session/options.mjs'
 
 test('only allowlisted guest TLS can select a resolved public IP on port 443', async () => {
   const good = {
@@ -65,7 +65,8 @@ test('preview only accepts the matching workspace origin and relay route', () =>
 })
 
 test('browser lookup stays local and refuses unknown names without contacting the host', async () => {
-  const { internetBackend } = await import('../packages/session/internet.mjs')
+  const { internetBackend } =
+    await import('../dist/runtime/packages/session/internet.mjs')
   const backend = internetBackend(['dl-cdn.alpinelinux.org'])
   assert.deepEqual(await backend.lookup('DL-CDN.ALPINELINUX.ORG.'), [
     '198.18.0.1',
@@ -108,7 +109,8 @@ test('LAN preview only accepts peers on the selected private interface subnet', 
 })
 
 test('guest echo checks map synthetic addresses back to listed names and fail closed', async () => {
-  const { internetBackend } = await import('../packages/session/internet.mjs')
+  const { internetBackend } =
+    await import('../dist/runtime/packages/session/internet.mjs')
   const calls = []
   const backend = internetBackend(['github.com'], async (url, options) => {
     calls.push([
@@ -165,7 +167,8 @@ test('host echo pins a public answer and rejects unlisted names, IPs, failures a
 })
 
 test('guest disposal aborts a pending echo check', async () => {
-  const { internetBackend } = await import('../packages/session/internet.mjs')
+  const { internetBackend } =
+    await import('../dist/runtime/packages/session/internet.mjs')
   const backend = internetBackend(
     ['github.com'],
     async (_, opts) =>
@@ -184,7 +187,8 @@ test(
   { timeout: 30000 },
   async () => {
     const { createKernel, policyBackend } = await import('unkernel')
-    const { internetBackend } = await import('../packages/session/internet.mjs')
+    const { internetBackend } =
+      await import('../dist/runtime/packages/session/internet.mjs')
     const seen = []
     const backend = internetBackend(['github.com'], async (_, opts) => {
       seen.push(opts.headers['X-Potty-Ping'])

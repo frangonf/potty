@@ -7,11 +7,13 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
-import { paint, keyboard } from '../apps/cli/tty.mjs'
+import { paint, keyboard } from '../dist/runtime/apps/cli/tty.mjs'
 const pty = createRequire(
   new URL('../packages/sidecar/package.json', import.meta.url),
 )('@lydell/node-pty')
-const bin = fileURLToPath(new URL('../apps/cli/potty.mjs', import.meta.url))
+const bin = fileURLToPath(
+  new URL('../dist/runtime/apps/cli/potty.mjs', import.meta.url),
+)
 
 test('TTY renderer keeps style and strips control and hidden text', () => {
   const out = paint({

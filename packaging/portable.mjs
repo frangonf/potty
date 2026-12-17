@@ -18,6 +18,7 @@ import { join, isAbsolute, sep, relative, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const repo = fileURLToPath(new URL('..', import.meta.url))
+export const runtime = join(repo, 'dist/runtime')
 const REQUIRED = [
   'runtime/node',
   'runtime/LICENSE',

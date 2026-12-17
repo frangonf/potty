@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { openaiResponses } from '../packages/network/openai.mjs'
-import { codexArgs } from '../packages/network/codex.mjs'
+import { openaiResponses } from '../dist/runtime/packages/network/openai.mjs'
+import { codexArgs } from '../dist/runtime/packages/network/codex.mjs'
 const model = 'test-model'
 test('Codex uses a guest-only Responses endpoint without web search or keys', () => {
   const args = codexArgs(model)

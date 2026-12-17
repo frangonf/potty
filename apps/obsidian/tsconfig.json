@@ -5,5 +5,5 @@
     "types": ["node"]
   },
   // layout.mjs and package.mjs are packaging scripts, not plugin code.
-  "include": ["*.cts", "src/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.mts"]
 }

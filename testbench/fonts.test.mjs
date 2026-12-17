@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createRequire } from 'node:module'
 const { listMonospaceFonts, automaticFont } = createRequire(import.meta.url)(
-  '../apps/obsidian/fonts.cjs',
+  '../dist/runtime/apps/obsidian/fonts.cjs',
 )
 
 // Proportional fonts measure 'i' and 'M' differently; monospace fonts do not.

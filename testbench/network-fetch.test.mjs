@@ -1,7 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { gateway, direct } from '../packages/network/index.mjs'
-import { postResponses, requestLimit } from '../packages/network/fetch.mjs'
+import { gateway, direct } from '../dist/runtime/packages/network/index.mjs'
+import {
+  postResponses,
+  requestLimit,
+} from '../dist/runtime/packages/network/fetch.mjs'
 
 const origin = 'https://app.test',
   token = 'a'.repeat(43),

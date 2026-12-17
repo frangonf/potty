@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { alpine } from '../apps/workspace/alpine.mjs'
+import { alpine } from '../dist/runtime/apps/workspace/alpine.mjs'
 import { repo } from './portable.mjs'
 
 const fields = { P: 'name', V: 'version', L: 'license', o: 'origin' }

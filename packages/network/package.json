@@ -10,11 +10,11 @@
   "exports": {
     "./server": {
       "types": "./server.d.mts",
-      "import": "./server.ts"
+      "import": "./src/server.ts"
     },
     ".": {
       "types": "./index.d.mts",
-      "import": "./index.ts"
+      "import": "./src/index.ts"
     }
   },
   "files": [

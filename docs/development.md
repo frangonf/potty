@@ -105,18 +105,25 @@ Use `devenv update` only for an intentional environment update.
 
 ## TypeScript and runtime builds
 
-Edit TypeScript in `apps/` and `packages/`. Use `.cts` for CommonJS, `.mts`
-for ES modules and `.tsx` for React components with JSX. Browser library
-entry points use `.ts` alongside the public `.d.mts` contracts.
-Keep Node and Obsidian imports out of the browser client and the protocol.
+Edit runtime code in each app or package's `src/` directory. Use `.ts` for
+modules and `.tsx` for components with JSX. Use explicit `.ts` extensions for
+relative imports of source modules. Public `.d.mts` files describe the ES
+modules that SDK consumers receive. Keep Node and Obsidian imports out of
+the browser client and the protocol.
 
-`pnpm build:runtime` runs esbuild synchronously and writes ignored `.cjs` and
-`.mjs` siblings. Relative imports, worker URLs and plugin paths use those
-JavaScript names. Register each new output in `.gitignore`. Rebuild before
-running generated files or packaging scripts directly, including after a
-branch switch. The root test, bench and packaging commands run the build
-for you. The packaging tools and Obsidian layout and package scripts stay
-in JavaScript.
+`pnpm build:runtime` uses esbuild to mirror the runtime under `dist/runtime/`.
+The build maps source imports to the shipped paths. For example,
+`packages/sidecar/src/manager.ts` becomes
+`dist/runtime/packages/sidecar/manager.mjs`. The plugin and the helpers
+loaded through `require()` use CommonJS. Declare a default export for those
+files and check the format selection in `packaging/emit.mjs`. Worker URLs
+and runtime file lookups still use the shipped JavaScript filenames.
+
+The root test, bench and packaging commands run the build for you. Rebuild
+before running generated files or packaging scripts directly. Local links
+in the runtime tree provide access to pnpm dependencies and the optional
+desktop binary. Portable packages use explicit file lists. Packaging tools
+and Obsidian layout and package scripts stay in JavaScript.
 
 `pnpm build:sdk` also assembles the browser libraries and generates shared
 declarations. Workspace exports point to TypeScript. Run this build before
