@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "A terminal workspace for an Obsidian client and a Node sidecar.",
+  "description": "An embeddable terminal workspace for host shells and in-browser Linux, with optional NetBird networking.",
   "scripts": {
     "bench:platform": "node testbench/platform-smoke.mjs",
     "bench:desktop": "sh testbench/desktop-smoke.sh",

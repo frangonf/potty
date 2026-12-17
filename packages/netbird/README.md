@@ -1,10 +1,15 @@
-# NetBird for the browser guest
+# @potty/netbird
 
-This optional private build adds a browser NetBird peer. The static origin serves files only. The browser
-connects to NetBird management, signal and relays over secure WebSockets.
-No Potty gateway, host network agent or Wisp server is required.
+Use TCP and UDP sockets from a browser app on a [NetBird](https://netbird.io/)
+network. The browser runs a NetBird peer in a worker and connects to management,
+signal and relays over secure WebSockets. A static HTTPS site can serve the
+client assets.
 
-## Private package archives
+Use this package alone for [browser sockets](#standalone-browser-sockets).
+Add [`@potty/unkernel-netbird`](../unkernel-netbird/README.md) for a Linux guest.
+Both work independently of Potty's terminal and React components.
+
+## Build local package archives
 
 Run `pnpm build:sdk` and `pnpm build:netbird-assets` in the development
 environment before packing. From the repository root:
@@ -22,8 +27,7 @@ TypeScript declarations and the browser fixture outside this monorepo.
 
 ## Standalone browser sockets
 
-The private `@potty/netbird` entry has no terminal, React or Linux
-dependency. Build with `pnpm build:netbird-assets` and serve the package's
+Build with `pnpm build:netbird-assets` and serve the package's
 `dist/` directory on the same HTTPS origin. Give each client a trusted asset
 directory and a credential at runtime.
 
