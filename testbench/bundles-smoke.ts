@@ -142,6 +142,19 @@ export async function testBundles(page: Page) {
   await result.filter({ hasText: 'No command has run' }).waitFor()
   await button('Run reviewed script').click()
   await result.filter({ hasText: 'Matched · Check failed · Exit 0' }).waitFor()
+  await modal.getByText('Reduce failure').click()
+  await button('Run reduction').click()
+  const pendingReduced = page.waitForEvent('download')
+  await button('Download reduced case').click()
+  const reduced = await parseBundle(
+    await readFile(await (await pendingReduced).path(), 'utf8'),
+  )
+  assert.equal(
+    new TextDecoder().decode(reduced.files[1]!.bytes),
+    '500  retry\n',
+  )
+  assert.equal(new TextDecoder().decode(reduced.files[2]!.bytes), 'retry\n')
+  assert.deepEqual(await download(), golden)
   await button('Fork to fix').click()
   const draft = modal.getByLabel('Edit filter.sh')
   assert.match(await draft.inputValue(), /cut -d/)
