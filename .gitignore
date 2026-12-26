@@ -1,4 +1,6 @@
 node_modules/
+/examples/ratatui/target/
+/apps/tui/target/
 /.potty-dev/
 dist/
 coverage/
