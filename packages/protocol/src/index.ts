@@ -34,6 +34,7 @@ export type Request =
       name?: string
       argv?: string[]
       capture?: true
+      receiptId?: string
       folder?: string
       scrollback?: number
     } & Grid)

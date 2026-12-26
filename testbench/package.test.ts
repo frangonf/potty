@@ -316,6 +316,7 @@ test('standalone layout installs only the runtime and platform clients with no p
     'lib/apps/web/index.html',
     'lib/packages/sidecar/manager.mjs',
     'lib/packages/sidecar/journal.mjs',
+    'lib/packages/sidecar/receipts.mjs',
     'lib/packages/client-core/terminal.cjs',
     'LICENSE',
     'SHA256SUMS',

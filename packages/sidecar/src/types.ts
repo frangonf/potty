@@ -147,6 +147,7 @@ export type HostEvent =
   | { type: 'closed'; message?: string }
 export type Listener = (event: HostEvent) => void
 export type OpenOptions = {
+  receiptId?: string
   observe?: boolean
   folder?: string
   name?: string
