@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import core from '../dist/runtime/packages/client-core/terminal.cjs'
 import runtime from '../dist/runtime/packages/protocol/wire.cjs'
 
@@ -18,7 +18,7 @@ const input = fc.record({
 })
 
 test('printable key events preserve Unicode scalars, modifiers and repeats on the wire', () => {
-  fc.assert(
+  return fc.assert(
     fc.property(input, (event) => {
       const key = keyEvent(event)
       assert.ok(key)
@@ -38,7 +38,7 @@ test('printable key events preserve Unicode scalars, modifiers and repeats on th
 })
 
 test('composition, dead keys and system shortcuts do not send terminal keys', () => {
-  fc.assert(
+  return fc.assert(
     fc.property(input, (event) => {
       for (const override of [
         { isComposing: true },
