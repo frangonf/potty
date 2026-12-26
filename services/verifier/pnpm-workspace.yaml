@@ -1,0 +1,11 @@
+packages:
+  - '.'
+minimumReleaseAge: 1440
+trustPolicy: no-downgrade
+blockExoticSubdeps: true
+strictPeerDependencies: true
+strictDepBuilds: true
+verifyStoreIntegrity: true
+strictStorePkgContentCheck: true
+saveExact: true
+engineStrict: true

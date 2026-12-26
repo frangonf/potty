@@ -123,7 +123,8 @@ Try these workflows in the default guest.
 - **Repair a failing shell test.** Choose **Bundles… → Test a shell filter**
   and **Load example**. Review and run the script, then **Fork to fix**.
   [Review a patch and rerun both scripts](docs/filter.md) or
-  [inspect a CI artifact](docs/case-cli.md).
+  [inspect a CI artifact](docs/case-cli.md). A separate [Cloudflare verifier](services/verifier/README.md)
+  can run a reviewed filter remotely with explicit approval.
 - **Compare execution targets.** Use **Sort lines** in **Bundles…** and
   download its result. [Inspect it and approve a run](docs/targets.md) with
   `potty target` locally or on an authorized SSH host. Compare the output

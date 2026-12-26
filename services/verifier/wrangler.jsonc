@@ -1,0 +1,20 @@
+{
+  "name": "potty-filter-verifier",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "preview_urls": false,
+  "containers": [
+    {
+      "class_name": "FilterRunner",
+      "scheduling_policy": "durable_object",
+      "images": { "filter": { "dockerfile": "./Dockerfile" } },
+    },
+  ],
+  "durable_objects": {
+    "bindings": [{ "class_name": "FilterRunner", "name": "RUNNER" }],
+  },
+  "exports": {
+    "FilterRunner": { "type": "durable-object", "storage": "sqlite" },
+  },
+}
