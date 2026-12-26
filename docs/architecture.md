@@ -61,6 +61,36 @@ attachment controls input and PTY size. Others can watch. See
   project manager's state directory. They record process outcomes.
   They have no dependency on the browser case formats or SSH targets.
 
+## Terminal comparison and job inspection
+
+[Dispatch](../examples/ratatui/README.md) is a standalone Rust program.
+The [preview](../apps/workspace/src/preview.ts) launches two digest-pinned
+ARM64 builds in separate offline guests. It measures each grid before
+launch. Linked input mirrors keys and mouse events. Replay starts fresh
+guests and waits for each app to show the selected job.
+The internal [scenario runner](../packages/session/src/scenario.ts) waits
+for newer visible frames. The [screen comparison](../packages/protocol/src/screen-diff.ts)
+reports changed rows, dimensions, cursor and terminal modes. A screen
+difference is evidence about the UI. Use the job exit status for the outcome.
+
+The native [dashboard](../apps/tui/README.md) calls `potty jobs --json`
+or `potty status UUID`. It reads results without attaching to a PTY,
+reading transcripts or creating a second session manager.
+
+## Optional services
+
+| Service                                            | Boundary                                                                                                                                      |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Static assets](../services/preview/README.md)     | Serves the preview and both binaries. Linux runs in the tab.                                                                                  |
+| [Private R2 exchange](../services/cases/README.md) | Stores canonical bundles by ID. Every token holder can create and retrieve known cases. Uploads include the selected bytes.                   |
+| [Filter verifier](../services/verifier/README.md)  | Receives an approved filter bundle and optionally a patch. Each run uses a fresh container. Expected bytes and comparison stay in the Worker. |
+
+Each service has its own configuration. Neither the gateway nor the
+browser workspace uploads cases automatically. Keep Worker secrets out of
+browser clients. The verifier uses a different image from browser Linux. Its
+[trust and retry rules](../services/verifier/README.md#operator-setup)
+differ from those of the [SSH target](targets.md).
+
 ## Planned evolution
 
 ### 1.0 Trustworthy terminal

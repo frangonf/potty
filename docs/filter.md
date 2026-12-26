@@ -65,6 +65,16 @@ evidence** to compare against a [fresh CLI run](case-cli.md#verify-a-proposal-on
 Keep the original bundle and patch for reviewers. The evidence file alone
 cannot rerun the test. No files are automatically applied to your project.
 
+## Check a second input
+
+A script can print the exact public answer without reading the input.
+The optional [Worker verifier](../services/verifier/README.md#checking-a-repair-against-withheld-inputs)
+checks an approved patch against up to four additional inputs. The client
+has its own approval step before sending the bundle and patch to the operator.
+This sends all public test files, including the expected output. The verifier
+uses its own container image. [Offline tests](testing.md#optional-integrations)
+exercise the distinction without sending files anywhere.
+
 ## Find a smaller failing input
 
 For a zero-exit mismatch choose **Reduce failure → Run reduction**.

@@ -61,7 +61,8 @@ the workspace, SDK and offline replay in isolated Chromium. The clipboard test
 uses memory only. Repeat physical input, IME, accessibility and installed-plugin
 checks separately in an approved test environment.
 
-The Linux WebKit window and clean-machine install checks run separately from CI.
+CI runs the Linux WebKit window under Xvfb. A real display and clean-machine
+installation still need separate testing.
 See [platform packaging](platform.md#build-and-check) for the commands.
 
 For performance runs, see [headless measurements](performance.md).
@@ -87,21 +88,49 @@ For deliberate dependency changes, enter the shell, change the manifests, run
 `pnpm install`, and review `pnpm-lock.yaml`.
 Use `devenv update` only for an intentional environment update.
 
+## Optional tools
+
+After the locked install in the development shell, enable the pinned Rust
+toolchain for the [Ratatui example](../examples/ratatui/README.md) and
+[job dashboard](../apps/tui/README.md).
+
+```sh
+export PATH="$(nix-build --no-out-link nix/ratatui.nix)/bin:$PATH"
+pnpm build:preview
+pnpm preview
+```
+
+Open the loopback address and choose **Replay scenario**. The first build
+fetches the crates in the example's Cargo lockfile. The dashboard has its
+own lockfile. The regular JavaScript build needs neither Rust nor Docker.
+
+The [optional verifier](../services/verifier/README.md#local-checks) has
+a separate pnpm workspace and lockfile. Run its install and typecheck
+inside `services/verifier`. The [local checks](testing.md#optional-integrations)
+need no Cloudflare account. No build command deploys services.
+
 ## Layout
 
-- `packages/protocol`: private package with v6 framing and validation helpers.
-- `packages/sidecar`: Unix session manager, PTY/engine child worker, and probes.
-- `packages/client-core`: browser-compatible canvas renderer and semantic input.
-- `apps/obsidian`: workspace views, commands, settings and local transport.
+- `packages/protocol` defines v6 framing, validation and screen comparison.
+- `packages/sidecar` runs the Unix session manager, PTY workers and probes.
+- `packages/client-core` renders the browser canvas and encodes input.
+- `packages/session` owns the session SDK, guest worker and scenario runner.
+- `packages/react` supplies terminal views. `apps/workspace` contains the
+  React workspace and a separate comparison page.
+- `packages/network`, `packages/netbird` and `packages/unkernel-netbird`
+  supply optional guest connections.
+- `apps/tui` reads CLI results. `examples/ratatui` contains Dispatch.
+- `services/` contains independent static hosting, storage and verifier configurations.
+- `apps/obsidian` provides workspace views, commands, settings and local transport.
   The guarded development plugin loader lives under `testbench/obsidian`.
-- `apps/cli`: project commands, terminal input and replay.
-- `apps/web`: loopback gateway, browser workspace and custom element.
-- `apps/desktop`: Linux GTK 3 window and WebKitGTK launcher.
-- `packaging`: portable platform and browser SDK assembly.
-- `testbench`: Node-only fixture generator, headless suite runner, and harness tests.
-- `.potty-dev`: ignored run artifacts; never a source of production configuration.
-- `nix`: development tool selection and tasks.
-- `specs/PRD.md`: the product plan and references.
+- `apps/cli` handles project commands, terminal input and replay.
+- `apps/web` contains the loopback gateway, web client and custom element.
+- `apps/desktop` provides the Linux GTK 3 window and WebKitGTK launcher.
+- `packaging` assembles portable builds, previews and the browser SDK.
+- `testbench` contains synthetic fixtures, harness tests and browser checks.
+- `.potty-dev` holds ignored test artifacts. Keep production configuration separate.
+- `nix` defines the development tools and tasks.
+- `specs/PRD.md` preserves the original product plan. See the [roadmap](../ROADMAP.md) for current scope.
 
 ## TypeScript and runtime builds
 

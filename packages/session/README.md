@@ -43,6 +43,17 @@ const workspace = await createGuest({ assets: '/potty/' })
 const id = await workspace.start({ name: 'Sandbox' })
 ```
 
+For a full-screen application, pass `initialSize: { cols: 100, rows: 30 }`
+to `createGuest` before the first draw. New PTYs default to 80×24 and
+accept 2–240 columns and 2–100 rows. Subsequent resize events still apply.
+
+To install a trusted static ARM64 Linux executable, pass
+`tools: [{ name: 'dispatch', url: '/after.bin', sha256 }]`. Supply the
+expected lowercase SHA-256 digest from a trusted build. The worker checks
+the same-origin download before making it executable. After user approval,
+call `workspace.create(receive, { argv: ['/tmp/potty-bin/dispatch'] })`.
+Keep `tools` separate from `workFiles`. See the [comparison page](../../apps/workspace/src/preview.ts).
+
 Set `sessionLimit` in `createGuest` or call `await workspace.setSessionLimit(6)`
 on a running guest. The default is 4 and the accepted range is 1–8.
 Read the effective value from `(await workspace.list()).sessionLimit`.
@@ -68,6 +79,12 @@ After review, use `runGuestRecipe('cmp', files, {signal})` from
 offline worker. The `sort` recipe expects `input.txt`. Supply printable
 ASCII lines with LF endings and at most 64 KiB of input. The promise
 returns `{exitCode, stdout}` on normal exit. Each call stops its own guest.
+
+The `filter` recipe executes a shell script. Supply `filter.sh`,
+`input.txt` and `expected.txt` in that order. Show the exact script and
+input for approval before each launch. Only the first two files enter
+the guest. Check for exit zero and compare stdout with the expected bytes
+outside the guest. See [filter review](../../docs/filter.md).
 
 For a coding tool, serve a trusted Unkernel-compatible aarch64 image with the
 tool installed, using HTTP range requests. For model requests, use the
