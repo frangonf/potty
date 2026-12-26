@@ -8,17 +8,22 @@ guest. No host paths, transcripts or credentials are mounted.
 
 ## Local checks
 
-In the development shell, run these from `services/verifier`. The nested
-pnpm workspace keeps Worker dependencies out of the shipped clients.
+Install the locked dependencies at the repository root for the offline
+Linux guest. Then run the verifier checks in its own pnpm workspace.
+This keeps Worker dependencies out of the shipped clients.
 
 ```sh
+pnpm install --frozen-lockfile
+cd services/verifier
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
 ```
 
-Tests inject the container and file interfaces. They exercise validation,
-approval, staging, output limits, comparisons and cleanup. To dry-run the
+The provider tests inject container and file interfaces to check approval,
+staging, output limits and cleanup. A separate test runs both a hardcoded
+answer and an `awk` repair in fresh offline Linux guests. Only the repair
+should pass the withheld case. To dry-run the
 image and Worker build with a local Docker daemon, run
 `pnpm dlx wrangler@4.177.0 deploy --dry-run` in this directory. Live testing
 needs a paid Cloudflare account with Containers enabled, Docker and a
@@ -67,3 +72,41 @@ client exits 0 on a match, 1 on drift and 2 on error.
 Before relying on a deployment, repeat the synthetic fixture, check
 denial with a bad token, and confirm blocked outbound access, timeout,
 output limits and instance teardown on that account.
+
+## Checking a repair against withheld inputs
+
+The optional `/verify` route accepts an existing bundle and a patch for
+that exact bundle. The operator sets a separate Worker secret named
+`POTTY_CASES` with the reviewed bundle ID and one to four additional
+examples. The ID is shown in the preview. For the repair demo the secret
+can have this shape with the ID filled in.
+
+```json
+{
+  "base": "REPLACE_WITH_EXACT_BUNDLE_ID",
+  "cases": [{ "input": "404   missing\n", "expected": "missing\n" }]
+}
+```
+
+Use distinct synthetic inputs within the Worker secret size limit.
+Provision them separately from the client. A missing, stale or invalid
+suite fails before any guest is created. The operator can rotate the suite
+independently of the proposal.
+
+```sh
+node client.mjs https://private.example.invalid/verify failure.json patch.json
+read-worker-secret | node client.mjs https://private.example.invalid/verify failure.json patch.json --approve HASH
+```
+
+Review both scripts and the public case before approving. Verification
+costs up to six sequential containers. First reproduce the recorded
+failure, then run the candidate against the public example, then run
+one fresh guest per withheld input. Each guest sees its own input.
+Every expected file stays with the verifier. The response includes
+the base ID and patch digest, baseline agreement (`matches`), public
+success (`publicPassed`) and overall success (`passed`). The client
+exits 0 only for overall success, 1 for a failed check and 2 on error.
+
+Passing a finite suite cannot guarantee general correctness. Treat
+cases as test data. Adaptive queries or timing can reveal information
+about them even with aggregate results. Keep this service private.
