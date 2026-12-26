@@ -39,12 +39,21 @@ export function projectClient(
     const response = await post('/open', options)
     const { id, ready } = await response.json()
     let closed = false,
-      inputClosed = false,
+      awaitingExit = false,
       bytes = 0,
       sending = false
 
     let queue: Action[] = []
-    async function detach() {
+    let detaching: PromiseWithResolvers<void> | undefined
+    function detach() {
+      if (detaching) return detaching.promise
+      if (closed || (!sending && !awaitingExit)) return close()
+      // Stop accepting input, but finish the batches already accepted.
+      detaching = Promise.withResolvers<void>()
+      return detaching.promise
+    }
+
+    async function close() {
       if (closed) return
       closed = true
       await post('/detach', { id })
@@ -52,8 +61,9 @@ export function projectClient(
 
     function fail(error: Error) {
       if (closed) return
+      detaching?.reject(error)
       receive({ type: 'error', message: error.message })
-      void detach().catch(() => {})
+      void close().catch(() => {})
     }
     async function drain() {
       if (sending) return
@@ -69,16 +79,17 @@ export function projectClient(
         // The gateway removes the stream as it replies to the final /next.
         // Let that poll deliver the exit (or report a missing stream itself).
         if (error.status === 404) {
-          inputClosed = true
+          awaitingExit = true
           queue = []
         } else fail(error)
       } finally {
         sending = false
+        if (!awaitingExit) detaching?.resolve(close())
       }
     }
 
     function send(m: Action) {
-      if (closed || inputClosed || options.observe) return false
+      if (closed || detaching || awaitingExit || options.observe) return false
       const size = new TextEncoder().encode(JSON.stringify(m)).length + 1
       if (size + bytes > 65000 || queue.length >= 128) {
         fail(new Error('Input queue full. Reconnect to continue.'))
@@ -98,6 +109,9 @@ export function projectClient(
           receive(event)
           if (event.type === 'exit' || event.type === 'error') {
             closed = true
+            if (event.type === 'error')
+              detaching?.reject(new Error(event.message))
+            else detaching?.resolve()
             return
           }
         }
