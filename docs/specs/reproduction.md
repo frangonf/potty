@@ -1,6 +1,40 @@
 # Reproducible execution
 
-Proposed for 1.1 in the [roadmap](../../ROADMAP.md).
+Private prototype for 1.1 in the [roadmap](../../ROADMAP.md).
+
+## Try the prototype
+
+Start the [default workspace](../react-workspace.md#try-it-locally).
+The shell opens in `/work`. Create two small test inputs.
+
+```sh
+printf 'green\n' > expected.txt
+printf 'red\n' > actual.txt
+```
+
+1. Select **Bundles… → Compare two files → Review files**. Confirm the
+   exact bytes, file names and command. **Load example** uses sample data
+   and leaves the project alone.
+2. Select **Run in fresh guest**. Expect exit 1. **Download bundle** saves
+   the inputs and result as a single JSON file. Keep this file private.
+3. In a new tab with the same build, use **Bundles… → Inspect bundle**.
+   Review the inputs before selecting **Run again**. Expect **Matched · Exit 1**.
+4. As a control, copy `expected.txt` over `actual.txt` in the first
+   guest and review those files again. The new comparison should exit 0.
+
+**Sort lines** takes `input.txt` with a final newline and checks the exit
+code and output digest. Both recipes accept printable ASCII and LF only.
+Each run boots the pinned built-in image without networking, mounts only
+the reviewed files read-only, executes fixed BusyBox arguments in `/work`
+with `LC_ALL=C`, then stops the guest. Close the dialog to cancel.
+
+The version 1 comparison and version 2 sort formats use compact JSON with
+base64 inputs. Validation reconstructs the exact encoding, including the
+manifest and its SHA-256 ID. Editing or reformatting the file can invalidate
+it. Anyone can construct a valid case. Review all inputs and treat the
+recorded result as a claim to test. Downloads include the complete input
+bytes and omit terminal text, environment, task output and credentials
+outside those files. Keep secrets out of the selected files.
 
 ## User workflow
 
@@ -32,10 +66,9 @@ arguments, working directory, input paths, byte counts, SHA-256 digests and
 observed exit code. Keep the exact pre-run bytes alongside it. Proposed limits
 for this experiment are 8 KiB of manifest and 64 KiB of input in total.
 
-Use the guest's process result. The current [PTY provider](../../packages/session/src/pty.ts)
-reports a generic error for non-exit outcomes. First preserve and test
-signals, timeouts, startup failures and lost sessions separately across
-the worker boundary. Only a normal exit can match the expected code.
+The [recipe runner](../../packages/session/src/work-files.ts) uses the
+guest's process result directly. It reports signals, timeouts, startup
+failures and lost sessions separately from normal exits.
 
 ## Trust boundary
 

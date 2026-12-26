@@ -12,6 +12,9 @@ import { startBridge } from './bridge.ts'
 import { postResponses } from '../../network/src/fetch.ts'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { makeAdapter } from '../../sidecar/src/engine.ts'
+import { GUEST_BUILD, validateRecipe } from '../../protocol/src/files.ts'
+import { WorkFiles, executeRecipe } from './work-files.ts'
+import type { WorkFile } from './guest.ts'
 import { ptyProvider } from './pty.ts'
 import { networkPolicy } from './options.ts'
 import type { KernelHandle } from 'unkernel/web'
@@ -69,13 +72,7 @@ async function install(vm: KernelHandle, tool: GuestConfig['tools'][number]) {
 // Small, pinned images also work on simple static hosts without Range support.
 // Verify the image before attempting enrollment with a one-off key.
 
-async function verifiedImage({
-  url,
-  sha256: expected,
-}: {
-  url: string
-  sha256: string
-}) {
+async function verifiedBytes(url: string, expected: string) {
   const response = await fetch(url, {
     mode: 'same-origin',
     credentials: 'omit',
@@ -87,12 +84,40 @@ async function verifiedImage({
     b.toString(16).padStart(2, '0'),
   ).join('')
   if (digest !== expected) throw Error('Guest image digest mismatch')
+  return bytes
+}
+
+async function verifiedImage({ url, sha256 }: { url: string; sha256: string }) {
+  const bytes = await verifiedBytes(url, sha256)
   return new BaseDisk({
     size: bytes.length,
-    identity: digest,
+    identity: sha256,
     read: (offset, length) => bytes.subarray(offset, offset + length),
   })
 }
+
+async function workGuest(
+  assets: string,
+  files: WorkFile[],
+  readOnly: boolean,
+  memoryMiB = 384,
+) {
+  const fs = new WorkFiles(files)
+  const kernel = await verifiedBytes(
+    new URL('unkernel.wasm', assets).href,
+    GUEST_BUILD,
+  )
+  const vm = await createKernel({ kernel, worker: false, cpus: 1, memoryMiB })
+  try {
+    await vm.mount('/work', fs, { readOnly })
+    return { vm, fs }
+  } catch (error) {
+    await vm.stop()
+    throw error
+  }
+}
+
+let work: WorkFiles | undefined
 
 async function boot({
   assets,
@@ -104,6 +129,7 @@ async function boot({
   memoryMiB,
   sessionLimit,
   tools,
+  workFiles,
 }: GuestConfig) {
   const support = await checkSupport()
   if (!support.ok) throw Error(support.problems.join(' '))
@@ -139,15 +165,20 @@ async function boot({
             connectByName: true,
           })
         : undefined
-  const vm = await createKernel({
-    kernel: new URL('unkernel.wasm', assets).href,
-    // Already inside Potty’s worker. A policy callback cannot cross a second worker boundary.
-    worker: false,
-    cpus: 1,
-    memoryMiB,
-    distro: image,
-    net,
-  })
+  const project =
+    workFiles && (await workGuest(assets, workFiles, false, memoryMiB))
+  work = project?.fs
+  const vm =
+    project?.vm ??
+    (await createKernel({
+      kernel: new URL('unkernel.wasm', assets).href,
+      // Already inside Potty’s worker. A policy callback cannot cross a second worker boundary.
+      worker: false,
+      cpus: 1,
+      memoryMiB,
+      distro: image,
+      net,
+    }))
   for (const tool of tools) await install(vm, tool)
 
   const services: Awaited<ReturnType<typeof publishGuest>>[] = []
@@ -165,6 +196,7 @@ async function boot({
     spawn: ({ cols, rows, argv }) => {
       const [program, ...args] = argv ?? ['/bin/sh', '-i']
       return vm.spawn(program, args, {
+        cwd: project ? '/work' : undefined,
         cols,
         rows,
         env: { TERM: 'xterm-256color', PS1: 'potty$ ' },
@@ -196,6 +228,20 @@ function guest() {
 }
 
 async function handle({ method, key, payload }: GuestRequest) {
+  if (method === 'recipe') {
+    const { assets, files, recipe } = payload
+    validateRecipe(recipe, files)
+    const { vm } = await workGuest(assets, files, true)
+    try {
+      return await executeRecipe(vm, recipe)
+    } finally {
+      await vm.stop()
+    }
+  }
+  if (method === 'readWorkFiles') {
+    if (!work) throw Error('Work files disabled')
+    return work.select(payload)
+  }
   if (method === 'boot') {
     provider = await boot(payload)
     return

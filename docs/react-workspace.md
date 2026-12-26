@@ -28,6 +28,10 @@ The most recent 32 task results
 stay in memory. An exit code describes the process, never an inferred
 completion based on a title, bell or prompt.
 
+The default offline workspace starts in `/work`. Use **Bundles…** to
+[review inputs and reproduce a check](specs/reproduction.md#try-the-prototype)
+in a fresh guest. This feature stays off in networked and custom images.
+
 | Execution host | Where the shell runs                                       | What survives a closed panel                                                                |
 | -------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Browser        | Linux ARM64 via Unkernel and Ghostty in a dedicated worker | Sessions and files while the page owns the guest. Reload ends it. No network by default.    |

@@ -1,6 +1,43 @@
 body {
   display: block;
 }
+.bundle-open {
+  margin-top: 6px;
+  text-align: left;
+  color: var(--green);
+}
+.bundle select {
+  margin-left: 12px;
+  font: inherit;
+  color: var(--light);
+  background: var(--base);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+}
+.bundle .actions {
+  flex-wrap: wrap;
+}
+.case-details {
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--base);
+  line-height: 1.6;
+  font-size: 13px;
+}
+.case-details code {
+  display: block;
+  max-height: 9em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--green);
+  margin-bottom: 8px;
+  white-space: pre-wrap;
+}
+.case-details summary {
+  color: var(--dim);
+  cursor: pointer;
+}
 #root {
   height: 100%;
   display: grid;
