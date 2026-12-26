@@ -63,6 +63,7 @@ function workload(redraw: boolean, incremental: boolean) {
 }
 
 const temp = mkdtempSync('/tmp/potty-frames-')
+const modules = new Map<string, Buffer>()
 let browser
 let frames: ReturnType<typeof workload> = []
 const server = createServer((req, res) => {
@@ -71,9 +72,10 @@ const server = createServer((req, res) => {
     return res.end(
       '<!doctype html><main style="width:960px;height:680px"></main>',
     )
-  if (req.url === '/core.mjs' || req.url === '/frames.mjs') {
+  const module = modules.get(req.url ?? '')
+  if (module) {
     res.setHeader('Content-Type', 'text/javascript')
-    return res.end(readFileSync(join(temp, 'sdk', req.url.slice(1))))
+    return res.end(module)
   }
   const index = /^\/frame\/(\d+)$/.exec(req.url ?? '')?.[1]
   const frame = index && frames[Number(index)]
@@ -83,6 +85,8 @@ const server = createServer((req, res) => {
 })
 try {
   packageSdk(join(temp, 'sdk'))
+  for (const name of ['core.mjs', 'frames.mjs'])
+    modules.set('/' + name, readFileSync(join(temp, 'sdk', name)))
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const address = server.address()

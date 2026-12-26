@@ -136,6 +136,27 @@ test('the gateway uses only acknowledged bases, coalesces, and recovers a missed
   const [final, exit] = await post('/next', { id, base: 4 })
   assert.deepEqual(final, frame(5))
   assert.equal(exit.exitCode, 7)
+
+  // The client may lose its base just as the task ends. The pump stops at
+  // exit or error, so the recovered full frame must arrive first.
+  for (const end of [
+    { type: 'exit', sessionId: 'one', exitCode: 7 },
+    { type: 'error', message: 'lost' },
+  ] as const) {
+    const { id } = await post('/open', {})
+    notify(frame(1))
+    await post('/next', { id, base: 0 })
+    notify(frame(2))
+    const [delta] = await post('/next', { id, base: 1 })
+    assert.equal(delta.type, 'rows')
+    notify(end)
+    const recovered = await post('/next', { id, base: 0 })
+    assert.deepEqual(
+      recovered.map((m: Event) => m.type),
+      ['snapshot', end.type],
+    )
+    assert.deepEqual(recovered, [frame(2), end])
+  }
 })
 
 test('client feeds consumers independent full screens and asks for a full frame after a gap', async () => {

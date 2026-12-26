@@ -273,7 +273,7 @@ export async function serveWeb(
             pending.set(event.type, event)
             flush()
           }
-          function flush() {
+          function flush(recover?: Frame) {
             if (!waiting) return
             const respond = waiting
             waiting = null
@@ -288,6 +288,8 @@ export async function serveWeb(
                 ? encodeFrame(base, event)
                 : event
             })
+            // The browser stops reading at an exit or error.
+            if (recover) batch.unshift(recover)
             pending.clear()
             respond(200, batch)
             if (final) void detach()
@@ -312,18 +314,18 @@ export async function serveWeb(
             clearTimeout(expiry)
             acknowledged = base
             // A client that lost its base can recover even on an idle shell.
-            if (
+            const recover =
               previous &&
               base !== undefined &&
               base !== previous.sequence &&
               !pending.has('snapshot')
-            )
-              pending.set('snapshot', previous)
+                ? previous
+                : undefined
             waiting = respond
             res.once('close', () => {
               if (!res.writableFinished && waiting === respond) void detach()
             })
-            if (pending.size) flush()
+            if (pending.size || recover) flush(recover)
             else heartbeat = setTimeout(flush, 10000)
           }
           const connection = await manager.open(
