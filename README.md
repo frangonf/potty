@@ -22,6 +22,10 @@ Potty is a pre-release project. Build it from source to try it locally.
 See the [roadmap](ROADMAP.md) for 1.0 acceptance and proposed features,
 and the [architecture](docs/architecture.md) for how sessions work.
 
+Try the [Ratatui preview](examples/ratatui/README.md) to compare a failing
+job across two interactive builds in browser Linux. The [static Cloudflare
+setup](services/preview/README.md) is optional.
+
 ## Table of contents
 
 - [Why another libghostty wrapper?](#why-another-libghostty-wrapper)

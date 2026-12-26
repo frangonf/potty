@@ -50,3 +50,25 @@ with two local static ARM64 Linux executable paths, then `pnpm preview`.
 The replay expects the same job labels and navigation. The SHA-256 values
 in `dist/preview/builds.json` identify the compared bytes. Review the
 original binaries independently before packaging or running them.
+
+## Review a CI run
+
+The Ratatui preview workflow uploads `dispatch-preview` for seven days.
+Start with `dispatch.png`. Both variants come from the same checkout, with
+the baseline compiled using `legacy-report`. This is a fixed regression
+fixture. The artifact contains no Linux image, host runtime or server.
+
+Only run binaries from a revision you trust. After downloading and extracting
+the artifact to a separate directory, use a matching trusted checkout
+and the JS development shell. Replace the first path.
+
+```sh
+pair=/path/to/dispatch-preview
+(cd "$pair" && shasum -a 256 -c SHA256SUMS)
+pnpm build:sdk
+node packaging/preview.mjs "$pair/preview/before.bin" "$pair/preview/after.bin"
+pnpm preview
+```
+
+The checksums detect corruption. Review the workflow and source before
+trusting an artifact. Choose **Replay scenario** to reproduce the screenshot.
