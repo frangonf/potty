@@ -24,7 +24,8 @@ and the [architecture](docs/architecture.md) for how sessions work.
 
 Try the [Ratatui preview](examples/ratatui/README.md) to compare a failing
 job across two interactive builds in browser Linux. The [static Cloudflare
-setup](services/preview/README.md) is optional.
+setup](services/preview/README.md) is optional. The native [job dashboard](apps/tui/README.md)
+displays jobs and receipts for a local project.
 
 ## Table of contents
 
