@@ -12,7 +12,11 @@ import { startBridge } from './bridge.ts'
 import { postResponses } from '../../network/src/fetch.ts'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { makeAdapter } from '../../sidecar/src/engine.ts'
-import { GUEST_BUILD, validateRecipe } from '../../protocol/src/files.ts'
+import {
+  GUEST_BUILD,
+  validateRecipe,
+  runtimeFiles,
+} from '../../protocol/src/files.ts'
 import { WorkFiles, executeRecipe } from './work-files.ts'
 import type { WorkFile } from './guest.ts'
 import { ptyProvider } from './pty.ts'
@@ -231,7 +235,7 @@ async function handle({ method, key, payload }: GuestRequest) {
   if (method === 'recipe') {
     const { assets, files, recipe } = payload
     validateRecipe(recipe, files)
-    const { vm } = await workGuest(assets, files, true)
+    const { vm } = await workGuest(assets, runtimeFiles(recipe, files), true)
     try {
       return await executeRecipe(vm, recipe)
     } finally {
