@@ -131,8 +131,10 @@ See the job log for uncovered lines in the generated files. The report
 excludes browser, desktop and live network runs.
 
 The NetBird relay workflow runs at 03:37 UTC nightly, on manual dispatch and
-on pull requests changing the NetBird packages, session or workspace sources,
-the relay lab or its build workflow. It uses the pinned
-Go toolchain, two WASM peers, local management and disposable Chromium profiles.
+on pull requests changing `devenv.lock`, the NetBird packages, session or
+workspace sources, the relay lab or its build workflow. The monthly Nix update
+also starts the relay check on its branch. The test builds two WASM peers
+with the Go version from the lock and runs them with local management and
+disposable Chromium profiles.
 To reproduce it, run `pnpm bench:netbird-relay` in the development shell with
 Chromium installed. No tenant credentials or live setup key are needed.
