@@ -5,12 +5,13 @@ import { mkdtempSync, readFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { serveWeb } from '../dist/runtime/apps/web/server.mjs'
 import host from '../dist/runtime/packages/sidecar/host.cjs'
+import type { Connection, Manager } from '../packages/sidecar/src/types.ts'
 import assert from 'node:assert/strict'
 const base = mkdtempSync('/tmp/pc-work-')
 const root = join(base, 'project')
 mkdirSync(root)
 const dist = resolve(process.argv[2] || 'dist/workspace')
-const files = new Map()
+const files = new Map<string, { type: string; bytes: Buffer }>()
 for (const name of [
   'index.html',
   'config.mjs',
@@ -25,24 +26,29 @@ for (const name of [
     mjs: 'text/javascript',
     css: 'text/css',
     wasm: 'application/wasm',
-  }[name.split('.').pop()]
+  }[name.slice(name.lastIndexOf('.') + 1)]
+  assert.ok(type)
   files.set('/' + name, { type, bytes: readFileSync(join(dist, name)) })
 }
 const server = createServer((req, res) => {
-  const file = files.get(req.url)
+  const file = files.get(req.url ?? '')
   if (!file || req.method !== 'GET') return res.writeHead(404).end()
   res.writeHead(200, { 'Content-Type': file.type })
   res.end(file.bytes)
 })
-let browser, manager, gateway
+let browser, gateway
+let project: Manager | undefined
 try {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  const appOrigin = 'http://127.0.0.1:' + server.address().port
-  manager = host.connectProject(
+  const address = server.address()
+  assert.ok(address && typeof address === 'object')
+  const appOrigin = 'http://127.0.0.1:' + address.port
+  const manager: Manager = host.connectProject(
     host.projectBinding(root, { stateRoot: join(base, 'state') }),
     { cleanOnly: true, tasks: true },
   )
+  project = manager
   gateway = await serveWeb(manager, {
     appOrigin,
     root,
@@ -56,17 +62,18 @@ try {
   })
   const page = await browser.newPage()
   page.setDefaultTimeout(15000)
-  const errors = []
+  const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  const button = (name) => page.getByRole('button', { name, exact: true })
-  const check = async (text) =>
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true })
+  const check = async (text: string | RegExp) =>
     page.locator('pre').filter({ hasText: text }).waitFor({ state: 'attached' })
-  const input = async (cmd) => {
+  const input = async (cmd: string) => {
     await page.locator('textarea').focus()
     await page.keyboard.type(cmd, { delay: 10 })
     await page.keyboard.press('Enter')
   }
-  async function quickTask(name, code) {
+  async function quickTask(name: string, code: number | 'SIGTERM') {
     const signalled = code === 'SIGTERM'
     const finish = signalled ? 'kill -TERM $$' : 'exit ' + code
     await button('Run…').click()
@@ -89,7 +96,7 @@ try {
         task: name,
         dialogOpen: await page.locator('dialog').isVisible(),
         historyRows: await page.locator('#jobs > div').count(),
-        hostResult: history.find((job) => job.name === name)?.exitCode,
+        hostResult: history?.find((job) => job.name === name)?.exitCode,
         activeTasks: sessions.filter((s) => s.task).length,
       })
       throw error
@@ -115,13 +122,23 @@ try {
   await check('potty$')
   await input('echo GUEST-$$')
   await check(/GUEST-\d+/)
+  // Reopen before the next list refresh can clear the old Active badge.
+  const firstGuest = page.locator('nav button').first()
+  await firstGuest.filter({ hasText: 'Active' }).waitFor()
+  await button('Detach').click()
+  await firstGuest.click()
+  const connection = page.locator('#message')
+  await connection.filter({ hasText: /Connected|Watching/ }).waitFor()
+  assert.match(await connection.innerText(), /^Connected · PID /)
+  await check(/GUEST-\d+/)
   await button('Run…').click()
   await page.getByLabel('Session name').fill('Review')
   await button('Run').click()
   await page.locator('#name').filter({ hasText: 'Review' }).waitFor()
   await page.locator('nav button').nth(1).waitFor()
   await button('Detach').click()
-  await page.locator('nav button').first().click()
+  await firstGuest.click()
+  await connection.filter({ hasText: 'Connected · PID' }).waitFor()
   await check(/GUEST-\d+/)
   const guestLimit = page.getByLabel('Guest session limit')
   await guestLimit.selectOption('1')
@@ -140,7 +157,9 @@ try {
   await button('Connect to host').click()
   await button('＋ New shell').click()
   await check('potty$')
-  const [{ id, pid }] = await manager.list()
+  const [session] = await manager.list()
+  assert.ok(session)
+  const { id, pid } = session
   assert.equal(await guestLimit.count(), 0)
   await manager.setSessionLimit(1)
   await page.locator('header button.primary:disabled').waitFor()
@@ -149,7 +168,7 @@ try {
   await input('echo HOST-$$')
   await check('HOST-' + pid)
   await button('Detach').click()
-  for (let n = 0; n < 100 && (await manager.list())[0].attached; n++)
+  for (let n = 0; n < 100 && (await manager.list())[0]?.attached; n++)
     await page.waitForTimeout(20)
   const native = await manager.open(() => {}, id)
   assert.equal(native.pid, pid)
@@ -176,7 +195,7 @@ try {
   })
   await check('RETURN-' + pid)
   // Hold the detach response so a second selection cannot race the old view.
-  const release = Promise.withResolvers()
+  const release = Promise.withResolvers<void>()
   await page.route(
     '**/detach',
     async (route) => {
@@ -201,7 +220,7 @@ try {
     .click()
   await check('RETURN-' + pid)
   await input('MARK=kept')
-  const extra = []
+  const extra: Connection[] = []
   await page.route(
     '**/open',
     async (route) => {
@@ -226,6 +245,7 @@ try {
   assert.ok(await page.locator('#new').isDisabled())
   await manager.setSessionLimit(4)
   const last = extra.pop()
+  assert.ok(last)
   last.send({ type: 'kill' })
   await last.closed
   await page.locator('#new:enabled').waitFor()
@@ -239,7 +259,7 @@ try {
   assert.ok(await page.locator('#new').isDisabled())
   const replaced = await manager.list()
   assert.equal(replaced.length, 4)
-  assert.equal(replaced.find((s) => s.id === id).attached, false)
+  assert.equal(replaced.find((s) => s.id === id)?.attached, false)
   await page
     .locator('#sessions button')
     .filter({ hasText: 'Detached · ' + pid })
@@ -251,7 +271,7 @@ try {
     let text = ''
     Object.defineProperty(navigator, 'clipboard', {
       value: {
-        writeText: async (value) => {
+        writeText: async (value: string) => {
           text = value
         },
         readText: async () => text,
@@ -273,6 +293,7 @@ try {
   await check(/^CLIPBOARD\n/)
   const canvas = page.locator('potty-terminal canvas')
   const box = await canvas.boundingBox()
+  assert.ok(box)
   await page.keyboard.down('Shift')
   await page.mouse.move(box.x + 2, box.y + 5)
   await page.mouse.down()
@@ -300,7 +321,7 @@ try {
 } finally {
   await browser?.close()
   await gateway?.close()
-  await manager?.close()
+  await project?.close()
   server.close()
   server.closeAllConnections()
   rmSync(base, { recursive: true, force: true })
