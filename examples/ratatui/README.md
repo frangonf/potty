@@ -21,3 +21,14 @@ With a fresh Cargo environment the first build downloads the locked crates.
 Choose the second job with the arrow keys or a mouse click. Exit 7 should
 read **Failed**. Press **q** to quit. The example uses an ordinary terminal
 and requires no Potty API or real project data.
+
+## Browser Linux
+
+After installing the JS dependencies and setting PATH as above, run
+`pnpm build:preview` and `pnpm preview`. Open the printed loopback address
+and choose **Start**. The guest verifies the bundled ARM64 binary against
+the digest embedded in the page before launching it. Stop disposes the
+guest. The page never opens a host terminal. Use `pnpm bench:preview`
+with Playwright Chromium installed to check the interaction and a modified
+download. Keep the output local until you have prepared the distribution
+notices and corresponding source described in [THIRD_PARTY.md](../../THIRD_PARTY.md).
