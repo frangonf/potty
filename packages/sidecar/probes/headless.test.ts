@@ -41,6 +41,23 @@ test('headless frames preserve palette colors, styled spaces and wide cell flags
   assert.deepEqual(term.snapshot(), frame)
 })
 
+test('spans retain cell positions across wide runs, gaps and clusters', (t) => {
+  const term = createTerminal(size)
+  t.after(() => term.dispose())
+  term.feed(Buffer.from('界面  e\u0301👋🏽z'))
+  const { cells } = term.snapshot({ includeCells: true })
+  assert.deepEqual(
+    cells.map(({ col, width, text }) => [col, width, text]),
+    [
+      [0, 2, '界'],
+      [2, 2, '面'],
+      [6, 1, 'e\u0301'],
+      [7, 2, '👋🏽'],
+      [9, 1, 'z'],
+    ],
+  )
+})
+
 test('replies and paste are ordered, isolated per terminal and consumed once', (t) => {
   const a = createTerminal(size)
   const b = createTerminal(size)

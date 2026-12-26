@@ -1,7 +1,6 @@
 // Shared between the Node PTY worker and a browser Worker.
 import {
   Engine,
-  cellsOf,
   type HeadlessTerminal,
   type Modifier,
   type TextColor,
@@ -43,16 +42,25 @@ function snapshot(term: HeadlessTerminal): Snapshot {
   }
   const cells: Cell[] = []
   const visibleLines = lines.map((line, row) => {
-    for (const { x, width, text, style } of cellsOf(line)) {
-      // The headless API fills gaps between spans with plain spaces.
-      if (text === ' ' && !Object.keys(style).length) continue
-      const cell: Cell = { row, col: x, width, text }
-      if (style.foreground !== undefined)
-        cell.foreground = color(style.foreground)
-      if (style.background !== undefined)
-        cell.background = color(style.background)
-      for (const name of styles) if (style[name]) cell[name] = true
-      cells.push(cell)
+    for (const { x, width, cellWidth, text, style } of line.spans) {
+      // Single-cell spans may hold a whole grapheme. Longer spans contain
+      // one code point per cell. Expand directly into the sparse wire grid.
+      const plain = Object.keys(style).length === 0
+      let col = x
+      for (const glyph of width === cellWidth ? [text] : text) {
+        if (!plain || glyph !== ' ') {
+          const cell: Cell = { row, col, width: cellWidth, text: glyph }
+          if (!plain) {
+            if (style.foreground !== undefined)
+              cell.foreground = color(style.foreground)
+            if (style.background !== undefined)
+              cell.background = color(style.background)
+            for (const name of styles) if (style[name]) cell[name] = true
+          }
+          cells.push(cell)
+        }
+        col += cellWidth
+      }
     }
     return { row, text: line.text.trimEnd() }
   })
