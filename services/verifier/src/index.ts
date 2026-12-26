@@ -1,10 +1,9 @@
 import { DurableObject } from 'cloudflare:workers'
 import { Files } from '@cloudflare/sandbox'
-import { handle } from './api.ts'
+import { handle, type Settings } from './api.ts'
 import { execute } from './provider.ts'
 
-interface Env {
-  POTTY_TOKEN?: string
+interface Env extends Settings {
   RUNNER: DurableObjectNamespace<FilterRunner>
 }
 
