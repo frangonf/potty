@@ -135,6 +135,8 @@ export async function testBundles(page: Page) {
   await button('Load example').click()
   await button('Run reviewed script').click()
   await result.filter({ hasText: 'Check failed · Exit 0' }).waitFor()
+  await modal.getByText('First difference · line 2').waitFor()
+  await modal.getByText('"retry\\n"', { exact: true }).waitFor()
   const golden = await download()
   await load(golden)
   await result.filter({ hasText: 'No command has run' }).waitFor()
