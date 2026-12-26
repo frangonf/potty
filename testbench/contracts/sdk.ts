@@ -1,5 +1,5 @@
 // Compile against packed public entry points only. Never executed.
-import { hostWorkspace, type Workspace } from '@potty/session'
+import { agentSession, hostWorkspace, type Workspace } from '@potty/session'
 import { createGuest, type GuestWorkspace } from '@potty/session/guest'
 import { PottyPanel } from '@potty/react'
 import { gateway } from '@potty/network'
@@ -25,6 +25,19 @@ for (const workspace of workspaces) {
     capture: true,
   })
   const panel = { workspace, sessionId }
+  const session = await agentSession(workspace, {
+    sessionId,
+    receive(event) {
+      if (event.type === 'snapshot') event.snapshot.commands?.at(-1)?.outcome
+    },
+    approve: (request, signal) => !signal.aborted && request.text === 'pwd',
+  })
+  const agent = session.grant()
+  await agent.command('pwd')
+  // @ts-expect-error The agent handle cannot send raw actions.
+  agent.send({ type: 'kill' })
+  session.takeOver()
+  await session.detach()
   PottyPanel({ ...panel, appearance: { palette: 'paper' } })
   // @ts-expect-error The panel owns its children.
   PottyPanel({ ...panel, children: 'text' })
