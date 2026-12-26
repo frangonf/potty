@@ -114,12 +114,16 @@ coalesced, so a recording cannot serve as an audit log.
 **Protect the web link like a shell credential.** The gateway listens on an
 ephemeral IPv4 loopback port and checks the host, origin and token. The page
 takes the token from the URL fragment and clears the fragment. Keep the link
-out of logs and shared browser profiles. Do not forward the port. The desktop
+out of logs and shared browser profiles. To reach it from another device,
+use the [same-port SSH loopback tunnel](../packages/session/README.md#connect-a-separate-app-or-device).
+Never bind the gateway or tunnel to a public or LAN interface. The desktop
 launcher passes its private link through a pipe to an ephemeral WebKit context.
 
 The [private browser SDK](../packaging/SDK.md) exports the renderer, protocol
 validators and a `potty-terminal` custom element. The embedding application
-supplies a trusted transport. The local gateway accepts its own origin only.
+supplies a trusted transport. By default the gateway accepts its own origin
+only. Use `--app-origin` to allow one additional trusted HTTPS or localhost
+origin. Both origins still require the private token.
 
 Obsidian uses a separate `vaults` namespace. `potty --obsidian --project DIR list`
 targets an already running v6 manager for the standard `.obsidian/plugins/potty`
