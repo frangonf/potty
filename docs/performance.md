@@ -1,5 +1,37 @@
 # Headless terminal measurements
 
+## Proposed 1.0 budgets
+
+For the [release decision](../ROADMAP.md#10-release-decision), agree on
+limits per target in [#146](https://github.com/frangonf/potty/issues/146)
+before evaluating the build. These are starting points for that review.
+Record the revision, hardware, OS, Node and browser versions, workload
+and raw counts. Run each comparison on the same otherwise idle machine.
+
+- **Responsiveness.** In `pnpm bench:perf`, aim for idle p95 below 50 ms
+  from key send to decoded snapshot. Record busy p95 separately. In
+  [the browser soak](soak.md), propose p95 below 75 ms in every output
+  phase from keydown to the animation frame after the accessible update.
+  Measure physical key-to-visible echo separately against the
+  [PRD's provisional idle goal](../specs/PRD.md) of 50 ms.
+- **Reliability.** Require the same shell and screen on all 20 benchmark
+  reattachments. In the soak, require every numbered response, grid
+  change and final output marker, zero page errors and the same interactive
+  shell throughout. Hold the build on any mismatch.
+- **Memory.** Run `pnpm bench:soak --seconds 600 --cycles 3` for 30 minutes
+  of output across three cycles. For the browser, runner, manager and each
+  worker, compare median RSS in the last minute of the first and third
+  recovery phases. Investigate an increase above the larger of 10% of the
+  first median or 16 MiB. Also report the idle trend and peak per component.
+  Repeat on the same build and profile repeatable growth under
+  [#72](https://github.com/frangonf/potty/issues/72) before accepting the target.
+
+The latency thresholds distinguish two measurement paths. The
+[earlier browser run](../reports/acceptance/2026-12-17-platform-freeze.md#thirty-minutes-under-load)
+measured a 44.4 ms p95 under load on one machine. The memory threshold
+flags changes for investigation. Summed RSS can count shared pages twice.
+Record any revised limits and their rationale before a new evaluation.
+
 ## Run the comparison
 
 Use the pinned development shell. `pnpm bench:perf` runs the bundled WASM 1.1.0 small module. To use a separately downloaded copy, follow
