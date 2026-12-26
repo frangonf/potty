@@ -66,7 +66,7 @@ test(
     const { binding, root, call, status, db } = project(t)
     assert.notEqual(call('status', randomUUID()).status, 0)
     assert.notEqual(call('new', '--id', randomUUID()).status, 0)
-    assert.notEqual(call('run', '--id', 'invalid', '--', '/bin/true').status, 0)
+    assert.notEqual(call('run', '--id', 'invalid', '--', 'true').status, 0)
     assert.equal(existsSync(db), false)
     const manager = host.connectProject(binding, {
       cleanOnly: true,
@@ -109,7 +109,7 @@ test(
     assert.equal(call('wait', live.sessionId).status, 7)
     const expected = { ...live, state: 'exited', exitCode: 7 }
     assert.deepEqual(status(id), expected)
-    const another = call('run', '--id', 'auto', '--', '/bin/true')
+    const another = call('run', '--id', 'auto', '--', 'true')
     assert.equal(another.status, 0, another.stderr)
     const generated = another.stderr.match(/[0-9a-f-]{36}/)[0]
     assert.equal(call('wait', another.stdout.trim()).status, 0)
