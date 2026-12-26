@@ -1,0 +1,58 @@
+# Sustained output and idle recovery
+
+Use this benchmark to investigate [#72](https://github.com/frangonf/potty/issues/72)
+and compare with the [platform run](../reports/acceptance/2026-12-17-platform-freeze.md).
+Run from a clean checkout on an otherwise idle machine. Use the
+[development environment](development.md), an installed Playwright Chromium
+or an absolute `CHROME` executable path, and system `ps` in `/usr/bin` or `/bin`.
+The benchmark opens a loopback gateway and headless browser in a fresh
+synthetic project, with two clean foreground shell sessions. It does not open
+Obsidian or use a saved browser profile.
+
+```sh
+pnpm bench:soak --seconds 3 --cycles 1
+pnpm bench:soak
+pnpm bench:soak --seconds 1800 --cycles 1
+```
+
+The smoke run checks the harness. Defaults are 60 seconds per phase and
+three cycles, about seven minutes overall. The last command gives 30 minutes
+of uninterrupted output and takes about 90 minutes total. For 30 minutes of
+load split across three cycles use `--seconds 600 --cycles 3`. Durations can
+range from 2 to 3600 seconds and cycle counts from 1 to 10.
+
+## Workload
+
+1. Warm up for 15 seconds or one phase, whichever is shorter.
+2. Measure a control phase with the second shell idle.
+3. For each cycle, have the second shell print a colored 3,000-digit line
+   repeatedly with a 20 ms sleep. The runner consumes its terminal snapshots.
+   Stop the loop after one phase and wait for its final marker.
+4. Measure recovery with that same shell idle for one phase before repeating.
+
+Throughout, the browser sends one key about every 500 ms to the first shell
+and alternates viewport sizes every 30 keys (more often for short runs).
+Each key must produce its numbered acknowledgement in the accessible screen.
+Latency spans browser keydown through the next animation frame after that
+update. This excludes the driver round trip and does not measure display
+scanout. The test also waits for grid changes on resize.
+
+## Reading the result
+
+On success, the command prints the path to `.potty-dev/run-*/reports/soak.json`.
+It records Git HEAD, runtime versions, settings, elapsed time, acknowledged
+keys and resizes. Keep local fixture files private. The JSON excludes process
+IDs, local paths and terminal contents.
+
+Each phase includes latency percentiles in milliseconds, including the first
+and last 120 keys (overlapping on short runs), and a count of output-session
+snapshots. Samples at phase boundaries and roughly every five seconds give
+elapsed milliseconds and RSS in KiB for the runner including gateway, Chromium
+processes combined, manager and each worker. Shell children are excluded.
+
+Compare each component's control trend with its peaks under load and its
+end-of-recovery values across cycles. Check whether those values level off,
+and compare the first and last latency windows. Repeat any growth on the
+same revision and browser before profiling that component. Shared pages can
+be counted multiple times, and allocators may retain memory after a peak.
+RSS alone cannot establish a leak.
