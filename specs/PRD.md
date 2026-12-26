@@ -1,5 +1,8 @@
 # Potty terminal platform
 
+See the [roadmap](../ROADMAP.md) for current priorities, dependencies and
+release decisions.
+
 - **Original plan:** 2026-11-04
 - **Status:** Private [Platform 1.0 candidate](../docs/platform.md) as of 2026-12-12. The CLI, local browser client, Linux desktop window and embeddable browser component now join the Obsidian plugin. Physical input, isolated lifecycle, clean-machine installation and redistribution review remain open. The phases below preserve the original sequencing and assumptions. Use the [current acceptance matrix](../docs/platform.md#acceptance) for release scope.
 - **Author:** Fran (frangonf)

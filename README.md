@@ -19,6 +19,8 @@ to open TCP and UDP sockets on a NetBird network. [`@potty/unkernel-netbird`](pa
 gives a Linux guest access to the same network.
 
 Potty is a pre-release project. Build it from source to try it locally.
+See the [roadmap](ROADMAP.md) for 1.0 acceptance and proposed features,
+and the [architecture](docs/architecture.md) for how sessions work.
 
 ## Table of contents
 

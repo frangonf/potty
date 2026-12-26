@@ -161,6 +161,9 @@ of private ES modules.
 
 ## Acceptance
 
+Track the [1.0 release decision](../ROADMAP.md#10-release-decision) and
+[open checks](https://github.com/frangonf/potty/milestone/1) for each target.
+
 Follow the [testing guide](testing.md) and rebuild packages from the revision
 under test. Verify the archive checksum before extraction and check the file
 manifest afterward. Keep packaged builds private until the
