@@ -131,6 +131,7 @@ async function boot({
   internet,
   netbird,
   memoryMiB,
+  initialSize,
   sessionLimit,
   tools,
   workFiles,
@@ -196,6 +197,7 @@ async function boot({
   return ptyProvider({
     project: 'Unkernel Linux',
     sessionLimit,
+    initialSize,
     createTerminal,
     spawn: ({ cols, rows, argv }) => {
       const [program, ...args] = argv ?? ['/bin/sh', '-i']

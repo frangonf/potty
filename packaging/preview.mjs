@@ -29,7 +29,11 @@ function binary(name, path) {
     sha256: createHash('sha256').update(bytes).digest('hex'),
   }
 }
-const builds = [binary('after', process.argv[2])]
+const builds = [
+  binary('before', process.argv[2]),
+  binary('after', process.argv[3]),
+]
+writeFileSync(join(out, 'builds.json'), JSON.stringify(builds, null, 2) + '\n')
 await build({
   entryPoints: ['apps/workspace/src/preview.ts'],
   bundle: true,
