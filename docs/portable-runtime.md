@@ -29,16 +29,21 @@ The installed Obsidian `RunAsNode` fuse remains disabled and unchanged.
 
 ## Current runtime input
 
-New packages use official Node 26.15.0, a security release. Its signed checksum
-document was verified on 2026-12-17 with the keyring revision below. Packages
-built earlier still contain 26.13.0 and need rebuilding.
+Use official Node 26.15.1. Rebuild packages containing earlier Node 26
+versions and restart their managers after saving work. See the
+[Node security advisory](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability).
+On 2026-12-26 the checksum signature verified with the keyring below and
+signer fingerprint `890C08DB8579162FEE0DF9DB8BEAB4DFCF555EF4`.
+Both archives matched the signed list.
 
 | Target       | Archive SHA-256                                                    | `bin/node` SHA-256                                                 |
 | ------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| darwin-arm64 | `6de622de10ad1bd66a25d6d5d9cef09aafc9b9985a79e83dfa0d52f0c93be406` | `01664f317e265db40aafb46abcc7c3800fda6f315a07349219d9041da0722e8b` |
-| linux-x64    | `a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0` | `8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6` |
+| darwin-arm64 | `61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515` | `7bc30ef77e903a8c55b5a37593066215598f18069d0f054d4b90db5011749470` |
+| linux-x64    | `1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd` | `6ed25b3b5f44fc7cc4802bd4e71535b0a55a0b693f4d60c7f134b0ee06042a33` |
 
-The LICENSE hash is unchanged. The measurements below are from 26.13.0.
+Both LICENSE files have SHA-256
+`1566d3e45ef9276ddbf693d9eb7e4fa60d25261c13f9feebb800158294d88cc8`.
+The measurements below are from 26.13.0.
 
 ## Provenance and observations
 
@@ -83,7 +88,7 @@ development toolchain authority.
 ```sh
 set -eu
 work=$(mktemp -d /tmp/potty-portable.XXXXXX)
-version=v26.15.0
+version=v26.15.1
 archive=node-$version-darwin-arm64.tar.gz
 base=https://nodejs.org/dist/$version
 key_revision=481637f813e912c4aa3622d7964ab426c97b8e8d
