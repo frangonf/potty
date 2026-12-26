@@ -1,0 +1,80 @@
+name: Ratatui preview
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/ratatui.yml
+      - devenv.lock
+      - nix/ci.nix
+      - nix/ratatui.nix
+      - package.json
+      - pnpm-lock.yaml
+      - examples/ratatui/**
+      - packages/client-core/src/**
+      - packages/session/src/**
+      - packages/protocol/src/**
+      - apps/workspace/preview.*
+      - apps/workspace/src/preview.ts
+      - packaging/libraries.mjs
+      - packaging/preview*
+      - packaging/ratatui-notices.mjs
+      - packaging/musl-1.2.5-COPYRIGHT
+      - services/preview/**
+      - testbench/ratatui-native.mjs
+      - testbench/preview-smoke.mjs
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Native and browser Dispatch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read # build both synthetic variants from this checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - name: Provision both pinned toolchains
+        run: |
+          nix-build --out-link "$RUNNER_TEMP/tools" nix/ci.nix
+          nix-build --out-link "$RUNNER_TEMP/ratatui" nix/ratatui.nix
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/ratatui/bin" >> "$GITHUB_PATH"
+      - name: Install locked dependencies and Chromium
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright-core install --only-shell chromium
+      - name: Test native variants and terminal input
+        run: |
+          cargo fmt --manifest-path examples/ratatui/Cargo.toml --check
+          cargo test --locked --manifest-path examples/ratatui/Cargo.toml
+          cargo test --locked --manifest-path examples/ratatui/Cargo.toml --features legacy-report
+          cargo build --locked --manifest-path examples/ratatui/Cargo.toml
+          node testbench/ratatui-native.mjs examples/ratatui/target/debug/dispatch
+      - name: Replay and compare in Chromium
+        run: |
+          pnpm package:preview
+          node testbench/preview-smoke.mjs
+          cd dist
+          sha256sum preview/before.bin preview/after.bin > SHA256SUMS
+      - name: Share the tested pair and screenshot
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dispatch-preview
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            dist/SHA256SUMS
+            dist/dispatch.png
+            dist/preview/before.bin
+            dist/preview/after.bin
+            dist/preview/builds.json
+            dist/preview/notices/THIRD_PARTY.txt
+            dist/preview/notices/COPYRIGHT-library.html
