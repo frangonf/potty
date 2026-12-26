@@ -1,128 +1,106 @@
 // Shared between the Node PTY worker and a browser Worker.
-import type {
-  Ghostty,
-  RenderCell,
-  RGB,
-  VtTerminal,
-} from '@gkoreli/ghostty-vt-js/browser-terminal'
-
+import {
+  Engine,
+  cellsOf,
+  type HeadlessTerminal,
+  type Modifier,
+  type TextColor,
+} from '@gkoreli/ghostty-vt-js/headless'
 import type { Cell, Snapshot } from '@potty/protocol'
+import type { CreateTerminal } from './types.ts'
 
-import type { Engine } from './engine-types.ts'
+export const version = '1.1.0'
 
-import type { Terminal, TerminalOptions } from './types.ts'
+const styles = [
+  'bold',
+  'italic',
+  'underline',
+  'strikethrough',
+  'faint',
+  'inverse',
+  'invisible',
+] as const
+const modifierNames = ['shift', 'ctrl', 'alt'] as const
+const modifiers = (mask = 0): Modifier[] =>
+  modifierNames.filter((_, bit) => mask & (1 << bit))
+const mouseButtons = {
+  left: 'left',
+  right: 'right',
+  middle: 'middle',
+  none: undefined,
+  up: 'wheel-up',
+  down: 'wheel-down',
+} as const
 
-type Style =
-  | 'bold'
-  | 'italic'
-  | 'underline'
-  | 'strikethrough'
-  | 'faint'
-  | 'inverse'
-  | 'invisible'
-
-export function makeAdapter({
-  CellFlags,
-  Key,
-  KeyAction,
-  installEffects,
-  pasteText,
-  Bytes = Uint8Array,
-}: Engine): (engine: Ghostty, options: TerminalOptions) => Terminal {
-  const styles: Style[] = [
-    'bold',
-    'italic',
-    'underline',
-    'strikethrough',
-    'faint',
-    'inverse',
-    'invisible',
-  ]
-  const flags = styles.map((name) => ({
-    name,
-    mask: CellFlags[name.toUpperCase() as Uppercase<Style>],
-  }))
-
-  const hex = ({ r, g, b }: RGB) =>
-    '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')
-
-  function snapshot(term: VtTerminal): Snapshot {
-    term.update()
-    const { cols, rows, renderState } = term
-    const cursor = renderState.cursor
-
-    const cells: Cell[] = []
-
-    const visibleLines: Snapshot['visibleLines'] = []
-    for (let row = 0; row < rows; row++) {
-      let text = ''
-      const line = renderState.getRow(row) as RenderCell[]
-      for (let col = 0; col < cols; col++) {
-        const c = line[col]
-        if (!c?.width) continue
-        const value = c.graphemeLen
-          ? term.getGraphemeString(row, col)
-          : String.fromCodePoint(c.codepoint || 32)
-        text += value
-        if (!c.codepoint && !c.flags && !c.fg && !c.bg) continue
-
-        const cell: Cell = {
-          row,
-          col,
-          width: c.width as Cell['width'],
-          text: value,
-        }
-        if (c.fg) cell.foreground = hex(c.fg)
-        if (c.bg) cell.background = hex(c.bg)
-        if (c.flags)
-          for (const { name, mask } of flags)
-            if (c.flags & mask) cell[name] = true
-        cells.push(cell)
-      }
-      visibleLines.push({ row, text: text.trimEnd() })
-    }
-    return {
-      cols,
-      rows,
-      cursorRow: cursor.y,
-      cursorCol: cursor.x,
-      cursorVisible: cursor.hasValue && cursor.visible,
-      mouseTracking: term.hasMouseTracking(),
-      isAltScreen: term.isAlternateScreen(),
-      visibleLines,
-      cells,
-    }
+function snapshot(term: HeadlessTerminal): Snapshot {
+  const { columns, rows, cursor, buffer, modes, lines } = term.screen()
+  // Resolve palette references against the current terminal, including OSC 4 changes.
+  let palette: readonly string[] | undefined
+  function color(value: TextColor) {
+    if (typeof value === 'string') return value
+    palette ??= term.colors().palette
+    return palette[value]
   }
+  const cells: Cell[] = []
+  const visibleLines = lines.map((line, row) => {
+    for (const { x, width, text, style } of cellsOf(line)) {
+      // The headless API fills gaps between spans with plain spaces.
+      if (text === ' ' && !Object.keys(style).length) continue
+      const cell: Cell = { row, col: x, width, text }
+      if (style.foreground !== undefined)
+        cell.foreground = color(style.foreground)
+      if (style.background !== undefined)
+        cell.background = color(style.background)
+      for (const name of styles) if (style[name]) cell[name] = true
+      cells.push(cell)
+    }
+    return { row, text: line.text.trimEnd() }
+  })
+  return {
+    cols: columns,
+    rows,
+    cursorRow: cursor?.y ?? 0,
+    cursorCol: cursor?.x ?? 0,
+    cursorVisible: cursor?.visible ?? false,
+    mouseTracking: modes.mouseTracking,
+    isAltScreen: buffer === 'alternate',
+    visibleLines,
+    cells,
+  }
+}
 
-  function adapter(
-    engine: Ghostty,
-    { cols, rows, scrollbackLimit }: TerminalOptions,
-  ): Terminal {
+export function makeAdapter(
+  module: WebAssembly.Module,
+  // Node's PTY binding requires Buffer for binary writes.
+  Bytes: { from(data: ArrayLike<number>): Uint8Array } = Uint8Array,
+): CreateTerminal {
+  const engine = new Engine(module)
+  return ({ cols, rows, scrollbackLimit }) => {
     const term = engine.createTerminal({
-      cols,
+      columns: cols,
       rows,
-      maxScrollback: scrollbackLimit,
+      scrollback: scrollbackLimit,
     })
-    const key = engine.createKeyEncoder()
-    const mouse = engine.createMouseEncoder()
-    // Callbacks run during parser execution. Only copy bytes here. Never
-    // re-enter the terminal or let an exception cross the WASM callback.
+    if (term.engineVersion !== version) {
+      term.dispose()
+      throw new Error('Unexpected libghostty-vt version')
+    }
     const replies = new Uint8Array(65536)
     let used = 0,
       overflow = false
-    const effects = installEffects(engine.exports, term.handle, {
-      onWritePty(bytes) {
-        if (overflow || used + bytes.length > replies.length) {
-          overflow = true
-          return
-        }
-        replies.set(bytes, used)
-        used += bytes.length
-      },
-    })
+    // Let the wrapper finish dispatching the batch. Never return a partial reply.
+    function queue(bytes: Uint8Array) {
+      if (overflow || used + bytes.length > replies.length) {
+        overflow = true
+        return
+      }
+      replies.set(bytes, used)
+      used += bytes.length
+    }
     function check() {
       if (overflow) throw new Error('Terminal reply limit exceeded')
     }
+    term.onReply(queue)
     return {
       feed(data) {
         term.write(data)
@@ -140,75 +118,48 @@ export function makeAdapter({
         return result
       },
       scroll(delta) {
-        if (!term.isAlternateScreen()) term.scrollViewportDelta(delta)
+        term.scroll(delta)
       },
       bottom() {
-        term.scrollViewportBottom()
+        term.scroll('bottom')
       },
       focus(focused) {
-        return term.focusReport(focused)
+        return new TextDecoder().decode(term.encode({ type: 'focus', focused }))
       },
-      encodeKey(code, mods = 0, text = '', action = 'press') {
-        const name = code
-          .replace(/^Key([A-Z])$/, '$1')
-          .replace(/([a-z])([A-Z]|[0-9])/g, '$1_$2')
-          .toUpperCase() as keyof typeof Key
-        if (!Object.hasOwn(Key, name)) throw new Error('Unsupported key')
+      encodeKey(code, mods, text = '', action) {
         return Bytes.from(
-          key.encodeFor(term, {
-            key: Key[name],
-            action: KeyAction[action.toUpperCase() as Uppercase<typeof action>],
-            mods,
-            utf8: text,
-            unshiftedCodepoint: code.startsWith('Key')
-              ? code.slice(3).toLowerCase().codePointAt(0)
-              : undefined,
+          term.encode({
+            type: 'key',
+            code,
+            text,
+            action,
+            modifiers: modifiers(mods),
           }),
         )
       },
-      encodeMouse({ action, button, x, y, mods = 0 }, { geometry }) {
-        mouse.syncFromTerminal(term.handle)
-        mouse.setSize(geometry)
-        mouse.setAnyButtonPressed(
-          action !== 'release' && ['left', 'right', 'middle'].includes(button),
-        )
+      encodeMouse({ action, button, x, y, mods }, { geometry }) {
         return Bytes.from(
-          mouse.encode({
-            action: mouseActions[action],
+          term.encode({
+            type: 'mouse',
+            action: action === 'motion' ? 'move' : action,
             button: mouseButtons[button],
-            mods,
-            x,
-            y,
-          }) ?? [],
+            x: Math.floor(x / geometry.cellWidth),
+            y: Math.floor(y / geometry.cellHeight),
+            modifiers: modifiers(mods),
+          }),
         )
       },
       paste(text) {
-        const result = pasteText(engine.exports, term.handle, {
-          text,
-          source: 'clipboard',
-          allowUnsafe: false,
-        })
+        const bytes = term.paste(text)
+        if (!bytes) return 'refused'
+        if (!bytes.length) return 'empty'
+        queue(bytes)
         check()
-        return result
+        return 'pasted'
       },
       dispose() {
-        effects.dispose()
-        mouse.dispose()
-        key.dispose()
         term.dispose()
       },
     }
   }
-
-  return adapter
 }
-
-const mouseActions = { press: 0, release: 1, motion: 2 } as const
-const mouseButtons = {
-  none: null,
-  left: 1,
-  right: 2,
-  middle: 3,
-  up: 4,
-  down: 5,
-} as const

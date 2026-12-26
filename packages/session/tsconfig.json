@@ -1,19 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2024", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
-    // The library build resolves the same names with esbuild aliases.
-    "paths": {
-      "@gkoreli/ghostty-vt-js/browser-terminal": [
-        "../sidecar/node_modules/@gkoreli/ghostty-vt-js/dist/browser-terminal/index.d.ts"
-      ],
-      "potty-vt-effects": [
-        "../sidecar/node_modules/@gkoreli/ghostty-vt-js/dist/browser-terminal/vt/effects.d.ts"
-      ],
-      "potty-vt-paste": [
-        "../sidecar/node_modules/@gkoreli/ghostty-vt-js/dist/wasm/paste.d.ts"
-      ]
-    }
+    "lib": ["ES2024", "DOM", "DOM.Iterable", "DOM.AsyncIterable"]
   },
   "include": ["src/**/*.ts", "src/**/*.mts"]
 }

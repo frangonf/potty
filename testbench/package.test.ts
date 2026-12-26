@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import {
   mkdtempSync,
   mkdirSync,
@@ -21,7 +21,9 @@ import { packageObsidian } from '../apps/obsidian/package.mjs'
 import { PLUGIN_FILES } from '../apps/obsidian/layout.mjs'
 const require = createRequire(import.meta.url)
 
-function bundle(t) {
+const { dependencies } = require('../packages/sidecar/package.json')
+
+function bundle(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'potty-package-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const source = join(root, 'bundle')
@@ -48,7 +50,10 @@ function bundle(t) {
       source,
       'node_modules/.pnpm/pty/node_modules/@lydell/node-pty/package.json',
     ),
-    JSON.stringify({ name: '@lydell/node-pty', version: '1.2.0-beta.18' }),
+    JSON.stringify({
+      name: '@lydell/node-pty',
+      version: dependencies['@lydell/node-pty'],
+    }),
   )
   const platform = '@lydell/node-pty-' + process.platform + '-' + process.arch
   writeFileSync(
@@ -58,11 +63,17 @@ function bundle(t) {
       platform,
       'package.json',
     ),
-    JSON.stringify({ name: platform, version: '1.2.0-beta.18' }),
+    JSON.stringify({
+      name: platform,
+      version: dependencies['@lydell/node-pty'],
+    }),
   )
   writeFileSync(
     join(source, 'node_modules/@gkoreli/ghostty-vt-js/package.json'),
-    JSON.stringify({ name: '@gkoreli/ghostty-vt-js', version: '1.11.1' }),
+    JSON.stringify({
+      name: '@gkoreli/ghostty-vt-js',
+      version: dependencies['@gkoreli/ghostty-vt-js'],
+    }),
   )
   symlinkSync(
     '../.pnpm/pty/node_modules/@lydell/node-pty',
@@ -83,13 +94,17 @@ test('packages a standalone potty plugin with checksums and no test probes', (t)
   const result = packageObsidian(b.source, output, { version: '0.1.0-test' })
   const plugin = join(output, 'potty')
   assert.equal(result.plugin, join(realpathSync(b.root), 'release/potty'))
-  const manifest = JSON.parse(readFileSync(join(plugin, 'manifest.json')))
+  const manifest = JSON.parse(
+    readFileSync(join(plugin, 'manifest.json'), 'utf8'),
+  )
   assert.equal(manifest.id, 'potty')
   assert.equal(manifest.name, 'Potty Terminal')
   assert.equal(manifest.version, '0.1.0-test')
   assert.equal(manifest.isDesktopOnly, true)
-  for (const [, destination] of PLUGIN_FILES)
+  for (const [, destination] of PLUGIN_FILES) {
+    assert.ok(destination)
     assert.ok(existsSync(join(plugin, destination)), destination)
+  }
   assert.equal(
     readFileSync(join(plugin, 'main.js'), 'utf8'),
     readFileSync(
@@ -135,7 +150,10 @@ test('packages a standalone potty plugin with checksums and no test probes', (t)
     .trim()
     .split('\n')
   assert.equal(lines.length, result.files)
-  const packagedFiles = readdirSync(plugin, { recursive: true })
+  const packagedFiles = readdirSync(plugin, {
+    recursive: true,
+    encoding: 'utf8',
+  })
     // Recursive readdir can include a symlinked directory's children. Count
     // physical files, not additional aliases through those directory links.
     .filter(
@@ -151,6 +169,7 @@ test('packages a standalone potty plugin with checksums and no test probes', (t)
   )
   for (const line of lines) {
     const [hash, path] = line.split('  ')
+    assert.ok(path)
     const actual = createHash('sha256')
       .update(readFileSync(join(output, path)))
       .digest('hex')
@@ -174,17 +193,21 @@ test('the packaged entry loads the way Obsidian evaluates main.js', (t) => {
   const output = join(b.root, 'vault')
   packageObsidian(b.source, output)
   const obsidian = { Plugin: class {} }
-  const module = { exports: {} }
+  const module: { exports: unknown } = { exports: {} }
   new Function(
     'module',
     'exports',
     'require',
     readFileSync(join(output, 'potty/main.js'), 'utf8'),
-  )(module, module.exports, (id) =>
+  )(module, module.exports, (id: string) =>
     id === 'obsidian' ? obsidian : require(id),
   )
   const app = { vault: { adapter: { getBasePath: () => output } } }
-  const plugin = new module.exports(app, { id: 'potty', dir: 'potty' })
+  const Plugin = module.exports as new (
+    app: object,
+    manifest: object,
+  ) => { onload: unknown }
+  const plugin = new Plugin(app, { id: 'potty', dir: 'potty' })
   assert.equal(plugin instanceof obsidian.Plugin, true)
   assert.equal(typeof plugin.onload, 'function')
 })
@@ -228,7 +251,7 @@ test('packaging refuses existing output, incomplete bundles, and escaping symlin
 })
 
 test('preflight rejects unusable runtimes, licenses and package roots before creating output', (t) => {
-  for (const [name, invalidate] of [
+  const cases: [string, (file: string) => void][] = [
     ['runtime/node', (file) => chmodSync(file, 0o644)],
     [
       'runtime/node',
@@ -251,7 +274,8 @@ test('preflight rejects unusable runtimes, licenses and package roots before cre
         writeFileSync(file, 'invalid')
       },
     ],
-  ]) {
+  ]
+  for (const [name, invalidate] of cases) {
     const { source, root } = bundle(t)
     invalidate(join(source, name))
     const output = join(root, 'release')
@@ -263,11 +287,11 @@ test('preflight rejects unusable runtimes, licenses and package roots before cre
 test('release preflight refuses a substituted engine or mismatched runtime dependency', (t) => {
   const b = bundle(t)
   const out = join(b.root, 'release')
-  assert.throws(
-    () =>
-      packageObsidian(b.source, out, { wasm: join(b.source, 'runtime/node') }),
-    /checksum/,
-  )
+  const substituted = {
+    version: '0.1.0-test',
+    wasm: join(b.source, 'runtime/node'),
+  }
+  assert.throws(() => packageObsidian(b.source, out, substituted), /checksum/)
   writeFileSync(
     join(b.source, 'node_modules/@gkoreli/ghostty-vt-js/package.json'),
     '{}',

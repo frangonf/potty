@@ -12,14 +12,6 @@ import { startBridge } from './bridge.ts'
 import { postResponses } from '../../network/src/fetch.ts'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { makeAdapter } from '../../sidecar/src/engine.ts'
-import {
-  Ghostty,
-  CellFlags,
-  Key,
-  KeyAction,
-} from '@gkoreli/ghostty-vt-js/browser-terminal'
-import { installEffects } from 'potty-vt-effects'
-import { pasteText } from 'potty-vt-paste'
 import { ptyProvider } from './pty.ts'
 import { networkPolicy } from './options.ts'
 import type { KernelHandle } from 'unkernel/web'
@@ -27,8 +19,6 @@ import type { KernelHandle } from 'unkernel/web'
 import type { Channel, Event } from './index.ts'
 
 import type { GuestConfig, GuestRequest } from './types.ts'
-
-import type { EngineInstance } from '../../sidecar/src/engine-types.ts'
 
 async function install(vm: KernelHandle, tool: GuestConfig['tools'][number]) {
   const response = await fetch(tool.url, {
@@ -126,14 +116,7 @@ async function boot({
     ).join('') !== VT_HASH
   )
     throw Error('Incorrect libghostty-vt build')
-  const module = await WebAssembly.compile(bytes)
-  const adapter = makeAdapter({
-    CellFlags,
-    Key,
-    KeyAction,
-    installEffects,
-    pasteText,
-  })
+  const createTerminal = makeAdapter(await WebAssembly.compile(bytes))
   const image =
     typeof distro === 'object' ? await verifiedImage(distro) : distro
   if (netbird)
@@ -178,13 +161,7 @@ async function boot({
   return ptyProvider({
     project: 'Unkernel Linux',
     sessionLimit,
-    createTerminal: (size) =>
-      adapter(
-        Ghostty.fromInstance(
-          new WebAssembly.Instance(module, {}) as unknown as EngineInstance,
-        ),
-        size,
-      ),
+    createTerminal,
     spawn: ({ cols, rows, argv }) => {
       const [program, ...args] = argv ?? ['/bin/sh', '-i']
       return vm.spawn(program, args, {

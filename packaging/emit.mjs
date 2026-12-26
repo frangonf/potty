@@ -107,7 +107,7 @@ function buildRuntime() {
       file === 'packages/sidecar/src/index.ts' ||
       file.endsWith('.d.ts') ||
       file.endsWith('.test.ts') ||
-      /\/(types|engine-types|peer)\.ts$/.test(file)
+      /\/(types|peer)\.ts$/.test(file)
     )
       continue
     write(outputPath(file), emit(file, readFileSync(join(repo, file), 'utf8')))

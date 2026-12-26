@@ -151,7 +151,7 @@ single, ordered replies to split cursor queries without rendering a frame.
 Every probe, benchmark and the Obsidian diagnostic use the same WASM adapter as
 the product.
 
-The suite uses the pinned wrapper 1.11.1 and its bundled 1.1.0 small
+The suite uses the pinned wrapper 1.14.0 and its bundled 1.1.0 small
 module. A separately downloaded [official 1.1.0 small module](https://release.files.ghostty.org/libghostty-vt/1.1.0/ghostty-vt-1.1.0-small.wasm)
 must be byte-identical. Verify its signature with the
 [official release key](https://lib.ghostty.org/vt/installing.html) before use.
