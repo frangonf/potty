@@ -53,8 +53,9 @@ variables and foreground program intact.
 
 An embedded app can use the same `start`, `watch` and `attach` calls for
 [a host project or a browser guest](packages/session/README.md).
-The shell stays where it started. A host session can outlive a tab, while
-reloading the tab ends a browser guest.
+The shell stays where it started. A host session can outlive a tab.
+Reloading the tab ends a browser guest. You can reopen saved project files
+in a fresh guest.
 
 ## Prerequisites
 
@@ -102,7 +103,19 @@ Expect `hello` on its own line. Press Ctrl+C in the terminal running
 `pnpm demo` to stop the server.
 
 > [!WARNING]
-> Reloading or closing the page discards the guest and its files.
+> Reloading or closing the page discards running processes and unsaved files.
+
+Try two offline workflows in the default guest.
+
+- **Save and fork a project.** Run `echo hello > /work/note.txt`. Choose
+  **Workspaces…**, give it a name, enter `note.txt`, review and save.
+  Reload, then [restore or fork the saved files](docs/specs/browser-workspaces.md).
+- **Reproduce a failed check.** Choose **Bundles… → Load example → Run in fresh guest**.
+  Download the case and [inspect it in another tab](docs/specs/reproduction.md#try-the-prototype).
+  Choose **Run again** to check for the same result.
+
+Saves belong to this site and browser profile. Downloads include all selected
+bytes. Use non-sensitive test data and keep backups outside browser storage.
 
 ## Usage
 

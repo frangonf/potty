@@ -35,6 +35,13 @@ or run `pnpm exec playwright-core install --only-shell chromium`. Then run
 with real PTYs, the browser workspace, SDK handoff and offline replay.
 It leaves the installed Obsidian application alone.
 
+Run `pnpm bench:workspace` for the standalone browser workflow. It uses
+a disposable Chromium context to export and re-run a comparison, check
+the matching-files control, compare a sort digest, exercise saves across
+reloads and verify fork independence. It also checks stale writers, quota
+errors, aborted transactions and corrupt data. Use the same Chromium setup
+as for the client suite.
+
 ## Writing tests
 
 Write new tests in TypeScript. Convert an existing JavaScript test when

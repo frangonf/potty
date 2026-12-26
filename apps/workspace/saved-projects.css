@@ -1,0 +1,104 @@
+.workspaces-button,
+.bundle-open {
+  margin: 10px 0 2px;
+  text-align: left;
+  color: var(--green);
+  border: 1px solid var(--line);
+}
+.browser-saves {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.browser-saves > strong,
+.bundle > strong {
+  font-size: 18px;
+}
+.browser-saves fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.browser-saves p,
+.browser-saves label,
+.bundle p,
+.bundle label {
+  font-size: 13px;
+  margin: 8px 0 12px;
+}
+.browser-saves select,
+.browser-saves input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 9px;
+  border-radius: 6px;
+  color: var(--light);
+  background: var(--base);
+  border: 1px solid #495a68;
+}
+.browser-saves .workspace-picker {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.browser-saves .file-list {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  border-radius: 6px;
+  padding: 12px;
+  font-size: 12px;
+  background: var(--base);
+}
+.browser-saves .file-list span {
+  color: var(--dim);
+}
+.browser-saves ul {
+  list-style: none;
+  grid-column: 1 / -1;
+  padding: 0;
+  margin: 0;
+  max-height: 22vh;
+  overflow: auto;
+}
+.browser-saves li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.browser-saves code {
+  overflow-wrap: anywhere;
+}
+.browser-saves .actions {
+  flex-wrap: wrap;
+}
+.browser-saves [role='status'] {
+  flex: 1;
+  color: var(--green);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.browser-saves .danger {
+  color: #ffb6ad;
+}
+@media (max-width: 720px) {
+  .workspaces-button,
+  .bundle-open {
+    margin: 4px 0;
+    padding: 4px 6px;
+  }
+}
+@media (max-width: 430px) {
+  header {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  header .mark {
+    display: none;
+  }
+  header button {
+    padding: 6px 5px;
+    font-size: 12px;
+  }
+}

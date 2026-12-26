@@ -6,11 +6,11 @@ describes the planned releases. Potty is currently a private test candidate.
 
 ## Where a session runs today
 
-| Execution host | Session owner                                                                                                                        | Lifetime                                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| Local project  | The Node manager in `packages/sidecar` starts one worker per session. Each worker owns a pseudo-terminal (PTY) and a Ghostty engine. | A shell can outlive its clients while the manager and worker run.                                                    |
-| Obsidian vault | `apps/obsidian` uses the same sidecar in a separate vault namespace.                                                                 | Closing a pane detaches its view. The vault manager retains the session.                                             |
-| Browser guest  | A dedicated worker in `packages/session` runs Unkernel Linux with a PTY and Ghostty engine per session.                              | Sessions share guest files and permissions. Disposing the guest or reloading the page loses its processes and files. |
+| Execution host | Session owner                                                                                                                        | Lifetime                                                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Local project  | The Node manager in `packages/sidecar` starts one worker per session. Each worker owns a pseudo-terminal (PTY) and a Ghostty engine. | A shell can outlive its clients while the manager and worker run.                                                                       |
+| Obsidian vault | `apps/obsidian` uses the same sidecar in a separate vault namespace.                                                                 | Closing a pane detaches its view. The vault manager retains the session.                                                                |
+| Browser guest  | A dedicated worker in `packages/session` runs Unkernel Linux with a PTY and Ghostty engine per session.                              | Sessions share guest files and permissions. Reload loses processes and unsaved files. The offline workspace can restore selected files. |
 
 The CLI and Obsidian connect to their managers over private Unix sockets.
 The [web gateway](platform.md#hosts-and-embedding) connects browsers and

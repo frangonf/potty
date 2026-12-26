@@ -1,5 +1,9 @@
 import type { LaunchOptions, Workspace } from '@potty/session'
-import type { GuestWorkspace, NetbirdStatus } from '@potty/session/guest'
+import type {
+  GuestWorkspace,
+  NetbirdStatus,
+  WorkFile,
+} from '@potty/session/guest'
 
 /** A host workspace has no guest controls. */
 export type AnyWorkspace = Workspace & Partial<GuestWorkspace>
@@ -14,6 +18,7 @@ export type Active = {
 export type PeerStatus = NetbirdStatus | null | undefined
 export type DashboardProps = Active & {
   leave(): void
+  restore?(files: WorkFile[]): Promise<AnyWorkspace>
   netbirdStatus?: PeerStatus
 }
 /** A fixed command in the launch dialog. */

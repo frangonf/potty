@@ -1,11 +1,6 @@
 body {
   display: block;
 }
-.bundle-open {
-  margin-top: 6px;
-  text-align: left;
-  color: var(--green);
-}
 .bundle select {
   margin-left: 12px;
   font: inherit;
