@@ -1,12 +1,16 @@
 # Compare a browser run with a local or SSH target
 
 Private prototype for the [distributed execution experiment](specs/distributed-execution.md).
-Use trusted machines and disposable data. Potty accepts one portable recipe.
+Use trusted machines and disposable data. `potty target` accepts one portable recipe.
 It sorts `input.txt` in the C locale and compares the exit code and SHA-256
 of standard output with the recorded browser result. The host always invokes
 `/usr/bin/sort input.txt` directly. It never interprets a command from a bundle.
 The host process has the account's filesystem permissions. No sandbox or
 network isolation is provided for host processes.
+
+The optional [Worker verifier](../services/verifier/README.md) handles
+shell filters separately. Its client has no target receipt lookup or
+duplicate prevention. Repeating an approval can start another billable run.
 
 ## Create and review a case
 

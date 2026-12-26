@@ -19,7 +19,18 @@ and [portable sort runs](docs/targets.md). These experiments still need
 product validation. [CI can reproduce a synthetic failure](docs/case-cli.md)
 and compare its verification result with the browser. The remote sort peer
 is independent of terminal handoff.
-Select a milestone for its GitHub work or a demonstration for the technical plan.
+
+The [Ratatui comparison](examples/ratatui/README.md) and [job dashboard](apps/tui/README.md)
+are working prototypes. Try the comparison with a real UI change and measure
+whether a reviewer can find the regression faster than with a screenshot.
+For the dashboard, check whether a developer can recover a job outcome
+after the manager stops.
+
+Cloudflare is optional. The [static preview](services/preview/README.md),
+[private case exchange](services/cases/README.md) and [filter verifier](services/verifier/README.md)
+can be evaluated separately. [Local checks](docs/testing.md#optional-integrations)
+leave live storage, container isolation, cleanup and cost unverified.
+These experiments do not expand the 1.0 release scope.
 
 | Milestone                                                                            | Demonstration                                                                                               | Depends on                               |
 | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
@@ -60,8 +71,8 @@ records earlier results. Repeat the required checks for the selected build.
 
 ## What to try after 1.0
 
-- **First, a shareable failure.** Build a safe, inspectable preview
-  [#147](https://github.com/frangonf/potty/issues/147), then require a separate
+- **First, a shareable failure.** Validate the existing [bundle preview](docs/specs/reproduction.md#try-the-prototype)
+  [#147](https://github.com/frangonf/potty/issues/147) and the separate
   decision to run the fixed recipe [#148](https://github.com/frangonf/potty/issues/148).
   Compare the recipient's time and setup steps with written instructions.
   Expand beyond the fixture only if the recipient benefits.

@@ -2,10 +2,17 @@
 
 Private prototype for the 2.0 experiment in the [roadmap](../../ROADMAP.md).
 Follow [the target guide](../targets.md) to compare a browser sort with a
-local or SSH run. Only the fixed sort recipe is portable. The CLI uses
+local or SSH run. The CLI accepts only the fixed sort recipe. It uses
 a one-shot SSH peer with explicit approval. It has no dependency on a live
 terminal gateway. This narrower workflow can be tested before cross-device
 terminal handoff is available.
+
+The separate [Cloudflare verifier](../../services/verifier/README.md) accepts
+approved filter bundles. It compares results across different images.
+It has no attempt ledger. Repeated approvals create new attempts, so
+investigate a lost reply before running again.
+
+## Proposed scope
 
 A developer can run one reviewed workload on a compatible local project,
 browser guest or remote machine and compare the results. Each run starts
