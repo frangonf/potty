@@ -39,6 +39,28 @@ program, compare snapshot size, restore time, peak memory and incompatible
 image handling against a fresh boot. Use a disconnected synthetic guest.
 Memory may contain secrets. Keep checkpoints out of shareable bundles.
 
+### Can an offline shell branch from one checkpoint?
+
+Run `node testbench/checkpoint.mjs` from the development shell. This
+standalone probe parks one synthetic guest with a detachable PTY. It copies
+a single memory-backed file at the snapshot boundary. Two sequential
+restores keep the same shell PID, working directory, guest temporary file
+and variable set through the PTY. Adding 2 and 3 to the saved value 40
+must yield 42 and 43 independently. A control restore gives the same
+mount a different file and checks that the resumed process sees it.
+
+On Linux x64 with the locked Unkernel image and Node 26.15.1, a single
+192 MiB guest produced a 16,320,394-byte snapshot. One run took 119 ms to
+save and 318 and 380 ms to restore and finish the two branches. A separate
+Chromium 161 worker experiment also resumed both branches. These timings
+are observations from a busy development machine.
+
+The control demonstrates that the application must bind and restore
+external file bytes alongside the machine snapshot. Potty's normal guest
+PTYs and Ghostty screen state still need their own recovery design. Keep
+the experiment separate from browser file history and shared cases. It
+runs entirely in memory and accepts no user files or saved snapshots.
+
 ## Which workflows are worth building?
 
 - **Share a bug report.** After 1.1, test a local attachment with a second
