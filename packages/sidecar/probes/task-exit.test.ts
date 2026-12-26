@@ -3,7 +3,25 @@ import { test } from 'node:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import host from '../../../dist/runtime/packages/sidecar/host.cjs'
+import { resizePty } from '../../../dist/runtime/packages/sidecar/worker.mjs'
 import type { HostEvent, Manager } from '../src/types.ts'
+
+test('only closed PTY resize errors defer to the pending exit status', () => {
+  const size = { cols: 81, rows: 24 }
+  const resize = (message: string) =>
+    resizePty(
+      {
+        resize() {
+          throw Error(message)
+        },
+      },
+      size,
+    )
+  for (const errno of ['EBADF', 'EIO', 'ENOTTY'])
+    assert.equal(resize('ioctl(2) failed, ' + errno), false)
+  assert.throws(() => resize('ioctl(2) failed, EINVAL'), /EINVAL/)
+  assert.throws(() => resize('other failure, ENOTTY'), /other failure/)
+})
 
 test(
   'short tasks preserve their status during concurrent PTY resizes',
