@@ -194,6 +194,15 @@ try {
     throw Error('Could not navigate to the private gateway')
   })
   await check('RETURN-' + pid)
+  // An OSC marker is a shell report. It must not replace the real job result.
+  await input("printf '\\033]133;C\\007\\033]133;D;7\\007'")
+  const command = page.locator('#commands').getByText('Exit 7', { exact: true })
+  await command.waitFor()
+  await page
+    .locator('#jobs > div')
+    .filter({ hasText: 'Terminated' })
+    .getByText(/Signal 15/)
+    .waitFor()
   // Hold the detach response so a second selection cannot race the old view.
   const release = Promise.withResolvers<void>()
   await page.route(
@@ -214,11 +223,13 @@ try {
     release.resolve()
   }
   await page.locator('#new:enabled').waitFor()
+  await command.waitFor({ state: 'hidden' })
   await page
     .locator('#sessions button')
     .filter({ hasText: 'Detached · ' + pid })
     .click()
   await check('RETURN-' + pid)
+  await command.waitFor()
   await input('MARK=kept')
   const extra: Connection[] = []
   await page.route(

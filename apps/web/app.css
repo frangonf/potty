@@ -243,11 +243,13 @@ input {
   }
 }
 
+#shell-reports,
 #recent {
   margin-top: 14px;
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
+#commands > div,
 #jobs > div {
   padding: 0 10px 12px;
   overflow: hidden;
@@ -255,12 +257,14 @@ input {
   white-space: nowrap;
   font-size: 13px;
 }
+#commands small,
 #jobs small {
   display: block;
   color: var(--dim);
   margin-top: 3px;
 }
 @media (max-width: 720px) {
+  #shell-reports,
   #recent {
     display: none;
   }

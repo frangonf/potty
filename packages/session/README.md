@@ -22,6 +22,10 @@ is distinct from each temporary channel ID. Commands to rename or end a
 session require control. A host workspace releases its connections when
 disposed. A guest workspace can also own and stop its execution environment.
 
+Shells that emit OSC 133 can supply up to 16 recent command statuses on
+`event.snapshot.commands`. Treat these as untrusted display hints. See
+[shell command status](../../docs/commands.md) for a Bash example.
+
 ## Browser Linux
 
 Copy the contents of `node_modules/@potty/session/dist/guest/` into your
