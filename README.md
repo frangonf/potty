@@ -105,7 +105,7 @@ Expect `hello` on its own line. Press Ctrl+C in the terminal running
 > [!WARNING]
 > Reloading or closing the page discards running processes and unsaved files.
 
-Try two offline workflows in the default guest.
+Try these workflows in the default guest.
 
 - **Save and fork a project.** Run `echo hello > /work/note.txt`. Choose
   **Workspaces…**, give it a name, enter `note.txt`, review and save.
@@ -113,6 +113,10 @@ Try two offline workflows in the default guest.
 - **Reproduce a failed check.** Choose **Bundles… → Load example → Run in fresh guest**.
   Download the case and [inspect it in another tab](docs/specs/reproduction.md#try-the-prototype).
   Choose **Run again** to check for the same result.
+- **Compare execution targets.** Use **Sort lines** in **Bundles…** and
+  download its result. [Inspect it and approve a run](docs/targets.md) with
+  `potty target` locally or on an authorized SSH host. Compare the output
+  digest with the browser run.
 
 Saves belong to this site and browser profile. Downloads include all selected
 bytes. Use non-sensitive test data and keep backups outside browser storage.
