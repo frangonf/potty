@@ -46,6 +46,30 @@ test(
     assert.equal(saved.recipe, 'filter')
     assert.equal(saved.exitCode, 0)
     assert.equal(statSync(out).mode & 0o077, 0)
+    const proposed = join(root, 'proposal.json')
+    const { createPatch } = await import('../packages/protocol/src/patch.ts')
+    writeFileSync(proposed, createPatch(saved, `awk '{print $2}' "$1"\n`))
+    const check = (...args: string[]) =>
+      spawnSync(process.execPath, [resolve('apps/cli/src/case.ts'), ...args], {
+        env: { HOME: root, PATH: '/usr/bin:/bin', TMPDIR: root },
+        encoding: 'utf8',
+        timeout: 20000,
+      })
+    const before = check('inspect', out, proposed)
+    assert.equal(before.status, 0, before.stderr)
+    const { approval } = JSON.parse(before.stdout)
+    assert.match(approval, /^[a-f0-9]{64}$/)
+    const after = check('verify', out, proposed, '--approve', approval)
+    assert.equal(after.status, 0, after.stderr)
+    const evidence = JSON.parse(after.stdout)
+    assert.equal(evidence.base, saved.id)
+    assert.equal(evidence.patchSha256, approval)
+    assert.equal(evidence.passed, true)
+    writeFileSync(proposed, createPatch(saved, 'echo forged\n'))
+    assert.equal(
+      check('verify', out, proposed, '--approve', approval).status,
+      2,
+    )
     for (const name of ['input.txt', 'expected.txt'])
       copyFileSync(join(fixture, name), join(root, name))
     const script = join(root, 'filter.sh')
