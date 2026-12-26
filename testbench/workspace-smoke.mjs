@@ -67,13 +67,13 @@ try {
     await page.keyboard.press('Enter')
   }
   async function quickTask(name, code) {
+    const signalled = code === 'SIGTERM'
+    const finish = signalled ? 'kill -TERM $$' : 'exit ' + code
     await button('Run…').click()
     await page.getByLabel('Session name').fill(name)
     await page
       .getByLabel('Arguments')
-      .fill(
-        JSON.stringify(['/bin/sh', '-c', `echo ${name}-done; exit ${code}`]),
-      )
+      .fill(JSON.stringify(['/bin/sh', '-c', `echo ${name}-done; ${finish}`]))
     await button('Run').click()
     // History rows are final. Report the actual result instead of timing out
     // on an exact text locator when a worker returns an unexpected exit code.
@@ -94,12 +94,19 @@ try {
       })
       throw error
     }
-    assert.equal(await result.innerText(), 'Exit ' + code, name + ' result')
+    assert.equal(
+      await result.innerText(),
+      signalled ? 'Signal 15' : 'Exit ' + code,
+      name + ' result',
+    )
     await page
       .locator('#message')
-      .filter({ hasText: /Exited|Unknown session/ })
+      .filter({ hasText: /Exited|Signal|Unknown session/ })
       .waitFor()
-    assert.equal(await page.locator('#message').innerText(), 'Exited · ' + code)
+    assert.equal(
+      await page.locator('#message').innerText(),
+      signalled ? 'Signal 15' : 'Exited · ' + code,
+    )
     await check(name + '-done')
     await button('Dismiss').click()
     await page.locator('#empty').waitFor()
@@ -160,6 +167,7 @@ try {
   await input('echo RETURN-$$')
   await check('RETURN-' + pid)
   await quickTask('Host', 7)
+  await quickTask('Terminated', 'SIGTERM')
 
   // Use the standalone gateway UI. Another client takes the last slot
   // between the browser's list refresh and the manager's spawn decision.
