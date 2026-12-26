@@ -17,6 +17,7 @@ function array(value: unknown): value is unknown[] {
 const VERSION = 6
 const DEFAULT_SESSION_LIMIT = 4
 const MAX_SESSION_LIMIT = 8
+const MAX_COMMANDS = 16
 
 function validateSessionLimit(limit: unknown): asserts limit is number {
   if (!integer(limit) || limit < 1 || limit > MAX_SESSION_LIMIT)
@@ -214,6 +215,48 @@ function validateRequest(m: unknown): asserts m is Request {
     throw new Error('Invalid scroll')
 }
 
+function validateCommands(commands: unknown) {
+  if (
+    !array(commands) ||
+    commands.length > MAX_COMMANDS ||
+    Object.keys(commands).length !== commands.length
+  )
+    throw Error('Invalid command history')
+  let previous = 0
+  for (const [index, command] of commands.entries()) {
+    if (
+      !isRecord(command) ||
+      Object.keys(command).length !== 5 ||
+      !within(command.ordinal, previous + 1, Number.MAX_SAFE_INTEGER) ||
+      !within(command.startedAt, 0, Number.MAX_SAFE_INTEGER)
+    )
+      throw Error('Invalid command metadata')
+    previous = command.ordinal
+    const { outcome, endedAt, exitCode } = command
+    if (outcome === 'running' || outcome === 'interrupted') {
+      if (
+        endedAt !== null ||
+        exitCode !== null ||
+        (outcome === 'running' && index !== commands.length - 1)
+      )
+        throw Error('Invalid unfinished command')
+      continue
+    }
+    // Ghostty reports the OSC 133 status as a signed 32-bit integer.
+    if (
+      !within(endedAt, command.startedAt, Number.MAX_SAFE_INTEGER) ||
+      !(
+        (outcome === 'unknown' && exitCode === null) ||
+        (outcome === 'succeeded' && exitCode === 0) ||
+        (outcome === 'failed' &&
+          within(exitCode, -2147483648, 2147483647) &&
+          exitCode !== 0)
+      )
+    )
+      throw Error('Invalid command result')
+  }
+}
+
 function validateSnapshot(
   s: unknown,
 ): asserts s is import('./index.ts').Snapshot {
@@ -232,6 +275,7 @@ function validateSnapshot(
     s.cells.length > s.cols * s.rows
   )
     throw new Error('Invalid snapshot')
+  if (s.commands !== undefined) validateCommands(s.commands)
   for (const line of s.visibleLines)
     if (
       !isRecord(line) ||
@@ -299,6 +343,7 @@ const wire: {
   integer: typeof integer
   DEFAULT_SESSION_LIMIT: typeof DEFAULT_SESSION_LIMIT
   MAX_SESSION_LIMIT: typeof MAX_SESSION_LIMIT
+  MAX_COMMANDS: typeof MAX_COMMANDS
   validateSessionLimit: typeof validateSessionLimit
   VERSION: typeof VERSION
   MAX_STARTUP_BYTES: typeof MAX_STARTUP_BYTES
@@ -320,6 +365,7 @@ const wire: {
   integer,
   DEFAULT_SESSION_LIMIT,
   MAX_SESSION_LIMIT,
+  MAX_COMMANDS,
   validateSessionLimit,
   VERSION,
   MAX_STARTUP_BYTES,

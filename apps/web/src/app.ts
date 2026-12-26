@@ -1,6 +1,10 @@
 import { projectClient } from './client.ts'
 import './element.ts'
-import type { Event, SessionInfo } from '../../../packages/session/src/index.ts'
+import type {
+  CommandStatus,
+  Event,
+  SessionInfo,
+} from '../../../packages/session/src/index.ts'
 import type { PottyTerminal } from './element.ts'
 
 type Job = NonNullable<
@@ -158,6 +162,32 @@ async function connect(session?: SessionInfo) {
   }
 }
 
+let lastReport = ''
+function shellReports(commands: CommandStatus[] = []) {
+  const recent = commands.slice(-5).reverse()
+  const key = JSON.stringify(recent)
+  if (key === lastReport) return
+  lastReport = key
+  $('shell-reports').hidden = !recent.length
+  $('commands').replaceChildren(
+    ...recent.map((command) => {
+      const row = document.createElement('div')
+      row.textContent = 'Command ' + command.ordinal
+      const info = document.createElement('small')
+      info.textContent =
+        command.exitCode !== null
+          ? 'Exit ' + command.exitCode
+          : command.outcome === 'running'
+            ? 'Running'
+            : command.outcome === 'interrupted'
+              ? 'Interrupted'
+              : 'Status unknown'
+      row.append(info)
+      return row
+    }),
+  )
+}
+
 function onMessage(event: globalThis.Event) {
   const { currentTarget, detail } = event as CustomEvent<Event>
   const m = detail
@@ -167,6 +197,7 @@ function onMessage(event: globalThis.Event) {
     term.hidden = false
     $('empty').hidden = true
     current = m
+    shellReports()
     document.title = m.name + ' · Potty'
     $('name').textContent = m.name
     status(
@@ -176,8 +207,10 @@ function onMessage(event: globalThis.Event) {
     )
     controls()
   }
-  if (m.type === 'snapshot')
+  if (m.type === 'snapshot') {
+    shellReports(m.snapshot.commands)
     $('grid').textContent = m.snapshot.cols + ' × ' + m.snapshot.rows
+  }
   if (m.type === 'notice') status(m.message)
   if (m.type === 'error' || m.type === 'exit') {
     current = null
@@ -202,6 +235,7 @@ $('detach').onclick = async () => {
     document.title = 'Potty'
     $('name').textContent = 'Workspace'
     $('grid').textContent = ''
+    shellReports()
     term.hidden = true
     $('empty').hidden = false
     $('intro').textContent = 'Choose a session to resume or start a new shell.'
