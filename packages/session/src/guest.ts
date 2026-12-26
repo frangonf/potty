@@ -145,7 +145,10 @@ export async function createGuest(
     ...[key, payload]: GuestCalls[M]
   ): Promise<GuestResults[M]> {
     if (failure) throw failure
-    if (pending.size >= 256) throw Error('Worker queue full')
+    // Each viewer releases once and the workspace disposes once. Ordinary
+    // requests must not strand a controller by blocking those messages.
+    if (pending.size >= 256 && method !== 'detach' && method !== 'dispose')
+      throw Error('Worker queue full')
     const request = ++next
     const value = await new Promise<unknown>((resolve, reject) => {
       pending.set(request, { resolve, reject })
@@ -222,20 +225,24 @@ export async function createGuest(
         },
       }
     },
-    async dispose() {
+    dispose: () => rpc('dispose').catch(() => {}),
+  })
+  let closing: Promise<void> | undefined
+  const workspace: GuestWorkspace = {
+    ...provider,
+    setSessionLimit: (limit) => rpc('setSessionLimit', 0, limit),
+    dispose() {
+      if (closing) return closing
+      // Include pending opens and viewer releases in the shutdown deadline.
       const error = Error('Guest closed')
       const timer = setTimeout(() => stop(error), 4500)
-      try {
-        await rpc('dispose')
-      } catch {
-      } finally {
+      closing = provider.dispose().finally(() => {
         clearTimeout(timer)
         stop(error)
-      }
+      })
+      return closing
     },
-  })
-  const workspace = provider as GuestWorkspace
-  workspace.setSessionLimit = (limit) => rpc('setSessionLimit', 0, limit)
+  }
   if (hasNetbird) {
     workspace.selectNetbirdExit = (id) => rpc('selectNetbirdExit', 0, id)
     workspace.netbirdStatus = () => rpc('netbirdStatus')

@@ -157,7 +157,9 @@ function Dashboard({
                 key={s.id}
                 aria-current={selected?.id === s.id}
                 onClick={() => {
-                  if (selected?.id !== s.id) choose(s.id, s.attached)
+                  // Only the host can have another controller. The tab owns
+                  // its guest and the last poll can predate our detach.
+                  if (selected?.id !== s.id) choose(s.id, host && s.attached)
                 }}
               >
                 {s.attached ? '●  ' : '○  '}
