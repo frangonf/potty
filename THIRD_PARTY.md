@@ -127,3 +127,13 @@ The native [dashboard](apps/tui/) uses the same UI libraries and
 serde_json 1.0.157 (MIT OR Apache-2.0) with its own lockfile.
 The pinned [rust-overlay](https://github.com/oxalica/rust-overlay)
 is a build input. The JavaScript packages do not ship a Rust toolchain.
+
+## Optional Cloudflare verifier
+
+The separate [Worker](services/verifier/) pins @cloudflare/sandbox 1.0.3
+(Apache-2.0), aws4fetch 1.0.20 and Zod 4.6.7 (MIT). Its container recipe
+uses busybox:1.37.0-musl (BusyBox GPL-2.0-only and musl MIT) and the
+sandbox shim from docker.io/cloudflare/sandbox:1.0.3. Check upstream
+image licenses, notices and corresponding source before redistributing
+images. The standard Potty clients do not include these images or the
+Worker SDK.
