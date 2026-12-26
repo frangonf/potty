@@ -73,7 +73,9 @@ function Dashboard({
           : 'Connected · PID ' + event.pid,
       )
     if (event.type === 'exit') {
-      status('Exited · ' + event.exitCode)
+      status(
+        event.signal ? 'Signal ' + event.signal : 'Exited · ' + event.exitCode,
+      )
       select((s) => (s && s.id === selected?.id ? { ...s, exited: true } : s))
     }
     if (event.type === 'error' || event.type === 'notice') status(event.message)

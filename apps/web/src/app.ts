@@ -183,7 +183,8 @@ function onMessage(event: globalThis.Event) {
     current = null
     status(
       m.type === 'exit'
-        ? m.message || 'Shell exited · ' + m.exitCode
+        ? m.message ||
+            (m.signal ? 'Signal ' + m.signal : 'Shell exited · ' + m.exitCode)
         : m.message,
     )
     controls()

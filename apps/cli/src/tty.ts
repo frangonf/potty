@@ -141,10 +141,10 @@ export async function interactive(
   let latest: Snapshot | null = null
 
   let opened: Connection | undefined
+  let code: number | undefined
   let blocked = false,
     ended = false,
-    reason = '',
-    code = 0
+    reason = ''
   const draw = () => {
     blocked = false
     if (ended || !latest) return
@@ -174,7 +174,10 @@ export async function interactive(
   }
   const session = await manager.open(receive, id, profile, options)
   opened = session
-  const detach = () => void session.detach()
+  const detach = () => {
+    code ??= 0
+    void session.detach()
+  }
   const resize = () => {
     if (!options.observe)
       session.send({
@@ -218,6 +221,7 @@ export async function interactive(
     stdout.write(esc + '0m' + esc + '?25h' + esc + '?2004l' + esc + '?1049l')
     await session.detach()
   }
+  if (code === undefined) throw Error('Session connection closed unexpectedly')
   if (reason) process.stderr.write(safe(reason) + '\n')
   process.exitCode = code
 }
