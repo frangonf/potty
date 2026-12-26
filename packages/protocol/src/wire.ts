@@ -94,6 +94,13 @@ function validateArgv(argv: unknown): asserts argv is [string, ...string[]] {
   if (bytes(JSON.stringify(argv)) > 16384)
     throw new Error('Invalid task arguments')
 }
+function validateReceiptId(value: unknown): asserts value is string {
+  if (
+    typeof value !== 'string' ||
+    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)
+  )
+    throw Error('Expected a lowercase receipt UUID')
+}
 // Every request type and the fields it may carry.
 
 const requestFields: RequestFields = {
@@ -108,6 +115,7 @@ const requestFields: RequestFields = {
     'name',
     'argv',
     'capture',
+    'receiptId',
   ],
   rename: ['type', 'name'],
   attach: ['type', 'sessionId'],
@@ -172,6 +180,10 @@ function validateRequest(m: unknown): asserts m is Request {
     if (m.argv !== undefined) validateArgv(m.argv)
     if (m.capture !== undefined && (m.capture !== true || !m.argv))
       throw Error('Capture requires an explicit task')
+    if (m.receiptId !== undefined) {
+      if (!m.argv) throw Error('Receipt requires an explicit task')
+      validateReceiptId(m.receiptId)
+    }
   }
   if (m.type === 'spawn' && m.profile !== undefined) validateProfile(m.profile)
   if (
@@ -349,6 +361,7 @@ const wire: {
   MAX_STARTUP_BYTES: typeof MAX_STARTUP_BYTES
   validateProfile: typeof validateProfile
   validateArgv: typeof validateArgv
+  validateReceiptId: typeof validateReceiptId
   validateTranscript: typeof validateTranscript
   isLinearText: typeof isLinearText
   TRANSCRIPT_LIMIT: typeof TRANSCRIPT_LIMIT
@@ -371,6 +384,7 @@ const wire: {
   MAX_STARTUP_BYTES,
   validateProfile,
   validateArgv,
+  validateReceiptId,
   validateTranscript,
   isLinearText,
   TRANSCRIPT_LIMIT,

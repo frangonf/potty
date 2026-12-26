@@ -98,6 +98,36 @@ five. Use a unique name or the ID printed by `run`.
 It requires a user manager and uses the user's OpenSSH configuration and
 host verification. Potty supplies no remote agent or SSH server.
 
+## Recover a submitted job
+
+Use a matching standalone CLI and manager. For a job whose result must
+outlive the manager or the 32-entry history, request a durable receipt.
+
+```sh
+potty run --id auto -- /bin/sh -c 'exit 7'
+potty status UUID
+```
+
+Replace `UUID` with the **receipt ID** printed to stderr before submission.
+For automation, supply your own fresh lowercase UUID instead of `auto` and
+save it before connecting. The manager reserves it before starting a worker
+and refuses reuse in this project, even with different arguments. Stdout
+still gives the **session ID** for `wait`, `watch` and `result`.
+
+After a lost connection, query the same project and state directory.
+`status` prints JSON with both IDs. A live manager can confirm `running`.
+A saved result reports `exited` with an exit code or `signaled` with a
+signal number. An incomplete reservation reports `unknown`, including
+when a worker failed without a reliable result. A missing record or an
+inaccessible manager can also leave the outcome uncertain. Check the
+effects before attempting another run. A new ID allows a new launch.
+
+Only jobs using `--id` write to `jobs.sqlite` in the private project state
+directory. It holds up to 4,096 pairs of IDs and results. Names, arguments
+and transcripts are excluded. Once full, it refuses new reservations.
+Removing the file also removes duplicate protection. The independent
+`potty target` command uses its own IDs and storage.
+
 ## History and visible output
 
 Use `potty serve --clean --journal` at startup to retain the latest 64 session

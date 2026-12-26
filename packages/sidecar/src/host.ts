@@ -508,6 +508,7 @@ function connectProject(
                   name: options.name,
                   argv: options.argv,
                   capture: options.capture,
+                  receiptId: options.receiptId,
                   scrollback: options.scrollback,
                 }),
         )

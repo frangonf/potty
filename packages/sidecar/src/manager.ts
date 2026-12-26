@@ -13,6 +13,7 @@ import {
 import { join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import wire from '../../protocol/src/wire.ts'
+import { reserveJob, finishJob } from './receipts.ts'
 import { createJournal } from './journal.ts'
 import { createOutput } from './output.ts'
 import context from './context.ts'
@@ -227,6 +228,12 @@ export async function startManager(
       throw new Error('Task launches unavailable in this manager')
     context.shellFolder(vault, m.folder)
     const id = randomUUID()
+    const { receiptId } = m
+    if (receiptId) {
+      if (!configurable)
+        throw Error('Job receipts require a standalone project')
+      reserveJob(directory, receiptId, id)
+    }
     const child = spawn(process.execPath, workerArgs, {
       cwd: vault,
       env: {
@@ -286,6 +293,20 @@ export async function startManager(
         }
         if (s.pid && s.task) {
           const result = code === 0 && s.result
+          // Worker failure gives no reliable task outcome. In that case the
+          // reservation stays unknown, even when the worker itself exited.
+          if (receiptId && result) {
+            try {
+              finishJob(directory, receiptId, id, result)
+            } catch {
+              for (const peer of viewers(s))
+                send(peer, {
+                  type: 'notice',
+                  sessionId: id,
+                  message: 'Could not save final job receipt',
+                })
+            }
+          }
           if (result && s.transcript) transcripts.set(id, s.transcript)
           history.unshift({
             ...(transcripts.has(id) ? { captured: true } : {}),
