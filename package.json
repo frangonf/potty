@@ -47,6 +47,7 @@
     "bench:provider": "pnpm build:workspace && node testbench/provider-smoke.mjs",
     "bench:agent": "pnpm build:runtime && node testbench/agent-smoke.mjs",
     "build:preview": "pnpm build:sdk && sh packaging/preview.sh",
+    "package:preview": "pnpm build:preview && node packaging/ratatui-notices.mjs dist/preview/notices",
     "bench:preview": "pnpm build:preview && node testbench/preview-smoke.mjs",
     "preview": "node packaging/preview-server.mjs",
     "build:workspace": "pnpm build:sdk && node packaging/workspace.mjs",
