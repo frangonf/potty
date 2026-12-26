@@ -10,7 +10,7 @@ and outstanding gates as of 2026-12-12.
   development toolchain authority; do not distribute its Node binary.
 - Do not change Obsidian's fuses. The tested installation disables `RunAsNode`.
   The separately bundled runtime already passed the host diagnostic.
-- Keep `@lydell/node-pty` at `1.2.0-beta.18`. Keep native prebuilds, spawn helpers, loaders, and license files.
+- Keep `@lydell/node-pty` at `1.2.0-beta.19`. Keep native prebuilds, spawn helpers, loaders, and license files.
 - [libghostty-vt 1.1.0](https://lib.ghostty.org/vt/release-notes.html) shipped on
   December 10 with reflow fixes and additional terminal replies.
 - The native Coder binding was removed on December 17. Beta.7 embedded Ghostty
@@ -18,14 +18,12 @@ and outstanding gates as of 2026-12-12.
   engine that Potty does not ship. Earlier [native measurements](performance.md)
   stay as history.
 - Use WASM in the sidecar, the testbench and the Obsidian diagnostic.
-  [JavaScript wrapper 1.11.1](https://www.npmjs.com/package/@gkoreli/ghostty-vt-js/v/1.11.1)
-  bundles the official 1.1.0 module. An earlier Node smoke check read styled cells and
-  encoded mode-dependent keys using the browser entry without a DOM. Reply and
-  paste need private imports. The candidate accepts this maintenance risk with
-  exact pins, a 64 KiB reply limit and adapter contracts. Revisit upstream
-  exports before upgrading.
-- Keep Coder's web terminal as a reference. Both stable 0.4.0 and preview
-  0.4.0-next.25.g835eb27 pin Ghostty 5714ed0. Include OSC 8 and resize in
+  [JavaScript wrapper 1.14.0](https://www.npmjs.com/package/@gkoreli/ghostty-vt-js/v/1.14.0)
+  bundles the official 1.1.0 module. The Node and browser workers share the
+  public `/headless` API for snapshots, input, replies and paste. Verify the
+  module checksum and engine version, bound queued replies to 64 KiB and
+  repeat the adapter contracts on each upgrade.
+- Keep Coder's web terminal as a reference. Include OSC 8 and resize in
   regression testing based on [issue 240](https://github.com/coder/ghostty-web/issues/240).
   The cause of the originally reported Obsidian hang remains unknown.
 
