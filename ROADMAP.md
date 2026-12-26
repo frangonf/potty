@@ -13,10 +13,12 @@ where to run the check.
 
 1.0 is the active release milestone. Later versions describe proposed
 priorities without dates or compatibility promises. The private prototype
-already supports [reviewed comparisons](docs/specs/reproduction.md#try-the-prototype),
+already supports [offline shell checks and reviewed patches](docs/filter.md),
 [browser file saves and forks](docs/specs/browser-workspaces.md#try-it-locally)
 and [portable sort runs](docs/targets.md). These experiments still need
-product validation. The remote sort peer is independent of terminal handoff.
+product validation. [CI can reproduce a synthetic failure](docs/case-cli.md)
+and compare its verification result with the browser. The remote sort peer
+is independent of terminal handoff.
 Select a milestone for its GitHub work or a demonstration for the technical plan.
 
 | Milestone                                                                            | Demonstration                                                                                               | Depends on                               |
