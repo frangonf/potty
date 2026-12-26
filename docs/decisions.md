@@ -5,7 +5,7 @@ and outstanding gates as of 2026-12-12.
 
 ## Runtime and engine
 
-- Keep a separately bundled official Node 26.15.0 runtime for each target platform. Its binary and complete license have recorded hashes and signed-archive
+- Keep a separately bundled official Node 26.15.1 runtime for each target platform. Its binary and complete license have recorded hashes and signed-archive
   provenance in [portable-runtime.md](portable-runtime.md). Nix remains the
   development toolchain authority; do not distribute its Node binary.
 - Do not change Obsidian's fuses. The tested installation disables `RunAsNode`.
