@@ -106,8 +106,9 @@ async function main() {
   })
   if (v.help) return console.log(help)
   if (v.version) return console.log('1.0.0-rc.1')
+  if (v.project === '') throw new Error('Expected a non-empty project path')
   let [cmd = 'shell'] = args,
-    project = v.project || process.cwd()
+    project = v.project ?? process.cwd()
   // Commands that take a target are checked below before they use it.
   const target = args[1] as string
   if (
