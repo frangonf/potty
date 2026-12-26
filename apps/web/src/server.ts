@@ -3,6 +3,7 @@ import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { basename } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { once } from 'node:events'
+import { encodeFrame, type Frame } from './frames.ts'
 import wire from '../../../packages/protocol/src/wire.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -25,7 +26,7 @@ type Stream = {
   session: Connection
   observe?: boolean
   detach: () => Promise<void>
-  next: (res: ServerResponse, respond: Respond) => void
+  next: (res: ServerResponse, respond: Respond, base?: number) => void
 }
 
 const read = (file: string) =>
@@ -36,7 +37,7 @@ function assets() {
     ['/', ['text/html', read('index.html')]],
     ['/app.css', ['text/css', read('app.css')]],
   ])
-  for (const name of ['app', 'client', 'element'])
+  for (const name of ['app', 'client', 'element', 'frames'])
     files.set('/' + name + '.mjs', ['text/javascript', read(name + '.mjs')])
   files.set('/core.mjs', [
     'text/javascript',
@@ -250,6 +251,8 @@ export async function serveWeb(
           let ready: HostEvent | undefined
 
           let waiting: Respond | null | undefined
+          let previous: Frame | undefined
+          let acknowledged: number | undefined
 
           let expiry: NodeJS.Timeout | undefined
 
@@ -275,11 +278,19 @@ export async function serveWeb(
             const respond = waiting
             waiting = null
             clearTimeout(heartbeat)
-            const batch = [...pending.values()]
+            const final = pending.has('exit') || pending.has('error')
+            const batch = [...pending.values()].map((event) => {
+              if (event.type !== 'snapshot') return event
+              // Diff only at delivery. Coalesced screens never become bases.
+              const base = previous
+              previous = acknowledged === undefined ? undefined : event
+              return !final && base && acknowledged === base.sequence
+                ? encodeFrame(base, event)
+                : event
+            })
             pending.clear()
             respond(200, batch)
-            if (batch.some((m) => m.type === 'error' || m.type === 'exit'))
-              void detach()
+            if (final) void detach()
             else expire()
           }
           function expire() {
@@ -296,9 +307,18 @@ export async function serveWeb(
             await session?.detach()
           }
 
-          const next: Stream['next'] = function (res, respond) {
+          const next: Stream['next'] = function (res, respond, base) {
             if (waiting) return respond(409)
             clearTimeout(expiry)
+            acknowledged = base
+            // A client that lost its base can recover even on an idle shell.
+            if (
+              previous &&
+              base !== undefined &&
+              base !== previous.sequence &&
+              !pending.has('snapshot')
+            )
+              pending.set('snapshot', previous)
             waiting = respond
             res.once('close', () => {
               if (!res.writableFinished && waiting === respond) void detach()
@@ -326,14 +346,31 @@ export async function serveWeb(
             next,
           })
           expire()
-          return json(200, { id, ready })
+          return json(200, { id, ready, frames: 'rows-v1' })
         }
         if (['/send', '/detach', '/next'].includes(req.url ?? '')) {
-          validate(data, req.url === '/send' ? ['id', 'events'] : ['id'])
+          validate(
+            data,
+            req.url === '/send'
+              ? ['id', 'events']
+              : req.url === '/next'
+                ? ['id', 'base']
+                : ['id'],
+          )
           if (typeof data.id !== 'string') return json(404)
           const channel = streams.get(data.id)
           if (!channel) return json(404)
-          if (req.url === '/next') return channel.next(res, json)
+          if (req.url === '/next') {
+            const base = data.base
+            if (
+              base !== undefined &&
+              (typeof base !== 'number' ||
+                !Number.isSafeInteger(base) ||
+                base < 0)
+            )
+              return json(400)
+            return channel.next(res, json, base)
+          }
           if (req.url === '/detach') {
             await channel.detach()
             return json(200)

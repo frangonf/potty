@@ -32,7 +32,7 @@ export function packageSdk(target) {
     'index.mjs',
     "export * from './wire.mjs'\nexport * from './core.mjs'\nexport {projectClient} from './client.mjs'\n",
   )
-  for (const name of ['client.mjs', 'element.mjs'])
+  for (const name of ['client.mjs', 'element.mjs', 'frames.mjs'])
     cpSync(join(runtime, 'apps/web', name), join(target, name))
   write(
     'package.json',
