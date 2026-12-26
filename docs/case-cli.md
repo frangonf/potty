@@ -51,3 +51,28 @@ and 2 for an invalid case, an unexpected baseline or an execution error.
 Compare the JSON result with the browser's evidence. It binds the original
 bundle, patch bytes, candidate bundle and observed result. A result only
 describes this test. It cannot establish authorship or general correctness.
+
+## Try the GitHub Actions demo
+
+In a successful **Headless acceptance** run, download the **potty-repair-demo**
+artifact within seven days. The Linux project check publishes just four
+files from a synthetic test. Treat artifacts from other branches as
+untrusted. Use your own trusted checkout to read and run a reviewed case.
+
+1. Open `failure.json` in **Bundles… → Inspect bundle** and review the
+   script, input and expected output. Run it and expect a matched failure
+   at line two despite exit zero.
+2. Open **Fork to fix** and import `patch.json`. Check the proposed
+   replacement, then choose **Verify both scripts**.
+3. Compare the downloaded evidence with `evidence.json` and the CLI
+   verification above, substituting `patch.json` for `potty-patch.json`.
+   Inspect `reduced.json` separately to see just the row that triggered
+   the failure. It has a different ID.
+
+Run `pnpm bench:workspace` to repeat the workflow locally. The smoke test
+creates the bundle in Node, compares it with a browser-generated example,
+imports the CLI case in Chromium, checks the failure, reduces it, rejects
+a false fix and verifies the corrected patch. A separate CLI process then
+verifies the patch and compares the entire result with Chromium's evidence.
+The reported time covers automated import through reproduction in a warm
+browser. It excludes user review, initial browser setup and download time.
