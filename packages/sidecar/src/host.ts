@@ -142,21 +142,28 @@ function discover(
     return
   }
   if (meta.size > 1024) throw new Error('Invalid sidecar descriptor')
-  const info = JSON.parse(readFileSync(path, 'utf8'))
+  const contents = readFileSync(path, 'utf8')
+  let info
+  try {
+    info = JSON.parse(contents)
+  } catch {
+    throw new Error('Invalid sidecar descriptor')
+  }
   if (info?.version !== version)
     throw new Error('Incompatible sidecar. Stop it with the matching host.')
-  if (!check(socket, 'isSocket', 0o600))
-    throw new Error(
-      'Stale sidecar descriptor. Check the manager before recovery.',
-    )
   if (
     !Number.isSafeInteger(info.pid) ||
     info.pid < 1 ||
     typeof info.runId !== 'string' ||
     !info.runId ||
+    (info.cleanOnly !== undefined && typeof info.cleanOnly !== 'boolean') ||
     typeof info.persistent !== 'boolean'
   )
     throw new Error('Invalid sidecar descriptor')
+  if (!check(socket, 'isSocket', 0o600))
+    throw new Error(
+      'Stale sidecar descriptor. Check the manager before recovery.',
+    )
   return info
 }
 function connectProject(
@@ -257,13 +264,20 @@ function connectProject(
     throw Error(
       'Manager already running. Use potty limit to change the session limit.',
     )
-  const identity = existing?.runId ?? binding.runId
+  // The host can reuse a binding across manager launches. Only the guarded
+  // fixture requires a fixed identity. A prior client must not control a replacement.
+  const identity = existing?.runId ?? (guarded ? binding.runId : randomUUID())
+  function managerChanged() {
+    if (!existing) return false
+    const current = discover(binding.directory, VERSION)
+    return current?.runId !== identity || current.pid !== existing.pid
+  }
   if (existing && cleanOnly && !existing.cleanOnly)
     throw new Error('An existing manager is not clean-only')
   const lifetime = existing?.persistent ?? persistent
   const child = existing
     ? null
-    : spawn(executable, [script, project, binding.runId, '--configured'], {
+    : spawn(executable, [script, project, identity, '--configured'], {
         cwd: binding.directory,
         env: {
           PATH: '/usr/bin:/bin',
@@ -367,7 +381,9 @@ function connectProject(
     command?: Command,
   ): Promise<any> {
     validate()
-    if (!sessionId && !command) {
+    if (sessionId !== undefined || options.observe) {
+      wire.validateRequest({ type: 'attach', sessionId })
+    } else if (!command) {
       wire.validateProfile(profile)
       if (cleanOnly && profile.mode !== 'clean')
         throw new Error('Only clean shells allowed')
@@ -376,6 +392,8 @@ function connectProject(
     }
     await ready
     if (stopping || ended) throw new Error('Sidecar stopped')
+    if (managerChanged())
+      throw new Error('Sidecar changed. Reconnect and list sessions again.')
 
     const endpoints: [string, number, 'isDirectory' | 'isSocket'][] = [
       [join(binding.directory, 'ipc'), 0o700, 'isDirectory'],
@@ -479,7 +497,7 @@ function connectProject(
       if (!attached && m.type === 'ready' && m.version === VERSION) {
         send(
           command ||
-            (sessionId
+            (sessionId !== undefined
               ? { type: options.observe ? 'observe' : 'attach', sessionId }
               : {
                   type: 'spawn',
@@ -549,6 +567,8 @@ function connectProject(
       } else if (
         !attached &&
         m.type === 'attached' &&
+        !command &&
+        (sessionId === undefined || m.sessionId === sessionId) &&
         typeof m.sessionId === 'string' &&
         wire.integer(m.pid) &&
         typeof m.name === 'string' &&
@@ -673,11 +693,13 @@ function connectProject(
     pid: child?.pid ?? existing?.pid,
     closed,
     get ended() {
-      return (
-        ended ||
-        stopping ||
-        (!!existing && !lstatSync(socketPath, { throwIfNoEntry: false }))
-      )
+      if (ended || stopping) return true
+      try {
+        return managerChanged()
+      } catch {
+        // Drop the cached handle. Fresh discovery will report the endpoint error.
+        return true
+      }
     },
   }
 }
