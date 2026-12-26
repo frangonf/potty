@@ -41,6 +41,7 @@ try {
     delay(12000, [], { ref: false }),
   ])
   assert.match(String(message), /Serving/)
+  assert.match(cli('target', '--help'), /potty target inspect/)
   const id = cli('new', '--name', 'standalone')
   assert.equal(JSON.parse(cli('list', '--json'))[0].id, id)
   const job = cli('run', '--name', 'check', '--', '/bin/echo', 'test')

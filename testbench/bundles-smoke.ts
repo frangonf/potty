@@ -1,7 +1,44 @@
 import assert from 'node:assert/strict'
 import type { Page } from 'playwright-core'
-import { readFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseBundle } from '../dist/runtime/packages/protocol/bundle.mjs'
+
+async function checkLocalTarget(download: Buffer) {
+  const cwd = await mkdtemp('/tmp/potty-sort-')
+  try {
+    const cli = fileURLToPath(
+      new URL('../dist/runtime/apps/cli/potty.mjs', import.meta.url),
+    )
+    const env = {
+      HOME: cwd,
+      XDG_STATE_HOME: cwd,
+      TMPDIR: cwd,
+      PATH: '/usr/bin:/bin',
+    }
+    const call = (action: string, ...args: string[]) => {
+      const flags = [cli, 'target', action, 'bundle.json', '--local', ...args]
+      const r = spawnSync(process.execPath, flags, {
+        cwd,
+        env,
+        encoding: 'utf8',
+        timeout: 12000,
+      })
+      assert.equal(r.status, 0, r.stderr)
+      return JSON.parse(r.stdout)
+    }
+    await writeFile(join(cwd, 'bundle.json'), download, {
+      flag: 'wx',
+      mode: 0o600,
+    })
+    const { approval } = call('inspect')
+    return call('run', '--approve', approval)
+  } finally {
+    await rm(cwd, { recursive: true, force: true })
+  }
+}
 
 export async function testBundles(page: Page) {
   const button = (name: string) =>
@@ -73,7 +110,8 @@ export async function testBundles(page: Page) {
   await button('Run in fresh guest').click()
   await result.filter({ hasText: 'Exit 0' }).waitFor()
   await modal.getByText('apple pear plum', { exact: true }).waitFor()
-  const sorted = await parseBundle((await download()).toString())
+  const sortBundle = await download()
+  const sorted = await parseBundle(sortBundle.toString())
   assert.equal(sorted.recipe, 'sort')
   assert.equal(sorted.exitCode, 0)
   const expected =
@@ -88,8 +126,13 @@ export async function testBundles(page: Page) {
     sorted.outputSha256,
     createHash('sha256').update(expected).digest('hex'),
   )
+  const local = await checkLocalTarget(sortBundle)
+  assert.equal(local.bundleId, sorted.id)
+  assert.equal(local.outputSha256, sorted.outputSha256)
+  assert.equal(local.exitCode, sorted.exitCode)
+  assert.equal(local.matches, true)
   await button('Close bundles').click()
   console.log(
-    'Offline bundles: review, guest files, export, three fresh comparisons, tamper rejection and bytewise sort passed',
+    'Offline bundles: review, guest files, export, three fresh comparisons, tamper rejection and matching guest and local sort passed',
   )
 }
