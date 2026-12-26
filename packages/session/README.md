@@ -55,6 +55,20 @@ A reload ends the guest and discards files. Separate sessions share the guest
 filesystem. Run only trusted workloads. A browser tab does not expose a host
 shell. Disposing this workspace terminates the worker and its guest.
 
+For the built-in offline image, pass `workFiles: []` to start in a writable
+`/work`, or supply an array of `{path, bytes: Uint8Array}` to seed files.
+The host can call `await workspace.readWorkFiles!(['src/main.c'])` to copy
+selected regular files. Use relative paths without hidden components.
+Keep selections within 32 files and 1 MiB total. The live mount limits
+each file to 1 MiB, with up to 64 regular files, 512 entries and 32 open
+handles. No host directory is mounted.
+
+After review, use `runGuestRecipe('cmp', files, {signal})` from
+`@potty/session/guest` to compare `expected.txt` and `actual.txt` in a fresh
+offline worker. The `sort` recipe expects `input.txt`. Supply printable
+ASCII lines with LF endings and at most 64 KiB of input. The promise
+returns `{exitCode, stdout}` on normal exit. Each call stops its own guest.
+
 For a coding tool, serve a trusted Unkernel-compatible aarch64 image with the
 tool installed, using HTTP range requests. For model requests, use the
 private `@potty/network` package with a paired same-origin gateway.

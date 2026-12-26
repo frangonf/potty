@@ -1,5 +1,6 @@
 import wire from '../../protocol/src/wire.ts'
 import { networkOptions } from '../../network/src/index.ts'
+import { validateFiles } from '../../protocol/src/files.ts'
 import { enrollmentOptions, allowedPorts } from '../../netbird/src/options.ts'
 import type { NetPolicy } from 'unkernel/web'
 
@@ -14,12 +15,25 @@ export function guestOptions(
     internet,
     netbird,
     tools = [],
+    workFiles,
     memoryMiB = 384,
     sessionLimit = wire.DEFAULT_SESSION_LIMIT,
   }: GuestOptions | undefined = {},
   origin: string,
 ) {
   wire.validateSessionLimit(sessionLimit)
+  if (workFiles !== undefined) {
+    if (
+      distro !== undefined ||
+      tools.length ||
+      proxy ||
+      network ||
+      internet ||
+      netbird
+    )
+      throw Error('Work files require the offline built-in guest')
+    validateFiles(workFiles)
+  }
   const local = (value: string) => {
     const url = new URL(value, origin)
     if (
@@ -107,6 +121,7 @@ export function guestOptions(
   if (!root.endsWith('/')) throw Error('Asset directory needs a trailing slash')
   return {
     assets: root,
+    workFiles,
     tools: binaries,
     distro: image,
     proxy,

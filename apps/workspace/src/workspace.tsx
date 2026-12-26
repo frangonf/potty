@@ -4,6 +4,7 @@ import { PottyPanel, useSessions } from '@potty/react'
 import { createGuest } from '@potty/session/guest'
 import { hostWorkspace } from '@potty/session'
 import { panelWorkspace } from './launch.ts'
+import { Bundles } from './bundles.tsx'
 import { NetbirdWorkspace, NetbirdStatus, networkLabel } from './netbird.tsx'
 import * as config from './config.mjs'
 import type { Event, LaunchOptions } from '@potty/session'
@@ -15,6 +16,14 @@ import type {
 } from './types.ts'
 
 const { guestOptions, tools, pairing = false } = config
+const offline =
+  !pairing &&
+  !guestOptions.distro &&
+  !guestOptions.network &&
+  !guestOptions.internet &&
+  !guestOptions.proxy &&
+  !guestOptions.netbird &&
+  !guestOptions.tools?.length
 
 function Dashboard({
   workspace,
@@ -172,6 +181,9 @@ function Dashboard({
               </button>
             ))}
           </nav>
+          {workspace.readWorkFiles && (
+            <Bundles workspace={workspace} assets={guestOptions.assets} />
+          )}
           {privateNetwork && (
             <NetbirdStatus status={netbirdStatus} workspace={workspace} />
           )}
@@ -326,7 +338,9 @@ function App() {
                   ...guestOptions,
                   network: { kind: 'gateway', token: token ?? '' },
                 }
-              : guestOptions,
+              : offline
+                ? { ...guestOptions, workFiles: [] }
+                : guestOptions,
           )
           const id = await workspace.start()
           guest.current = { workspace, initial: { id, observe: false } }
