@@ -19,16 +19,31 @@ echo unselected > scratch
 2. Reload the tab and open **Workspaces…**. Select the saved name, choose
    **Restore**, then **Replace guest**. Run `cat src/note.txt`. Expect
    `original`. The unselected file `scratch` should be absent.
-3. Choose the saved name again, **Fork** it and restore the copy. Edit
-   the file in the new shell and save the copy. Restore the original to
-   check that its contents stayed unchanged.
+3. Run `echo changed > src/note.txt`. Review the same file again. Expand
+   **Changed src/note.txt** to compare the old and new contents. Save it.
+4. Choose the saved name and choose revision 1 under **Saved revision**.
+   **Fork** that revision and restore the copy. Check that the copy contains
+   `original` and that the latest revision of the first workspace still
+   contains `changed`.
 
-The browser stores the latest complete save per name in IndexedDB. A new
-save replaces that revision, including any omitted files. A fork has its
-own identity. Restore starts a clean offline guest and a new shell. Successful
-replacement ends the previous guest and discards its unsaved changes.
+Each name keeps its last five complete saves in one IndexedDB record.
+An existing single save becomes the first retained revision on the next
+save. Saving a sixth revision removes the oldest. Omitted files stay in
+older revisions until those expire. **Delete** on the latest revision
+removes the entire history for that name. A fork starts at revision 1
+with only the selected files.
 
-Select up to 32 regular files totaling 1 MiB. Use paths relative to `/work`
+Review compares the selection with the last save. Browse a saved revision
+to compare it with its predecessor. Expand added, changed or removed paths
+to see short UTF-8 text with escaped line breaks. Binary files, text with
+control characters and files over 4 KiB show byte counts instead.
+
+Restore starts a clean offline guest and a new shell. Successful replacement
+ends the previous guest and discards its unsaved changes. If you restore
+an older revision, save under a new name. Potty refuses to overwrite a
+newer save, including one made by another tab.
+
+Select up to 32 regular files totaling 1 MiB per revision. Use paths relative to `/work`
 with up to eight components. Each starts with a letter, digit or underscore
 and may include periods and hyphens. The limit is 64 characters per component
 and 240 per path. Hidden files, links and overlapping paths are excluded.
@@ -61,7 +76,7 @@ and a fixed synthetic text file plus a binary file.
 
 Store a versioned manifest and file bytes together in a browser database
 scoped to the application origin. Try one atomic transaction per save, with
-a proposed limit of 32 files and 1 MiB total per workspace. Reject stale
+a limit of 32 files and 1 MiB per revision. Reject stale
 writes from a second tab. A failed save must leave the previous revision
 readable. Restore into an empty directory only after checking every path,
 length, digest and build identifier. Discard a partially restored guest.
