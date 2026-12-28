@@ -23,9 +23,11 @@ See the [roadmap](ROADMAP.md) for 1.0 acceptance and proposed features,
 and the [architecture](docs/architecture.md) for how sessions work.
 
 Try the [Ratatui preview](examples/ratatui/README.md) to compare a failing
-job across two interactive builds in browser Linux. The [static Cloudflare
-setup](services/preview/README.md) is optional. The native [job dashboard](apps/tui/README.md)
-displays jobs and receipts for a local project.
+job across two interactive builds in browser Linux. The native
+[job dashboard](apps/tui/README.md) displays local jobs and receipts.
+Both run locally without a Cloudflare account. [Static hosting](services/preview/README.md),
+[private case storage](services/cases/README.md) and [remote verification](services/verifier/README.md)
+are independent, opt-in experiments.
 
 ## Table of contents
 

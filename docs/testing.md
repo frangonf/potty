@@ -42,6 +42,32 @@ reloads and verify fork independence. It also checks stale writers, quota
 errors, aborted transactions and corrupt data. Use the same Chromium setup
 as for the client suite.
 
+## Optional integrations
+
+Use the [Rust toolchain](development.md#optional-tools) and the Chromium
+setup above for the terminal checks. No cloud account is required.
+
+- **Ratatui comparison.** Run `pnpm bench:preview`. Two independent Linux
+  guests should agree on exit 7 and differ on row 8. The baseline reports
+  **Passed** and the candidate **Failed**. The test also checks linked and
+  independent input, replay after resize, stop and a modified binary.
+  [Native PTY instructions](../examples/ratatui/README.md) cover the same app.
+- **Dashboard.** Follow the [dashboard checks](../apps/tui/README.md) to
+  read a job in a temporary project and its receipt after manager shutdown.
+- **Storage and verification.** The root test suite includes
+  [in-memory R2 tests](../services/cases/README.md#check-locally) and
+  [verifier tests](../services/verifier/README.md#local-checks). A hardcoded
+  reply and an `awk` repair both pass the public case. Only the repair
+  should pass the withheld input. These runs use offline Linux guests.
+- **Packaging.** Check [static assets](../services/preview/README.md#check-packaging)
+  and Worker configurations separately. The verifier dry run also builds
+  a Docker image. A dry run does not exercise a deployed service.
+
+In local testing with Wrangler 4.177.0, the static app and simulated R2
+worked. The Worker timed out before the verifier container started.
+The image and file shim ran separately through a local Docker adapter.
+The full Worker-to-container path and live deployment remain unverified.
+
 ## Writing tests
 
 Write new tests in TypeScript. Convert an existing JavaScript test when
@@ -136,6 +162,12 @@ Node testbench and sidecar probes against the emitted JavaScript in
 reports line, branch and function percentages without minimum thresholds.
 See the job log for uncovered lines in the generated files. The report
 excludes browser, desktop and live network runs.
+
+The [Ratatui workflow](../.github/workflows/ratatui.yml) runs on relevant
+pull requests and manual dispatch. The [seven-day artifact](../examples/ratatui/README.md#review-a-ci-run)
+contains two variants built from the same checkout and a screenshot.
+Linux project checks also install the verifier's own dependencies and
+typecheck against the pinned Worker types.
 
 The NetBird relay workflow runs at 03:37 UTC nightly, on manual dispatch and
 on pull requests changing `devenv.lock`, the NetBird packages, session or

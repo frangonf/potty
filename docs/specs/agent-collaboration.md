@@ -5,6 +5,11 @@ proposal from a human or external agent and checks it against the original
 failure. Interactive delegation in a dedicated editing guest remains a
 separate 1.3 experiment in the [roadmap](../../ROADMAP.md).
 
+The [withheld case experiment](../../services/verifier/README.md#checking-a-repair-against-withheld-inputs)
+tests proposed scripts against additional inputs chosen by the operator.
+It gives the proposal no control over the original terminal. A passing
+result applies only to the tested cases.
+
 A developer can let an agent work on a copy of a failing project, take
 control mid-task and check the proposed changes in a fresh environment.
 

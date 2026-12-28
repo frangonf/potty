@@ -23,11 +23,18 @@ pnpm test
 The provider tests inject container and file interfaces to check approval,
 staging, output limits and cleanup. A separate test runs both a hardcoded
 answer and an `awk` repair in fresh offline Linux guests. Only the repair
-should pass the withheld case. To dry-run the
-image and Worker build with a local Docker daemon, run
+should pass the withheld case.
+
+To dry-run the image and Worker build with a local Docker daemon, run
 `pnpm dlx wrangler@4.177.0 deploy --dry-run` in this directory. Live testing
 needs a paid Cloudflare account with Containers enabled, Docker and a
 separate test environment.
+
+**Verification status.** Local Wrangler 4.177.0 built the pinned image.
+The [local integration check](../../docs/testing.md#optional-integrations)
+timed out before the Worker could start a container. Direct Docker checks
+exercised the file shim and both repair outcomes using a temporary adapter.
+End-to-end Worker execution and deployment remain unverified.
 
 ## Operator setup
 

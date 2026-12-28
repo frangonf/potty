@@ -6,6 +6,11 @@ The [shell filter workflow](../filter.md) extends the comparison and sort
 experiments below. Its version 3 cases include a reviewed guest script and
 a separate expected file. Running the script requires explicit approval.
 
+For a trusted group, the optional [case exchange](../../services/cases/README.md)
+stores the exact reviewed JSON in a private bucket. Access requires a
+separate token. A bundle ID alone grants no access. Local review and
+replay work without storage.
+
 ## Try the prototype
 
 Start the [default workspace](../react-workspace.md#try-it-locally).
