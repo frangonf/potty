@@ -5,13 +5,15 @@ import {
   type WorkFile,
 } from '../../../packages/protocol/src/files.ts'
 import {
+  REVISION_LIMIT,
   deleteProject,
-  loadProject,
+  loadHistory,
   savedNames,
   saveProject,
   type Revision,
   type SavedProject,
 } from './saves.ts'
+import { fileChanges } from './file-changes.ts'
 import type { AnyWorkspace } from './types.ts'
 
 type Props = {
@@ -57,6 +59,62 @@ function FileList({ files }: { files: WorkFile[] }) {
   )
 }
 
+function preview(bytes: Uint8Array) {
+  if (bytes.length > 4096) return bytes.length.toLocaleString() + ' bytes'
+  try {
+    const text = new TextDecoder('utf-8', {
+      fatal: true,
+      ignoreBOM: true,
+    }).decode(bytes)
+    if (
+      !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(
+        text,
+      )
+    )
+      return JSON.stringify(text)
+  } catch {
+    // Invalid UTF-8 is still valid project data.
+  }
+  return 'Binary or control characters · ' + bytes.length + ' bytes'
+}
+
+function Changes({
+  previous,
+  files,
+}: {
+  previous: SavedProject
+  files: WorkFile[]
+}) {
+  if (!previous.files)
+    return <p>Previous revision unavailable for comparison.</p>
+  const changes = fileChanges(previous.files, files)
+  return (
+    <div className="case-details">
+      <strong>
+        {changes.length ? 'Changes' : 'No changes'} since revision{' '}
+        {previous.source.revision}
+      </strong>
+      {changes.map(({ path, before, after }) => (
+        <details key={path}>
+          <summary>
+            {!before ? 'Added' : !after ? 'Removed' : 'Changed'} {path}
+          </summary>
+          {before && (
+            <>
+              Before<code>{preview(before)}</code>
+            </>
+          )}
+          {after && (
+            <>
+              After<code>{preview(after)}</code>
+            </>
+          )}
+        </details>
+      ))}
+    </div>
+  )
+}
+
 export function SavedProjects({ workspace, restore }: Props) {
   const [open, show] = useState(false)
   if (!workspace.readWorkFiles) return null
@@ -85,9 +143,15 @@ function BrowserSaves({
   const current = revisions.get(workspace)
   const [name, setName] = useState(current?.name ?? '')
   const [paths, setPaths] = useState(current?.paths.join(', ') ?? '')
-  const [review, setReview] = useState<WorkFile[]>()
+  const [review, setReview] = useState<{
+    files: WorkFile[]
+    previous?: SavedProject
+  }>()
   const [names, setNames] = useState<string[]>([])
-  const [selected, select] = useState<SavedProject>()
+  const [history, setHistory] = useState<SavedProject[]>([])
+  const [index, setIndex] = useState(0)
+  const selected = history[index]
+  const previous = history[index + 1]
   const [action, confirm] = useState<keyof typeof actions>()
   const [fork, setFork] = useState('')
   const [busy, setBusy] = useState(false)
@@ -119,7 +183,18 @@ function BrowserSaves({
   async function prepare() {
     const requested = paths.split(',').map((p) => p.trim())
     validatePaths(requested)
-    setReview(await workspace.readWorkFiles!(requested))
+    const files = await workspace.readWorkFiles!(requested)
+    const latest = overwrite ? (await loadHistory(current.name))[0] : undefined
+    if (
+      overwrite &&
+      (latest?.source.id !== current.id ||
+        latest.source.revision !== current.revision)
+    )
+      throw Error(
+        'A different revision is current. Save under a new name or restore the latest revision.',
+      )
+    if (latest?.error) throw Error(latest.error)
+    setReview({ files, previous: latest })
   }
 
   async function save(title: string, files: WorkFile[], isFork = false) {
@@ -134,7 +209,7 @@ function BrowserSaves({
     }
     if (!names.includes(saved.name)) setNames([...names, saved.name].sort())
     setReview(undefined)
-    select(undefined)
+    setHistory([])
     status(`Saved ${saved.name} · revision ${saved.revision}`)
   }
 
@@ -145,7 +220,7 @@ function BrowserSaves({
       await deleteProject(source)
       if (current?.id === source.id) revisions.delete(workspace)
       setNames(names.filter((n) => n !== source.name))
-      select(undefined)
+      setHistory([])
       status('Deleted ' + source.name)
     } else if (action === 'fork' && files) {
       await save(fork, files, true)
@@ -195,18 +270,19 @@ function BrowserSaves({
             </label>
             {review ? (
               <>
-                <FileList files={review} />
-                {overwrite && (
-                  <p>
-                    This replaces revision {current.revision}. Omitted files
-                    will be removed from the saved copy.
-                  </p>
+                <FileList files={review.files} />
+                {review.previous && (
+                  <Changes previous={review.previous} files={review.files} />
                 )}
+                <p>
+                  Saving keeps the last {REVISION_LIMIT} revisions. Omitted
+                  files can remain in older revisions.
+                </p>
                 <div className="actions">
                   <button onClick={() => setReview(undefined)}>Edit</button>
                   <button
                     className="primary"
-                    onClick={() => perform(() => save(name, review))}
+                    onClick={() => perform(() => save(name, review.files))}
                   >
                     Save workspace
                   </button>
@@ -237,13 +313,14 @@ function BrowserSaves({
               value={selected?.source.name ?? ''}
               onChange={(e) => {
                 const title = e.target.value
-                select(undefined)
+                setHistory([])
                 confirm(undefined)
                 void perform(async () => {
                   if (!title) return
-                  const record = await loadProject(title)
-                  select(record)
-                  status(record.error ?? '')
+                  const records = await loadHistory(title)
+                  setHistory(records)
+                  setIndex(0)
+                  status(records[0]?.error ?? '')
                 })
               }}
             >
@@ -258,8 +335,35 @@ function BrowserSaves({
         )}
         {selected && (
           <>
-            <p>Revision {selected.source.revision}</p>
+            <label>
+              Saved revision
+              <select
+                value={selected.source.revision}
+                onChange={(e) => {
+                  const next = e.target.selectedIndex
+                  setIndex(next)
+                  confirm(undefined)
+                  status(history[next]?.error ?? '')
+                }}
+              >
+                {history.map(({ source }, i) => (
+                  <option key={source.revision} value={source.revision}>
+                    Revision {source.revision}
+                    {i === 0 && ' · Latest'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {index > 0 && (
+              <p>
+                Fork this revision or restore and save under a new name to keep
+                editing.
+              </p>
+            )}
             {selected.files && <FileList files={selected.files} />}
+            {selected.files && previous && (
+              <Changes previous={previous} files={selected.files} />
+            )}
             {action === 'restore' && (
               <p>
                 Replace this guest? All its processes and unsaved files will be
@@ -278,7 +382,7 @@ function BrowserSaves({
             )}
             {action === 'delete' && (
               <p>
-                Delete the saved copy of {selected.source.name}? This cannot be
+                Delete all revisions of {selected.source.name}? This cannot be
                 undone.
               </p>
             )}
@@ -296,7 +400,9 @@ function BrowserSaves({
                 </>
               ) : (
                 <>
-                  <button onClick={() => confirm('delete')}>Delete</button>
+                  {index === 0 && (
+                    <button onClick={() => confirm('delete')}>Delete</button>
+                  )}
                   {selected.files && (
                     <>
                       <button

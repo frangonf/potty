@@ -82,6 +82,12 @@
 .browser-saves .danger {
   color: #ffb6ad;
 }
+.browser-saves .case-details {
+  margin-top: 8px;
+  max-height: 28vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 720px) {
   .workspaces-button,
   .bundle-open {

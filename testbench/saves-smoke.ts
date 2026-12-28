@@ -22,9 +22,7 @@ export async function testSaves(page: Page) {
     await dialog.getByLabel('Saved workspace').selectOption({ label: name })
     await button('Restore').waitFor()
   }
-  const restore = async (name: string) => {
-    await open()
-    await choose(name)
+  const replaceGuest = async () => {
     await button('Restore').click()
     await button('Replace guest').click()
     await dialog.waitFor({ state: 'hidden', timeout: 60000 })
@@ -32,6 +30,17 @@ export async function testSaves(page: Page) {
       .locator('pre')
       .filter({ hasText: 'potty$' })
       .waitFor({ state: 'attached' })
+  }
+  const restore = async (name: string) => {
+    await open()
+    await choose(name)
+    await replaceGuest()
+  }
+  const fork = async (name: string) => {
+    await button('Fork').click()
+    await dialog.getByLabel('Fork name').fill(name)
+    await button('Create fork').click()
+    await status('Saved ' + name + ' · revision 1')
   }
   const save = async () => {
     await button('Review files').click()
@@ -43,6 +52,7 @@ export async function testSaves(page: Page) {
   )
   await open()
   await dialog.getByLabel('Workspace name').fill('Alpha')
+  const revisions = dialog.getByLabel('Saved revision')
   const paths = dialog.getByLabel('Files in /work')
   await paths.fill('../private')
   await button('Review files').click()
@@ -51,6 +61,8 @@ export async function testSaves(page: Page) {
   await paths.fill('note, raw.bin')
   await save()
   await status('Saved Alpha · revision 1')
+  // Simulate a workspace saved before revision history was introduced.
+  await changeRecord('legacy')
   // A failed replacement must leave the original shell and its unsaved file alive.
   await choose('Alpha')
   await page.route(
@@ -98,8 +110,8 @@ export async function testSaves(page: Page) {
 
   // A second connection changes the saved revision before this tab commits.
   // Later corrupt only the original, after forking.
-  async function changeRecord(corrupt: boolean) {
-    return page.evaluate(async (corrupt) => {
+  async function changeRecord(action: 'legacy' | 'stale' | 'corrupt') {
+    return page.evaluate(async (action) => {
       const open = indexedDB.open('potty-workspaces', 1)
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
         open.onsuccess = () => resolve(open.result)
@@ -111,7 +123,10 @@ export async function testSaves(page: Page) {
         const get = store.get('Alpha')
         get.onsuccess = () => {
           const record = get.result
-          if (corrupt) record.files[1].bytes[0] ^= 1
+          if (action === 'legacy') {
+            record.version = 1
+            delete record.history
+          } else if (action === 'corrupt') record.files[1].bytes[0] ^= 1
           else record.revision++
           store.put(record, 'Alpha')
         }
@@ -123,48 +138,94 @@ export async function testSaves(page: Page) {
       } finally {
         db.close()
       }
-    }, corrupt)
+    }, action)
   }
-  assert.deepEqual(await changeRecord(false), [97, 0, 255])
-  await save()
+  await button('Review files').click()
+  await button('Save workspace').waitFor()
+  assert.deepEqual(await changeRecord('stale'), [97, 0, 255])
+  await button('Save workspace').click()
   await status('changed')
   await button('Done').click()
   await open()
   await choose('Alpha')
-  await button('Fork').click()
-  await dialog.getByLabel('Fork name').fill('Beta')
-  await button('Create fork').click()
-  await status('Saved Beta · revision 1')
+  // Only successful writes count. The first, legacy save remains available.
+  assert.equal(await revisions.locator('option').count(), 4)
+  await revisions.selectOption('1')
+  await fork('Beta')
   await page.reload()
   await restore('Beta')
   await input(
-    'cd /work && echo CHECK-$(cat note) && echo forked > note',
+    'cd /work && echo forked > note && echo new > extra && echo CHECK-$(cat note)',
+    'CHECK-forked',
+  )
+  await open()
+  await paths.fill('note, extra')
+  await button('Review files').click()
+  for (const label of ['Changed note', 'Added extra', 'Removed raw.bin'])
+    await dialog.getByText(label, { exact: true }).waitFor()
+  await dialog.getByText('Removed raw.bin', { exact: true }).click()
+  await dialog.getByText('Binary or control characters · 3 bytes').waitFor()
+  await button('Save workspace').click()
+  await status('Saved Beta · revision 2')
+  await choose('Beta')
+  await dialog.getByText('Changed note', { exact: true }).click()
+  await dialog
+    .getByText(JSON.stringify('original\n'), { exact: true })
+    .waitFor()
+  await dialog.getByText(JSON.stringify('forked\n'), { exact: true }).waitFor()
+  // An old revision restores in its own guest and cannot overwrite the latest.
+  await revisions.selectOption('1')
+  assert.equal(await button('Delete').count(), 0)
+  await replaceGuest()
+  await input(
+    'test ! -e /work/extra && echo CHECK-$(cat /work/note)',
     'CHECK-original',
   )
   await open()
-  await save()
-  await status('Saved Beta · revision 2')
+  await button('Review files').click()
+  await status('new name')
+  assert.equal(await button('Save workspace').count(), 0)
+  await choose('Beta')
+  await revisions.selectOption('1')
+  await fork('Gamma')
   await page.reload()
   await restore('Alpha')
   await input('echo CHECK-$(cat /work/note)', 'CHECK-original')
-  await changeRecord(true)
+  await changeRecord('corrupt')
   await open()
   await dialog.getByLabel('Saved workspace').selectOption({ label: 'Alpha' })
   await status('damaged')
   assert.equal(await button('Restore').count(), 0)
   assert.equal(await button('Fork').count(), 0)
+  await revisions.selectOption('1')
+  await button('Restore').waitFor()
+  await revisions.selectOption('5')
   await button('Delete').click()
   await button('Delete permanently').click()
   await status('Deleted Alpha')
   await page.reload()
   await restore('Beta')
   await input('echo CHECK-$(cat /work/note)', 'CHECK-forked')
+  await open()
+  for (let revision = 3; revision <= 6; revision++) {
+    await save()
+    await status('Saved Beta · revision ' + revision)
+  }
+  await choose('Beta')
+  assert.equal(await revisions.locator('option').count(), 5)
+  assert.equal(
+    await revisions.locator('option').last().getAttribute('value'),
+    '2',
+  )
+  await button('Done').click()
+  await restore('Gamma')
+  await input('echo CHECK-$(cat /work/note)', 'CHECK-original')
   await page.reload()
   await page
     .locator('pre')
     .filter({ hasText: 'potty$' })
     .waitFor({ state: 'attached' })
   console.log(
-    'Workspaces: three offline restores, binary files, independent fork, stale and failed writes, corruption and deletion passed',
+    'Workspaces: offline restores, binary files, revision retention and diffs, historical fork, stale and failed writes, corruption and deletion passed',
   )
 }

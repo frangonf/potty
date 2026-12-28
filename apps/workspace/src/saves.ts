@@ -12,13 +12,19 @@ export type Revision = {
   paths: string[]
 }
 
-type Stored = {
-  version: 1
-  build: string
-  id: string
+export const REVISION_LIMIT = 5
+
+type Snapshot = {
   revision: number
   manifest: string
   files: WorkFile[]
+}
+
+type Stored = Snapshot & {
+  version: 1 | 2
+  build: string
+  id: string
+  history?: Snapshot[]
 }
 
 export type SavedProject = {
@@ -78,7 +84,40 @@ async function manifest(files: WorkFile[]) {
   return JSON.stringify(entries)
 }
 
-export async function loadProject(name: string): Promise<SavedProject> {
+// Keep each project in one record. Version 1 has just a head revision.
+// Never embed the previous record itself or its history would nest on every save.
+function snapshots(data: Stored): Snapshot[] {
+  if ((data.version !== 1 && data.version !== 2) || data.build !== GUEST_BUILD)
+    throw Error('This workspace requires a different guest build.')
+  const earlier = data.version === 1 ? [] : data.history
+  if (!Array.isArray(earlier) || earlier.length >= REVISION_LIMIT)
+    throw Error('This saved history is damaged.')
+  let last = Infinity
+  return [data, ...earlier].map(({ revision, manifest, files }) => {
+    if (!Number.isSafeInteger(revision) || revision < 1 || revision >= last)
+      throw Error('This saved history is damaged.')
+    last = revision
+    return { revision, manifest, files }
+  })
+}
+
+async function verifySnapshot(
+  name: string,
+  id: string,
+  { revision, files, manifest: expected }: Snapshot,
+): Promise<SavedProject> {
+  const source: Revision = { name, id, revision, paths: [] }
+  try {
+    if (expected !== (await manifest(files)))
+      throw Error('This saved workspace is damaged.')
+    source.paths = files.map((f) => f.path)
+    return { source, files }
+  } catch (e) {
+    return { source, error: e.message }
+  }
+}
+
+export async function loadHistory(name: string): Promise<SavedProject[]> {
   const data: Stored | undefined = await transaction('readonly', (store) =>
     request(store.get(name)),
   )
@@ -91,19 +130,20 @@ export async function loadProject(name: string): Promise<SavedProject> {
     data.revision < 1
   )
     throw Error('This saved workspace is damaged.')
-  const { id, revision, files } = data
-  const source: Revision = { name, id, revision, paths: [] }
-  // Keep the revision available for explicit deletion even when this build
-  // cannot safely restore or fork the contents.
-  if (data.version !== 1 || data.build !== GUEST_BUILD)
-    return { source, error: 'This workspace requires a different guest build.' }
+  const { id } = data
+  // Check snapshots independently so a damaged save cannot hide healthy ones.
   try {
-    if (data.manifest !== (await manifest(files)))
-      throw Error('This saved workspace is damaged.')
-    source.paths = files.map((f) => f.path)
-    return { source, files }
+    return Promise.all(
+      snapshots(data).map((snapshot) => verifySnapshot(name, id, snapshot)),
+    )
   } catch (e) {
-    return { source, error: e.message }
+    // Keep incompatible records available for explicit deletion.
+    return [
+      {
+        source: { name, id, revision: data.revision, paths: [] },
+        error: e.message,
+      },
+    ]
   }
 }
 
@@ -115,6 +155,7 @@ async function checkRevision(store: IDBObjectStore, expected: Revision) {
     throw Error(
       'Workspace changed or deleted. Restore it or save under a new name.',
     )
+  return current
 }
 
 export function deleteProject(source: Revision): Promise<void> {
@@ -136,8 +177,10 @@ export async function saveProject(
   const base = previous?.name === name ? previous : undefined
   const id = base?.id ?? crypto.randomUUID()
   const revision = (base?.revision ?? 0) + 1
+  if (!Number.isSafeInteger(revision)) throw Error('Save under a new name.')
   const data: Stored = {
-    version: 1,
+    version: 2,
+    history: [],
     build: GUEST_BUILD,
     id,
     revision,
@@ -146,7 +189,8 @@ export async function saveProject(
   }
   await transaction('readwrite', async (store) => {
     if (base) {
-      await checkRevision(store, base)
+      const prior = await checkRevision(store, base)
+      data.history = snapshots(prior).slice(0, REVISION_LIMIT - 1)
       await request(store.put(data, name))
     } else await request(store.add(data, name))
   })
