@@ -129,3 +129,87 @@ transport for the QUIC test. Check whether the Node bindings expose the
 required hooks before relying on them. Compare with the relayed
 [host handoff](../specs/terminal-continuity.md#optional-iroh-comparison)
 before proposing any Potty integration.
+
+## Can a CI artifact run as an ephemeral full-stack branch preview?
+
+Test whether a real web application built once in CI can run interactively
+in a reviewer's browser tab with no backend runtime infrastructure. Keep
+the guest offline by default. Do not run Vite bundling, typechecking or
+package installation inside the tab.
+
+- **First fixture (Hono + built React/Vite + SQLite).** Bundle a Hono
+  TypeScript server and static Vite output with a seeded SQLite database
+  (using Node's built-in `node:sqlite`) as one branch overlay on a cached
+  ARM64 base image.
+- **Second fixture (FastAPI + built React/Vite + SQLite or Postgres).**
+  Pre-install compiled ARM64 Python wheels in the cached base image and
+  mount only the application files and seed data. For Postgres workloads,
+  compare embedded PGlite with a minimal tuned `postgres` daemon
+  (`fsync=off`, small shared buffers) inside the ephemeral guest.
+- **Isolated HTTP preview bridge.** Serve the preview iframe from a
+  separate isolated origin so branch code cannot access Potty's storage,
+  tokens or peer grants. Forward Service Worker `fetch` calls over
+  `MessagePort` into guest loopback, reusing the bounded loopback
+  connection helpers in
+  [publish.ts](../../packages/unkernel-netbird/src/publish.ts). Support
+  HTTP/1.1 streaming responses, binary assets, cookies scoped to the
+  preview origin, redirects and request cancellation. Defer live HMR
+  WebSockets until preview HTTP is proven.
+- **Branch and inspect.** Place a Potty terminal beside the preview for
+  live server logs and shell queries. Snapshot the guest once the server
+  reports ready and test sub-second reset and fork of database state, plus
+  side-by-side `main` vs PR comparison.
+
+Record compressed branch artifact size, cold time to first rendered API
+response, checkpoint reset/fork time, peak guest memory and p50/p99
+request latency. Verify that the preview iframe cannot read parent origin
+storage, that the guest makes no external network requests and that closing
+or resetting leaves zero leaked workers. Continue if artifact size stays
+small enough for CI static hosting, reset stays sub-second and interactive
+requests remain responsive without a server.
+
+## Can interactive CLI and TUI checks emit live failure previews?
+
+Extend the [Ratatui comparison](../../examples/ratatui/README.md),
+[scenario runner](../../packages/session/src/scenario.ts) and
+[screen comparison](../../packages/protocol/src/screen-diff.ts) to test
+whether deterministic Ghostty VT assertions can replace brittle terminal
+regex checks in CI.
+
+Run one multi-step scenario against two revisions of a real CLI or TUI
+binary in offline guests. Assert on synchronized visible frames, cell
+styles, cursor position and terminal modes. On failure, emit a static
+bundle that boots both revisions side by side in a browser tab with linked
+input and highlighted cell diffs. Compare reviewer time to diagnose the
+regression against text logs and screenshots. Stop if frame synchronization
+is flaky or reviewers still need a local rebuild to understand the failure.
+
+## Can command-boundary checkpoints support time travel and input reduction?
+
+Combine the [checkpoint probe](../../testbench/checkpoint.mjs),
+[OSC 133 command boundaries](../commands.md) and
+[case reduction](../../packages/session/src/reduce.ts) in a disconnected
+synthetic guest.
+
+Take an automatic in-memory checkpoint at each completed command boundary
+for a fixed sequence of ten shell commands. Verify that the user can fork
+from an earlier command with consistent filesystem and terminal state, and
+that a failing multi-step interactive session can be reduced to a smaller
+sequence of inputs and files that reproduces the same failure. Measure
+memory growth per checkpoint, save/restore latency and eviction limits.
+Keep checkpoints strictly in memory and exclude them from shareable
+bundles unless explicitly sanitized.
+
+## Can paired tabs share a branch preview without a staging server?
+
+Once the HTTP preview bridge and the [Iroh guest demo](../../examples/iroh/README.md)
+work independently, test publishing one pinned HTTP port from a running
+branch preview tab to a second paired tab—or exposing one isolated guest
+port to a native host—without deploying a staging server.
+
+Require explicit mutual endpoint ID pairing, a single pinned port, bounded
+concurrent flows and instant revocation when either side stops. Measure
+first-paint latency, page load time over relay and (if Stage 1 succeeds)
+over a direct WebRTC path. Confirm that an unpaired peer, a wrong port or
+a revoked grant receives no response and that closing the publisher ends
+all forwarded flows.

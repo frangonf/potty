@@ -93,6 +93,25 @@ records earlier results. Repeat the required checks for the selected build.
   [#152](https://github.com/frangonf/potty/issues/152). Require equal results,
   zero launches on incompatible targets and no duplicate run after a lost reply.
 
+## Candidate capabilities to explore
+
+These explorations build on Potty's existing primitives—authoritative
+Ghostty VT state, offline browser Linux, sub-second guest checkpoints,
+human-gated agent control and explicit-trust peer networking. None of them
+expands the 1.0 release scope. Each requires a standalone experiment in
+[research](docs/research/README.md) before entering a release milestone.
+
+| Capability                                    | Built on                                                                                     | What it unlocks                                                                                                                                    | Experiment                                                                                                                       |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| **Ephemeral full-stack branch previews**      | Unkernel, [static preview](services/preview/README.md), checkpoints, guest loopback bridge   | Run a CI-built Hono or FastAPI + React/Vite + SQLite/Postgres branch app in an offline browser tab beside a live terminal, with zero backend infra | [Full-stack branch preview](docs/research/README.md#can-a-ci-artifact-run-as-an-ephemeral-full-stack-branch-preview)             |
+| **Interactive CLI/TUI PR previews and tests** | [Ratatui preview](examples/ratatui/README.md), scenario runner, screen diffs                 | Deterministic Ghostty VT regression checks in CI that publish clickable, side-by-side static failure previews with linked input                    | [Live TUI failure previews](docs/research/README.md#can-interactive-cli-and-tui-checks-emit-live-failure-previews)               |
+| **Live shell branching and time travel**      | [Checkpoint probe](testbench/checkpoint.mjs), [OSC 133](docs/commands.md), case reducer      | Fork a live browser shell in ~300 ms for parallel debugging or agent attempts, scrub to earlier commands and reduce interactive failures           | [Command-boundary checkpoints](docs/research/README.md#can-command-boundary-checkpoints-support-time-travel-and-input-reduction) |
+| **Verifiable agent runs with takeover**       | [1.3 agent collaboration](docs/specs/agent-collaboration.md), withheld checks, receipts      | Let agents test fixes inside forked offline guests while humans keep live takeover and verify patches against withheld checks                      | [Review agent work](docs/research/README.md#which-workflows-are-worth-building)                                                  |
+| **Structured handoff and thin clients**       | [1.4 continuity](docs/specs/terminal-continuity.md), [OSC 133](docs/commands.md), row frames | Inspect structured command history in read-only mode, transfer control cleanly and attach from low-bandwidth or mobile browsers                    | [Cross-device transport](docs/research/README.md#does-cross-device-access-need-a-new-transport)                                  |
+| **Progressive trust-ladder execution**        | [2.0 distributed execution](docs/specs/distributed-execution.md), digest-pinned manifests    | Triage an untrusted PR or repro offline in a browser tab, then promote the exact manifest to a local host or remote verifier with matching digests | [Target portability](#what-to-try-after-10)                                                                                      |
+| **Executable runbooks and docs**              | Embeddable browser SDK, Obsidian adapter, offline guests                                     | Embed reviewed fixtures in Markdown, postmortems or Obsidian notes with an explicit Run action and zero host-shell access                          | [Run a Markdown example](docs/research/README.md#which-workflows-are-worth-building)                                             |
+| **Serverless P2P branch and service sharing** | [Iroh guest demo](examples/iroh/README.md), independent WebRTC P2P study                     | Share one pinned guest HTTP preview port or terminal view between paired tabs or with a native host without a staging server                       | [Peer-shared branch preview](docs/research/README.md#can-paired-tabs-share-a-branch-preview-without-a-staging-server)            |
+
 ## Scope and decisions
 
 Opening a document or bundle must never run code. Keep the gateway on
@@ -101,9 +120,9 @@ service, automatic agent approvals, arbitrary project imports or live process
 migration are planned. Follow [testing safety](docs/testing-safety.md).
 
 Use the [architecture](docs/architecture.md) for ownership boundaries and
-the [original PRD](specs/PRD.md) for product history. Executable Markdown,
-Obsidian workflows and embedded playgrounds remain
-[experiments](docs/research/README.md).
+the [original PRD](specs/PRD.md) for product history. Ephemeral branch
+previews, executable Markdown, Obsidian workflows, embedded playgrounds
+and direct browser P2P remain [experiments](docs/research/README.md).
 
 At each demonstration, record what worked, the comparison, failures and a
 decision to continue, narrow or stop in the linked issue. Update this page
