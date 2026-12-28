@@ -83,7 +83,8 @@ export async function handle(request: Request, env: Settings, run: Run) {
       },
       { headers: { 'cache-control': 'no-store' } },
     )
-  } catch {
-    return new Response(null, { status: 502 })
+  } catch (error) {
+    const oversized = (error as { code?: unknown } | null)?.code === 'ENOBUFS'
+    return new Response(null, { status: oversized ? 422 : 502 })
   }
 }

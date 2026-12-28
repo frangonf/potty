@@ -65,8 +65,9 @@ response. Check the operator logs before retrying.
 Every invocation uses a fresh Durable Object and Linux container with
 Internet disabled and a 15-second deadline for staging, execution and
 output. The Worker bounds each output stream at 64 KiB, destroys the
-instance and returns only comparison metadata. It sets UID 65534 and
-mode 0444 on the inputs for compatibility. With the
+instance and returns only comparison metadata. A script that exceeds the
+output limit gets status 422. Other execution failures get 502. The Worker
+sets UID 65534 and mode 0444 on the inputs for compatibility. With the
 [durable_object scheduling policy](https://developers.cloudflare.com/containers/api/durable-object-container/#exec),
 processes have root capabilities regardless of UID. Assume the script
 can change any file inside the container. Use only reviewed scripts.

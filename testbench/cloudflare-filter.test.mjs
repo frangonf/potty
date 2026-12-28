@@ -84,6 +84,42 @@ test('compare output externally, report drift and never echo the script or oracl
   assert.doesNotMatch(await failed.text(), /sensitive/)
 })
 
+test('oversized output from either stream is reported apart from sandbox faults', async () => {
+  for (const noisy of ['stdout', 'stderr']) {
+    let destroyed = 0
+    const response = await handle(
+      await request(),
+      { POTTY_TOKEN: token },
+      (script, input) =>
+        execute(
+          {
+            images: { filter: 'trusted-image' },
+            start() {},
+            async exec(cmd) {
+              if (cmd[1] === 'chmod') return { exitCode: Promise.resolve(0) }
+              const output = (name) =>
+                new Response(name === noisy ? 'x'.repeat(65537) : '').body
+              return {
+                exitCode: Promise.resolve(0),
+                stdout: output('stdout'),
+                stderr: output('stderr'),
+              }
+            },
+            async destroy() {
+              destroyed++
+            },
+          },
+          { async writeFile() {} },
+          script,
+          input,
+        ),
+    )
+    assert.equal(response.status, 422, noisy)
+    assert.equal(await response.text(), '')
+    assert.equal(destroyed, 1)
+  }
+})
+
 test('fresh image, no network, fixed argv, no secret or oracle, always destroy', async () => {
   for (const fail of ['none', 'stage', 'overflow', 'exec', 'interrupt']) {
     let destroyed = 0
