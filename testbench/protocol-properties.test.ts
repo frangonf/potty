@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import runtime from '../dist/runtime/packages/protocol/wire.cjs'
 
 const wire: typeof import('../packages/protocol/src/wire.ts').default = runtime
@@ -28,7 +28,7 @@ test('chunking preserves complete UTF-8 requests and enforces per-frame byte lim
     minLength: 1,
     maxLength: 16,
   })
-  fc.assert(
+  return fc.assert(
     fc.property(batches, chunks, (messages, sizes) => {
       const lines = messages.map((m) => JSON.stringify(m))
       const limit = Math.max(...lines.map((line) => Buffer.byteLength(line)))
@@ -59,7 +59,7 @@ test('chunking preserves complete UTF-8 requests and enforces per-frame byte lim
 })
 
 test('valid grid requests reject out-of-range dimensions and unrelated fields', () => {
-  fc.assert(
+  return fc.assert(
     fc.property(grid, fc.integer({ min: 0, max: 99 }), (size, extra) => {
       for (const type of ['spawn', 'resize']) {
         const request = { type, ...size }
@@ -93,7 +93,7 @@ test('valid grid requests reject out-of-range dimensions and unrelated fields', 
 })
 
 test('snapshot coordinates use zero-based bounds on both axes', () => {
-  fc.assert(
+  return fc.assert(
     fc.property(grid, ({ cols, rows }) => {
       const row = rows - 1
       const col = cols - 1
