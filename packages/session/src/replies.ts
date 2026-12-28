@@ -1,4 +1,5 @@
 import wire from '../../protocol/src/wire.ts'
+import { MAX_RECIPE_BYTES, validateFiles } from '../../protocol/src/files.ts'
 import { isStatus } from '../../netbird/src/replies.ts'
 import type { GuestResults } from './types.ts'
 import type { Event, Overview } from './index.ts'
@@ -52,6 +53,22 @@ export const replies: {
   [M in keyof GuestResults]: (value: unknown) => GuestResults[M]
 } = {
   boot: done,
+  readWorkFiles(value) {
+    validateFiles(value)
+    return value
+  },
+  recipe(value) {
+    if (
+      !wire.isRecord(value) ||
+      !wire.integer(value.exitCode) ||
+      value.exitCode < 0 ||
+      value.exitCode > 255 ||
+      !(value.stdout instanceof Uint8Array) ||
+      value.stdout.length > MAX_RECIPE_BYTES
+    )
+      invalid()
+    return { exitCode: value.exitCode, stdout: value.stdout }
+  },
   dispose: done,
   observeNetbird: done,
   selectNetbirdExit: done,

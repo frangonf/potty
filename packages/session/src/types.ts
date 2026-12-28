@@ -4,6 +4,7 @@ import type { CreateTerminal } from '../../sidecar/src/types.ts'
 import type { NetbirdStatus } from '../dist/netbird.mjs'
 import type { Action, OpenOptions, Overview, Event, Listener } from './index.ts'
 import type { guestOptions } from './options.ts'
+import type { GuestRecipeResult, WorkFile } from './guest.ts'
 
 export type GuestConfig = ReturnType<typeof guestOptions>
 export type Machine = Pick<KernelHandle, 'vsock' | 'spawn' | 'exec'>
@@ -31,6 +32,11 @@ export type Viewer = { receive: Listener }
 
 // Arguments after the method name are the viewer key and optional payload.
 type GuestOperations = {
+  recipe(
+    key: number,
+    run: { assets: string; recipe: 'cmp' | 'sort'; files: WorkFile[] },
+  ): GuestRecipeResult
+  readWorkFiles(key: number, paths: string[]): WorkFile[]
   boot(key: number, config: GuestConfig): void
   open(key: number, options: OpenOptions): string
   detach(key: number): void

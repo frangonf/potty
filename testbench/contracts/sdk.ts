@@ -1,6 +1,11 @@
 // Compile against packed public entry points only. Never executed.
 import { agentSession, hostWorkspace, type Workspace } from '@potty/session'
-import { createGuest, type GuestWorkspace } from '@potty/session/guest'
+import {
+  createGuest,
+  runGuestRecipe,
+  type GuestWorkspace,
+  type WorkFile,
+} from '@potty/session/guest'
 import { PottyPanel } from '@potty/react'
 import { gateway } from '@potty/network'
 import { createGateway, openaiResponses } from '@potty/network/server'
@@ -18,6 +23,12 @@ const guest: GuestWorkspace = await createGuest({
   network: { kind: 'gateway', token: 'example' },
 })
 const host = hostWorkspace(endpoint)
+const project = await createGuest({ workFiles: [] })
+const inputs: WorkFile[] = await project.readWorkFiles!(['input.txt'])
+const sorted = await runGuestRecipe('sort', inputs)
+sorted.stdout.slice()
+// @ts-expect-error Guest recipes cannot select arbitrary executables.
+runGuestRecipe('/bin/sh', inputs)
 const workspaces: Workspace[] = [host, guest]
 for (const workspace of workspaces) {
   const sessionId: string = await workspace.start({

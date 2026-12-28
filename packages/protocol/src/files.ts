@@ -1,0 +1,102 @@
+// The default image is embedded in the pinned Unkernel module.
+export const GUEST_BUILD =
+  '462be42ae29e3b0797dbb49fd55bf1a092d8b7f31c4dcd781c42038edd52d61b'
+export type WorkFile = { path: string; bytes: Uint8Array }
+export type Recipe = 'cmp' | 'sort'
+export const MAX_WORK_BYTES = 1024 * 1024
+export const MAX_RECIPE_BYTES = 65536
+
+export async function digest(bytes: Uint8Array): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))
+  return Array.from(new Uint8Array(hash), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('')
+}
+
+export async function fileManifest(files: WorkFile[]) {
+  validateFiles(files)
+  return Promise.all(
+    files.map(async ({ path, bytes }) => ({
+      path,
+      size: bytes.length,
+      sha256: await digest(bytes),
+    })),
+  )
+}
+
+export function validatePaths(paths: unknown): asserts paths is string[] {
+  if (!Array.isArray(paths) || paths.length > 32)
+    throw Error('Select at most 32 files.')
+  const names: string[] = []
+  for (const path of paths) {
+    if (typeof path !== 'string' || path.length > 240)
+      throw Error('Invalid project path.')
+    const parts = path.split('/')
+    if (
+      parts.length > 8 ||
+      parts.some((p) => !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}$/.test(p))
+    )
+      throw Error(
+        'Use relative names under /work without hidden files or special characters.',
+      )
+    if (
+      names.some(
+        (name) =>
+          name === path ||
+          path.startsWith(name + '/') ||
+          name.startsWith(path + '/'),
+      )
+    )
+      throw Error('Duplicate or overlapping project paths.')
+    names.push(path)
+  }
+}
+
+export function validateFiles(files: unknown): asserts files is WorkFile[] {
+  if (!Array.isArray(files) || files.length > 32)
+    throw Error('Select at most 32 files.')
+  let size = 0
+  for (const file of files) {
+    if (
+      !file ||
+      typeof file !== 'object' ||
+      Object.keys(file).length !== 2 ||
+      !Object.hasOwn(file, 'path') ||
+      !Object.hasOwn(file, 'bytes') ||
+      !(file.bytes instanceof Uint8Array)
+    )
+      throw Error('Invalid project file.')
+    size += file.bytes.byteLength
+    if (size > MAX_WORK_BYTES) throw Error('Project exceeds 1 MiB.')
+  }
+  validatePaths(files.map((f) => f.path))
+}
+
+export function recipeArgv(recipe: Recipe): string[] {
+  if (recipe === 'cmp')
+    return ['/bin/busybox', 'cmp', '/work/expected.txt', '/work/actual.txt']
+  if (recipe === 'sort') return ['/bin/busybox', 'sort', '/work/input.txt']
+  throw Error('Unsupported recipe.')
+}
+
+export function validateRecipe(
+  recipe: unknown,
+  files: unknown,
+): asserts files is WorkFile[] {
+  if (recipe !== 'cmp' && recipe !== 'sort') throw Error('Unsupported recipe.')
+  validateFiles(files)
+  const paths = recipeArgv(recipe).slice(2)
+  if (
+    files.length !== paths.length ||
+    !files.every((f) => paths.includes('/work/' + f.path))
+  )
+    throw Error('Select exactly the files required by this recipe.')
+  if (files.reduce((n, f) => n + f.bytes.byteLength, 0) > MAX_RECIPE_BYTES)
+    throw Error('Recipe inputs exceed 64 KiB.')
+  for (const { bytes } of files) {
+    if (bytes.some((byte) => byte !== 10 && (byte < 32 || byte > 126)))
+      throw Error('Use printable ASCII text with LF line endings.')
+    if (recipe === 'sort' && bytes.at(-1) !== 10)
+      throw Error('End the sort input with a newline.')
+  }
+}

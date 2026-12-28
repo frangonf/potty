@@ -4,6 +4,7 @@ import type { GuestCalls, GuestResults } from './types.ts'
 import { forgetIdentity as forget } from '../../netbird/src/identity.ts'
 import { sessions, type Listener, type Workspace } from './index.ts'
 import { guestOptions } from './options.ts'
+import { validatePaths, validateRecipe } from '../../protocol/src/files.ts'
 import type {
   Enrollment,
   NetbirdStatus,
@@ -18,11 +19,15 @@ export const forgetIdentity: (options: {
   name: string
   managementURL?: string
 }) => Promise<void> = forget
+export type WorkFile = { path: string; bytes: Uint8Array }
+export type GuestRecipeResult = { exitCode: number; stdout: Uint8Array }
 export interface GuestOptions {
   /** Cancel a pending startup. Dispose the workspace once it has started. */
   signal?: AbortSignal
   onNetbirdAuth?: (request: DeviceChallenge) => void
   assets?: string
+  /** Seed /work on the offline built-in guest. An empty array starts a new project. */
+  workFiles?: WorkFile[]
   /** A range-readable URL or a small image downloaded and verified before enrollment. */
   distro?: string | { url: string; sha256: string }
   tools?: Array<{ name: string; url: string; sha256: string }>
@@ -38,6 +43,8 @@ export interface GuestOptions {
   proxy?: { url: string; hosts: string[] }
 }
 export interface GuestWorkspace extends Workspace {
+  /** Read just the selected relative paths from a guest started with workFiles. */
+  readWorkFiles?(paths: string[]): Promise<WorkFile[]>
   /** Change admission without ending existing sessions. */
   setSessionLimit(limit: number): Promise<number>
   /** Choose a distributed exit, or pass null to stop public access. */
@@ -47,10 +54,38 @@ export interface GuestWorkspace extends Workspace {
   onNetbirdStatus?(listener: (status: NetbirdStatus | null) => void): () => void
 }
 
-// A dedicated module worker owns the guest, PTYs, VT parsing and all screen state.
 export async function createGuest(
   options?: GuestOptions,
 ): Promise<GuestWorkspace> {
+  return startWorker(options)
+}
+
+/** Run a single fixed recipe in a fresh offline guest with read-only inputs. */
+export async function runGuestRecipe(
+  recipe: 'cmp' | 'sort',
+  files: WorkFile[],
+  { assets, signal }: Pick<GuestOptions, 'assets' | 'signal'> = {},
+): Promise<GuestRecipeResult> {
+  validateRecipe(recipe, files)
+  return startWorker({ assets, signal }, { recipe, files })
+}
+
+type Recipe = { recipe: 'cmp' | 'sort'; files: WorkFile[] }
+// postMessage would clone the entire backing buffer of a selected subarray.
+function selectedBytes(files: WorkFile[]) {
+  return files.map(({ path, bytes }) => ({
+    path,
+    bytes: new Uint8Array(bytes),
+  }))
+}
+
+// A dedicated module worker owns the guest, PTYs, VT parsing and all screen state.
+function startWorker(options?: GuestOptions): Promise<GuestWorkspace>
+function startWorker(
+  options: GuestOptions,
+  run: Recipe,
+): Promise<GuestRecipeResult>
+async function startWorker(options?: GuestOptions, run?: Recipe) {
   const config = guestOptions(options, location.origin)
   const hasNetbird = !!config.netbird
   const signal = options?.signal
@@ -161,10 +196,11 @@ export async function createGuest(
     })
     return replies[method](value)
   }
-  const cancel = () => stop(Error('Guest startup cancelled'))
+  const operation = run ? 'Guest recipe' : 'Guest startup'
+  const cancel = () => stop(Error(operation + ' cancelled'))
   signal?.addEventListener('abort', cancel, { once: true })
   const timer = setTimeout(
-    () => stop(Error('Guest startup timed out')),
+    () => stop(Error(operation + ' timed out')),
     config.netbird?.deviceLogin
       ? 660000
       : config.tools.length || config.netbird
@@ -172,6 +208,13 @@ export async function createGuest(
         : 60000,
   )
   try {
+    if (run)
+      return await rpc('recipe', 0, {
+        recipe: run.recipe,
+        files: selectedBytes(run.files),
+        assets: config.assets,
+      })
+    if (config.workFiles) config.workFiles = selectedBytes(config.workFiles)
     const boot = rpc('boot', 0, config)
     // postMessage has cloned the enrollment into the disposable worker.
     config.netbird = undefined
@@ -182,6 +225,7 @@ export async function createGuest(
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', cancel)
+    if (run) stop(Error('Guest recipe finished'))
   }
   const provider = sessions({
     list: () => rpc('list'),
@@ -242,6 +286,19 @@ export async function createGuest(
       })
       return closing
     },
+  }
+  if (config.workFiles) {
+    workspace.readWorkFiles = async (paths) => {
+      validatePaths(paths)
+      const requested = paths.slice()
+      const files = await rpc('readWorkFiles', 0, requested)
+      if (
+        files.length !== requested.length ||
+        files.some((f, i) => f.path !== requested[i])
+      )
+        throw Error('Unexpected guest file reply')
+      return files
+    }
   }
   if (hasNetbird) {
     workspace.selectNetbirdExit = (id) => rpc('selectNetbirdExit', 0, id)
