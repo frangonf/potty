@@ -54,3 +54,13 @@ has no execution permission. The proposal cannot change the test input,
 the expected bytes or the runtime. Reject a proposal by discarding the
 draft. To retain your own edits, download them before replacing a draft.
 No model requests or terminal control are involved.
+
+## Check the fix independently
+
+Choose **Verify both scripts** after review. The original must reproduce
+its recorded failure in a fresh guest. A second guest then runs the
+proposal. Only a zero exit and byte-identical expected output yield
+**Verified fix**. Any edit clears the review and evidence. Use **Download
+evidence** to compare against a [fresh CLI run](case-cli.md#verify-a-proposal-on-another-machine).
+Keep the original bundle and patch for reviewers. The evidence file alone
+cannot rerun the test. No files are automatically applied to your project.

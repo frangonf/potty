@@ -188,6 +188,7 @@ export function Bundles({
         {forking && preview?.saved ? (
           <CaseFork
             base={preview.saved}
+            assets={assets}
             workspace={workspace}
             discard={() => fork(false)}
           />

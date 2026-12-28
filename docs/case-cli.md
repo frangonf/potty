@@ -26,3 +26,28 @@ audience. The CLI includes the complete script, input and expected output.
 It takes no environment snapshot and collects no logs. The command requires
 the repository's locked dependencies and Node 26. The portable terminal
 package does not include this Linux image.
+
+## Verify a proposal on another machine
+
+Take the original bundle and a [proposed patch](filter.md#propose-a-fix).
+Inspect both scripts and the exact input and expected bytes. The preview
+prints all contents locally. Verify only trusted cases.
+
+```sh
+pnpm case inspect failure.json potty-patch.json
+pnpm case verify failure.json potty-patch.json --approve HASH
+```
+
+Replace `HASH` with the preview's approval. It binds the exact patch to
+the original bundle. Anyone with the patch can compute it. Verification
+reruns the original in a clean guest. The process must reproduce the
+recorded exit and output digest and fail the check. Otherwise verification
+stops before the proposed script can run. A second guest runs the changed
+script with the same input. The original expected bytes stay outside
+both guests.
+
+The command returns 0 for a passing candidate, 1 for a failing candidate
+and 2 for an invalid case, an unexpected baseline or an execution error.
+Compare the JSON result with the browser's evidence. It binds the original
+bundle, patch bytes, candidate bundle and observed result. A result only
+describes this test. It cannot establish authorship or general correctness.

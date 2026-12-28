@@ -10,16 +10,19 @@ import {
   withScript,
   MAX_PATCH_BYTES,
 } from '../../../packages/protocol/src/patch.ts'
+import { Verification } from './verification.tsx'
 import { download } from './download.ts'
 import { saveProject } from './saves.ts'
 import type { AnyWorkspace } from './types.ts'
 
 export function CaseFork({
   base,
+  assets,
   workspace,
   discard,
 }: {
   base: Awaited<ReturnType<typeof parseBundle>>
+  assets?: string
   workspace: AnyWorkspace
   discard(): void
 }) {
@@ -117,6 +120,12 @@ export function CaseFork({
             <button onClick={() => download(patch, 'potty-patch.json')}>
               Download patch
             </button>
+            <Verification
+              key={patch}
+              base={base}
+              patch={patch}
+              assets={assets}
+            />
           </section>
         )}
         <details>
