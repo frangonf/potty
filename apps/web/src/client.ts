@@ -1,3 +1,4 @@
+import { decodeFrame, deliver, type Frame, type Patch } from './frames.ts'
 import type {
   Provider,
   Action,
@@ -38,7 +39,8 @@ export function projectClient(
 
   async function open(options: OpenOptions, receive: Listener) {
     const response = await post('/open', options)
-    const { id, ready } = await response.json()
+    const { id, ready, frames } = await response.json()
+    const rows = frames === 'rows-v1'
     let closed = false,
       awaitingExit = false,
       bytes = 0,
@@ -134,12 +136,29 @@ export function projectClient(
     }
     async function pump() {
       receive(ready)
+      let previous: Frame | undefined
       while (!closed) {
-        const events: Event[] = await (
-          await post('/next', { id }, controller.signal)
+        const poll = rows ? { id, base: previous?.sequence ?? 0 } : { id }
+        const events: (Event | Patch)[] = await (
+          await post('/next', poll, controller.signal)
         ).json()
         if (closed) return
         for (const event of events) {
+          if (event.type === 'rows') {
+            if (!previous) throw Error('Missing base screen')
+            if (event.base !== previous.sequence) {
+              previous = undefined
+              continue
+            }
+            previous = decodeFrame(previous, event)
+            receive(deliver(previous))
+            continue
+          }
+          if (rows && event.type === 'snapshot') {
+            previous = event
+            receive(deliver(event))
+            continue
+          }
           receive(event)
           if (event.type === 'exit' || event.type === 'error') {
             closed = true

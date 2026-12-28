@@ -28,6 +28,7 @@ export function packagePlatform(
       'server.mjs',
       'app.mjs',
       'client.mjs',
+      'frames.mjs',
       'element.mjs',
     ].map((file) => 'apps/web/' + file),
   ]

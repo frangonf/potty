@@ -25,15 +25,39 @@ installed or set `CHROME` to an absolute executable path. The test uses a
 fresh profile and synthetic 100×30 screens. It changes either one row or
 all 30 rows, discards four warm-up frames and measures the next 32.
 
-Each JSON line reports response body bytes and timings in milliseconds.
+Each workload runs twice, first with full snapshots and then with
+`rows-v1`. Each JSON line reports body bytes and timings in milliseconds.
 `engine` covers feeding bytes and reading a snapshot. `encode` covers
 building the JSON response. A loopback server returns the prebuilt bytes
 so `transfer` measures browser fetch through body text acquisition separately.
-`decode` covers parsing the body. `render` measures synchronous work in the
+`decode` covers parsing the body, applying any row updates and preparing
+an independent screen for the consumer. `render` measures synchronous work in the
 SDK renderer including accessible text. `animation` includes the wait for
 the next animation frame and the scheduled canvas draw. Physical display
 latency, PTY scheduling, manager IPC and coalescing are outside this test.
 Compare byte counts and timings on the same machine and browser.
+
+On Linux x64 and Chromium 161, a one-row edit in this workload used
+3,955 bytes with row updates versus 111,413 with full frames. Redrawing
+every row used 111,413 bytes with either setting. Median encode time for
+the one-row case went from 1.09 to 1.48 ms in that run. Recheck CPU costs
+and end-to-end delay for the intended host before assuming a latency gain.
+
+### Browser transport
+
+The gateway advertises `rows-v1` on open. The browser acknowledges the
+last screen sequence on each poll. The gateway compares against that
+attachment's last delivered frame after coalescing intermediate updates.
+Each replacement row carries its full visible text and all remaining styled
+cells. An empty replacement clears the row. The browser reconstructs a full
+snapshot before calling the listener.
+
+The first frame, size and buffer changes, small screens and dense changes
+use full snapshots. A missing base triggers a new full screen, even for
+an idle shell. An older client can omit the acknowledgement and an older
+gateway can omit the advertisement. Both continue to use full snapshots.
+Worker, manager, guest and recording formats stay independent of this
+HTTP optimization.
 
 ## Linux x64 baseline, 2026-12-12
 
