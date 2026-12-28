@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/netbird.yml
+      - devenv.lock
       - nix/ci.nix
       - packages/netbird/**
       - packages/unkernel-netbird/**

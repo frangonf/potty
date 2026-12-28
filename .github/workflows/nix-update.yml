@@ -74,3 +74,4 @@ jobs:
           fi
           # Pushes made with GITHUB_TOKEN start no workflows.
           gh workflow run headless.yml --ref "$BRANCH"
+          gh workflow run netbird.yml --ref "$BRANCH"
