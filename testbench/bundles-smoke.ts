@@ -171,6 +171,33 @@ export async function testBundles(page: Page) {
       }),
   )
   assert.deepEqual(savedPaths, ['filter.sh', 'input.txt'])
+  const source = await parseBundle(golden.toString())
+  const proposal = {
+    version: 1,
+    base: source.id,
+    path: 'filter.sh',
+    script: `awk '{print $2}' "$1"\n`,
+  }
+  const propose = (object: object) =>
+    modal.getByLabel('Import proposed patch').setInputFiles({
+      name: 'proposal.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(object)),
+    })
+  await propose({ ...proposal, path: 'expected.txt' })
+  await modal.getByText('Invalid patch for this bundle.').waitFor()
+  assert.match(await draft.inputValue(), /cut -d/)
+  await propose(proposal)
+  await modal.getByText('Review filter.sh').waitFor()
+  assert.equal(await draft.inputValue(), proposal.script)
+  const pendingPatch = page.waitForEvent('download')
+  await button('Download patch').click()
+  assert.deepEqual(
+    JSON.parse(await readFile(await (await pendingPatch).path(), 'utf8')),
+    proposal,
+  )
+  await draft.fill('echo changed')
+  assert.equal(await button('Download patch').count(), 0)
   await button('Discard draft').click()
   assert.equal(await draft.count(), 0)
   assert.deepEqual(await download(), golden)

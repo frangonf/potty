@@ -1,3 +1,4 @@
+import { download } from './download.ts'
 import React, { useEffect, useRef, useState } from 'react'
 import { runGuestRecipe, type WorkFile } from '@potty/session/guest'
 import {
@@ -65,16 +66,6 @@ function Difference({
       Actual<code>{literal(diff.actual)}</code>
     </div>
   )
-}
-
-function download(text: string) {
-  const link = document.createElement('a')
-  link.download = 'potty-bundle.json'
-  link.href = URL.createObjectURL(
-    new Blob([text], { type: 'application/json' }),
-  )
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
 export function Bundles({

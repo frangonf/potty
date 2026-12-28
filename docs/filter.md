@@ -24,3 +24,33 @@ The three files must fit together in 64 KiB of printable ASCII and
 line feeds. Stdout and stderr are each limited to 64 KiB. A timeout,
 signal or truncated output is an execution error. Downloads include all
 three input files. Keep them private.
+
+## Propose a fix
+
+After reproducing the failure, choose **Fork to fix**. Edit `filter.sh`
+and choose **Review changes**. For the example try this one-line script.
+
+```sh
+awk '{print $2}' "$1"
+```
+
+**Work in a separate terminal** saves the draft script and original input
+under a fresh workspace name. Restore that project via **Workspaces…** to
+edit the script in a new guest. To bring back just the edited script,
+reopen the original bundle, reproduce its failure, choose **Fork to fix**
+and select **Replace draft from /work/filter.sh**.
+
+**Download patch** exports a proposal for that specific bundle.
+A developer or an external agent can also create this compact JSON using
+the bundle ID and the proposed full script. Use exactly this field order
+and no trailing newline.
+
+```js
+JSON.stringify({ version: 1, base: bundle.id, path: 'filter.sh', script })
+```
+
+**Import proposed patch** displays both scripts for review. Importing
+has no execution permission. The proposal cannot change the test input,
+the expected bytes or the runtime. Reject a proposal by discarding the
+draft. To retain your own edits, download them before replacing a draft.
+No model requests or terminal control are involved.
