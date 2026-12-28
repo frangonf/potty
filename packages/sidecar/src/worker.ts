@@ -14,6 +14,23 @@ const { spawn }: typeof import('@lydell/node-pty') = createRequire(
   import.meta.url,
 )('@lydell/node-pty')
 
+export function resizePty(pty: Pick<IPty, 'resize'>, size: Grid) {
+  try {
+    pty.resize(size.cols, size.rows)
+    return true
+  } catch (error: unknown) {
+    // On Linux the master can close before node-pty delivers onExit.
+    // A reused descriptor may refer to a non-terminal by then (ENOTTY).
+    // Its native binding reports the errno in the ioctl message.
+    if (
+      error instanceof Error &&
+      /^ioctl\(2\) failed, (EBADF|EIO|ENOTTY)$/.test(error.message)
+    )
+      return false
+    throw error
+  }
+}
+
 export function runSession(createTerminal: CreateTerminal) {
   function reply() {
     const bytes = terminal?.readReplies?.()
@@ -247,19 +264,8 @@ export function runSession(createTerminal: CreateTerminal) {
       terminal.scroll(m.delta)
       schedule()
     } else if (m.type === 'resize') {
-      try {
-        pty.resize(m.cols, m.rows)
-      } catch (error: unknown) {
-        // On Linux the master can close before node-pty delivers onExit.
-        // Its native binding reports the errno in the ioctl message.
-        // Leave the final grid intact and let onExit supply the task status.
-        if (
-          error instanceof Error &&
-          /^ioctl\(2\) failed, (EBADF|EIO)$/.test(error.message)
-        )
-          return
-        throw error
-      }
+      // Leave the final grid intact and let onExit supply the task status.
+      if (!resizePty(pty, m)) return
       size = m
       terminal.resize(m.cols, m.rows)
       reply()

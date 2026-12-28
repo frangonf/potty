@@ -8,8 +8,8 @@ work=$(cd "$work" && pwd -P)
 version=$(node --version)
 target=$(node -p 'process.platform + "-" + process.arch')
 case "$version-$target" in
-  v26.15.0-linux-x64) sha=a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0 ;;
-  v26.15.0-darwin-arm64) sha=6de622de10ad1bd66a25d6d5d9cef09aafc9b9985a79e83dfa0d52f0c93be406 ;;
+  v26.15.1-linux-x64) sha=1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd ;;
+  v26.15.1-darwin-arm64) sha=61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515 ;;
   *) echo "Review the official Node archive pin for $version-$target" >&2; exit 1 ;;
 esac
 name=node-$version-$target

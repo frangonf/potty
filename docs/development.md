@@ -8,7 +8,7 @@ For historical evidence, see the [original plugin candidate](1.0-acceptance.md),
 ## Toolchain
 
 Use devenv 2.4.0. `devenv.lock` pins nixpkgs and the devenv modules.
-`nix/toolchain.nix` selects Node 26 and pnpm 12 from that input.
+`nix/toolchain.nix` selects Node 26 (minimum 26.15.1) and pnpm 12 from that input.
 `pnpm-lock.yaml` separately locks JavaScript dependencies.
 The Nix environment also supplies GnuPG for verifying official runtime archives
 in the [portable packaging experiment](portable-runtime.md). That experiment uses
