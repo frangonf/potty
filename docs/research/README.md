@@ -171,6 +171,15 @@ or resetting leaves zero leaked workers. Continue if artifact size stays
 small enough for CI static hosting, reset stays sub-second and interactive
 requests remain responsive without a server.
 
+The [first fixture](../../examples/branch/README.md) covers Hono, React and
+SQLite in Chromium. The preview's static host serves the compiled `dist/`
+files, so the page appears while Linux boots. Only the paths listed in the
+branch's manifest go to the guest. Reset, latency and isolation met their
+targets. A first visit on a simulated 50 Mbit/s link took 14.9 seconds
+against a 5 to 10 second target, because it downloads about 65 MiB. Reduce
+that before adding fixtures. Cookies, other browsers, forks and the
+side-by-side comparison remain open.
+
 ## Can interactive CLI and TUI checks emit live failure previews?
 
 Extend the [Ratatui comparison](../../examples/ratatui/README.md),

@@ -42,6 +42,9 @@ attachment controls input and PTY size. Others can watch. See
   network through [NetBird and its Unkernel adapter](netbird-architecture.md).
   The [Iroh experiment](../examples/iroh/README.md) pairs two guests for
   one TCP service. Sessions in the guest share that access.
+- **Branch previews.** The [branch experiment](../examples/branch/README.md)
+  gives a page on another origin HTTP access to one guest port. The guest
+  stays offline, and that page cannot read Potty's storage.
 
 ## Failure review
 
