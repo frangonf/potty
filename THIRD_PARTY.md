@@ -123,5 +123,7 @@ versions. Include Rust standard library, target runtime and crate notices
 with distributed binaries. For the example, `pnpm package:preview` collects
 these under `dist/preview/notices/`. It verifies the pinned Rust target's
 libc archive before including the [musl 1.2.5 notice](packaging/musl-1.2.5-COPYRIGHT).
+The native [dashboard](apps/tui/) uses the same UI libraries and
+serde_json 1.0.157 (MIT OR Apache-2.0) with its own lockfile.
 The pinned [rust-overlay](https://github.com/oxalica/rust-overlay)
 is a build input. The JavaScript packages do not ship a Rust toolchain.

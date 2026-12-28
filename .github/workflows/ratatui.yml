@@ -10,6 +10,10 @@ on:
       - package.json
       - pnpm-lock.yaml
       - examples/ratatui/**
+      - apps/tui/**
+      - apps/cli/src/potty.ts
+      - packages/sidecar/src/receipts.ts
+      - testbench/dashboard.mjs
       - packages/client-core/src/**
       - packages/session/src/**
       - packages/protocol/src/**
@@ -64,6 +68,12 @@ jobs:
           node testbench/preview-smoke.mjs
           cd dist
           sha256sum preview/before.bin preview/after.bin > SHA256SUMS
+      - name: Test the read-only dashboard with a temporary project
+        run: |
+          cargo fmt --manifest-path apps/tui/Cargo.toml --check
+          cargo test --locked --manifest-path apps/tui/Cargo.toml
+          cargo build --locked --manifest-path apps/tui/Cargo.toml
+          node testbench/dashboard.mjs apps/tui/target/debug/potty-tui
       - name: Share the tested pair and screenshot
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
