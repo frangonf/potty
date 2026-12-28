@@ -64,3 +64,13 @@ openaiResponses(provider, fetch)
 netbirdBackend(guest)
 // @ts-expect-error Listen ports must be numbers.
 createNetbird({ assets: '/', setupKey: 'example', listenPorts: ['80'] })
+
+const browserPeer = await createGuest({
+  iroh: { mode: 'publish', port: 8080, relay: 'https://relay.test' },
+})
+const receiver = await createGuest({
+  iroh: { mode: 'dial', port: 8080, relay: 'https://relay.test' },
+})
+await browserPeer.iroh!.pair(receiver.iroh!.id)
+// @ts-expect-error Each guest can publish or dial, never both.
+createGuest({ iroh: { mode: 'both', port: 8080, relay: 'https://relay.test' } })

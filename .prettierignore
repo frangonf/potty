@@ -1,5 +1,6 @@
 node_modules/
 examples/ratatui/target/
+examples/iroh/target/
 apps/tui/target/
 .potty-dev/
 dist/

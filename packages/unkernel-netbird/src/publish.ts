@@ -1,12 +1,21 @@
 import type { GuestSocket } from 'unkernel/web'
 
-import type { Socket, NetbirdClient } from '@potty/netbird'
+import type { Socket } from '@potty/netbird'
+
+type Incoming = Socket & {
+  /** Acknowledge a stream only after its guest destination accepts. */
+  connected?(): Promise<void>
+}
 
 // The only destination is kwtty CONNECT to the Linux guest's loopback.
 // Neither the remote peer nor the guest can supply a host destination.
 
 export async function publishGuest(
-  peer: NetbirdClient,
+  peer: {
+    listen(
+      port: number,
+    ): Promise<{ accept(): Promise<Incoming>; close(): Promise<void> }>
+  },
   vm: {
     connect(
       port: number,
@@ -25,13 +34,14 @@ export async function publishGuest(
 
   let stopped: Promise<void> | undefined
 
-  async function serve(socket: Socket) {
+  async function serve(socket: Incoming) {
     const controller = new AbortController()
 
     let guest: GuestSocket | undefined
 
     let timer: ReturnType<typeof setTimeout> | undefined
-    let done = false
+    let done = false,
+      draining = false
     function close() {
       if (done) return
       done = true
@@ -43,7 +53,7 @@ export async function publishGuest(
     }
     function activity() {
       clearTimeout(timer)
-      if (!done) timer = setTimeout(close, 60000)
+      if (!done && !draining) timer = setTimeout(close, 60000)
     }
     active.add(close)
     try {
@@ -53,6 +63,8 @@ export async function publishGuest(
       }))
       if (done) return await linux.close()
       activity()
+      if (socket.connected) await socket.connected()
+      if (done) return
       const writer = linux.writable.getWriter()
       async function receive() {
         for (;;) {
@@ -67,7 +79,13 @@ export async function publishGuest(
           activity()
           await socket.write(chunk)
         }
+        // The last bytes can take longer than the idle limit on a slow link.
+        // end() rejects if the peer disappears.
+        draining = true
+        clearTimeout(timer)
         await socket.end()
+        draining = false
+        activity()
       }
       await Promise.all([send(), receive()])
     } catch {

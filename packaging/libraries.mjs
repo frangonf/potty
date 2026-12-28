@@ -91,7 +91,7 @@ for (const [name, modules] of Object.entries({
     'errors',
     'identity',
   ],
-  'unkernel-netbird': ['index', 'publish'],
+  'unkernel-netbird': ['index', 'publish', 'flows'],
 })) {
   const root = join(repo, 'packages', name)
   mkdirSync(join(root, 'dist'), { recursive: true })

@@ -95,6 +95,12 @@ HTTP/1.1 POST requests to `/v1/responses`. The guest image needs BusyBox
 nc with persistent listen support and kwbox vsock. All processes in this
 guest can use this route. Keep the provider API key on the server.
 
+To connect two browser guests, see the [Iroh demo and SDK example](../../examples/iroh/README.md).
+The optional `iroh` configuration selects one relay, role and TCP port.
+Check each guest's `workspace.iroh.id` over a trusted channel before calling
+`await workspace.iroh.pair(remoteId)`. Each guest accepts one ID until disposal.
+The separate build supplies `iroh.js` and `iroh_bg.wasm` next to `worker.mjs`.
+
 For optional general networking, configure your own Wisp endpoint
 and an explicit list of allowed TLS destination names on port 443.
 

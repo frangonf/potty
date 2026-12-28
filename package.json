@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "An embeddable terminal workspace for host shells and in-browser Linux, with optional NetBird networking.",
+  "description": "An embeddable terminal workspace for host shells and in-browser Linux, with optional NetBird and Iroh networking.",
   "scripts": {
     "case": "node apps/cli/src/case.ts",
     "bench:platform": "pnpm build:runtime && node testbench/platform-smoke.mjs",
@@ -34,6 +34,9 @@
     "package:platform": "pnpm build:runtime && node packaging/platform.mjs",
     "package:linux": "pnpm build:runtime && sh packaging/linux.sh",
     "package:obsidian": "pnpm build:runtime && node apps/obsidian/package.mjs",
+    "build:iroh": "pnpm build:sdk && sh packaging/iroh.sh",
+    "demo:iroh": "pnpm build:iroh --lab && node packaging/iroh-server.mjs",
+    "bench:iroh": "pnpm build:iroh --lab && node testbench/iroh-smoke.ts",
     "build:netbird": "pnpm build:sdk && pnpm build:netbird-assets && node packaging/workspace.mjs --netbird",
     "build:netbird-assets": "pnpm build:runtime && node packaging/netbird.mjs",
     "build:sdk": "pnpm build:runtime && node packaging/libraries.mjs",

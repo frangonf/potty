@@ -52,7 +52,12 @@ function overview(value: unknown): value is Overview {
 export const replies: {
   [M in keyof GuestResults]: (value: unknown) => GuestResults[M]
 } = {
-  boot: done,
+  boot(value) {
+    if (value === undefined) return
+    if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) invalid()
+    return value
+  },
+  pairIroh: done,
   readWorkFiles(value) {
     validateFiles(value)
     return value

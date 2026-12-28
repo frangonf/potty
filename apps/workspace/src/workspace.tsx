@@ -24,6 +24,7 @@ const offline =
   !guestOptions.internet &&
   !guestOptions.proxy &&
   !guestOptions.netbird &&
+  !guestOptions.iroh &&
   !guestOptions.tools?.length
 
 function Dashboard({

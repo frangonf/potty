@@ -104,6 +104,15 @@ Open the loopback address and choose **Replay scenario**. The first build
 fetches the crates in the example's Cargo lockfile. The dashboard has its
 own lockfile. The regular JavaScript build needs neither Rust nor Docker.
 
+For the [Iroh guest demo](../examples/iroh/README.md), use the separate
+WASM target and matching wasm-bindgen CLI. The local relay runs until you
+stop the demo with Ctrl+C.
+
+```sh
+export PATH="$(nix-build --no-out-link nix/iroh.nix)/bin:$PATH"
+pnpm demo:iroh
+```
+
 The [optional verifier](../services/verifier/README.md#local-checks) has
 a separate pnpm workspace and lockfile. Run its install and typecheck
 inside `services/verifier`. The [local checks](testing.md#optional-integrations)

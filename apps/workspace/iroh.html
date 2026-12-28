@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Iroh guest link · Potty</title>
+    <link rel="stylesheet" href="/iroh.css" />
+    <script type="module" src="/iroh.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <header>Potty <span>/</span> Browser Linux</header>
+      <h1>Iroh guest link</h1>
+      <p>
+        Open two tabs on the same relay. Start one publisher and one receiver.
+        Exchange IDs over a trusted channel and pair in both tabs.
+      </p>
+      <nav>
+        <label>
+          Role
+          <select id="role">
+            <option value="dial">Receiver</option>
+            <option value="publish">Publisher</option>
+          </select>
+        </label>
+        <label class="relay">
+          Relay
+          <input
+            id="relay"
+            type="url"
+            placeholder="https://relay.example.org"
+            spellcheck="false"
+          />
+        </label>
+        <button id="start">Start</button>
+        <button id="stop" disabled>Stop</button>
+      </nav>
+      <div class="pairing">
+        <label>
+          Your ID
+          <input
+            id="local"
+            readonly
+            placeholder="Start to generate a temporary ID"
+          />
+        </label>
+        <button id="copy" disabled>Copy ID</button>
+        <label>
+          Peer ID
+          <input
+            id="peer"
+            disabled
+            placeholder="Paste the other guest’s verified ID"
+            spellcheck="false"
+            autocomplete="off"
+          />
+        </label>
+        <button id="pair" disabled>Pair</button>
+      </div>
+      <section>
+        <h2>Guest terminal <output id="status">Ready</output></h2>
+        <div class="view">Start to load Linux and Iroh</div>
+      </section>
+      <p>
+        The publisher serves a random 256 KiB file on guest TCP port 8080. Type
+        <code>get</code> in the receiver to download it and compare SHA-256
+        hashes.
+      </p>
+      <footer>
+        Relayed and encrypted · One authorized peer · Stop to discard the guest
+        and its ID
+      </footer>
+    </main>
+  </body>
+</html>

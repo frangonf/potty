@@ -40,7 +40,8 @@ attachment controls input and PTY size. Others can watch. See
 - **Access.** Guest networking starts disabled. A trusted app can enable a
   model gateway through `packages/network` or connect a guest to a private
   network through [NetBird and its Unkernel adapter](netbird-architecture.md).
-  Sessions in the guest share that access.
+  The [Iroh experiment](../examples/iroh/README.md) pairs two guests for
+  one TCP service. Sessions in the guest share that access.
 
 ## Failure review
 
