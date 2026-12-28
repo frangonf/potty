@@ -78,8 +78,8 @@ license or if an AGPL NetBird directory is linked in.
 
 ## Distribute a browser guest build
 
-The browser workspaces in `dist/workspace/` and `dist/netbird/` and the
-packed `@potty/session` include `unkernel.wasm`. The NetBird workspace also
+The browser builds in `dist/workspace/`, `dist/preview/` and `dist/netbird/`
+and the packed `@potty/session` include `unkernel.wasm`. The NetBird workspace also
 includes Alpine. For these [GPL-2.0 components](https://opensource.org/license/gpl-2.0),
 publish matching source at the same location for as long as the build is
 available. In the development shell, choose a new output directory and
@@ -120,5 +120,8 @@ directories.
 [Dispatch](examples/ratatui/) links Ratatui 0.30.2 and Crossterm 0.29.0
 (both MIT). Its Cargo lockfile records the exact transitive dependency
 versions. Include Rust standard library, target runtime and crate notices
-with distributed binaries. The pinned [rust-overlay](https://github.com/oxalica/rust-overlay)
+with distributed binaries. For the example, `pnpm package:preview` collects
+these under `dist/preview/notices/`. It verifies the pinned Rust target's
+libc archive before including the [musl 1.2.5 notice](packaging/musl-1.2.5-COPYRIGHT).
+The pinned [rust-overlay](https://github.com/oxalica/rust-overlay)
 is a build input. The JavaScript packages do not ship a Rust toolchain.

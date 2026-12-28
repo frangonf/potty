@@ -10,6 +10,7 @@ for (const [file, target] of [
   ['apps/workspace/preview.css', 'preview.css'],
   ['packages/session/dist/guest', 'potty'],
   ['LICENSE', 'LICENSE'],
+  ['services/preview/_headers', '_headers'],
 ]) {
   cpSync(file, join(out, target), { recursive: true })
 }
