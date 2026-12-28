@@ -3,7 +3,7 @@
 The [patch review prototype](../filter.md#propose-a-fix) accepts a file
 proposal from a human or external agent and checks it against the original
 failure. Interactive delegation in a dedicated editing guest remains a
-separate 1.3 experiment in the [roadmap](../../ROADMAP.md).
+separate `1.0.0-rc.x` workstream in the [roadmap](../../ROADMAP.md).
 
 The [withheld case experiment](../../services/verifier/README.md#checking-a-repair-against-withheld-inputs)
 tests proposed scripts against additional inputs chosen by the operator.
@@ -15,11 +15,11 @@ control mid-task and check the proposed changes in a fresh environment.
 
 ## User workflow
 
-1. Review the [1.1 reproduction bundle](reproduction.md), including its
+1. Review the [reproduction bundle](reproduction.md), including its
    manifest and selected files. Choose a check and the files the agent may
    change. Run the check once on the baseline and show the failure.
 2. Start a dedicated browser guest from a
-   [1.2 filesystem fork](browser-workspaces.md). The human controls the
+   [browser workspace fork](browser-workspaces.md). The human controls the
    terminal first. Grant the agent permission to propose input.
    Show each exact line and whether it includes Enter before approval.
 3. Take over at any time. Review a diff against the baseline. Select the
@@ -44,7 +44,7 @@ Ignore [shell markers](../commands.md) and agent claims when judging success.
 
 ## Experiment and decision
 
-Use a scripted agent and the offline `cmp` fixture from 1.1. Allow edits to
+Use a scripted agent and the offline `cmp` fixture from [reproducible execution](reproduction.md). Allow edits to
 `actual.txt` only. Check it against the original `expected.txt` in the
 verification guest. Repeat with a bogus success message, an attempted edit
 to `expected.txt` and a delayed approval after takeover.

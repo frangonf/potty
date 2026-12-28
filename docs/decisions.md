@@ -27,6 +27,32 @@ and outstanding gates as of 2026-12-12.
   regression testing based on [issue 240](https://github.com/coder/ghostty-web/issues/240).
   The cause of the originally reported Obsidian hang remains unknown.
 
+## Browser guest (Unkernel)
+
+- Keep `unkernel` pinned at published `0.3.0-261211-8c60aa6` while validating
+  the current `1.0.0-rc.x` baseline. Run `createKernel({ worker: false })`
+  inside Potty's own dedicated worker (`packages/session/src/worker.ts`) so
+  policy callbacks, NetBird and Iroh adapters stay in-process without needing
+  cross-worker `NetBackend` proxying (`pithings/unkernel#15`).
+- Keep the explicit vsock loopback model bridge (`packages/session/src/bridge.ts`)
+  rather than TLS interception (`pithings/unkernel#155`): guest networking
+  stays disabled and no CA certificate is installed into the guest.
+- Keep `@potty/unkernel-netbird` and the Iroh P2P experiment distinct from
+  Unkernel's Tailscale integration.
+- Keep the isolated-origin preview boundary (`apps/workspace/src/branch-sw.ts`,
+  `packages/session/src/app.ts`, [examples/branch/README.md](../examples/branch/README.md))
+  on a separate preview origin rather than Potty's own origin (even if
+  evaluating `vm.fetch()`, `vm.connect()` or WebSocket shim ideas from
+  upstream `servePreview`, `pithings/unkernel#376`).
+- On the next published `unkernel` release (upstream `main` reviewed
+  2026-12-28): recheck `unkernel.wasm` download and memory impact from the
+  bundled `x86_64`/`i386` front end (`#100`) against Potty's budgets and the
+  branch preview's ~65 MiB cold-start footprint, update
+  [packaging/sources.mjs](../packaging/sources.mjs) for Linux 7.4 and
+  `busybox-static` `r35` (`r32` is gone from Alpine's mirror), and evaluate
+  `snapshot({ forkDisks })` (`#128`), `offlineBackend()` (`#331`),
+  `isPublicAddress()` (`#163`) and `writeGuestFile` (`#52`).
+
 ## Ownership and transport
 
 - One compatible manager serves a canonical project directory or a vault and plugin path. Each session has one child worker

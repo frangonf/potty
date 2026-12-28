@@ -7,7 +7,7 @@ failure cases and conclusion in the linked issue. Use the
 
 ## Can two people reproduce a failure without sharing a machine?
 
-For [1.1](../specs/reproduction.md), compare written setup steps with one
+For [reproducible execution](../specs/reproduction.md), compare written setup steps with one
 reviewed bundle. Give the recipient only the selected inputs and a compatible
 installation. Measure time to the same failure, follow-up questions and
 unexpected files disclosed. Require the passing control in both paths.
@@ -22,7 +22,7 @@ the mount. Avoid mounting any real directory. See
 
 ## What should survive a browser reload?
 
-Start [1.2](../specs/browser-workspaces.md) with one
+Start [persistent browser workspaces](../specs/browser-workspaces.md) with one
 [IndexedDB transaction](https://developer.mozilla.org/en-US/docs/Web/API/IDBTransaction)
 per saved revision. Test rollback and two tabs writing the same revision.
 Compare the [origin private file system](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system)
@@ -32,9 +32,13 @@ and make data loss visible. A local save cannot guarantee a backup.
 
 [Unkernel](https://github.com/pithings/unkernel#save-and-restore-a-machine) also documents whole-machine
 snapshots and disk forks. Potty's [locked build](../../pnpm-lock.yaml)
-(`0.3.0-261211-8c60aa6`) exposes `snapshot()` but its `SnapshotOptions`
-does not declare upstream's `forkDisks`. Recheck the installed types and
-browser behavior before depending on it. If users need to resume a running
+(`0.3.0-261211-8c60aa6`) exposes `snapshot()` without `forkDisks`. Upstream
+`main` added in-memory copy-on-write disk forks (`snapshot({ forkDisks })`,
+`pithings/unkernel#128`), and persistent copy-on-write disk branches are
+proposed in `#404`. Recheck the installed types and browser behavior on the
+next published release before depending on `forkDisks` for in-memory
+checkpoints or preview database resets, while keeping selected-file IndexedDB
+workspaces separate from whole-VM snapshots. If users need to resume a running
 program, compare snapshot size, restore time, peak memory and incompatible
 image handling against a fresh boot. Use a disconnected synthetic guest.
 Memory may contain secrets. Keep checkpoints out of shareable bundles.
@@ -63,7 +67,7 @@ runs entirely in memory and accepts no user files or saved snapshots.
 
 ## Which workflows are worth building?
 
-- **Share a bug report.** After 1.1, test a local attachment with a second
+- **Share a bug report.** After validating reproducible bundles, test a local attachment with a second
   developer on a real, sanitized failure. Continue if they reproduce it with
   fewer manual steps and no extra project access.
 - **Run a Markdown example.** Start with a static preview of a reviewed
@@ -82,7 +86,7 @@ runs entirely in memory and accepts no user files or saved snapshots.
 
 Use the [existing tunnel](../../packages/session/README.md#connect-a-separate-app-or-device)
 and [OpenSSH local forwarding](https://man.openbsd.org/ssh#L) as the baseline
-for [1.4](../specs/terminal-continuity.md). Measure time and manual steps to
+for [terminal continuity](../specs/terminal-continuity.md). Measure time and manual steps to
 regain control. Test stale manager identity and revoked access first.
 Consider another transport only for a documented failure of the baseline.
 Changing how the screen travels cannot recover a dead process.
@@ -140,45 +144,59 @@ in a reviewer's browser tab with no backend runtime infrastructure. Keep
 the guest offline by default. Do not run Vite bundling, typechecking or
 package installation inside the tab.
 
-- **First fixture (Hono + built React/Vite + SQLite).** Bundle a Hono
-  TypeScript server and static Vite output with a seeded SQLite database
-  (using Node's built-in `node:sqlite`) as one branch overlay on a cached
-  ARM64 base image.
-- **Second fixture (FastAPI + built React/Vite + SQLite or Postgres).**
-  Pre-install compiled ARM64 Python wheels in the cached base image and
-  mount only the application files and seed data. For Postgres workloads,
-  compare embedded PGlite with a minimal tuned `postgres` daemon
-  (`fsync=off`, small shared buffers) inside the ephemeral guest.
-- **Isolated HTTP preview bridge.** Serve the preview iframe from a
-  separate isolated origin so branch code cannot access Potty's storage,
-  tokens or peer grants. Forward Service Worker `fetch` calls over
-  `MessagePort` into guest loopback, reusing the bounded loopback
-  connection helpers in
-  [publish.ts](../../packages/unkernel-netbird/src/publish.ts). Support
-  HTTP/1.1 streaming responses, binary assets, cookies scoped to the
-  preview origin, redirects and request cancellation. Defer live HMR
-  WebSockets until preview HTTP is proven.
-- **Branch and inspect.** Place a Potty terminal beside the preview for
-  live server logs and shell queries. Snapshot the guest once the server
-  reports ready and test sub-second reset and fork of database state, plus
-  side-by-side `main` vs PR comparison.
+### Prototype on `main` (first fixture: Hono + React + SQLite)
 
-Record compressed branch artifact size, cold time to first rendered API
-response, checkpoint reset/fork time, peak guest memory and p50/p99
-request latency. Verify that the preview iframe cannot read parent origin
-storage, that the guest makes no external network requests and that closing
-or resetting leaves zero leaked workers. Continue if artifact size stays
-small enough for CI static hosting, reset stays sub-second and interactive
-requests remain responsive without a server.
+The [first fixture](../../examples/branch/README.md) is implemented on `main`
+(`packaging/branch.mjs`, `packages/session/src/app.ts`,
+`apps/workspace/src/branch-sw.ts`). It bundles a Hono server, compiled React
+assets and seeded SQLite data (`node:sqlite`) onto an ARM64 Node-on-Alpine
+image (`nix/branch.nix`).
 
-The [first fixture](../../examples/branch/README.md) covers Hono, React and
-SQLite in Chromium. The preview's static host serves the compiled `dist/`
-files, so the page appears while Linux boots. Only the paths listed in the
-branch's manifest go to the guest. Reset, latency and isolation met their
-targets. A first visit on a simulated 50 Mbit/s link took 14.9 seconds
-against a 5 to 10 second target, because it downloads about 65 MiB. Reduce
-that before adding fixtures. Cookies, other browsers, forks and the
-side-by-side comparison remain open.
+- **Isolated-origin preview tab:** The preview's static host serves compiled
+  `dist/` files directly (visible in 0.13 to 0.14 s on loopback) while Linux
+  boots. A Service Worker on the separate preview origin intercepts only
+  manifest-declared `backend` paths and relays HTTP requests over a
+  `MessagePort` to `workspace.app.serve(port)` in the Potty tab, which calls
+  guest loopback on a fixed host and port. The preview cannot read Potty's
+  storage or reach other origins.
+- **Measured results (Chromium 161, 1 CPU, 384 MiB):** First API data took
+  3.4 to 3.5 s on loopback (target 5 to 10 s), in-memory snapshot resets took
+  75 to 96 ms (137 to 152 ms in CI; target under 1 s), API latency was p50
+  9 ms / p95 23 to 28 ms (target under 50 ms), and guest memory stayed at
+  37 to 39 MiB of 367 MiB.
+- **Missed target:** A first visit on a simulated 50 Mbit/s link took
+  **14.9 s** against a 5 to 10 s target (7.1 s on a second start in the same
+  tab), because it downloads ~65 MiB (49 MiB of the 94 MiB Node-on-Alpine
+  image plus 16 MiB of Potty and kernel files).
+
+### Open TODOs before expanding fixtures
+
+1. **Cut the ~65 MiB cold download first** (before adding more fixtures).
+   Shrink the Node guest image, trim downloaded chunks and recheck how the
+   next published Unkernel's dual-ISA `unkernel.wasm` size affects the 16 MiB
+   Potty/kernel share.
+2. **Close preview runtime gaps:**
+   - **Cookie sessions:** browsers drop `Set-Cookie` from Service Worker
+     responses; decide whether to support session cookies without breaking
+     origin isolation.
+   - **WebSockets:** evaluate Unkernel's exported guest WebSocket client
+     (`pithings/unkernel#172`) and the shim pattern in upstream `servePreview`
+     (`#376`) once published, while keeping Potty's **separate isolated
+     preview origin** rather than registering the preview Service Worker on
+     Potty's own origin.
+   - **Forks & side-by-side comparison:** add `main` vs PR comparison and
+     evaluate `snapshot({ forkDisks })` (`#128`) once published for writable
+     disk overlays alongside in-memory snapshots.
+   - **Portability & distribution:** test non-Chromium browsers, complete the
+     guest-image license review before hosting builds, and track native
+     `x86_64` CI artifact execution once dual-ISA Unkernel (`#100`) is
+     published (plus `/dev/kwprog` `#470` or host-accelerated JS `#233` if
+     emulated server latency limits heavier apps).
+3. **Second fixture (FastAPI + built React/Vite + SQLite or Postgres):**
+   Proceed only after the cold-download target passes. Pre-install compiled
+   Python wheels in a cached base image, mount only application files and seed
+   data, and compare embedded PGlite against a minimal tuned `postgres` daemon
+   (`fsync=off`, small shared buffers).
 
 ## Can interactive CLI and TUI checks emit live failure previews?
 
@@ -189,7 +207,9 @@ whether deterministic Ghostty VT assertions can replace brittle terminal
 regex checks in CI.
 
 Run one multi-step scenario against two revisions of a real CLI or TUI
-binary in offline guests. Assert on synchronized visible frames, cell
+binary in offline guests (ARM64 on the current Unkernel pin, expanding to
+unmodified `x86_64` CI binaries once dual-ISA execution ships in a published
+release). Assert on synchronized visible frames, cell
 styles, cursor position and terminal modes. On failure, emit a static
 bundle that boots both revisions side by side in a browser tab with linked
 input and highlighted cell diffs. Compare reviewer time to diagnose the
@@ -204,7 +224,9 @@ Combine the [checkpoint probe](../../testbench/checkpoint.mjs),
 synthetic guest.
 
 Take an automatic in-memory checkpoint at each completed command boundary
-for a fixed sequence of ten shell commands. Verify that the user can fork
+for a fixed sequence of ten shell commands. Once Potty upgrades to an
+Unkernel release with `snapshot({ forkDisks })`, test writable copy-on-write
+disk overlays alongside `MemoryFs` mounts. Verify that the user can fork
 from an earlier command with consistent filesystem and terminal state, and
 that a failing multi-step interactive session can be reduced to a smaller
 sequence of inputs and files that reproduces the same failure. Measure
@@ -214,10 +236,11 @@ bundles unless explicitly sanitized.
 
 ## Can paired tabs share a branch preview without a staging server?
 
-Once the HTTP preview bridge and the [Iroh guest demo](../../examples/iroh/README.md)
-work independently, test publishing one pinned HTTP port from a running
-branch preview tab to a second paired tab—or exposing one isolated guest
-port to a native host—without deploying a staging server.
+Both the [branch preview](../../examples/branch/README.md) and the
+[Iroh guest demo](../../examples/iroh/README.md) now work independently on
+`main`. Next, test publishing one pinned HTTP port from a running branch
+preview tab to a second paired tab—or exposing one isolated guest port to a
+native host—without deploying a staging server.
 
 Require explicit mutual endpoint ID pairing, a single pinned port, bounded
 concurrent flows and instant revocation when either side stops. Measure

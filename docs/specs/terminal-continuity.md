@@ -1,6 +1,6 @@
 # Terminal continuity
 
-Proposed for 1.4 in the [roadmap](../../ROADMAP.md).
+Proposed for the `1.0.0-rc.x` terminal continuity workstream in the [roadmap](../../ROADMAP.md).
 
 A developer leaves a shell on a remote machine and resumes that same shell
 from another device. The remote project manager, PTY and Ghostty worker must
@@ -56,7 +56,7 @@ Can a developer resume one running host shell from a second approved
 device without manually setting up an SSH forward? First record the SSH
 result in [#151](https://github.com/frangonf/potty/issues/151). Try Iroh
 only if an approved device cannot use the tunnel or a developer has to
-repeat manual forwarding work. Keep the 1.4 acceptance criteria unchanged.
+repeat manual forwarding work. Keep the terminal continuity acceptance criteria unchanged.
 
 The [guest demo](../../examples/iroh/README.md) connects two browser
 guests to transfer a file. It grants no access to host sessions. For this

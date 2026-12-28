@@ -2,7 +2,8 @@
 
 The execution host owns each live session. A client can detach and return
 while that host keeps the process alive. The [roadmap](../ROADMAP.md)
-describes the planned releases. Potty is currently a private test candidate.
+describes the `1.0.0-rc.x` workstreams and candidate explorations. Potty is
+currently a private `1.0.0-rc.x` candidate.
 
 ## Where a session runs today
 
@@ -95,34 +96,52 @@ browser clients. The verifier uses a different image from browser Linux. Its
 [trust and retry rules](../services/verifier/README.md#operator-setup)
 differ from those of the [SSH target](targets.md).
 
-## Planned evolution
+## Browser guest boundary
 
-### 1.0 Trustworthy terminal
+Potty treats [Unkernel](https://github.com/pithings/unkernel) as the guest
+kernel and emulation layer underneath the session API. Unkernel owns the
+Wasm Linux kernel, CPU emulation (ARM64 in the pinned release, with native
+`x86_64`/`i386` alongside `arm64` on upstream `main`), snapshots and
+low-level guest devices. Potty runs `createKernel({ worker: false })` inside
+its own dedicated Web Worker (`packages/session/src/worker.ts`) and retains
+ownership of Ghostty VT state, isolated-origin preview boundaries
+(`apps/workspace/src/branch-sw.ts`, `packages/session/src/app.ts`),
+selected-file IndexedDB workspace revisions, the explicit vsock loopback
+model bridge (`packages/session/src/bridge.ts`) and optional NetBird/Iroh
+networking.
+
+## `1.0.0-rc.x` workstreams
+
+All active capabilities converge inside the single `1.0.0-rc.x` pre-release
+track rather than separate 1.1–2.0 version milestones.
+
+### Trustworthy terminal
 
 Verify the existing PTY, engine and client paths under sustained output,
 physical input and controller handoff. Record [acceptance evidence](platform.md#acceptance)
 for each supported build, including isolated lifecycle and clean installation tests.
 
-### 1.1 Reproducible execution
+### Reproducible execution
 
 Package a reviewed manifest and explicitly selected files. Record the
 command arguments, working directory, runtime requirements and expected
 failure. Verify file contents before launch. A fresh supported target must
 run the bundle and fail again for the same reason.
 
-### 1.2 Persistent browser workspaces
+### Persistent browser workspaces
 
 Save and restore only the selected project files. Boot fresh processes against
 the restored files. Fork a saved workspace and verify that edits in one
-copy leave the other unchanged.
+copy leave the other unchanged. Keep selected-file revisions separate from
+whole-VM snapshots, which carry raw guest memory.
 
-### 1.3 Agent collaboration
+### Agent collaboration
 
 Extend [approved agent input](agent-sessions.md) with isolated execution
 on a workspace copy. Keep approval and takeover with the human. Review
 the resulting changes and rerun checks independently on a fresh target.
 
-### 1.4 Terminal continuity
+### Terminal continuity
 
 Build on [SSH forwarding](../packages/session/README.md#connect-a-separate-app-or-device).
 Authenticate a second device, verify the remote manager and session identity,
@@ -132,7 +151,7 @@ on loopback and test revocation after handoff. The
 keeps the same session owner and access rules. The guest networking
 experiment remains separate.
 
-### 2.0 Distributed execution
+### Distributed execution
 
 Match a reviewed bundle's requirements to the declared capabilities of
 local, browser and remote targets. Run only on explicitly compatible targets

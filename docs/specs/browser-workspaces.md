@@ -1,6 +1,6 @@
 # Persistent browser workspaces
 
-Private prototype for 1.2 in the [roadmap](../../ROADMAP.md).
+Private prototype for the `1.0.0-rc.x` persistent browser workspaces workstream in the [roadmap](../../ROADMAP.md).
 
 ## Try it locally
 
