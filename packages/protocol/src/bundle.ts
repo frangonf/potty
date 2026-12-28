@@ -26,14 +26,18 @@ async function pack(
   outputSha256: string,
 ) {
   if (
-    (exitCode !== 0 && !(recipe === 'cmp' && exitCode === 1)) ||
+    !Number.isInteger(exitCode) ||
+    exitCode < 0 ||
+    exitCode > 255 ||
+    (recipe === 'cmp' && exitCode > 1) ||
+    (recipe === 'sort' && exitCode !== 0) ||
     typeof outputSha256 !== 'string' ||
     !/^[a-f0-9]{64}$/.test(outputSha256) ||
     (recipe === 'cmp' && outputSha256 !== (await digest(empty)))
   )
     throw invalid()
   const manifest = {
-    version: recipe === 'cmp' ? 1 : 2,
+    version: recipe === 'cmp' ? 1 : recipe === 'sort' ? 2 : 3,
     recipe,
     guest: GUEST_BUILD,
     directory: '/work',
@@ -94,7 +98,7 @@ export async function parseBundle(text: string): Promise<{
     const { recipe, exitCode, outputSha256 } = manifest
     if (
       !Array.isArray(inputs) ||
-      inputs.length > 2 ||
+      inputs.length > 3 ||
       !Array.isArray(manifest.files) ||
       manifest.files.length !== inputs.length
     )

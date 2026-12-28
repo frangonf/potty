@@ -60,9 +60,9 @@ export async function createGuest(
   return startWorker(options)
 }
 
-/** Run a single fixed recipe in a fresh offline guest with read-only inputs. */
+/** Run a reviewed recipe offline. The filter recipe executes the supplied shell script. */
 export async function runGuestRecipe(
-  recipe: 'cmp' | 'sort',
+  recipe: 'cmp' | 'sort' | 'filter',
   files: WorkFile[],
   { assets, signal }: Pick<GuestOptions, 'assets' | 'signal'> = {},
 ): Promise<GuestRecipeResult> {
@@ -70,7 +70,7 @@ export async function runGuestRecipe(
   return startWorker({ assets, signal }, { recipe, files })
 }
 
-type Recipe = { recipe: 'cmp' | 'sort'; files: WorkFile[] }
+type Recipe = { recipe: 'cmp' | 'sort' | 'filter'; files: WorkFile[] }
 // postMessage would clone the entire backing buffer of a selected subarray.
 function selectedBytes(files: WorkFile[]) {
   return files.map(({ path, bytes }) => ({

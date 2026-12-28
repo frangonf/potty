@@ -2,7 +2,7 @@
 export const GUEST_BUILD =
   '462be42ae29e3b0797dbb49fd55bf1a092d8b7f31c4dcd781c42038edd52d61b'
 export type WorkFile = { path: string; bytes: Uint8Array }
-export type Recipe = 'cmp' | 'sort'
+export type Recipe = 'cmp' | 'sort' | 'filter'
 export const MAX_WORK_BYTES = 1024 * 1024
 export const MAX_RECIPE_BYTES = 65536
 
@@ -76,19 +76,52 @@ export function recipeArgv(recipe: Recipe): string[] {
   if (recipe === 'cmp')
     return ['/bin/busybox', 'cmp', '/work/expected.txt', '/work/actual.txt']
   if (recipe === 'sort') return ['/bin/busybox', 'sort', '/work/input.txt']
+  if (recipe === 'filter')
+    return ['/bin/busybox', 'sh', '/work/filter.sh', '/work/input.txt']
   throw Error('Unsupported recipe.')
+}
+
+export function recipePaths(recipe: Recipe): string[] {
+  const paths = recipeArgv(recipe)
+    .slice(2)
+    .map((p) => p.slice('/work/'.length))
+  if (recipe === 'filter') paths.push('expected.txt')
+  return paths
+}
+
+// The test oracle belongs to the caller, outside the script's guest.
+export function runtimeFiles(recipe: Recipe, files: WorkFile[]): WorkFile[] {
+  return recipe === 'filter'
+    ? files.filter((f) => f.path !== 'expected.txt')
+    : files
+}
+
+export function filterPasses(
+  files: WorkFile[],
+  result: { exitCode: number; stdout: Uint8Array },
+): boolean {
+  validateRecipe('filter', files)
+  const expected = files[2]!.bytes
+  return (
+    result.exitCode === 0 &&
+    result.stdout.length === expected.length &&
+    expected.every((byte, i) => byte === result.stdout[i])
+  )
 }
 
 export function validateRecipe(
   recipe: unknown,
   files: unknown,
 ): asserts files is WorkFile[] {
-  if (recipe !== 'cmp' && recipe !== 'sort') throw Error('Unsupported recipe.')
+  if (recipe !== 'cmp' && recipe !== 'sort' && recipe !== 'filter')
+    throw Error('Unsupported recipe.')
   validateFiles(files)
-  const paths = recipeArgv(recipe).slice(2)
+  const paths = recipePaths(recipe)
   if (
     files.length !== paths.length ||
-    !files.every((f) => paths.includes('/work/' + f.path))
+    !files.every((f, i) =>
+      recipe === 'filter' ? f.path === paths[i] : paths.includes(f.path),
+    )
   )
     throw Error('Select exactly the files required by this recipe.')
   if (files.reduce((n, f) => n + f.bytes.byteLength, 0) > MAX_RECIPE_BYTES)

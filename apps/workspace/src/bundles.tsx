@@ -7,6 +7,8 @@ import {
 } from '../../../packages/protocol/src/bundle.ts'
 import {
   GUEST_BUILD,
+  recipePaths,
+  filterPasses,
   recipeArgv,
   validateRecipe,
   type Recipe,
@@ -21,13 +23,19 @@ type Preview = {
 
 function example(recipe: Recipe) {
   const values =
-    recipe === 'cmp' ? ['expected\n', 'actual\n'] : ['pear\napple\nplum\n']
-  return recipeArgv(recipe)
-    .slice(2)
-    .map((path, i) => ({
-      path: path.slice('/work/'.length),
-      bytes: new TextEncoder().encode(values[i]),
-    }))
+    recipe === 'cmp'
+      ? ['expected\n', 'actual\n']
+      : recipe === 'filter'
+        ? [
+            'cut -d " " -f2 "$1"\n',
+            '200 ok\n500  retry\n201 created\n',
+            'ok\nretry\ncreated\n',
+          ]
+        : ['pear\napple\nplum\n']
+  return recipePaths(recipe).map((path, i) => ({
+    path,
+    bytes: new TextEncoder().encode(values[i]),
+  }))
 }
 
 function download(text: string) {
@@ -55,9 +63,7 @@ export function Bundles({
   const [output, display] = useState('')
   const [message, report] = useState('')
   const [busy, working] = useState(false)
-  const paths = recipeArgv(recipe)
-    .slice(2)
-    .map((path) => path.slice('/work/'.length))
+  const paths = recipePaths(recipe)
   useEffect(() => () => pending.current?.abort(), [])
   function reset() {
     pending.current?.abort()
@@ -126,6 +132,11 @@ export function Bundles({
       if (recipe === 'sort') display(new TextDecoder().decode(result.stdout))
       report(
         match +
+          (recipe === 'filter'
+            ? filterPasses(preview.files, result)
+              ? 'Check passed · '
+              : 'Check failed · '
+            : '') +
           'Exit ' +
           result.exitCode +
           (recipe === 'sort' ? ' · Output SHA-256 ' + actual.outputSha256 : ''),
@@ -169,6 +180,7 @@ export function Bundles({
           >
             <option value="cmp">Compare two files</option>
             <option value="sort">Sort lines</option>
+            <option value="filter">Test a shell filter</option>
           </select>
         </label>
         <p>
@@ -199,6 +211,12 @@ export function Bundles({
           <div className="case-details">
             <b>Offline guest · /work · LC_ALL=C</b>
             <code>{recipeArgv(recipe).join(' ')}</code>
+            {recipe === 'filter' && (
+              <p>
+                Running executes filter.sh in a new offline Linux guest. Only
+                run scripts you trust. Expected output stays outside the guest.
+              </p>
+            )}
             {preview.files.map(({ path, bytes }) => (
               <div key={path}>
                 {path} · {bytes.length} bytes
@@ -243,7 +261,11 @@ export function Bundles({
           )}
           {preview && (
             <button className="primary" disabled={busy} onClick={run}>
-              {preview.saved ? 'Run again' : 'Run in fresh guest'}
+              {recipe === 'filter'
+                ? 'Run reviewed script'
+                : preview.saved
+                  ? 'Run again'
+                  : 'Run in fresh guest'}
             </button>
           )}
         </div>

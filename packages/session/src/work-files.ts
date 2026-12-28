@@ -102,7 +102,7 @@ export class WorkFiles extends MemoryFs {
 
 export async function executeRecipe(
   vm: Pick<KernelHandle, 'exec'>,
-  recipe: 'cmp' | 'sort',
+  recipe: 'cmp' | 'sort' | 'filter',
 ) {
   const [file, ...args] = recipeArgv(recipe)
   const result = await vm
@@ -111,11 +111,13 @@ export async function executeRecipe(
       env: { LC_ALL: 'C' },
       encoding: 'buffer',
       maxBuffer: MAX_RECIPE_BYTES,
+      signal: AbortSignal.timeout(5000),
     })
     .catch((error) => {
       if (error.code === 'ECONNRESET' || error.code === 'ECONNABORTED')
         throw Error('Guest recipe lost connection')
-      if (error.code === 'ETIMEDOUT') throw Error('Guest recipe timed out')
+      if (error.code === 'ETIMEDOUT' || error.code === 'ABORTED')
+        throw Error('Guest recipe timed out')
       if (error.code === 'ENOBUFS') throw Error('Guest recipe output too large')
       throw Error('Guest recipe could not start')
     })

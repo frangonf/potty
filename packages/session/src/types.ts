@@ -34,7 +34,11 @@ export type Viewer = { receive: Listener }
 type GuestOperations = {
   recipe(
     key: number,
-    run: { assets: string; recipe: 'cmp' | 'sort'; files: WorkFile[] },
+    run: {
+      assets: string
+      recipe: 'cmp' | 'sort' | 'filter'
+      files: WorkFile[]
+    },
   ): GuestRecipeResult
   readWorkFiles(key: number, paths: string[]): WorkFile[]
   boot(key: number, config: GuestConfig): void

@@ -131,6 +131,15 @@ export async function testBundles(page: Page) {
   assert.equal(local.outputSha256, sorted.outputSha256)
   assert.equal(local.exitCode, sorted.exitCode)
   assert.equal(local.matches, true)
+  await modal.getByLabel('Recipe').selectOption('filter')
+  await button('Load example').click()
+  await button('Run reviewed script').click()
+  await result.filter({ hasText: 'Check failed · Exit 0' }).waitFor()
+  const golden = await download()
+  await load(golden)
+  await result.filter({ hasText: 'No command has run' }).waitFor()
+  await button('Run reviewed script').click()
+  await result.filter({ hasText: 'Matched · Check failed · Exit 0' }).waitFor()
   await button('Close bundles').click()
   console.log(
     'Offline bundles: review, guest files, export, three fresh comparisons, tamper rejection and matching guest and local sort passed',
