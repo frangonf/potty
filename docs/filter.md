@@ -64,3 +64,19 @@ proposal. Only a zero exit and byte-identical expected output yield
 evidence** to compare against a [fresh CLI run](case-cli.md#verify-a-proposal-on-another-machine).
 Keep the original bundle and patch for reviewers. The evidence file alone
 cannot rerun the test. No files are automatically applied to your project.
+
+## Find a smaller failing input
+
+For a zero-exit mismatch choose **Reduce failure → Run reduction**.
+The reducer starts up to ten fresh guests with subsets of the reviewed
+input. It supports 2–256 printable ASCII lines ending in LF, with one
+expected and one actual line per input. It first tries the differing
+row alone, then trims surrounding rows in blocks. Input and expected
+rows always move together.
+
+A candidate must reproduce the same first wrong row, including its
+input, expected and actual bytes. It must also produce identical output
+on a second run. **Download reduced case** saves a separate bundle
+for diagnosis. A smaller example need not be the smallest possible
+or have the same underlying cause. Always verify a proposed fix against
+the full original case.

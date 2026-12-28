@@ -16,6 +16,7 @@ import {
 } from '../../../packages/protocol/src/files.ts'
 import { firstMismatch } from '../../../packages/protocol/src/comparison.ts'
 import type { GuestRecipeResult } from '@potty/session/guest'
+import { Reduction } from './reduction.tsx'
 import { CaseFork } from './case-fork.tsx'
 import type { AnyWorkspace } from './types.ts'
 
@@ -263,6 +264,17 @@ export function Bundles({
                     actual={observed.stdout}
                   />
                 )}
+                {recipe === 'filter' &&
+                  observed &&
+                  observed.id === preview.saved?.id &&
+                  observed.exitCode === 0 &&
+                  !filterPasses(preview.files, observed) && (
+                    <Reduction
+                      files={preview.files}
+                      stdout={observed.stdout}
+                      assets={assets}
+                    />
+                  )}
                 {observed && recipe === 'sort' && (
                   <div>
                     Sorted output
