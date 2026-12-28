@@ -28,7 +28,7 @@ It can claim IP destinations, process packets, return inbound packets and
 supply name and exit DNS information. Unkernel supports rewriting the
 guest address and configuring a guest-owned tunnel address.
 
-The [pinned NetBird embed client](https://github.com/netbirdio/netbird/blob/6dc02fd5dc4a5d092b94c35e94ccb9aeed4e17e6/client/embed/embed.go)
+The [NetBird v0.86.0 embed client](https://github.com/netbirdio/netbird/blob/238c80ebf915cd3492dd06eac0d2db18592d8590/client/embed/embed.go)
 owns a userspace network stack and exposes dial and listen operations.
 The guest keeps its virtual Ethernet address. The adapter opens an overlay
 socket per flow. A published TCP port accepts authorized overlay
