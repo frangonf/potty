@@ -8,6 +8,7 @@ import host from '../dist/runtime/packages/sidecar/host.cjs'
 import type { Connection, Manager } from '../packages/sidecar/src/types.ts'
 import assert from 'node:assert/strict'
 import { testBundles } from './bundles-smoke.ts'
+import { testSaves } from './saves-smoke.ts'
 const base = mkdtempSync('/tmp/pc-work-')
 const root = join(base, 'project')
 mkdirSync(root)
@@ -122,6 +123,8 @@ try {
   await page.goto(appOrigin + '/index.html')
   await check('potty$')
   await testBundles(page)
+  await check('potty$')
+  await testSaves(page)
   await check('potty$')
   await input('echo GUEST-$$')
   await check(/GUEST-\d+/)

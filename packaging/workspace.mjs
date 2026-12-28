@@ -55,7 +55,11 @@ for (const name of ['react', 'react-dom'])
   )
 writeFileSync(
   join(out, 'workspace.css'),
-  [join(repo, 'apps/web/app.css'), join(app, 'workspace.css')]
+  [
+    join(repo, 'apps/web/app.css'),
+    join(app, 'workspace.css'),
+    join(app, 'saved-projects.css'),
+  ]
     .map((file) => readFileSync(file, 'utf8'))
     .join('\n'),
 )

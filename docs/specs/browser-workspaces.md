@@ -1,6 +1,42 @@
 # Persistent browser workspaces
 
-Proposed for 1.2 in the [roadmap](../../ROADMAP.md).
+Private prototype for 1.2 in the [roadmap](../../ROADMAP.md).
+
+## Try it locally
+
+Start the [default offline workspace](../react-workspace.md#try-it-locally).
+The shell starts in `/work`. Create a small project.
+
+```sh
+mkdir -p src
+echo original > src/note.txt
+echo unselected > scratch
+```
+
+1. Stop any writers. Choose **Workspaces…**, enter a name and select
+   `src/note.txt`. Use commas between paths. Choose **Review files** and
+   **Save workspace**. Wait for the revision number.
+2. Reload the tab and open **Workspaces…**. Select the saved name, choose
+   **Restore**, then **Replace guest**. Run `cat src/note.txt`. Expect
+   `original`. The unselected file `scratch` should be absent.
+3. Choose the saved name again, **Fork** it and restore the copy. Edit
+   the file in the new shell and save the copy. Restore the original to
+   check that its contents stayed unchanged.
+
+The browser stores the latest complete save per name in IndexedDB. A new
+save replaces that revision, including any omitted files. A fork has its
+own identity. Restore starts a clean offline guest and a new shell. Successful
+replacement ends the previous guest and discards its unsaved changes.
+
+Select up to 32 regular files totaling 1 MiB. Use paths relative to `/work`
+with up to eight components. Each starts with a letter, digit or underscore
+and may include periods and hyphens. The limit is 64 characters per component
+and 240 per path. Hidden files, links and overlapping paths are excluded.
+Keep secrets out of the selected files. All scripts served by the same
+origin can access the saves. Use a trusted origin, including the same port
+on each visit. Clearing site data or browser eviction can remove the copies.
+The guest image must match the saved build. No file sync or process restore
+is provided.
 
 ## User workflow
 

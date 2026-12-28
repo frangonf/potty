@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { PottyPanel, useSessions } from '@potty/react'
-import { createGuest } from '@potty/session/guest'
+import { createGuest, type WorkFile } from '@potty/session/guest'
 import { hostWorkspace } from '@potty/session'
 import { panelWorkspace } from './launch.ts'
 import { Bundles } from './bundles.tsx'
+import { SavedProjects } from './saved-projects.tsx'
 import { NetbirdWorkspace, NetbirdStatus, networkLabel } from './netbird.tsx'
 import * as config from './config.mjs'
 import type { Event, LaunchOptions } from '@potty/session'
@@ -30,6 +31,7 @@ function Dashboard({
   host,
   initial,
   leave,
+  restore,
   privateNetwork,
   netbirdStatus,
 }: DashboardProps) {
@@ -181,6 +183,7 @@ function Dashboard({
               </button>
             ))}
           </nav>
+          {restore && <SavedProjects workspace={workspace} restore={restore} />}
           {workspace.readWorkFiles && (
             <Bundles workspace={workspace} assets={guestOptions.assets} />
           )}
@@ -227,7 +230,9 @@ function Dashboard({
           <div className="hint">
             {host
               ? 'Detach to switch clients. A busy session opens read-only.'
-              : 'Sessions share a Linux guest. Closing or reloading this tab discards its files and processes.'}
+              : workspace.readWorkFiles
+                ? 'Save selected files from /work before reloading. Unsaved files and processes end with this tab.'
+                : 'Sessions share a Linux guest. Closing or reloading this tab discards its files and processes.'}
           </div>
         </aside>
         <section>
@@ -318,6 +323,28 @@ function App() {
   const [loading, busy] = useState(!pairing)
   const guest = useRef<Active | null>(null)
   const remote = useRef<AnyWorkspace | null>(null)
+  const [generation, replace] = useState(0)
+
+  async function restore(files: WorkFile[]) {
+    const previous = guest.current?.workspace
+    if (!offline || !previous?.readWorkFiles || active?.workspace !== previous)
+      throw Error('Restore requires an offline browser guest.')
+    // Keep the old shell available if startup or mounting the files fails.
+    const workspace = await createGuest({ ...guestOptions, workFiles: files })
+    try {
+      const id = await workspace.start()
+      guest.current = { workspace }
+      replace((n) => n + 1)
+      set({ workspace, initial: { id, observe: false } })
+    } catch (error) {
+      await workspace.dispose()
+      throw error
+    }
+    void previous
+      .dispose()
+      .catch(() => console.error('Could not close the previous guest'))
+    return workspace
+  }
 
   async function connect(link?: string | null, token?: string) {
     busy(true)
@@ -367,7 +394,9 @@ function App() {
   if (active)
     return (
       <Dashboard
+        key={generation}
         {...active}
+        restore={active.workspace.readWorkFiles ? restore : undefined}
         leave={async () => {
           if (remote.current) {
             await remote.current.dispose()
