@@ -11,7 +11,11 @@ on:
       - package.json
       - pnpm-lock.yaml
       - examples/iroh/**
+      - packages/client-core/src/**
+      - packages/netbird/src/**
+      - packages/protocol/src/**
       - packages/session/src/**
+      - packages/sidecar/src/engine.ts
       - packages/unkernel-netbird/src/**
       - apps/workspace/iroh.*
       - apps/workspace/preview.css
