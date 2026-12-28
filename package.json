@@ -44,7 +44,7 @@
     "bench:provider": "pnpm build:workspace && node testbench/provider-smoke.mjs",
     "bench:agent": "pnpm build:runtime && node testbench/agent-smoke.mjs",
     "build:workspace": "pnpm build:sdk && node packaging/workspace.mjs",
-    "bench:workspace": "pnpm build:workspace && node testbench/workspace-smoke.mjs",
+    "bench:workspace": "pnpm build:workspace && node testbench/workspace-smoke.ts",
     "demo": "pnpm build:runtime && node packaging/demo.mjs",
     "demo:internet": "pnpm build:runtime && node packaging/internet.mjs",
     "demo:codex": "pnpm build:runtime && node packaging/demo.mjs --gateway",

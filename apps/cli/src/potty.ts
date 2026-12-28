@@ -208,6 +208,7 @@ async function main() {
       throw new Error('--name requires new or run')
     wire.validateRequest({ type: 'rename', name: v.name })
   }
+  if (v.shell === '') throw new Error('Expected a non-empty shell path')
   if (v.shell && v.clean) throw new Error('Choose --clean or --shell')
   const root = realpathSync(resolve(project))
   if ((split !== -1) !== (cmd === 'run'))
@@ -279,6 +280,8 @@ async function main() {
       ? { mode: 'clean' }
       : { mode: 'user', ...(v.shell ? { executable: v.shell } : {}) }
   try {
+    if (v.shell && manager.cleanOnly)
+      throw new Error('A clean-only manager cannot use a shell override')
     if (cmd === 'limit') {
       const limit =
         sessionLimit === undefined

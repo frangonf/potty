@@ -38,6 +38,44 @@ test('stop rejects an explicit empty project before selecting a manager', (t) =>
   assert.match(stop().stderr, /No running manager/)
 })
 
+test('new rejects empty overrides and never substitutes a clean shell', async (t) => {
+  const { base, root } = project(t)
+  const stateRoot = join(base, 'state', 'potty')
+  const manager = host.connectProject(
+    host.projectBinding(root, { stateRoot }),
+    {
+      cleanOnly: true,
+    },
+  )
+  try {
+    await manager.list()
+    const bin = fileURLToPath(
+      new URL('../dist/runtime/apps/cli/potty.mjs', import.meta.url),
+    )
+    for (const shell of ['', '/bin/sh']) {
+      const result = spawnSync(
+        process.execPath,
+        [bin, 'new', '--shell', shell],
+        {
+          cwd: root,
+          env: {
+            HOME: base,
+            XDG_STATE_HOME: join(base, 'state'),
+            PATH: '/usr/bin:/bin',
+          },
+          encoding: 'utf8',
+          timeout: 8000,
+        },
+      )
+      assert.equal(result.status, 1)
+      assert.match(result.stderr, shell ? /clean-only/ : /non-empty shell/)
+    }
+    assert.deepEqual(await manager.list(), [])
+  } finally {
+    await manager.close()
+  }
+})
+
 test('a whitespace folder cannot invalidate the session list', async (t) => {
   const { base, root } = project(t)
   const manager = host.connectProject(

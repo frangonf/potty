@@ -12,9 +12,10 @@ export function projectClient(
   token: string,
   request: typeof fetch = fetch,
 ): Provider {
-  async function post(url: string, data: object) {
+  async function post(url: string, data: object, signal?: AbortSignal) {
     const response = await request(url, {
       method: 'POST',
+      signal,
       headers: {
         authorization: 'Bearer ' + token,
         'content-type': 'application/json',
@@ -44,26 +45,57 @@ export function projectClient(
       sending = false
 
     let queue: Action[] = []
+    const controller = new AbortController()
     let detaching: PromiseWithResolvers<void> | undefined
     function detach() {
       if (detaching) return detaching.promise
-      if (closed || (!sending && !awaitingExit)) return close()
-      // Stop accepting input, but finish the batches already accepted.
-      detaching = Promise.withResolvers<void>()
-      return detaching.promise
+      if (closed) return Promise.resolve()
+      // Bound the whole handoff, including a stalled send or final poll.
+      // A timed-out send may already have reached the shell. Never replay it.
+      const done = (detaching = Promise.withResolvers<void>())
+      const timer = setTimeout(() => {
+        const error = Error(
+          sending || awaitingExit
+            ? 'Detach timed out. Input delivery is unknown.'
+            : 'Detach timed out.',
+        )
+        controller.abort()
+        if (closed) done.reject(error)
+        else fail(error)
+      }, 5000)
+      const clear = () => clearTimeout(timer)
+      done.promise.then(clear, clear)
+      if (!sending && !awaitingExit) void close()
+      return done.promise
     }
 
     async function close() {
       if (closed) return
       closed = true
-      await post('/detach', { id })
+      queue = []
+      try {
+        // After a timeout, still try to release control on a fresh request.
+        await post(
+          '/detach',
+          { id },
+          controller.signal.aborted
+            ? AbortSignal.timeout(5000)
+            : controller.signal,
+        )
+        detaching?.resolve()
+      } catch (error) {
+        detaching?.reject(error)
+      } finally {
+        controller.abort()
+      }
     }
 
     function fail(error: Error) {
       if (closed) return
       detaching?.reject(error)
+      controller.abort()
+      void close()
       receive({ type: 'error', message: error.message })
-      void close().catch(() => {})
     }
     async function drain() {
       if (sending) return
@@ -73,7 +105,7 @@ export function projectClient(
           const events = queue
           queue = []
           bytes = 0
-          await post('/send', { id, events })
+          await post('/send', { id, events }, controller.signal)
         }
       } catch (error) {
         // The gateway removes the stream as it replies to the final /next.
@@ -84,7 +116,7 @@ export function projectClient(
         } else fail(error)
       } finally {
         sending = false
-        if (!awaitingExit) detaching?.resolve(close())
+        if (detaching && !awaitingExit) void close()
       }
     }
 
@@ -103,12 +135,15 @@ export function projectClient(
     async function pump() {
       receive(ready)
       while (!closed) {
-        const events: Event[] = await (await post('/next', { id })).json()
+        const events: Event[] = await (
+          await post('/next', { id }, controller.signal)
+        ).json()
         if (closed) return
         for (const event of events) {
           receive(event)
           if (event.type === 'exit' || event.type === 'error') {
             closed = true
+            controller.abort()
             if (event.type === 'error')
               detaching?.reject(new Error(event.message))
             else detaching?.resolve()

@@ -73,3 +73,49 @@ test('detach reports a failed send instead of claiming handoff succeeded', async
   await assert.rejects(done, /Send failed/)
   assert.deepEqual(calls, ['resize', 'detach'])
 })
+
+for (const stalled of ['/send', '/detach'] as const) {
+  test(
+    'a stalled ' + stalled + ' cannot block browser handoff forever',
+    async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] })
+      const stalledResponse = Promise.withResolvers<Response>()
+      const poll = Promise.withResolvers<Response>()
+      const calls: string[] = []
+      const errors: string[] = []
+      let signal: AbortSignal | undefined
+      const client: Provider = projectClient('test', async (path, options) => {
+        if (path === '/open')
+          return Response.json({ id: 'one', ready: { type: 'ready' } })
+        if (path === '/next') return poll.promise
+        calls.push(String(path))
+        if (path === stalled) {
+          signal = options?.signal ?? undefined
+          return stalledResponse.promise
+        }
+        return Response.json({})
+      })
+      const channel = await client.open({}, (m) => {
+        if (m.type === 'error') errors.push(m.message)
+      })
+      if (stalled === '/send') {
+        assert.ok(channel.send({ type: 'input', text: 'pwd\r' }))
+        assert.ok(channel.send({ type: 'input', text: 'second\r' }))
+      }
+      const done = channel.detach()
+      t.mock.timers.tick(5000)
+      assert.ok(signal?.aborted)
+      await assert.rejects(done, /detach timed out/i)
+      assert.equal(channel.send({ type: 'input', text: 'late' }), false)
+      stalledResponse.resolve(Response.json({}))
+      poll.resolve(Response.json([]))
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      if (stalled === '/send')
+        assert.match(errors.join(' '), /delivery.*unknown/i)
+      assert.deepEqual(
+        calls,
+        stalled === '/send' ? ['/send', '/detach'] : ['/detach'],
+      )
+    },
+  )
+}
