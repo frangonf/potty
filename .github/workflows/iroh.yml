@@ -1,0 +1,53 @@
+name: Iroh guest link
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/iroh.yml
+      - devenv.lock
+      - nix/ci.nix
+      - nix/iroh.nix
+      - nix/rust.nix
+      - package.json
+      - pnpm-lock.yaml
+      - examples/iroh/**
+      - packages/session/src/**
+      - packages/unkernel-netbird/src/**
+      - apps/workspace/iroh.*
+      - apps/workspace/preview.css
+      - apps/workspace/src/iroh.ts
+      - packaging/libraries.mjs
+      - packaging/iroh*
+      - testbench/iroh-smoke.ts
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  relay:
+    name: Browser guests over Iroh
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # build the browser guests and local relay
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - name: Provision pinned tools
+        run: |
+          nix-build --out-link "$RUNNER_TEMP/tools" nix/ci.nix
+          nix-build --out-link "$RUNNER_TEMP/iroh" nix/iroh.nix
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/iroh/bin" >> "$GITHUB_PATH"
+      - name: Check Rust formatting and install Chromium
+        run: |
+          cargo fmt --manifest-path examples/iroh/Cargo.toml --check
+          pnpm install --frozen-lockfile
+          pnpm exec playwright-core install --only-shell chromium
+      - name: Exercise guest TCP and peer authorization on loopback
+        run: pnpm bench:iroh

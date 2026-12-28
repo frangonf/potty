@@ -1,0 +1,49 @@
+main {
+  max-width: 930px;
+}
+h1 {
+  margin-top: 1rem;
+}
+nav {
+  align-items: end;
+}
+.relay {
+  flex: 1 1 240px;
+}
+label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  color: #b6c8da;
+}
+select,
+input {
+  min-width: 0;
+  padding: 9px;
+  font: 15px monospace;
+  color: #e8f0f7;
+  background: #111820;
+  border: 1px solid #354655;
+  border-radius: 6px;
+}
+.pairing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  margin: 18px 0;
+  align-items: end;
+}
+#pair:enabled {
+  background: #7ce5ce;
+  color: #091c1a;
+}
+.view {
+  height: clamp(240px, 33vh, 480px);
+}
+section + p {
+  margin-top: 1rem;
+}
+code {
+  color: #7ce5ce;
+  font-size: 1rem;
+}
