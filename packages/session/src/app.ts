@@ -1,14 +1,17 @@
 import type { KernelHandle } from 'unkernel/web'
+import {
+  BODY_BUDGET,
+  IDLE,
+  MAX_ACTIVE,
+  MAX_BODY,
+  MAX_WAITING,
+} from './app-limits.ts'
 
 type App = { argv: string[]; port: number }
 type Machine = Pick<KernelHandle, 'exec' | 'fetch'>
 
 const DIR = '/tmp/potty-app'
 export const APP_LOG = '/tmp/potty-app.log'
-const MAX_ACTIVE = 16
-const MAX_WAITING = 256
-const MAX_BODY = 8 * 1024 * 1024
-const IDLE = 60000
 
 /** Unpack a verified bundle and wait for its server to answer on guest loopback. */
 export async function startApp(
@@ -73,77 +76,107 @@ function parse(value: unknown): AppRequest {
   return { path, method, headers, body }
 }
 
-/**
- * Answer the HTTP requests of one untrusted preview. Each message carries its
- * own reply port, which receives the status and headers, then one body chunk
- * per 'pull'. The preview chooses a path. It cannot choose a host or port.
- */
-export function serveApp(
-  port: MessagePort,
+/** All preview ports for one guest share its queue and request body budget. */
+export function createAppServer(
   send: (path: string, init: RequestInit) => Promise<Response>,
   idle = IDLE,
 ) {
-  const waiting: (() => void)[] = []
-  let active = 0
+  const waiting = new Set<() => void>()
+  const pending = new Set<(error: string) => void>()
+  let buffered = 0
 
-  async function answer(data: unknown, reply: MessagePort) {
+  function answer(
+    { path, method, headers, body }: AppRequest,
+    reply: MessagePort,
+  ) {
+    const bytes = body?.byteLength ?? 0
+    if (buffered + bytes > BODY_BUDGET)
+      throw Error('Preview body budget exceeded')
+    if (waiting.size >= MAX_WAITING) throw Error('Too many preview requests')
+    buffered += bytes
     const controller = new AbortController()
     const { signal } = controller
-    let pulls = 0
-    let wake: (() => void) | undefined
-    const cancel = () => {
-      controller.abort()
-      wake?.()
-    }
-    reply.onmessage = (event) => {
-      if (event.data === 'cancel') return cancel()
-      pulls++
-      wake?.()
-    }
-    async function pulled() {
-      // Nothing reports a service worker that died. It just stops pulling.
-      const timer = setTimeout(cancel, idle)
-      while (!pulls && !signal.aborted)
-        await new Promise<void>((resolve) => (wake = resolve))
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+    let timer: ReturnType<typeof setTimeout>
+    function deadline() {
       clearTimeout(timer)
-      signal.throwIfAborted()
-      pulls--
+      timer = setTimeout(() => end('Preview request timed out'), idle)
     }
-    if (active < MAX_ACTIVE) active++
-    else await new Promise<void>((resolve) => waiting.push(resolve))
-    try {
-      signal.throwIfAborted()
-      const { path, method, headers, body } = parse(data)
-      const response = await send(path, { method, headers, body, signal })
-      reply.postMessage({
-        status: response.status,
-        headers: [...response.headers],
-      })
-      const reader = response.body?.getReader()
-      for (;;) {
-        await pulled()
+    function end(error?: string) {
+      if (!pending.delete(end)) return
+      clearTimeout(timer)
+      buffered -= bytes
+      controller.abort()
+      if (error) void reader?.cancel().catch(() => {})
+      reply.postMessage(error ? { error } : { done: true })
+      reply.close()
+      // Only a running request frees a slot for another one.
+      if (!waiting.delete(start)) waiting.values().next().value?.()
+    }
+
+    // One pull authorizes one read. Missing headers, a silent page and a
+    // blocked read each have their own deadline, even if fetch ignores abort.
+    let canPull = false
+    reply.onmessage = async ({ data }) => {
+      if (data === 'cancel') return end('Preview request cancelled')
+      if (data !== 'pull' || !canPull || signal.aborted) return
+      canPull = false
+      deadline()
+      try {
         const part = await reader?.read()
-        if (!part || part.done) break
+        if (signal.aborted) return
+        if (!part || part.done) return end()
         // Copy out of the larger receive buffer before transferring.
         const chunk = part.value.slice()
         reply.postMessage({ chunk }, [chunk.buffer])
+        canPull = true
+        deadline()
+      } catch (error) {
+        end(error.message)
       }
-      reply.postMessage({ done: true })
-    } catch (error) {
-      if (!signal.aborted) reply.postMessage({ error: error.message })
-    } finally {
-      controller.abort()
-      reply.close()
-      const next = waiting.shift()
-      if (next) next()
-      else active--
+    }
+    async function start() {
+      waiting.delete(start)
+      deadline()
+      try {
+        const response = await send(path, { method, headers, body, signal })
+        if (signal.aborted) return await response.body?.cancel()
+        reader = response.body?.getReader()
+        reply.postMessage({
+          status: response.status,
+          headers: [...response.headers],
+        })
+        canPull = true
+        deadline()
+      } catch (error) {
+        end(error.message)
+      }
+    }
+    pending.add(end)
+    if (pending.size <= MAX_ACTIVE) void start()
+    else {
+      waiting.add(start)
+      deadline()
     }
   }
-  port.onmessage = ({ data, ports }) => {
-    const reply = ports[0]
-    if (!reply) return
-    if (waiting.length < MAX_WAITING) return void answer(data, reply)
-    reply.postMessage({ error: 'Too many preview requests' })
-    reply.close()
+
+  return {
+    serve(port: MessagePort) {
+      port.onmessage = ({ data, ports }) => {
+        const reply = ports[0]
+        if (!reply) return
+        try {
+          answer(parse(data), reply)
+        } catch (error) {
+          reply.postMessage({ error: error.message })
+          reply.close()
+        }
+      }
+    },
+    cancelAll() {
+      // Clear the queue first so releasing a slot cannot dispatch an old write.
+      waiting.clear()
+      for (const end of pending) end('The guest was reset')
+    },
   }
 }

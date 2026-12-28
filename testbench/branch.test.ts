@@ -15,16 +15,16 @@ import {
   PREVIEW_CSP,
 } from '../apps/workspace/src/branch-http.ts'
 import { readManifest, staticFiles } from '../packaging/branch.mjs'
-import { serveApp as serve } from '../dist/runtime/packages/session/app.mjs'
+import { createAppServer as server } from '../dist/runtime/packages/session/app.mjs'
 import { guestOptions as options } from '../dist/runtime/packages/session/options.mjs'
 import type { GuestOptions } from '../packages/session/src/guest.ts'
 
-const serveApp =
-  serve as typeof import('../packages/session/src/app.ts').serveApp
+const createAppServer =
+  server as typeof import('../packages/session/src/app.ts').createAppServer
 const guestOptions =
   options as typeof import('../packages/session/src/options.ts').guestOptions
 
-type Send = Parameters<typeof serveApp>[1]
+type Send = Parameters<typeof createAppServer>[0]
 type Reply = {
   status?: number
   headers?: [string, string][]
@@ -35,8 +35,14 @@ type Reply = {
 const get = { path: '/api', method: 'GET', headers: [], body: null }
 
 function bridge(t: TestContext, send: Send, idle?: number) {
+  const app = createAppServer(send, idle)
+  t.after(() => app.cancelAll())
+  return Object.assign(connect(t, app), { app })
+}
+
+function connect(t: TestContext, app: ReturnType<typeof createAppServer>) {
   const { port1, port2 } = new MessageChannel()
-  serveApp(port1, send, idle)
+  app.serve(port1)
   t.after(() => port2.close())
   return (request: unknown) => {
     const { port1: reply, port2: remote } = new MessageChannel()
@@ -171,6 +177,111 @@ test('sixteen requests reach the guest at once and the rest wait', async (t) => 
     request.say('cancel')
   }
 })
+
+test(
+  'reset cancels active and queued requests across all preview ports',
+  { timeout: 3000 },
+  async (t) => {
+    const paths: string[] = []
+    const call = bridge(t, async (path) => {
+      paths.push(path)
+      return new Response('ok')
+    })
+    const second = connect(t, call.app)
+    const held = Array.from({ length: 16 }, () => call(get))
+    await Promise.all(held.map((request) => request.next()))
+    const queued = second({ ...get, path: '/write', method: 'POST' })
+    // The invalid request on the same port is answered immediately after enqueue.
+    assert.match((await second(null).next()).error!, /Invalid preview request/)
+    call.app.cancelAll()
+    for (const request of [...held, queued])
+      assert.match((await request.next()).error!, /reset/)
+    assert.equal((await second(get).next()).status, 200)
+    assert.equal(paths.includes('/write'), false)
+  },
+)
+
+test(
+  'timeouts free slots stalled on headers and body reads',
+  { timeout: 3000 },
+  async (t) => {
+    let cancelled = 0
+    const call = bridge(
+      t,
+      async (path, init) => {
+        if (path === '/headers')
+          return new Promise<Response>((_, reject) => {
+            init.signal!.addEventListener('abort', () =>
+              reject(init.signal!.reason),
+            )
+          })
+        if (path === '/body')
+          return new Response(
+            new ReadableStream({
+              cancel() {
+                cancelled++
+              },
+            }),
+          )
+        return new Response(null, { status: 204 })
+      },
+      100,
+    )
+    const held = Array.from({ length: 16 }, (_, i) =>
+      call({ ...get, path: i % 2 ? '/headers' : '/body' }),
+    )
+    await Promise.all(
+      held.map(async (request, i) => {
+        if (i % 2 === 0) {
+          assert.equal((await request.next()).status, 200)
+          request.say('pull')
+        }
+        assert.match((await request.next()).error!, /timed out/)
+      }),
+    )
+    assert.equal(cancelled, 8)
+    const queued = call(get)
+    assert.equal((await queued.next()).status, 204)
+    queued.say('cancel')
+  },
+)
+
+test(
+  'body limits apply before queuing and cancellation returns the bytes',
+  { timeout: 3000 },
+  async (t) => {
+    const call = bridge(
+      t,
+      async () => new Response(null, { status: 204 }),
+      1500,
+    )
+    const held = Array.from({ length: 16 }, () => call(get))
+    await Promise.all(held.map((request) => request.next()))
+    const post = {
+      ...get,
+      method: 'POST',
+      body: new ArrayBuffer(8 * 1024 * 1024),
+    }
+    const queued = Array.from({ length: 4 }, () => call(post))
+    const tooLarge = call({
+      ...post,
+      body: new ArrayBuffer(post.body.byteLength + 1),
+    })
+    assert.match((await tooLarge.next()).error!, /8 MiB/)
+    assert.match(
+      (await call({ ...post, body: new ArrayBuffer(1) }).next()).error!,
+      /budget/,
+    )
+    queued[0]!.say('cancel')
+    await queued[0]!.next()
+    const replacement = call(post)
+    for (const request of held) request.say('cancel')
+    for (const request of [...queued.slice(1), replacement]) {
+      assert.equal((await request.next()).status, 204)
+      request.say('cancel')
+    }
+  },
+)
 
 test('malformed preview requests never reach the guest', async (t) => {
   const call = bridge(t, async () => {

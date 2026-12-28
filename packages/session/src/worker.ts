@@ -10,7 +10,7 @@ import { joinIroh } from './iroh.ts'
 import { joinNetbird } from './netbird.ts'
 import { internetBackend } from './internet.ts'
 import { startBridge } from './bridge.ts'
-import { serveApp, startApp } from './app.ts'
+import { createAppServer, startApp } from './app.ts'
 import { postResponses } from '../../network/src/fetch.ts'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { makeAdapter } from '../../sidecar/src/engine.ts'
@@ -226,22 +226,24 @@ async function boot({
     await startApp(vm, await verifiedBytes(app.url, app.sha256), app)
     // Taken before any terminal or preview can change the app's data.
     const restore = await vm.snapshot()
-    let ready = Promise.resolve()
+    let restoring: Promise<void> | undefined
+    const server = createAppServer(async (path, init) => {
+      if (restoring) throw Error('The guest is resetting')
+      return vm.fetch(`http://localhost:${app.port}${path}`, init)
+    })
     preview = {
-      serve(port) {
-        serveApp(port, async (path, init) => {
-          await ready
-          return vm.fetch(`http://localhost:${app.port}${path}`, init)
-        })
-      },
+      serve: server.serve,
       reset() {
-        // Requests wait for the restored machine. A failed restore is final.
-        ready = ready.then(async () => {
+        if (restoring) return restoring
+        server.cancelAll()
+        // Reject late requests during restore. A failed restore is final.
+        restoring = (async () => {
           await sessions.closeSessions()
           await vm.stop()
           vm = await createKernel({ ...machine, restore })
-        })
-        return ready
+          restoring = undefined
+        })()
+        return restoring
       },
     }
   }
