@@ -247,7 +247,8 @@ export async function startManager(
           ?.split('/')
           .at(-1)
           ?.replace(/[\x00-\x1f\x7f]/g, '')
-          .slice(0, 64) ||
+          .slice(0, 64)
+          .trim() ||
         'Shell ' + id.slice(0, 5),
       child,
       cols: m.cols,
