@@ -1,0 +1,5 @@
+{
+  "argv": ["/usr/local/bin/node", "server.mjs"],
+  "port": 3000,
+  "backend": ["/api"]
+}
