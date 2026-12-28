@@ -142,6 +142,38 @@ export async function testBundles(page: Page) {
   await result.filter({ hasText: 'No command has run' }).waitFor()
   await button('Run reviewed script').click()
   await result.filter({ hasText: 'Matched · Check failed · Exit 0' }).waitFor()
+  await button('Fork to fix').click()
+  const draft = modal.getByLabel('Edit filter.sh')
+  assert.match(await draft.inputValue(), /cut -d/)
+  await modal.getByText('Work in a separate terminal').click()
+  await modal.getByLabel('New workspace name').fill('repair')
+  await button('Save as workspace').click()
+  await modal.getByText('Saved repair · revision 1').waitFor()
+  await button('Save as workspace').click()
+  await modal.getByText(/already in use/).waitFor()
+  const savedPaths = await page.evaluate(
+    async () =>
+      new Promise<string[]>((resolve, reject) => {
+        const db = indexedDB.open('potty-workspaces')
+        db.onsuccess = () => {
+          const record = db.result
+            .transaction('projects')
+            .objectStore('projects')
+            .get('repair')
+          record.onsuccess = () => {
+            db.result.close()
+            resolve(
+              record.result.files.map((file: { path: string }) => file.path),
+            )
+          }
+          record.onerror = () => reject(record.error)
+        }
+      }),
+  )
+  assert.deepEqual(savedPaths, ['filter.sh', 'input.txt'])
+  await button('Discard draft').click()
+  assert.equal(await draft.count(), 0)
+  assert.deepEqual(await download(), golden)
   await button('Close bundles').click()
   console.log(
     'Offline bundles: review, guest files, export, three fresh comparisons, tamper rejection and matching guest and local sort passed',

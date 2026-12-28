@@ -15,6 +15,7 @@ import {
 } from '../../../packages/protocol/src/files.ts'
 import { firstMismatch } from '../../../packages/protocol/src/comparison.ts'
 import type { GuestRecipeResult } from '@potty/session/guest'
+import { CaseFork } from './case-fork.tsx'
 import type { AnyWorkspace } from './types.ts'
 
 type Preview = {
@@ -90,6 +91,7 @@ export function Bundles({
   const [preview, show] = useState<Preview>()
   const [observed, display] = useState<GuestRecipeResult & { id: string }>()
   const [message, report] = useState('')
+  const [forking, fork] = useState(false)
   const [busy, working] = useState(false)
   const paths = recipePaths(recipe)
   useEffect(() => () => pending.current?.abort(), [])
@@ -98,6 +100,7 @@ export function Bundles({
     pending.current = null
     if (picker.current) picker.current.value = ''
     working(false)
+    fork(false)
     show(undefined)
     display(undefined)
     report('')
@@ -191,119 +194,140 @@ export function Bundles({
         ref={dialog}
         onClose={reset}
       >
-        <strong>Execution bundles</strong>
-        <p>
-          Review inputs before each run. Downloads contain the full files. Use
-          only non-sensitive test data.
-        </p>
-        <label>
-          Recipe
-          <select
-            value={recipe}
-            disabled={busy}
-            onChange={(e) => {
-              reset()
-              choose(e.target.value as Recipe)
-            }}
-          >
-            <option value="cmp">Compare two files</option>
-            <option value="sort">Sort lines</option>
-            <option value="filter">Test a shell filter</option>
-          </select>
-        </label>
-        <p>
-          From /work · {paths.join(' and ')}
-          <br />
-          Printable ASCII with LF line endings · 64 KiB total
-        </p>
-        <button disabled={busy} onClick={() => review('project')}>
-          Review files
-        </button>
-        <button disabled={busy} onClick={() => review('example')}>
-          Load example
-        </button>
-        <label>
-          Inspect bundle
-          <input
-            ref={picker}
-            disabled={busy}
-            type="file"
-            accept=".json,application/json"
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) void review(file)
-            }}
+        {forking && preview?.saved ? (
+          <CaseFork
+            base={preview.saved}
+            workspace={workspace}
+            discard={() => fork(false)}
           />
-        </label>
-        {preview && (
-          <div className="case-details">
-            <b>Offline guest · /work · LC_ALL=C</b>
-            <code>{recipeArgv(recipe).join(' ')}</code>
-            {recipe === 'filter' && (
-              <p>
-                Running executes filter.sh in a new offline Linux guest. Only
-                run scripts you trust. Expected output stays outside the guest.
-              </p>
-            )}
-            {preview.files.map(({ path, bytes }) => (
-              <div key={path}>
-                {path} · {bytes.length} bytes
-                <code>{JSON.stringify(new TextDecoder().decode(bytes))}</code>
-              </div>
-            ))}
-            {observed && recipe === 'filter' && (
-              <Difference
-                expected={preview.files[2]!.bytes}
-                actual={observed.stdout}
+        ) : (
+          <>
+            <strong>Execution bundles</strong>
+            <p>
+              Review inputs before each run. Downloads contain the full files.
+              Use only non-sensitive test data.
+            </p>
+            <label>
+              Recipe
+              <select
+                value={recipe}
+                disabled={busy}
+                onChange={(e) => {
+                  reset()
+                  choose(e.target.value as Recipe)
+                }}
+              >
+                <option value="cmp">Compare two files</option>
+                <option value="sort">Sort lines</option>
+                <option value="filter">Test a shell filter</option>
+              </select>
+            </label>
+            <p>
+              From /work · {paths.join(' and ')}
+              <br />
+              Printable ASCII with LF line endings · 64 KiB total
+            </p>
+            <button disabled={busy} onClick={() => review('project')}>
+              Review files
+            </button>
+            <button disabled={busy} onClick={() => review('example')}>
+              Load example
+            </button>
+            <label>
+              Inspect bundle
+              <input
+                ref={picker}
+                disabled={busy}
+                type="file"
+                accept=".json,application/json"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) void review(file)
+                }}
               />
-            )}
-            {observed && recipe === 'sort' && (
-              <div>
-                Sorted output
-                <code>{new TextDecoder().decode(observed.stdout)}</code>
-              </div>
-            )}
-            <details>
-              <summary>Build and result details</summary>
-              Guest SHA-256 <code>{GUEST_BUILD}</code>
-              {preview.saved && (
-                <>
-                  Bundle ID <code>{preview.saved.id}</code>
-                  Recorded exit {preview.saved.exitCode}
-                  {recipe !== 'cmp' && (
+            </label>
+            {preview && (
+              <div className="case-details">
+                <b>Offline guest · /work · LC_ALL=C</b>
+                <code>{recipeArgv(recipe).join(' ')}</code>
+                {recipe === 'filter' && (
+                  <p>
+                    Running executes filter.sh in a new offline Linux guest.
+                    Only run scripts you trust. Expected output stays outside
+                    the guest.
+                  </p>
+                )}
+                {preview.files.map(({ path, bytes }) => (
+                  <div key={path}>
+                    {path} · {bytes.length} bytes
+                    <code>
+                      {JSON.stringify(new TextDecoder().decode(bytes))}
+                    </code>
+                  </div>
+                ))}
+                {observed && recipe === 'filter' && (
+                  <Difference
+                    expected={preview.files[2]!.bytes}
+                    actual={observed.stdout}
+                  />
+                )}
+                {observed && recipe === 'sort' && (
+                  <div>
+                    Sorted output
+                    <code>{new TextDecoder().decode(observed.stdout)}</code>
+                  </div>
+                )}
+                <details>
+                  <summary>Build and result details</summary>
+                  Guest SHA-256 <code>{GUEST_BUILD}</code>
+                  {preview.saved && (
                     <>
-                      {' '}
-                      · Output SHA-256 <code>{preview.saved.outputSha256}</code>
+                      Bundle ID <code>{preview.saved.id}</code>
+                      Recorded exit {preview.saved.exitCode}
+                      {recipe !== 'cmp' && (
+                        <>
+                          {' '}
+                          · Output SHA-256{' '}
+                          <code>{preview.saved.outputSha256}</code>
+                        </>
+                      )}
                     </>
                   )}
-                </>
+                </details>
+              </div>
+            )}
+            <p role="status">{message}</p>
+            <div className="actions">
+              <button
+                aria-label="Close bundles"
+                onClick={() => dialog.current?.close()}
+              >
+                {busy ? 'Cancel' : 'Close'}
+              </button>
+              {preview?.text && (
+                <button disabled={busy} onClick={() => download(preview.text!)}>
+                  Download bundle
+                </button>
               )}
-            </details>
-          </div>
+              {recipe === 'filter' &&
+                preview?.saved &&
+                observed &&
+                observed.id === preview.saved.id &&
+                !filterPasses(preview.files, observed) && (
+                  <button onClick={() => fork(true)}>Fork to fix</button>
+                )}
+              {preview && (
+                <button className="primary" disabled={busy} onClick={run}>
+                  {recipe === 'filter'
+                    ? 'Run reviewed script'
+                    : preview.saved
+                      ? 'Run again'
+                      : 'Run in fresh guest'}
+                </button>
+              )}
+            </div>
+          </>
         )}
-        <p role="status">{message}</p>
-        <div className="actions">
-          <button
-            aria-label="Close bundles"
-            onClick={() => dialog.current?.close()}
-          >
-            {busy ? 'Cancel' : 'Close'}
-          </button>
-          {preview?.text && (
-            <button disabled={busy} onClick={() => download(preview.text!)}>
-              Download bundle
-            </button>
-          )}
-          {preview && (
-            <button className="primary" disabled={busy} onClick={run}>
-              {recipe === 'filter'
-                ? 'Run reviewed script'
-                : preview.saved
-                  ? 'Run again'
-                  : 'Run in fresh guest'}
-            </button>
-          )}
-        </div>
       </dialog>
     </>
   )

@@ -215,3 +215,25 @@ dialog p {
 .bundle .difference code:last-child {
   color: #ffb6ad;
 }
+.case-fork fieldset {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.case-fork textarea,
+.case-fork input {
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: var(--base);
+  color: var(--light);
+  font: 14px/1.5 monospace;
+  resize: vertical;
+}
+.case-fork summary {
+  cursor: pointer;
+  color: var(--green);
+}
