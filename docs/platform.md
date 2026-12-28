@@ -77,6 +77,10 @@ The Obsidian adapter and guarded test fixture keep their existing limits.
 
 ## Jobs and SSH
 
+For reviewed offline sort bundles use the separate
+[`potty target` workflow](targets.md). It checks the destination and tool
+before transferring the inputs. It does not open an interactive session.
+
 ```sh
 potty run --name check -- /bin/sh -c 'printf "checking\n" && exit 7'
 potty wait check

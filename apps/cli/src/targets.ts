@@ -1,0 +1,422 @@
+import { spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import {
+  accessSync,
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { parseArgs } from 'node:util'
+import {
+  MAX_BUNDLE_BYTES,
+  parseBundle,
+} from '../../../packages/protocol/src/bundle.ts'
+import {
+  digest,
+  GUEST_BUILD,
+  MAX_RECIPE_BYTES,
+} from '../../../packages/protocol/src/files.ts'
+import host from '../../../packages/sidecar/src/host.ts'
+
+const help = `potty target inspect FILE (--local | --ssh [user@]host)
+potty target run FILE (--local | --ssh [user@]host) --approve HASH [--id UUID]
+potty target status UUID (--local | --ssh [user@]host)
+
+Inspect reveals the input. Review the target and data before approving the transfer.
+Only the portable ASCII sort recipe is supported. Use trusted test accounts.
+If a reply is lost, check status on the same target. Never retry automatically.`
+const sort = '/usr/bin/sort'
+const sha = (s: unknown): s is string =>
+  typeof s === 'string' && /^[a-f0-9]{64}$/.test(s)
+function runId(s: unknown): string {
+  if (
+    typeof s !== 'string' ||
+    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s)
+  )
+    throw Error('Expected a lowercase UUID')
+  return s
+}
+
+function readBundle(path: string) {
+  const fd = openSync(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  )
+  try {
+    const stat = fstatSync(fd)
+    if (!stat.isFile() || stat.size > MAX_BUNDLE_BYTES)
+      throw Error('Expected a regular bundle file up to 128 KiB')
+    const bytes = Buffer.alloc(stat.size)
+    if (readSync(fd, bytes) !== stat.size || fstatSync(fd).size !== stat.size)
+      throw Error('File changed during review')
+    return bytes.toString('utf8')
+  } finally {
+    closeSync(fd)
+  }
+}
+
+async function portable(text: string) {
+  const bundle = await parseBundle(text)
+  if (bundle.recipe !== 'sort')
+    throw Error('Host targets only accept portable sort bundles')
+  return bundle
+}
+
+async function fingerprint() {
+  try {
+    accessSync(sort, constants.X_OK)
+    return await digest(readFileSync(sort))
+  } catch {
+    return null
+  }
+}
+
+type Probe = { version: 1; action: 'probe' }
+type Status = { version: 1; action: 'status'; id: string }
+type Submit = {
+  version: 1
+  action: 'run'
+  id: string
+  bundle: string
+  bundleId: string
+  toolSha256: string
+}
+type Request = Probe | Status | Submit
+
+// The peer accepts exactly one request on stdin. The SSH command never contains user data.
+async function peerRequest(): Promise<Request> {
+  if (process.stdin.isTTY) throw Error('Expected a peer request on stdin')
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of process.stdin) {
+    size += chunk.length
+    if (size > 2 * MAX_BUNDLE_BYTES + 1024)
+      throw Error('Peer request too large')
+    chunks.push(chunk)
+  }
+  try {
+    const r = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    const n = Object.keys(r).length
+    if (r.version === 1) {
+      if (r.action === 'probe' && n === 2) return r
+      runId(r.id)
+      if (r.action === 'status' && n === 3) return r
+      if (
+        r.action === 'run' &&
+        n === 6 &&
+        typeof r.bundle === 'string' &&
+        sha(r.bundleId) &&
+        sha(r.toolSha256)
+      )
+        return r
+    }
+  } catch {
+    /* Do not echo request contents. */
+  }
+  throw Error('Invalid peer request')
+}
+
+// Reserve before launching, even if the SSH connection vanishes during the run.
+// Never evict run IDs to make space. Losing the reservation would allow a replay.
+function ledger() {
+  const root = host.defaultStateRoot()
+  const file = join(root, 'targets.sqlite')
+  mkdirSync(root, { recursive: true, mode: 0o700 })
+  const dir = lstatSync(root)
+  if (
+    !dir.isDirectory() ||
+    dir.uid !== process.getuid?.() ||
+    (dir.mode & 0o777) !== 0o700
+  )
+    throw Error('Unsafe target state directory')
+  const fd = openSync(
+    file,
+    constants.O_CREAT |
+      constants.O_RDWR |
+      constants.O_NOFOLLOW |
+      constants.O_NONBLOCK,
+    0o600,
+  )
+  try {
+    const db = fstatSync(fd)
+    if (
+      !db.isFile() ||
+      db.nlink !== 1 ||
+      db.uid !== process.getuid?.() ||
+      (db.mode & 0o777) !== 0o600 ||
+      db.size > 8 * 1024 * 1024
+    )
+      throw Error('Unsafe target history')
+  } finally {
+    closeSync(fd)
+  }
+  const db = new DatabaseSync(file, { timeout: 2000 })
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, result TEXT NOT NULL)',
+  )
+  return { root, db }
+}
+
+type Reply = Record<string, unknown>
+function readReply(text: string): Reply {
+  try {
+    const value = JSON.parse(text)
+    if (value && typeof value === 'object' && !Array.isArray(value))
+      return value
+  } catch {
+    // Keep untrusted transport or database contents out of the terminal.
+  }
+  throw Error('Invalid target receipt. Check status.')
+}
+
+async function execute(request: Request): Promise<Reply> {
+  if (request.action === 'probe')
+    return { version: 1, guest: GUEST_BUILD, toolSha256: await fingerprint() }
+  const { id } = request
+  const bundle =
+    request.action === 'run' ? await portable(request.bundle) : undefined
+  if (
+    request.action === 'run' &&
+    (bundle?.id !== request.bundleId ||
+      request.toolSha256 !== (await fingerprint()))
+  )
+    throw Error('Target or bundle changed. Inspect again.')
+  const { db, root } = ledger()
+  try {
+    if (request.action === 'status' || !bundle) {
+      const row = db.prepare('SELECT result FROM runs WHERE id=?').get(id)
+      if (typeof row?.result !== 'string')
+        throw Error('No recorded attempt with that ID on this target')
+      return readReply(row.result)
+    }
+    const { bundleId, toolSha256 } = request
+    const receipt = { version: 1, id, bundleId, toolSha256 }
+    const reserved = db
+      .prepare(
+        'INSERT OR IGNORE INTO runs SELECT ?,? WHERE (SELECT COUNT(*) FROM runs)<4096',
+      )
+      .run(id, JSON.stringify({ ...receipt, state: 'unknown' }))
+    if (!reserved.changes)
+      throw Error('Duplicate run ID or target history full. Check status.')
+    const work = mkdtempSync(join(root, 'sort-'))
+    try {
+      const data = bundle.files[0]!.bytes
+      const path = join(work, 'input.txt')
+      writeFileSync(path, data, { flag: 'wx', mode: 0o600 })
+      if (!readFileSync(path).equals(data)) throw Error('Staged input changed')
+      const child = spawnSync(sort, ['input.txt'], {
+        cwd: work,
+        env: { LC_ALL: 'C', TMPDIR: work },
+        timeout: 5000,
+        killSignal: 'SIGKILL',
+        maxBuffer: MAX_RECIPE_BYTES,
+      })
+      const exitCode = child.status
+      const outputSha256 = await digest(child.stdout ?? new Uint8Array())
+      const result =
+        child.error || exitCode === null
+          ? { ...receipt, state: 'failed' }
+          : {
+              ...receipt,
+              state: 'finished',
+              exitCode,
+              outputSha256,
+              matches:
+                exitCode === bundle.exitCode &&
+                outputSha256 === bundle.outputSha256,
+            }
+      db.prepare('UPDATE runs SET result=? WHERE id=?').run(
+        JSON.stringify(result),
+        id,
+      )
+      return result
+    } finally {
+      rmSync(work, { recursive: true, force: true })
+    }
+  } finally {
+    db.close()
+  }
+}
+
+async function contact(
+  destination: string | undefined,
+  request: Request,
+): Promise<Reply> {
+  if (destination === undefined) return execute(request)
+  const reply = spawnSync(
+    '/usr/bin/ssh',
+    [
+      '-F',
+      '/dev/null',
+      '-T',
+      '-a',
+      '-x',
+      '-oBatchMode=yes',
+      '-oStrictHostKeyChecking=yes',
+      '-oClearAllForwardings=yes',
+      '-oConnectTimeout=10',
+      '--',
+      destination,
+      'potty target peer',
+    ],
+    {
+      input: JSON.stringify(request),
+      encoding: 'utf8',
+      timeout: 20000,
+      killSignal: 'SIGKILL',
+      maxBuffer: 4096,
+      env: { PATH: '/usr/bin:/bin', SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK },
+    },
+  )
+  if (!reply.error && reply.status === 0) return readReply(reply.stdout)
+  throw Error(
+    request.action === 'run'
+      ? 'No valid SSH reply. Check status on the same target before retrying.'
+      : 'Target unavailable. Verify SSH access and the matching Potty installation.',
+  )
+}
+
+export async function targetCommand(args: string[]): Promise<void> {
+  if (args.length === 1 && args[0] === 'peer')
+    return console.log(JSON.stringify(await execute(await peerRequest())))
+  const { positionals, values, tokens } = parseArgs({
+    args,
+    allowPositionals: true,
+    tokens: true,
+    options: {
+      help: { type: 'boolean' },
+      local: { type: 'boolean' },
+      ssh: { type: 'string' },
+      id: { type: 'string' },
+      approve: { type: 'string' },
+    },
+  })
+  const { local, ssh, approve, id } = values
+  if (values.help || !args.length) return console.log(help)
+  const [action, value] = positionals
+  if (
+    !action ||
+    !value ||
+    positionals.length !== 2 ||
+    !['inspect', 'run', 'status'].includes(action) ||
+    tokens.filter((t) => t.kind === 'option').length !==
+      Object.keys(values).length ||
+    (action !== 'run' && (approve !== undefined || id !== undefined)) ||
+    (action === 'run' && !sha(approve))
+  )
+    throw Error('Invalid target command. Use potty target --help')
+  if (
+    !!local === (ssh !== undefined) ||
+    (ssh !== undefined &&
+      !/^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9_][a-zA-Z0-9_.:-]*$/.test(
+        ssh,
+      ))
+  )
+    throw Error('Choose exactly one target with --local or --ssh [user@]host')
+  if (id !== undefined) runId(id)
+  const target = ssh === undefined ? 'local' : 'ssh:' + ssh
+  const ask = (r: Request) => contact(ssh, r)
+  let request: Status | Submit
+  let original: Awaited<ReturnType<typeof portable>> | undefined
+  if (action === 'status')
+    request = { version: 1, action: 'status', id: runId(value) }
+  else {
+    const bundle = readBundle(value)
+    original = await portable(bundle)
+    const probe = await ask({ version: 1, action: 'probe' })
+    if (probe?.version === 1 && probe.toolSha256 === null)
+      throw Error('Target lacks executable ' + sort)
+    if (
+      probe?.version !== 1 ||
+      probe.guest !== GUEST_BUILD ||
+      !sha(probe.toolSha256)
+    )
+      throw Error('Incompatible target')
+    const { toolSha256 } = probe
+    const bundleId = original.id
+    const approval = await digest(
+      Buffer.from(JSON.stringify([1, target, toolSha256, bundleId])),
+    )
+    if (action === 'inspect') {
+      const input = original.files[0]!.bytes
+      const review = {
+        target,
+        bundleId,
+        toolSha256,
+        argv: [sort, 'input.txt'],
+        locale: 'C',
+        bytes: input.length,
+        inputSha256: await digest(input),
+        input: Buffer.from(input).toString(),
+        expectedExitCode: original.exitCode,
+        expectedOutputSha256: original.outputSha256,
+        approval,
+      }
+      return console.log(JSON.stringify(review, null, 2))
+    }
+    if (approve !== approval)
+      throw Error(
+        'Approval does not match the target, tool or bundle. Inspect again.',
+      )
+    request = {
+      version: 1,
+      action: 'run',
+      id: id ?? randomUUID(),
+      toolSha256,
+      bundleId,
+      bundle,
+    }
+    console.error('Run ID ' + request.id + ' on ' + target)
+  }
+  return report(target, request, await ask(request), original)
+}
+
+function report(
+  target: string,
+  request: Status | Submit,
+  reply: Reply,
+  original?: Awaited<ReturnType<typeof portable>>,
+) {
+  if (
+    reply?.version !== 1 ||
+    reply.id !== request.id ||
+    !sha(reply.toolSha256) ||
+    !sha(reply.bundleId) ||
+    (request.action === 'run' &&
+      (reply.bundleId !== request.bundleId ||
+        reply.toolSha256 !== request.toolSha256))
+  )
+    throw Error('Invalid target receipt. Check status.')
+  const { bundleId, toolSha256, state, outputSha256, exitCode, matches } = reply
+  const result = { target, id: request.id, bundleId, toolSha256, state }
+  if (state === 'unknown' || state === 'failed') {
+    process.exitCode = 1
+    return console.log(JSON.stringify(result))
+  }
+  if (
+    state !== 'finished' ||
+    !sha(outputSha256) ||
+    typeof exitCode !== 'number' ||
+    !Number.isInteger(exitCode) ||
+    exitCode < 0 ||
+    exitCode > 255 ||
+    typeof matches !== 'boolean' ||
+    (original &&
+      matches !==
+        (exitCode === original.exitCode &&
+          outputSha256 === original.outputSha256))
+  )
+    throw Error('Invalid target result. Check status.')
+  if (!matches) process.exitCode = 1
+  console.log(JSON.stringify({ ...result, outputSha256, exitCode, matches }))
+}

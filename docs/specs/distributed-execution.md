@@ -1,12 +1,17 @@
 # Distributed execution
 
-Proposed for 2.0 in the [roadmap](../../ROADMAP.md).
+Private prototype for the 2.0 experiment in the [roadmap](../../ROADMAP.md).
+Follow [the target guide](../targets.md) to compare a browser sort with a
+local or SSH run. Only the fixed sort recipe is portable. The CLI uses
+a one-shot SSH peer with explicit approval. It has no dependency on a live
+terminal gateway. This narrower workflow can be tested before cross-device
+terminal handoff is available.
 
 A developer can run one reviewed workload on a compatible local project,
 browser guest or remote machine and compare the results. Each run starts
 a new process on the chosen target.
 
-## User workflow
+## Target workflow
 
 1. Open a [reproduction bundle](reproduction.md). Review the selected files,
    executable and arguments, required tools, network needs and expected
@@ -21,6 +26,12 @@ a new process on the chosen target.
    output digests. Ask before importing any result into the project.
 
 ## Ownership and safety
+
+The current CLI uses the trusted account's `/usr/bin/sort` with no shell
+interpolation and a five-second process limit. It compares results after
+the run and permits status lookup by ID. Interactive monitoring, cancellation
+of a remote process, output import and general tool selection remain future
+work. The host process has ordinary account permissions.
 
 Extend the 1.1 manifest in a new version with target requirements and
 allowed outputs. Add capability discovery and staging beside the

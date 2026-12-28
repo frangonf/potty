@@ -25,6 +25,7 @@ const help =
   '    [--port N] [--app-origin ORIGIN] [--allow-tasks]\n' +
   '  potty record NAME|ID --output FILE   Record visible screens until Ctrl+C\n' +
   '  potty replay FILE [--html FILE]      Replay locally or export an offline viewer\n' +
+  '  potty target --help          Review and run a portable sort bundle locally or over SSH\n' +
   '  potty history                Show opt-in session metadata\n' +
   '  potty serve [--session-limit N]   Foreground manager, optional --journal\n' +
   '  potty limit [N]              Read or set the running project limit (1–8)\n' +
@@ -80,6 +81,8 @@ function jobs({ sessions, history }: Overview): Task[] {
 }
 async function main() {
   const tokens = process.argv.slice(2)
+  if (tokens[0] === 'target')
+    return (await import('./targets.ts')).targetCommand(tokens.slice(1))
   const split = tokens.indexOf('--')
   const { values: v, positionals: args } = parseArgs({
     args: split < 0 ? tokens : tokens.slice(0, split),

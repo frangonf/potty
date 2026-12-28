@@ -11,9 +11,13 @@ where to run the check.
 
 ## Milestones
 
-Only 1.0 is active. Later versions describe proposed priorities. They carry
-no dates or compatibility promises. Select a milestone for its GitHub work
-or a demonstration for the technical plan.
+1.0 is the active release milestone. Later versions describe proposed
+priorities without dates or compatibility promises. The private prototype
+already supports [reviewed comparisons](docs/specs/reproduction.md#try-the-prototype),
+[browser file saves and forks](docs/specs/browser-workspaces.md#try-it-locally)
+and [portable sort runs](docs/targets.md). These experiments still need
+product validation. The remote sort peer is independent of terminal handoff.
+Select a milestone for its GitHub work or a demonstration for the technical plan.
 
 | Milestone                                                                            | Demonstration                                                                                               | Depends on                               |
 | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
