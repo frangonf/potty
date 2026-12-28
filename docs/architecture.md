@@ -1,0 +1,84 @@
+# Potty architecture
+
+The execution host owns each live session. A client can detach and return
+while that host keeps the process alive. The [roadmap](../ROADMAP.md)
+describes the planned releases. Potty is currently a private test candidate.
+
+## Where a session runs today
+
+| Execution host | Session owner                                                                                                                        | Lifetime                                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Local project  | The Node manager in `packages/sidecar` starts one worker per session. Each worker owns a pseudo-terminal (PTY) and a Ghostty engine. | A shell can outlive its clients while the manager and worker run.                                                    |
+| Obsidian vault | `apps/obsidian` uses the same sidecar in a separate vault namespace.                                                                 | Closing a pane detaches its view. The vault manager retains the session.                                             |
+| Browser guest  | A dedicated worker in `packages/session` runs Unkernel Linux with a PTY and Ghostty engine per session.                              | Sessions share guest files and permissions. Disposing the guest or reloading the page loses its processes and files. |
+
+The CLI and Obsidian connect to their managers over private Unix sockets.
+The [web gateway](platform.md#hosts-and-embedding) connects browsers and
+the Linux desktop window to a host manager. It checks the host, origin and
+token on loopback. Treat the private link as a shell credential. A clean
+host shell still has the account's filesystem permissions.
+
+The [session SDK](../packages/session/README.md) exposes the same workspace
+operations for the gateway and the browser guest. A session ID identifies
+the live session. Each attachment gets a temporary channel. At most one
+attachment controls input and PTY size. Others can watch. See
+[session recovery](session-recovery.md) for reconnect behavior.
+
+## What crosses the boundary
+
+- **Input and display.** `packages/client-core` handles browser input and
+  rendering. `packages/react` supplies views for apps such as
+  [the workspace](react-workspace.md). The engine parses PTY output and
+  produces screen snapshots. `packages/protocol` defines messages and
+  validators. The [web transport](performance.md#browser-transport) can
+  send changed rows against an acknowledged screen. The client rebuilds
+  the full snapshot before delivery.
+- **Results.** Use the execution host's process exit status for a job.
+  [Shell reports](commands.md) are untrusted display hints. Recordings
+  preserve visible frames and [optional job transcripts](specs/job-transcripts.md)
+  retain bounded text. Neither can restart a process.
+- **Access.** Guest networking starts disabled. A trusted app can enable a
+  model gateway through `packages/network` or connect a guest to a private
+  network through [NetBird and its Unkernel adapter](netbird-architecture.md).
+  Sessions in the guest share that access.
+
+## Planned evolution
+
+### 1.0 Trustworthy terminal
+
+Verify the existing PTY, engine and client paths under sustained output,
+physical input and controller handoff. Record [acceptance evidence](platform.md#acceptance)
+for each supported build, including isolated lifecycle and clean installation tests.
+
+### 1.1 Reproducible execution
+
+Package a reviewed manifest and explicitly selected files. Record the
+command arguments, working directory, runtime requirements and expected
+failure. Verify file contents before launch. A fresh supported target must
+run the bundle and fail again for the same reason.
+
+### 1.2 Persistent browser workspaces
+
+Save and restore only the selected project files. Boot fresh processes against
+the restored files. Fork a saved workspace and verify that edits in one
+copy leave the other unchanged.
+
+### 1.3 Agent collaboration
+
+Extend [approved agent input](agent-sessions.md) with isolated execution
+on a workspace copy. Keep approval and takeover with the human. Review
+the resulting changes and rerun checks independently on a fresh target.
+
+### 1.4 Terminal continuity
+
+Build on [SSH forwarding](../packages/session/README.md#connect-a-separate-app-or-device).
+Authenticate a second device, verify the remote manager and session identity,
+then transfer control of the same running PTY. Keep the gateway private
+on loopback and test revocation after handoff.
+
+### 2.0 Distributed execution
+
+Match a reviewed bundle's requirements to the declared capabilities of
+local, browser and remote targets. Run only on explicitly compatible targets
+with approved access. Report the target, inputs and result for each run.
+Reject incompatible requests before starting a process.
