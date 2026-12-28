@@ -18,8 +18,8 @@ Web apps can also use [`@potty/netbird`](packages/netbird/README.md) on its own
 to open TCP and UDP sockets on a NetBird network. [`@potty/unkernel-netbird`](packages/unkernel-netbird/README.md)
 gives a Linux guest access to the same network.
 
-Potty is a pre-release project. Build it from source to try it locally.
-See the [roadmap](ROADMAP.md) for 1.0 acceptance and proposed features,
+Potty is a pre-release `1.0.0-rc.x` project. Build it from source to try it locally.
+See the [roadmap](ROADMAP.md) for `1.0.0-rc.x` workstreams, release gates and candidate explorations,
 and the [architecture](docs/architecture.md) for how sessions work.
 
 Try the [Ratatui preview](examples/ratatui/README.md) to compare a failing

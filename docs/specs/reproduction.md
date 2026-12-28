@@ -1,6 +1,6 @@
 # Reproducible execution
 
-Private prototype for 1.1 in the [roadmap](../../ROADMAP.md).
+Private prototype for the `1.0.0-rc.x` reproducible execution workstream in the [roadmap](../../ROADMAP.md).
 
 The [shell filter workflow](../filter.md) extends the comparison and sort
 experiments below. Its version 3 cases include a reviewed guest script and

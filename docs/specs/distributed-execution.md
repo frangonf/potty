@@ -1,6 +1,6 @@
 # Distributed execution
 
-Private prototype for the 2.0 experiment in the [roadmap](../../ROADMAP.md).
+Private prototype for the `1.0.0-rc.x` distributed execution workstream in the [roadmap](../../ROADMAP.md).
 Follow [the target guide](../targets.md) to compare a browser sort with a
 local or SSH run. The CLI accepts only the fixed sort recipe. It uses
 a one-shot SSH peer with explicit approval. It has no dependency on a live
@@ -40,8 +40,11 @@ the run and permits status lookup by ID. Interactive monitoring, cancellation
 of a remote process, output import and general tool selection remain future
 work. The host process has ordinary account permissions.
 
-Extend the 1.1 manifest in a new version with target requirements and
-allowed outputs. Add capability discovery and staging beside the
+Extend the [reproduction](reproduction.md) manifest in a new version with target requirements and
+allowed outputs. Once Potty upgrades to a published Unkernel release with
+native dual-ISA (`x86_64`/`arm64`) execution, browser guests can satisfy
+compatible `x86_64` as well as `arm64` binary requirements—still subject to
+explicit target capability checks and digest verification. Add capability discovery and staging beside the
 [session provider](../../packages/session/README.md). Keep execution with
 the selected provider. Use [filesystem restore](browser-workspaces.md) for
 fresh browser guests and the [private connection](terminal-continuity.md)
