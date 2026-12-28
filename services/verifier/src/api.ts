@@ -5,8 +5,10 @@ import {
 import { digest, filterPasses } from '../../../packages/protocol/src/files.ts'
 import { readBounded } from './provider.ts'
 
-type Settings = { POTTY_TOKEN?: string }
-type Run = (
+import { MAX_PROPOSAL_BYTES, prepareVerification } from './withheld.ts'
+
+export type Settings = { POTTY_TOKEN?: string; POTTY_CASES?: string }
+export type Run = (
   script: Uint8Array,
   input: Uint8Array,
 ) => Promise<{ exitCode: number; stdout: Uint8Array }>
@@ -18,10 +20,11 @@ export function approval(url: string, body: string) {
 
 export async function handle(request: Request, env: Settings, run: Run) {
   const url = new URL(request.url)
+  const verifying = url.pathname === '/verify'
   if (
     request.method !== 'POST' ||
     url.protocol !== 'https:' ||
-    url.pathname !== '/run' ||
+    (!verifying && url.pathname !== '/run') ||
     url.search
   )
     return new Response(null, { status: 404 })
@@ -35,8 +38,12 @@ export async function handle(request: Request, env: Settings, run: Run) {
   )
     return new Response(null, { status: 403 })
   let base
+  let verification
   try {
-    const data = await readBounded(request.body, MAX_BUNDLE_BYTES)
+    const data = await readBounded(
+      request.body,
+      verifying ? MAX_PROPOSAL_BYTES : MAX_BUNDLE_BYTES,
+    )
     const body = new TextDecoder('utf-8', {
       fatal: true,
       ignoreBOM: true,
@@ -46,12 +53,21 @@ export async function handle(request: Request, env: Settings, run: Run) {
       (await approval(request.url, body))
     )
       return new Response(null, { status: 403 })
-    base = await parseBundle(body)
-    if (base.recipe !== 'filter') return new Response(null, { status: 400 })
+    if (verifying)
+      verification = await prepareVerification(body, env.POTTY_CASES)
+    else {
+      base = await parseBundle(body)
+      if (base.recipe !== 'filter') return new Response(null, { status: 400 })
+    }
   } catch {
     return new Response(null, { status: 400 })
   }
   try {
+    if (verification)
+      return Response.json(await verification(run), {
+        headers: { 'cache-control': 'no-store' },
+      })
+    if (!base) throw Error('Missing bundle')
     const result = await run(base.files[0]!.bytes, base.files[1]!.bytes)
     const outputSha256 = await digest(result.stdout)
     return Response.json(
