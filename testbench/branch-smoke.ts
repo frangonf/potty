@@ -96,14 +96,40 @@ try {
   await notes(tab, 4)
   await log('Added a note')
   const resets = []
-  // Fill every request slot. A reset must free them all.
-  await app(tab).evaluate(() => {
-    for (let i = 0; i < 20; i++)
-      void fetch('/api/ticks')
-        .then((response) => response.text())
-        .catch(() => {})
+  // A write queued behind 16 streams must never run on the restored database.
+  await app(tab).evaluate(async () => {
+    await Promise.all(
+      Array.from({ length: 16 }, async () => {
+        const response = await fetch('/api/ticks')
+        void response.text().catch(() => {})
+      }),
+    )
   })
-  await tab.waitForTimeout(500)
+  await tab.evaluate(async () => {
+    const forwarded = Promise.withResolvers<void>()
+    function observe({ data }: MessageEvent) {
+      if (data.path !== '/api/notes' || data.method !== 'POST') return
+      navigator.serviceWorker.removeEventListener('message', observe)
+      forwarded.resolve()
+    }
+    navigator.serviceWorker.addEventListener('message', observe)
+    void fetch('/api/notes', {
+      method: 'POST',
+      body: JSON.stringify({ text: 'Queued before reset' }),
+    }).catch(() => {})
+    await forwarded.promise
+  })
+  // With the guest still busy, the preview must reject excess uploads itself.
+  const overloaded = await app(tab).evaluate(async () => {
+    const body = new Uint8Array(8 * 1024 * 1024)
+    const uploads = Array.from({ length: 5 }, () =>
+      fetch('/api/echo', { method: 'POST', body }).then(
+        (response) => response.status,
+      ),
+    )
+    return Promise.race(uploads)
+  })
+  assert.equal(overloaded, 503)
   for (const round of [1, 2, 3]) {
     await button('Reset data').click()
     await status(/Reset in \d+ ms/)
@@ -126,6 +152,18 @@ try {
   assert.equal(redirected.body.notes.length, 4)
   assert.equal(new URL(redirected.url).origin, lab.preview)
   assert.equal((await call(frame, '/api/missing')).status, 404)
+  assert.equal(
+    await frame.evaluate(
+      async () =>
+        (
+          await fetch('/api/echo', {
+            method: 'POST',
+            body: new Uint8Array(8 * 1024 * 1024 + 1),
+          })
+        ).status,
+    ),
+    413,
+  )
   assert.ok(
     await frame.evaluate(async () => {
       const sent = new Uint8Array(1024 * 1024).map((_, i) => (i * 31) % 251)
@@ -250,17 +288,36 @@ try {
   assert.equal(potty.workers().length, 0)
   await tab.getByText('The Potty tab stopped this guest').waitFor()
   assert.equal(await pending, 'interrupted')
-  assert.equal((await call(frame, '/api/notes')).status, 502)
-  await tab.close()
+  assert.equal(frame.isDetached(), true)
+  assert.equal((await call(tab.mainFrame(), '/api/notes')).status, 503)
 
   // Closing the Potty tab must not leave a preview waiting either.
   const orphan = await openPreview('Start')
   await notes(orphan, 3)
+  await tab.bringToFront()
+  assert.equal((await call(app(orphan), '/api/notes')).status, 200)
+  await tab.close()
   await potty.close()
   await orphan.getByText('The Potty tab stopped this guest').waitFor()
   await orphan.close()
   potty = await context.newPage()
   await potty.goto(lab.host)
+
+  // Stop before the shell is ready to receive its control port.
+  const loading = Promise.withResolvers<void>()
+  await context.route(
+    '**/__potty/shell.js',
+    async (route) => {
+      await loading.promise
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  const starting = await openPreview('Start')
+  const dismissed = starting.waitForEvent('close')
+  await button('Stop').click()
+  loading.resolve()
+  await dismissed
 
   // A second run starts from the seed, not from the first run's data.
   began = performance.now()

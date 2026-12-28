@@ -1,9 +1,17 @@
 // Runs on the preview origin. Static files come from that origin's host.
 // Backend paths go to the preview shell, which holds the port to the guest.
 import { isBackend, previewHeaders, RESERVED } from './branch-http.ts'
+import {
+  BODY_BUDGET,
+  IDLE,
+  MAX_BODY,
+  MAX_ACTIVE,
+  MAX_WAITING,
+} from '../../../packages/session/src/app-limits.ts'
 
 declare const BRANCH: { port: number; backend: string[] }
 type Client = {
+  id: string
   url: string
   postMessage(value: unknown, transfer: Transferable[]): void
 }
@@ -11,6 +19,8 @@ type Worker = {
   addEventListener(
     type: 'install' | 'activate' | 'fetch' | 'message',
     listener: (event: {
+      data: unknown
+      source?: Client
       request: Request
       waitUntil(work: Promise<unknown>): void
       respondWith(response: Promise<Response>): void
@@ -51,9 +61,11 @@ worker.addEventListener('fetch', (event) => {
 })
 
 // The shell reports a stopped guest. Its open replies cannot arrive any more.
-const open = new Set<() => void>()
-worker.addEventListener('message', () => {
-  for (const interrupt of open) interrupt()
+const open = new Map<() => void, string>()
+let buffered = 0
+worker.addEventListener('message', ({ data, source }) => {
+  if (data !== 'stopped') return
+  for (const [interrupt, id] of open) if (id === source?.id) interrupt()
 })
 
 function failed(message: string, status: number) {
@@ -64,76 +76,141 @@ function failed(message: string, status: number) {
 }
 
 async function ask(request: Request, url: URL, finish: () => void) {
-  const { port1: reply, port2 } = new MessageChannel()
-  let settle: ((reply: Reply) => void) | undefined
-  const next = () => new Promise<Reply>((resolve) => (settle = resolve))
-  const interrupt = () => settle?.({ error: 'The guest has stopped' })
-  open.add(interrupt)
-  const end = () => {
-    open.delete(interrupt)
-    reply.close()
-    finish()
-  }
-  reply.onmessage = ({ data }: MessageEvent<Reply>) => settle?.(data)
   const pages = await worker.clients.matchAll({
     type: 'window',
     includeUncontrolled: true,
   })
   const shell = pages.find((page) => new URL(page.url).pathname === RESERVED)
-  if (!shell) {
-    end()
-    return failed('Open this preview from its Potty tab', 503)
+  if (!shell || open.size >= MAX_ACTIVE + MAX_WAITING) {
+    finish()
+    return failed(
+      shell
+        ? 'Too many preview requests'
+        : 'Open this preview from its Potty tab',
+      503,
+    )
   }
-  const body = ['GET', 'HEAD'].includes(request.method)
-    ? null
-    : await request.arrayBuffer()
-  const first = next()
-  shell.postMessage(
-    {
-      path: url.pathname + url.search,
-      method: request.method,
-      headers: [...request.headers],
-      body,
-    },
-    [port2],
-  )
-  request.signal.addEventListener('abort', () => {
+
+  const { port1: reply, port2 } = new MessageChannel()
+  let bytes = 0
+  let next = Promise.withResolvers<Reply>()
+  let stream: ReadableStreamDefaultController<Uint8Array> | undefined
+  let upload = request.body?.getReader()
+  let timer: ReturnType<typeof setTimeout>
+  function deadline() {
+    clearTimeout(timer)
+    timer = setTimeout(() => cancel('Preview request timed out'), IDLE)
+  }
+  const interrupt = () => cancel('The guest has stopped')
+  const abort = () => cancel('Preview request cancelled')
+  function end() {
+    if (!open.delete(interrupt)) return
+    clearTimeout(timer)
+    buffered -= bytes
+    request.signal.removeEventListener('abort', abort)
+    reply.close()
+    finish()
+  }
+  function cancel(error: string) {
+    if (!open.has(interrupt)) return
+    void upload?.cancel().catch(() => {})
     reply.postMessage('cancel')
+    // An error may arrive between pulls, when no read is waiting for it.
+    stream?.error(Error(error))
+    next.resolve({ error })
     end()
-  })
-  const head = await first
-  if (!('status' in head)) {
-    end()
-    return failed('error' in head ? head.error : 'Invalid guest reply', 502)
   }
-  const headers = previewHeaders(head.headers, {
-    port: BRANCH.port,
-    site: location.origin,
-    url: url.href,
-  })
-  // These responses must not carry a body, not even an empty stream.
-  if ([204, 205, 304].includes(head.status)) {
-    reply.postMessage('cancel')
-    end()
-    return new Response(null, { status: head.status, headers })
+  open.set(interrupt, shell.id)
+  request.signal.addEventListener('abort', abort)
+  reply.onmessage = ({ data }: MessageEvent<Reply>) => {
+    if ('error' in data) cancel(data.error)
+    else next.resolve(data)
   }
-  const stream = new ReadableStream<Uint8Array>(
-    {
-      async pull(controller) {
-        const part = next()
-        reply.postMessage('pull')
-        const value = await part
-        if ('chunk' in value) return controller.enqueue(value.chunk)
-        if ('done' in value) controller.close()
-        else controller.error(Error('Guest response interrupted'))
-        end()
+
+  try {
+    request.signal.throwIfAborted()
+    let body: ArrayBuffer | null = null
+    if (upload) {
+      // Content-Length is optional. Charge each chunk before retaining it,
+      // and keep the reservation until the guest finishes with this request.
+      const buffer = new ArrayBuffer(0, { maxByteLength: MAX_BODY })
+      const view = new Uint8Array(buffer)
+      deadline()
+      for (;;) {
+        const part = await upload.read()
+        if (part.done) break
+        const size = part.value.byteLength
+        const oversized = bytes + size > MAX_BODY
+        if (oversized || buffered + size > BODY_BUDGET) {
+          const message = oversized
+            ? 'Request body exceeds 8 MiB'
+            : 'Preview body budget exceeded'
+          cancel(message)
+          return failed(message, oversized ? 413 : 503)
+        }
+        buffer.resize(bytes + size)
+        view.set(part.value, bytes)
+        bytes += size
+        buffered += size
+      }
+      upload = undefined
+      if (!open.has(interrupt)) return failed('Preview upload interrupted', 502)
+      body = buffer.transferToFixedLength()
+    }
+    // The shell or guest can disappear without closing its message port.
+    deadline()
+    shell.postMessage(
+      {
+        path: url.pathname + url.search,
+        method: request.method,
+        headers: [...request.headers],
+        body,
       },
-      cancel() {
-        reply.postMessage('cancel')
-        end()
+      body ? [port2, body] : [port2],
+    )
+    const head = await next.promise
+    if (!('status' in head)) {
+      end()
+      return failed('error' in head ? head.error : 'Invalid guest reply', 502)
+    }
+    const headers = previewHeaders(head.headers, {
+      port: BRANCH.port,
+      site: location.origin,
+      url: url.href,
+    })
+    // These responses must not carry a body, not even an empty stream.
+    if ([204, 205, 304].includes(head.status) || request.method === 'HEAD') {
+      reply.postMessage('cancel')
+      end()
+      return new Response(null, { status: head.status, headers })
+    }
+    const response = new ReadableStream<Uint8Array>(
+      {
+        start(controller) {
+          stream = controller
+          deadline()
+        },
+        async pull(controller) {
+          deadline()
+          next = Promise.withResolvers<Reply>()
+          reply.postMessage('pull')
+          const value = await next.promise
+          if (!open.has(interrupt)) return
+          if ('chunk' in value) {
+            deadline()
+            return controller.enqueue(value.chunk)
+          }
+          if ('done' in value) controller.close()
+          else controller.error(Error('Guest response interrupted'))
+          end()
+        },
+        cancel: abort,
       },
-    },
-    { highWaterMark: 0 },
-  )
-  return new Response(stream, { status: head.status, headers })
+      { highWaterMark: 0 },
+    )
+    return new Response(response, { status: head.status, headers })
+  } catch (error) {
+    cancel(error.message)
+    return failed(error.message, 502)
+  }
 }

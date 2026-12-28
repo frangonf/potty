@@ -77,7 +77,8 @@ Potty tab. The worker checks the request and calls the server on guest
 loopback. The page chooses a path. The host and port are fixed.
 
 After the server first answers, Potty saves the guest in memory. A reset
-restores that copy.
+cancels active and queued requests before restoring that copy. Requests
+that reach the guest during the restore fail. The preview then reloads.
 
 ## Measurements
 
@@ -108,11 +109,14 @@ and a 20 ms delay simulated in the local server.
   a branch could still send out data typed into its own preview.
 - **Cookies.** Browsers drop `Set-Cookie` from responses built by a service
   worker. Apps with cookie sessions will not stay signed in.
-- **HTTP only.** WebSockets do not reach the guest. Request bodies stop at
-  8 MiB. Sixteen requests run at once and others wait. A response that the
-  page stops reading ends after a minute. Longer streams are untested.
+- **HTTP only.** WebSockets do not reach the guest. Each upload is limited to
+  8 MiB. Outstanding requests share a 32 MiB body budget. Sixteen requests
+  run at once and up to 256 wait. Uploads and queue waits have a one-minute
+  limit. A minute without response headers, a pull or a body chunk also
+  ends the request. Longer streams are untested.
 - **One tab.** One preview tab per origin can connect. Closing or stopping the
-  Potty tab ends the server and its data.
+  Potty tab ends the server and its data. You can start again with the
+  disconnected preview tab still open.
 - **Browsers.** Only Chromium is tested.
 
 ## Verify
@@ -125,6 +129,6 @@ pnpm bench:branch
 ```
 
 The test uses the sample through both tabs. It checks redirects, binary
-bodies, streaming, cancellation, a reset with every request slot busy, a
-stopped service worker, a closed Potty tab and a modified server bundle. It
+bodies, upload limits, streaming, cancellation, a queued write during reset,
+restarts, a stopped service worker, a closed Potty tab and a modified bundle. It
 also tries to leave the preview origin. Network access stays on loopback.

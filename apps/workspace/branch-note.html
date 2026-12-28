@@ -3,9 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <title>Preview not connected</title>
+    <style>
+      #stopped:not(:target),
+      #stopped:target + p {
+        display: none;
+      }
+    </style>
   </head>
   <body>
     <h1>Preview not connected</h1>
+    <p id="stopped" role="status">
+      The Potty tab stopped this guest. Start it again to reconnect.
+    </p>
     <p>
       Open this preview from its Potty tab. If it is already open, use that tab
       or close it first.

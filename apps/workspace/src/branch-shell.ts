@@ -9,6 +9,7 @@ const notice = document.querySelector<HTMLElement>('#notice')!
 const owner = window.opener as Window | null
 
 // Two connected shells on one origin would mix requests from two guests.
+const lease = Promise.withResolvers<void>()
 function claimOrigin() {
   return new Promise<boolean>((resolve) => {
     void navigator.locks.request(
@@ -16,15 +17,17 @@ function claimOrigin() {
       { ifAvailable: true },
       (lock) => {
         resolve(!!lock)
-        return lock ? new Promise(() => {}) : undefined
+        return lock ? lease.promise : undefined
       },
     )
   })
 }
 
 async function connect() {
-  if (!owner || !(await claimOrigin()))
+  if (!owner || !(await claimOrigin())) {
+    owner?.postMessage('potty-busy', host)
     return location.replace(RESERVED + 'note.html')
+  }
   await navigator.serviceWorker.register(RESERVED + 'sw.js', { scope: '/' })
   await navigator.serviceWorker.ready
   const [requests, control] = await new Promise<[MessagePort, MessagePort]>(
@@ -55,15 +58,22 @@ async function connect() {
       reply.postMessage({ error: 'The guest has stopped' })
       return reply.close()
     }
-    requests.postMessage(event.data, [reply])
+    const body = event.data.body
+    requests.postMessage(event.data, body ? [reply, body] : [reply])
   })
   navigator.serviceWorker.startMessages()
   control.onmessage = ({ data }) => {
+    // Interrupt uploads too, before they can reach a replacement guest.
+    navigator.serviceWorker.controller?.postMessage('stopped')
     if (data === 'reload') return frame.contentWindow?.location.reload()
     stopped = true
-    notice.hidden = false
-    // Requests already in the guest will never get an answer.
-    navigator.serviceWorker.controller?.postMessage('stopped')
+    frame.remove()
+    requests.close()
+    control.close()
+    // The service worker sees the original client URL after a history change.
+    // Navigate away so the stopped tab can never be selected as a shell.
+    location.replace(RESERVED + 'note.html#stopped')
+    lease.resolve()
   }
   frame.addEventListener('load', () => {
     document.title = frame.contentDocument?.title || 'Branch preview'
@@ -73,6 +83,7 @@ async function connect() {
 }
 
 connect().catch((error) => {
+  lease.resolve()
   notice.textContent = 'Preview failed: ' + error.message
   notice.hidden = false
 })

@@ -31,7 +31,10 @@ let guest: Promise<GuestWorkspace> | undefined
 // terminated worker cannot tell anyone that it has gone.
 const previews = new Set<MessagePort>()
 function finish(message: string) {
-  for (const preview of previews) preview.postMessage('stopped')
+  for (const preview of previews) {
+    preview.postMessage('stopped')
+    preview.close()
+  }
   previews.clear()
   current?.abort()
   current = guest = undefined
@@ -48,14 +51,19 @@ function openPreview(running: Promise<GuestWorkspace>, signal: AbortSignal) {
     status.textContent = 'Allow pop-ups for this page, then open the preview'
     return
   }
+  // Until the handshake completes there is no control port to send Stop on.
+  const dismiss = () => tab.close()
+  signal.addEventListener('abort', dismiss, { once: true })
   function connect(event: MessageEvent) {
     if (
       event.source !== tab ||
       event.origin !== site ||
-      event.data !== 'potty-ready'
+      (event.data !== 'potty-ready' && event.data !== 'potty-busy')
     )
       return
     window.removeEventListener('message', connect)
+    signal.removeEventListener('abort', dismiss)
+    if (event.data === 'potty-busy') return
     const requests = new MessageChannel()
     const control = new MessageChannel()
     previews.add(control.port1)
