@@ -13,7 +13,7 @@ import type { Frame } from '../apps/web/src/frames.ts'
 import type { CreateTerminal } from '../packages/sidecar/src/types.ts'
 import type { Screen } from '../packages/client-core/src/index.ts'
 
-const create: CreateTerminal = (await loadWasm()).createTerminal
+const create = (await loadWasm()).createTerminal as CreateTerminal
 const grid = { cols: 100, rows: 30 }
 const warmup = 4
 const count = 32

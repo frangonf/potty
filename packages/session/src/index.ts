@@ -2,6 +2,7 @@ import wire from '../../protocol/src/wire.ts'
 import { projectClient as client } from '../../../apps/web/src/client.ts'
 import type { TerminalInput, Snapshot } from '../dist/protocol.mjs'
 export type { TerminalInput, Snapshot }
+export type { CommandStatus } from '../dist/protocol.mjs'
 export type SessionInfo = {
   id: string
   name: string

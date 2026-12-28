@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { loadWasm } from '../../../dist/runtime/packages/sidecar/vt.mjs'
 import type { CreateTerminal } from '../src/types.ts'
 
-const createTerminal: CreateTerminal = (
-  await loadWasm(process.env.POTTY_VT_WASM)
-).createTerminal
+const createTerminal = (await loadWasm(process.env.POTTY_VT_WASM))
+  .createTerminal as CreateTerminal
 const size = { cols: 12, rows: 3, scrollbackLimit: 50 }
 
 test('headless frames preserve palette colors, styled spaces and wide cell flags', (t) => {
@@ -103,4 +104,90 @@ test('a refused paste does not consume queued replies or append partial text', (
   term.feed(Buffer.from('\x1b[?2004h'))
   assert.equal(term.paste('a\x1b[201~b'), 'refused')
   assert.deepEqual(term.readReplies(), Buffer.from('\x1b[1;1R'))
+})
+
+test('OSC 133 metadata follows split markers without exposing shell-supplied strings', (t) => {
+  const term = createTerminal(size)
+  t.after(() => term.dispose())
+  term.feed(Buffer.from('\x1b]7;file:///secret\x07\x1b]133;D;99\x07\x1b]133;'))
+  assert.equal(term.snapshot().commands, undefined)
+  term.feed(Buffer.from('C;cmdline=secret\x07'))
+  const first = term.snapshot().commands?.[0]
+  assert.ok(first)
+  assert.ok(Number.isSafeInteger(first.startedAt))
+  assert.deepEqual(first, {
+    ordinal: 1,
+    startedAt: first.startedAt,
+    endedAt: null,
+    outcome: 'running',
+    exitCode: null,
+  })
+  term.feed(
+    Buffer.from(
+      '\x1b]133;C\x07\x1b]133;D;42;err=secret\x07\x1b]133;C\x07\x1b]133;D\x07',
+    ),
+  )
+  const records = term.snapshot().commands!
+  assert.deepEqual(
+    records.map((c) => [c.ordinal, c.outcome, c.exitCode]),
+    [
+      [1, 'interrupted', null],
+      [2, 'failed', 42],
+      [3, 'unknown', null],
+    ],
+  )
+  assert.equal(records[0]!.endedAt, null)
+  for (const entry of records.slice(1))
+    assert.ok(entry.endedAt !== null && entry.endedAt >= entry.startedAt)
+  assert.equal(JSON.stringify(records).includes('secret'), false)
+  assert.equal(first.outcome, 'running')
+  assert.equal(term.readReplies().length, 0)
+})
+
+test('the most recent 16 commands include a running command and survive reflow', (t) => {
+  const term = createTerminal(size)
+  t.after(() => term.dispose())
+  term.feed(
+    Buffer.from('\x1b]133;C\x07\x1b]133;D;0\x07'.repeat(20) + '\x1b]133;C\x07'),
+  )
+  const records = term.snapshot().commands!
+  assert.deepEqual(
+    records.map((c) => c.ordinal),
+    Array.from({ length: 16 }, (_, i) => 6 + i),
+  )
+  assert.equal(records[0]!.outcome, 'succeeded')
+  assert.equal(records.at(-1)!.outcome, 'running')
+  term.resize(8, 4)
+  assert.deepEqual(term.snapshot().commands, records)
+  term.feed(Buffer.from('\x1b]133;D;-1\x07'))
+  assert.equal(term.snapshot().commands?.at(-1)?.exitCode, -1)
+})
+
+test('the opt-in Bash recipe reports success and failure and preserves status', (t) => {
+  const recipe = String.raw`potty_run() {
+  local status
+  printf '\033]133;C\007' >&2
+  "$@"
+  status=$?
+  printf '\033]133;D;%d\007' "$status" >&2
+  return "$status"
+}`
+  assert.ok(
+    readFileSync(
+      new URL('../../../docs/commands.md', import.meta.url),
+      'utf8',
+    ).includes(recipe),
+  )
+  const result = spawnSync('/bin/bash', ['--noprofile', '--norc'], {
+    env: { HOME: '/nonexistent', PATH: '/usr/bin:/bin' },
+    input: recipe + '\npotty_run true\npotty_run false\n',
+  })
+  assert.equal(result.status, 1)
+  const term = createTerminal(size)
+  t.after(() => term.dispose())
+  term.feed(result.stderr)
+  assert.deepEqual(
+    term.snapshot().commands?.map((c) => c.exitCode),
+    [0, 1],
+  )
 })

@@ -70,12 +70,21 @@ export type Cell = {
     boolean
   >
 >
+/** Untrusted OSC 133 observations for one live terminal. Times are Unix milliseconds. */
+export type CommandStatus = {
+  ordinal: number
+  outcome: 'running' | 'interrupted' | 'succeeded' | 'failed' | 'unknown'
+  startedAt: number
+  endedAt: number | null
+  exitCode: number | null
+}
 export type Snapshot = Grid & {
   cursorVisible: boolean
   cursorRow: number
   cursorCol: number
   isAltScreen: boolean
   mouseTracking?: boolean
+  commands?: CommandStatus[]
   cells: Cell[]
   visibleLines: { row: number; text: string }[]
 }

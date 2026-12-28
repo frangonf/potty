@@ -5,7 +5,8 @@ import {
   type Modifier,
   type TextColor,
 } from '@gkoreli/ghostty-vt-js/headless'
-import type { Cell, Snapshot } from '@potty/protocol'
+import wire from '../../protocol/src/wire.ts'
+import type { Cell, CommandStatus, Snapshot } from '@potty/protocol'
 import type { CreateTerminal } from './types.ts'
 
 export const version = '1.1.0'
@@ -30,6 +31,35 @@ const mouseButtons = {
   up: 'wheel-up',
   down: 'wheel-down',
 } as const
+
+// Copy only public status fields. Shell-supplied strings and index IDs stay off the wire.
+function commandHistory(term: HeadlessTerminal): CommandStatus[] | undefined {
+  const history = term.commands
+  const latest = history?.running ?? history?.last()
+  if (!history || !latest) return undefined
+  const { id } = latest
+  const commands: CommandStatus[] = []
+  for (
+    let ordinal = Math.max(1, id.ordinal - wire.MAX_COMMANDS + 1);
+    ordinal <= id.ordinal;
+    ordinal++
+  ) {
+    const command = history.get({ ...id, ordinal })
+    if (command) {
+      const { startedAt, endedAt, exitCode, outcome } = command
+      commands.push({ ordinal, startedAt, endedAt, exitCode, outcome })
+    }
+  }
+  if (history.running)
+    commands.push({
+      ordinal: id.ordinal,
+      startedAt: history.running.startedAt,
+      endedAt: null,
+      exitCode: null,
+      outcome: 'running',
+    })
+  return commands
+}
 
 function snapshot(term: HeadlessTerminal): Snapshot {
   const { columns, rows, cursor, buffer, modes, lines } = term.screen()
@@ -64,7 +94,9 @@ function snapshot(term: HeadlessTerminal): Snapshot {
     }
     return { row, text: line.text.trimEnd() }
   })
+  const commands = commandHistory(term)
   return {
+    ...(commands && { commands }),
     cols: columns,
     rows,
     cursorRow: cursor?.y ?? 0,
@@ -83,16 +115,25 @@ export function makeAdapter(
   Bytes: { from(data: ArrayLike<number>): Uint8Array } = Uint8Array,
 ): CreateTerminal {
   const engine = new Engine(module)
+  let epoch = 0
   return ({ cols, rows, scrollbackLimit }) => {
     const term = engine.createTerminal({
       columns: cols,
       rows,
       scrollback: scrollbackLimit,
+      // Preserve observation order even if the system clock moves backwards.
+      now: () => Math.floor(performance.timeOrigin + performance.now()),
     })
     if (term.engineVersion !== version) {
       term.dispose()
       throw new Error('Unexpected libghostty-vt version')
     }
+    term.trackCommands({
+      sessionId: 'terminal',
+      epoch: String(++epoch),
+      capacity: wire.MAX_COMMANDS,
+      maxTextLength: 0,
+    })
     const replies = new Uint8Array(65536)
     let used = 0,
       overflow = false

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { isEvent } from '../dist/runtime/packages/session/replies.mjs'
 import runtime from '../dist/runtime/packages/protocol/wire.cjs'
 import type { Cell, Snapshot } from '../packages/protocol/src/index.ts'
 
@@ -70,5 +71,76 @@ test('foreground and background require a complete six-digit hex color', () => {
         { name: 'Error' },
         field,
       )
+  }
+})
+
+test('worker snapshots admit only bounded and consistent command metadata', () => {
+  const done = {
+    ordinal: 1,
+    startedAt: 10,
+    endedAt: 12,
+    outcome: 'succeeded',
+    exitCode: 0,
+  }
+  const running = {
+    ordinal: 2,
+    startedAt: 12,
+    endedAt: null,
+    outcome: 'running',
+    exitCode: null,
+  }
+  const event = (commands: unknown) => ({
+    type: 'snapshot',
+    sessionId: 'test',
+    sequence: 1,
+    snapshot: { ...frame, commands },
+  })
+  for (const commands of [
+    [done, running],
+    [{ ...done, outcome: 'failed', exitCode: -2147483648 }],
+    [{ ...done, outcome: 'failed', exitCode: 2147483647 }],
+    [{ ...done, outcome: 'unknown', exitCode: null }],
+    [{ ...running, outcome: 'interrupted' }],
+    Array.from({ length: 16 }, (_, i) => ({ ...done, ordinal: i + 1 })),
+  ]) {
+    wire.validateSnapshot(event(commands).snapshot)
+    assert.equal(isEvent(event(commands)), true)
+  }
+  for (const commands of [
+    'secret',
+    [null],
+    Array(2),
+    [done, done],
+    [running, { ...done, ordinal: 3 }],
+    [running, done],
+    Array.from({ length: 17 }, (_, i) => ({ ...done, ordinal: i + 1 })),
+    ...[
+      { ordinal: 0 },
+      { ordinal: 1.5 },
+      { ordinal: 2 ** 53 },
+      { startedAt: -1 },
+      { startedAt: NaN },
+      { endedAt: 9 },
+      { endedAt: Infinity },
+      { endedAt: null },
+      { exitCode: 1 },
+      { outcome: 'failed' },
+      { outcome: 'failed', exitCode: 2147483648 },
+      { outcome: 'failed', exitCode: -2147483649 },
+      { outcome: 'failed', exitCode: 0.1 },
+      { outcome: 'unknown' },
+      { outcome: 'running' },
+      { outcome: 'interrupted' },
+      { outcome: 'exit' },
+      { commandLine: 'secret' },
+      { cwd: 'secret' },
+      { error: 'secret' },
+    ].map((fields) => [{ ...done, ...fields }]),
+  ]) {
+    assert.throws(
+      () => wire.validateSnapshot(event(commands).snapshot),
+      /command/i,
+    )
+    assert.equal(isEvent(event(commands)), false)
   }
 })
