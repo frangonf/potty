@@ -84,7 +84,11 @@ records earlier results. Repeat the required checks for the selected build.
 - **Independently, test continuity.** Compare a two-device handoff with
   today's manual tunnel [#151](https://github.com/frangonf/potty/issues/151).
   Stop on duplicate input or ambiguous control. This depends on the remote
-  manager staying alive.
+  manager staying alive. If a device cannot use SSH or requires repeated
+  manual forwarding, document the problem and
+  [compare Iroh for the same shell](docs/specs/terminal-continuity.md#optional-iroh-comparison).
+  Keep [direct browser connections](docs/research/README.md#can-two-browser-tabs-on-different-devices-connect-directly)
+  independent of 1.4.
 - **Finally, test portability.** Try one workload across three targets
   [#152](https://github.com/frangonf/potty/issues/152). Require equal results,
   zero launches on incompatible targets and no duplicate run after a lost reply.

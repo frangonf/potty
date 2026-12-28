@@ -124,7 +124,10 @@ the resulting changes and rerun checks independently on a fresh target.
 Build on [SSH forwarding](../packages/session/README.md#connect-a-separate-app-or-device).
 Authenticate a second device, verify the remote manager and session identity,
 then transfer control of the same running PTY. Keep the gateway private
-on loopback and test revocation after handoff.
+on loopback and test revocation after handoff. The
+[optional Iroh comparison](specs/terminal-continuity.md#optional-iroh-comparison)
+keeps the same session owner and access rules. The guest networking
+experiment remains separate.
 
 ### 2.0 Distributed execution
 
