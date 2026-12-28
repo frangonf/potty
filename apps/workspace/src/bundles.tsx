@@ -13,6 +13,8 @@ import {
   validateRecipe,
   type Recipe,
 } from '../../../packages/protocol/src/files.ts'
+import { firstMismatch } from '../../../packages/protocol/src/comparison.ts'
+import type { GuestRecipeResult } from '@potty/session/guest'
 import type { AnyWorkspace } from './types.ts'
 
 type Preview = {
@@ -38,6 +40,32 @@ function example(recipe: Recipe) {
   }))
 }
 
+function literal(row: string | null) {
+  if (row === null) return 'End of file'
+  return JSON.stringify(row).replace(
+    /[\x7f-\xff]/g,
+    (c) => '\\x' + c.charCodeAt(0).toString(16),
+  )
+}
+
+function Difference({
+  expected,
+  actual,
+}: {
+  expected: Uint8Array
+  actual: Uint8Array
+}) {
+  const diff = firstMismatch(expected, actual)
+  if (!diff) return <p>Standard output matches exactly.</p>
+  return (
+    <div className="difference">
+      <strong>First difference · line {diff.line}</strong>
+      Expected<code>{literal(diff.expected)}</code>
+      Actual<code>{literal(diff.actual)}</code>
+    </div>
+  )
+}
+
 function download(text: string) {
   const link = document.createElement('a')
   link.download = 'potty-bundle.json'
@@ -60,7 +88,7 @@ export function Bundles({
   const pending = useRef<AbortController | null>(null)
   const [recipe, choose] = useState<Recipe>('cmp')
   const [preview, show] = useState<Preview>()
-  const [output, display] = useState('')
+  const [observed, display] = useState<GuestRecipeResult & { id: string }>()
   const [message, report] = useState('')
   const [busy, working] = useState(false)
   const paths = recipePaths(recipe)
@@ -71,7 +99,7 @@ export function Bundles({
     if (picker.current) picker.current.value = ''
     working(false)
     show(undefined)
-    display('')
+    display(undefined)
     report('')
   }
 
@@ -115,7 +143,7 @@ export function Bundles({
     const control = new AbortController()
     pending.current = control
     working(true)
-    display('')
+    display(undefined)
     report('Running in a fresh offline guest…')
     try {
       const result = await runGuestRecipe(recipe, preview.files, {
@@ -129,7 +157,7 @@ export function Bundles({
         ? (actual.id === preview.saved.id ? 'Matched' : 'Different result') +
           ' · '
         : ''
-      if (recipe === 'sort') display(new TextDecoder().decode(result.stdout))
+      display({ ...result, id: actual.id })
       report(
         match +
           (recipe === 'filter'
@@ -223,9 +251,16 @@ export function Bundles({
                 <code>{JSON.stringify(new TextDecoder().decode(bytes))}</code>
               </div>
             ))}
-            {output && (
+            {observed && recipe === 'filter' && (
+              <Difference
+                expected={preview.files[2]!.bytes}
+                actual={observed.stdout}
+              />
+            )}
+            {observed && recipe === 'sort' && (
               <div>
-                Sorted output<code>{output}</code>
+                Sorted output
+                <code>{new TextDecoder().decode(observed.stdout)}</code>
               </div>
             )}
             <details>
@@ -235,7 +270,7 @@ export function Bundles({
                 <>
                   Bundle ID <code>{preview.saved.id}</code>
                   Recorded exit {preview.saved.exitCode}
-                  {recipe === 'sort' && (
+                  {recipe !== 'cmp' && (
                     <>
                       {' '}
                       · Output SHA-256 <code>{preview.saved.outputSha256}</code>

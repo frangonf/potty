@@ -203,3 +203,15 @@ dialog p {
     overflow: auto;
   }
 }
+.bundle .difference {
+  border-left: 3px solid #ffc182;
+  padding-left: 12px;
+  margin: 14px 0;
+}
+.bundle .difference strong {
+  display: block;
+  color: #ffc182;
+}
+.bundle .difference code:last-child {
+  color: #ffb6ad;
+}
