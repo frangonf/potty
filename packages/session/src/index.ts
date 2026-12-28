@@ -270,3 +270,11 @@ export function sessions(provider: Provider): Workspace {
     },
   }
 }
+
+export {
+  agentSession,
+  type AgentInput,
+  type AgentRequest,
+  type AgentSession,
+  type AgentSessionOptions,
+} from './agent.ts'

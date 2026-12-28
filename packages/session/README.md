@@ -26,6 +26,10 @@ Shells that emit OSC 133 can supply up to 16 recent command statuses on
 `event.snapshot.commands`. Treat these as untrusted display hints. See
 [shell command status](../../docs/commands.md) for a Bash example.
 
+Use [agent sessions](../../docs/agent-sessions.md) to grant revocable input
+on one existing shell. The host app must approve every proposal. Keep
+the workspace and takeover controls in trusted app code.
+
 ## Browser Linux
 
 Copy the contents of `node_modules/@potty/session/dist/guest/` into your

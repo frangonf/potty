@@ -33,7 +33,7 @@ export function declarations() {
   mkdirSync(join(netbird, 'dist'), { recursive: true })
   cpSync(join(netbird, 'types.d.mts'), join(netbird, 'dist/types.d.mts'))
   for (const [name, modules] of Object.entries({
-    session: ['index', 'guest'],
+    session: ['index', 'guest', 'agent'],
     react: ['index'],
     network: ['index', 'server'],
     netbird: ['index', 'errors'],
