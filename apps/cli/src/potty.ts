@@ -243,7 +243,11 @@ async function main() {
           '  ' +
           safe(entry.name) +
           '  ' +
-          (entry.ended ? 'exit ' + entry.exitCode : 'no recorded exit'),
+          (!entry.ended
+            ? 'no recorded exit'
+            : entry.signal
+              ? 'signal ' + entry.signal
+              : 'exit ' + entry.exitCode),
       )
     return
   }

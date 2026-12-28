@@ -69,7 +69,10 @@ export function PottyPanel({
       if (m.type === 'ready')
         screen.status(m.name + (m.readOnly ? ' · watching' : ' · connected'))
       if (m.type === 'notice' || m.type === 'error') screen.status(m.message)
-      if (m.type === 'exit') screen.status('Exited · ' + m.exitCode)
+      if (m.type === 'exit')
+        screen.status(
+          m.signal ? 'Signal ' + m.signal : 'Exited · ' + m.exitCode,
+        )
       listener.current?.(m)
     }
 
