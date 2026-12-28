@@ -114,3 +114,11 @@ NetBird's `signal/` and `relay/` packages, which are **AGPL-3.0**. The
 resulting `dist/netbird-lab/lab` binary is a local test server. Never
 package or publish it. The browser client imports none of NetBird's AGPL
 directories.
+
+## Optional Rust examples
+
+[Dispatch](examples/ratatui/) links Ratatui 0.30.2 and Crossterm 0.29.0
+(both MIT). Its Cargo lockfile records the exact transitive dependency
+versions. Include Rust standard library, target runtime and crate notices
+with distributed binaries. The pinned [rust-overlay](https://github.com/oxalica/rust-overlay)
+is a build input. The JavaScript packages do not ship a Rust toolchain.
