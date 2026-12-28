@@ -31,6 +31,8 @@ export interface GuestOptions {
   /** A range-readable URL or a small image downloaded and verified before enrollment. */
   distro?: string | { url: string; sha256: string }
   tools?: Array<{ name: string; url: string; sha256: string }>
+  /** Initial grid for new guest PTYs, before the first frame. Defaults to 80×24. */
+  initialSize?: { cols: number; rows: number }
   memoryMiB?: number
   /** Maximum concurrent sessions, 1–8. Defaults to four. */
   sessionLimit?: number

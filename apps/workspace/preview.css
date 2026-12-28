@@ -72,8 +72,32 @@ button:enabled:hover {
 output {
   font-size: 14px;
 }
-section {
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
   margin: 1.75rem 0;
+}
+@media (max-width: 800px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+label {
+  cursor: pointer;
+  font-size: 14px;
+}
+input {
+  accent-color: #7ce5ce;
+}
+output {
+  margin-left: auto;
+  color: #7ce5ce;
+}
+output[data-changed] {
+  color: #ffbc85;
+}
+section {
   border: 1px solid #263441;
   border-radius: 12px;
   background: #111820;
@@ -90,7 +114,7 @@ code {
   font: 13px monospace;
 }
 .view {
-  height: clamp(380px, 48vh, 640px);
+  height: clamp(400px, 48vh, 640px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: stretch;

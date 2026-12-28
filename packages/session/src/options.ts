@@ -17,11 +17,14 @@ export function guestOptions(
     tools = [],
     workFiles,
     memoryMiB = 384,
+    initialSize = { cols: 80, rows: 24 },
     sessionLimit = wire.DEFAULT_SESSION_LIMIT,
   }: GuestOptions | undefined = {},
   origin: string,
 ) {
   wire.validateSessionLimit(sessionLimit)
+  if (!wire.dimensions(initialSize))
+    throw Error('Invalid initial guest dimensions')
   if (workFiles !== undefined) {
     if (
       distro !== undefined ||
@@ -129,6 +132,7 @@ export function guestOptions(
     internet: internet ? { hosts: internet.hosts } : undefined,
     network: networkOptions(network, origin),
     memoryMiB,
+    initialSize: { cols: initialSize.cols, rows: initialSize.rows },
     sessionLimit,
   }
 }

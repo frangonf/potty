@@ -28,6 +28,7 @@ export function ptyProvider({
   createTerminal,
   project,
   shutdown,
+  initialSize = { cols: 80, rows: 24 },
   sessionLimit = wire.DEFAULT_SESSION_LIMIT,
 }: ProviderOptions) {
   wire.validateSessionLimit(sessionLimit)
@@ -73,7 +74,7 @@ export function ptyProvider({
     starting++
     const started = Date.now()
     const id = uniqueId()
-    const size = { cols: 80, rows: 24 }
+    const size = { ...initialSize }
     const { vt, pty } = await launch({ ...size, argv }).finally(() => {
       starting--
     })

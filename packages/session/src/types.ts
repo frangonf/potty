@@ -21,6 +21,7 @@ export type ProviderOptions = {
   createTerminal: CreateTerminal
   project: string
   shutdown?(): Promise<void>
+  initialSize?: { cols: number; rows: number }
   sessionLimit?: number
 }
 type WithoutSession<E> = E extends { sessionId: string }

@@ -10,6 +10,12 @@ import {
 import { contract } from './session-contract.mjs'
 
 test('guest limits count pending launches and preserve existing sessions when lowered', async (t) => {
+  const initialSize = { cols: 65, rows: 18 }
+  const config = guestOptions({ initialSize }, 'https://demo.test')
+  assert.deepEqual(config.initialSize, initialSize)
+  assert.throws(() =>
+    guestOptions({ initialSize: { cols: 0, rows: 2 } }, 'https://demo.test'),
+  )
   for (const sessionLimit of [null, 0, 9, 2.5, '2'])
     assert.throws(
       () => guestOptions({ sessionLimit }, 'https://demo.test'),
@@ -18,8 +24,10 @@ test('guest limits count pending launches and preserve existing sessions when lo
   const { createTerminal } = await loadWasm()
   const provider = ptyProvider({
     sessionLimit: 1,
+    initialSize: config.initialSize,
     createTerminal,
-    async spawn() {
+    async spawn({ cols, rows }) {
+      assert.deepEqual({ cols, rows }, initialSize)
       let output
       return {
         pid: 123,

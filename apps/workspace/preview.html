@@ -12,18 +12,26 @@
       <header>Potty <span>/</span> Terminal preview</header>
       <h1>Dispatch</h1>
       <p>
-        Explore a Ratatui app in browser Linux. Use ↑ and ↓ to select a job.
-        Press q to quit.
+        Compare two Ratatui builds. Use ↑ and ↓ to select a job or replay the
+        failing check from a fresh start.
       </p>
       <nav>
-        <button id="start">Start</button
-        ><button id="stop" disabled>Stop</button>
+        <button id="start">Start</button>
+        <button id="replay">Replay scenario</button>
+        <button id="stop" disabled>Stop</button>
+        <label><input id="linked" type="checkbox" checked /> Link input</label>
         <output id="status">Ready</output>
       </nav>
-      <section>
-        <h2>Candidate <code></code></h2>
-        <div id="after" class="view">Start to load the guest</div>
-      </section>
+      <div class="grid">
+        <section>
+          <h2>Baseline <code></code></h2>
+          <div id="before" class="view">Start to load the guest</div>
+        </section>
+        <section>
+          <h2>Candidate <code></code></h2>
+          <div id="after" class="view">Start to load the guest</div>
+        </section>
+      </div>
       <footer>ARM64 Linux · Guest networking off · Synthetic jobs</footer>
     </main>
   </body>

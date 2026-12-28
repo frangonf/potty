@@ -9,6 +9,7 @@ export async function servePreview() {
     'index.html',
     'preview.css',
     'preview.mjs',
+    'before.bin',
     'after.bin',
     'potty/worker.mjs',
     'potty/unkernel.wasm',
