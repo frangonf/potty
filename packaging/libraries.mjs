@@ -76,14 +76,6 @@ await build({
   define: {
     VT_HASH: JSON.stringify(createHash('sha256').update(wasm).digest('hex')),
   },
-  alias: {
-    '@gkoreli/ghostty-vt-js/browser-terminal': join(
-      ghost,
-      'dist/browser-terminal/index.js',
-    ),
-    'potty-vt-effects': join(ghost, 'dist/browser-terminal/vt/effects.js'),
-    'potty-vt-paste': join(ghost, 'dist/wasm/paste.js'),
-  },
 })
 
 // Keep the browser and Node gateway entry points separate. Copy only their

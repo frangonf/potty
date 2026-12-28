@@ -225,7 +225,7 @@ Never use the active vault as a fallback.
 
 ## Engine release policy
 
-Keep `@lydell/node-pty` at `1.2.0-beta.18`.
-Review the [December 12 engine decision](decisions.md#runtime-and-engine).
+Keep `@lydell/node-pty` at `1.2.0-beta.19`.
+Review the [engine decision](decisions.md#runtime-and-engine).
 Keep live PTY parsing outside the Obsidian renderer. Check API coverage, native
 prebuilds, lifecycle, provenance and performance before any production change.
