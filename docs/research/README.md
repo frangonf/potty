@@ -89,6 +89,9 @@ Changing how the screen travels cannot recover a dead process.
 
 ## Can two browser tabs on different devices connect directly?
 
+See the [browser Iroh proposal](browser-iroh.md) for early measurements,
+the standalone library boundary and the first test in Potty's guest demo.
+
 Keep this standalone, with no Potty packages, terminal access or release
 dependency. Before gathering ICE candidates, explain that a direct
 connection can reveal network addresses, including the public IP seen
@@ -209,7 +212,7 @@ port to a native host—without deploying a staging server.
 
 Require explicit mutual endpoint ID pairing, a single pinned port, bounded
 concurrent flows and instant revocation when either side stops. Measure
-first-paint latency, page load time over relay and (if Stage 1 succeeds)
-over a direct WebRTC path. Confirm that an unpaired peer, a wrong port or
-a revoked grant receives no response and that closing the publisher ends
-all forwarded flows.
+first-paint latency and page load time over the relay. Repeat over WebRTC
+only after [the guest comparison](browser-iroh.md#try-it-in-potty) passes.
+Confirm that an unpaired peer, a wrong port or a revoked grant receives
+no response and that closing the publisher ends all forwarded flows.

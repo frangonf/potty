@@ -3,9 +3,13 @@
 This private experiment lets one [Unkernel](https://github.com/pithings/unkernel)
 Linux guest reach one TCP service in another tab. The browser runs both
 Linux and the [Iroh](https://docs.iroh.computer/languages/wasm-browser)
-endpoint. Browsers use a relay for every connection. Iroh encrypts the
+endpoint. This demo uses a relay for every connection. Iroh encrypts the
 stream end to end. The relay can observe endpoint IDs, addresses, timing
 and traffic volume.
+
+The [browser Iroh proposal](../../docs/research/browser-iroh.md) describes
+how to compare this demo with an optional WebRTC path. The current build
+has no direct mode.
 
 ## Try it locally
 
