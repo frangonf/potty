@@ -82,6 +82,8 @@ before hosting the build.
   to its own guest loopback. It sends a one-byte acknowledgment (`0x01`)
   once the guest accepts, then passes bytes in both directions. Each side
   limits active flows to 16. The publisher closes idle flows after a minute.
+  Once its service finishes, it waits for the receiver to get every byte
+  or for QUIC to report a lost connection.
 - All processes in a guest share that guest's access. A grant covers the
   port, including any replacement service on it. Use only trusted apps,
   workloads and peers. Closing the tab ends the guest and its identity.
@@ -98,5 +100,7 @@ pnpm bench:iroh
 Three isolated Chromium contexts exercise two transfers, self-pairing
 rejection, an unpaired guest, an unauthorized ID, the wrong port and
 shutdown. The test checks the publisher's request count, the received
-size and the file digests. It uses only local infrastructure. It does
-not measure cross-device latency or test a public relay.
+size and the file digests. A second relay behind a 100 KiB/s link then
+serves eight downloads at once, and all of them must arrive complete. The
+test uses only local infrastructure. It does not measure cross-device
+latency or test a public relay.

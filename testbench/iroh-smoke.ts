@@ -1,14 +1,17 @@
 // Three independent browser contexts, each with a fresh Linux guest and
 // Iroh identity. Only the loopback static server and real relay are shared.
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
+import { connect, createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { chromium, type Page } from 'playwright-core'
 import { serveIroh } from '../packaging/iroh-server.mjs'
 
-const home = mkdtempSync(join(tmpdir(), 'potty-iroh-'))
 const lab = await serveIroh()
+const home = mkdtempSync(join(tmpdir(), 'potty-iroh-'))
 const errors: string[] = []
 let browser
 const pages: Page[] = []
@@ -31,6 +34,29 @@ async function pair(
   await page.getByRole('button', { name: 'Pair', exact: true }).click()
   await page.locator('output').filter({ hasText: expected }).waitFor()
 }
+// A slow download from the relay. Uploads and acknowledgments stay fast.
+const link = createServer()
+async function slowRelay(url: string) {
+  const bytesPerSecond = 100 * 1024
+  link.on('connection', (page) => {
+    const relay = connect(Number(new URL(url).port), '127.0.0.1')
+    page.pipe(relay)
+    page.on('error', () => relay.destroy())
+    page.on('close', () => relay.destroy())
+    async function download() {
+      for await (const chunk of relay) {
+        page.write(chunk)
+        await delay((chunk.length / bytesPerSecond) * 1000)
+      }
+    }
+    download()
+      .catch(() => {})
+      .finally(() => page.destroy())
+  })
+  link.listen(0, '127.0.0.1')
+  await once(link, 'listening')
+  return 'http://127.0.0.1:' + (link.address() as AddressInfo).port
+}
 async function stop(page: Page) {
   assert.equal(page.workers().length, 1)
   const closed = page.workers()[0]!.waitForEvent('close', { timeout: 7000 })
@@ -47,19 +73,19 @@ try {
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
     ],
   }))
-  async function start(mode: 'publish' | 'dial') {
+  async function start(mode: 'publish' | 'dial', site = lab) {
     const page = await chrome.newPage()
     pages.push(page)
     page.setDefaultTimeout(25000)
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('request', (req) => {
       if (
-        new URL(req.url()).origin !== lab.origin &&
-        req.url() !== lab.relay + '/ping'
+        new URL(req.url()).origin !== site.origin &&
+        req.url() !== site.relay + '/ping'
       )
         errors.push(req.url())
     })
-    await page.goto(lab.origin)
+    await page.goto(site.origin)
     assert.equal(page.workers().length, 0)
     await page.getByLabel('Role').selectOption(mode)
     await page.getByRole('button', { name: 'Start' }).click()
@@ -116,9 +142,37 @@ try {
   await screen(other.page, 'potty$')
   assert.notEqual(await other.page.getByLabel('Your ID').inputValue(), other.id)
   await stop(other.page)
+
+  // Draining these takes about 20 seconds after the publisher's last write.
+  // One file alone could fit in the relay's queue and hide an early close.
+  const slow = await serveIroh(slowRelay)
+  try {
+    const sender = await start('publish', slow)
+    const receiver = await start('dial', slow)
+    receiver.page.setDefaultTimeout(60000)
+    await pair(sender.page, receiver.id)
+    await pair(receiver.page, sender.id)
+    const sent = (await sender.page.locator('pre').textContent())!.match(
+      /[a-f0-9]{64}/,
+    )![0]
+    await run(
+      receiver.page,
+      '(for i in 1 2 3 4 5 6 7 8; do busybox wget -T 60 -q -O /tmp/f$i ' +
+        'http://peer.potty.test:8080/file & done; wait); echo ' +
+        `drained-$(busybox sha256sum /tmp/f* | busybox grep -c ${sent})`,
+      /drained-\d/,
+    )
+    const drained = await receiver.page.locator('pre').textContent()
+    assert.equal(drained!.match(/drained-\d/)![0], 'drained-8')
+    await stop(sender.page)
+    await stop(receiver.page)
+  } finally {
+    link.close()
+    await slow.close()
+  }
   assert.deepEqual(errors, [])
   console.log(
-    'Verified Iroh HTTP, matching guest digests, peer and port denial, and teardown in Chromium',
+    'Verified Iroh HTTP, matching guest digests, slow parallel downloads, peer and port denial, and teardown in Chromium',
     chrome.version(),
   )
 } catch (error) {

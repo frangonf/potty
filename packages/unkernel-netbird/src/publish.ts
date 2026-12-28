@@ -40,7 +40,8 @@ export async function publishGuest(
     let guest: GuestSocket | undefined
 
     let timer: ReturnType<typeof setTimeout> | undefined
-    let done = false
+    let done = false,
+      draining = false
     function close() {
       if (done) return
       done = true
@@ -52,7 +53,7 @@ export async function publishGuest(
     }
     function activity() {
       clearTimeout(timer)
-      if (!done) timer = setTimeout(close, 60000)
+      if (!done && !draining) timer = setTimeout(close, 60000)
     }
     active.add(close)
     try {
@@ -78,7 +79,13 @@ export async function publishGuest(
           activity()
           await socket.write(chunk)
         }
+        // The last bytes can take longer than the idle limit on a slow link.
+        // end() rejects if the peer disappears.
+        draining = true
+        clearTimeout(timer)
         await socket.end()
+        draining = false
+        activity()
       }
       await Promise.all([send(), receive()])
     } catch {

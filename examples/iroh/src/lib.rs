@@ -162,8 +162,9 @@ impl Socket {
     pub async fn end(&self) -> Result<(), JsError> {
         let mut send = self.send.lock().await;
         send.finish()?;
-        // Closing the connection immediately after FIN can truncate the tail.
-        if timeout(DEADLINE, send.stopped()).await??.is_some() {
+        // Closing the connection before the peer has every byte truncates the
+        // tail. A slow link can take any time. QUIC reports a lost peer here.
+        if send.stopped().await?.is_some() {
             return Err(JsError::new("Iroh stream stopped"));
         }
         Ok(())

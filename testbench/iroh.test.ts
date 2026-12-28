@@ -183,6 +183,68 @@ test(
   },
 )
 
+test('a slow final drain outlasts the idle limit, which then applies again', async (t) => {
+  const { publishGuest } =
+    await import('../dist/runtime/packages/unkernel-netbird/index.mjs')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+  const drained = Promise.withResolvers<void>()
+  const never = new Promise<never>(() => {})
+  let accepted = false,
+    ending = false,
+    closed = false
+  const service = await publishGuest(
+    {
+      async listen() {
+        return {
+          async accept() {
+            if (accepted) return never
+            accepted = true
+            return {
+              read: () => never,
+              async write() {},
+              end() {
+                ending = true
+                return drained.promise
+              },
+              close() {
+                closed = true
+              },
+            }
+          },
+          async close() {},
+        }
+      },
+    },
+    {
+      async connect() {
+        return {
+          readable: new ReadableStream({
+            start(c) {
+              c.enqueue(new Uint8Array(1))
+              c.close()
+            },
+          }),
+          writable: new WritableStream(),
+          async close() {},
+        }
+      },
+    },
+    { port: 8080, guestPort: 8080 },
+  )
+  await settle()
+  assert.ok(ending)
+  t.mock.timers.tick(180000)
+  assert.equal(closed, false)
+  drained.resolve()
+  await settle()
+  t.mock.timers.tick(59999)
+  assert.equal(closed, false)
+  t.mock.timers.tick(1)
+  assert.equal(closed, true)
+  await service.close()
+})
+
 test('cancelled Iroh dials stay bounded and late sockets cannot signal Linux', async () => {
   const wait = Promise.withResolvers<void>()
   let dials = 0,

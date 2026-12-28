@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 
 // Only the lab gets a local relay. A static deployment supplies its own URL.
-export async function serveIroh() {
+// Tests can put a slower link in front of the relay.
+export async function serveIroh(link = async (url) => url) {
   const files = new Map([
     ['/index.html', 'text/html'],
     ['/iroh.mjs', 'text/javascript'],
@@ -68,7 +69,7 @@ export async function serveIroh() {
     ])
     if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(url))
       throw Error('Unexpected relay address')
-    relay = url
+    relay = await link(url)
     return { origin, relay, close }
   } catch (error) {
     await close()
