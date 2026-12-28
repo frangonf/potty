@@ -78,7 +78,7 @@ license or if an AGPL NetBird directory is linked in.
 
 ## Distribute a browser guest build
 
-The browser builds in `dist/workspace/`, `dist/preview/` and `dist/netbird/`
+The browser builds in `dist/workspace/`, `dist/preview/`, `dist/iroh/` and `dist/netbird/`
 and the packed `@potty/session` include `unkernel.wasm`. The NetBird workspace also
 includes Alpine. For these [GPL-2.0 components](https://opensource.org/license/gpl-2.0),
 publish matching source at the same location for as long as the build is
@@ -116,6 +116,16 @@ package or publish it. The browser client imports none of NetBird's AGPL
 directories.
 
 ## Optional Rust examples
+
+The private [Iroh demo](examples/iroh/) builds `iroh_bg.wasm` and
+`iroh.js` with Iroh 1.7.0, n0-future 0.3.2, wasm-bindgen 0.2.130
+and wasm-bindgen-futures 0.4.80 (MIT OR Apache-2.0), and Tokio 1.55.1
+(MIT). The native loopback test server uses iroh-relay 1.7.0
+(MIT OR Apache-2.0) and Tokio. Keep that executable outside the site.
+The [lockfile](examples/iroh/Cargo.lock) covers both targets.
+`dist/iroh/potty/iroh-crates.txt` lists the WASM dependencies and declared
+licenses. Before redistribution, review those dependencies and collect
+their notices and the Rust standard library notices.
 
 [Dispatch](examples/ratatui/) links Ratatui 0.30.2 and Crossterm 0.29.0
 (both MIT). Its Cargo lockfile records the exact transitive dependency

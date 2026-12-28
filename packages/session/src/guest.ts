@@ -39,12 +39,16 @@ export interface GuestOptions {
   network?:
     | { kind: 'direct'; endpoint: string }
     | { kind: 'gateway'; endpoint?: string; token: string }
+  /** Requires the optional Iroh assets. One paired peer and one TCP port. */
+  iroh?: { mode: 'publish' | 'dial'; relay: string; port: number }
   /** Requires the optional NetBird assets. */
   netbird?: Enrollment & { publish?: { port: number; guestPort: number }[] }
   internet?: { hosts: string[] }
   proxy?: { url: string; hosts: string[] }
 }
 export interface GuestWorkspace extends Workspace {
+  /** An ephemeral endpoint. Verify the remote ID before pairing. */
+  iroh?: { readonly id: string; pair(id: string): Promise<void> }
   /** Read just the selected relative paths from a guest started with workFiles. */
   readWorkFiles?(paths: string[]): Promise<WorkFile[]>
   /** Change admission without ending existing sessions. */
@@ -198,6 +202,7 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
     })
     return replies[method](value)
   }
+  let irohId: string | undefined
   const operation = run ? 'Guest recipe' : 'Guest startup'
   const cancel = () => stop(Error(operation + ' cancelled'))
   signal?.addEventListener('abort', cancel, { once: true })
@@ -220,7 +225,8 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
     const boot = rpc('boot', 0, config)
     // postMessage has cloned the enrollment into the disposable worker.
     config.netbird = undefined
-    await boot
+    irohId = await boot
+    if (!!config.iroh !== !!irohId) throw Error('Unexpected Iroh boot reply')
   } catch (e) {
     stop(e)
     throw e
@@ -300,6 +306,12 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
       )
         throw Error('Unexpected guest file reply')
       return files
+    }
+  }
+  if (irohId) {
+    workspace.iroh = {
+      id: irohId,
+      pair: (id) => rpc('pairIroh', 0, id),
     }
   }
   if (hasNetbird) {

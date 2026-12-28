@@ -14,6 +14,7 @@ export function guestOptions(
     network,
     internet,
     netbird,
+    iroh,
     tools = [],
     workFiles,
     memoryMiB = 384,
@@ -32,7 +33,8 @@ export function guestOptions(
       proxy ||
       network ||
       internet ||
-      netbird
+      netbird ||
+      iroh
     )
       throw Error('Work files require the offline built-in guest')
     validateFiles(workFiles)
@@ -52,7 +54,7 @@ export function guestOptions(
   }
   if (!Number.isInteger(memoryMiB) || memoryMiB < 256 || memoryMiB > 4096)
     throw Error('Invalid guest memory budget')
-  if ([proxy, network, internet, netbird].filter(Boolean).length > 1)
+  if ([proxy, network, internet, netbird, iroh].filter(Boolean).length > 1)
     throw Error('Choose a single network provider')
   const enrollment = enrollmentOptions(netbird, origin)
   if (enrollment && netbird?.publish !== undefined) {
@@ -129,6 +131,7 @@ export function guestOptions(
     distro: image,
     proxy,
     netbird: enrollment,
+    iroh: irohOptions(iroh, origin),
     internet: internet ? { hosts: internet.hosts } : undefined,
     network: networkOptions(network, origin),
     memoryMiB,
@@ -145,4 +148,27 @@ export function networkPolicy({ hosts }: { hosts: string[] }): NetPolicy {
     protocol === 'tls' &&
     name !== undefined &&
     allowed.has(name)
+}
+
+function irohOptions(config: GuestOptions['iroh'], origin: string) {
+  if (config === undefined) return
+  const { mode, relay, port } = config
+  if (
+    (mode !== 'dial' && mode !== 'publish') ||
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65535
+  )
+    throw Error('Expected one Iroh role and TCP port')
+  const page = new URL(origin)
+  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(page.hostname)
+  const url = new URL(relay)
+  if (
+    (page.protocol !== 'https:' && !(local && page.protocol === 'http:')) ||
+    (url.protocol !== 'https:' &&
+      !(local && url.protocol === 'http:' && url.hostname === '127.0.0.1')) ||
+    (relay !== url.origin && relay !== url.origin + '/')
+  )
+    throw Error('Use an HTTPS relay origin or a loopback demo relay')
+  return { mode, relay: url.origin, port }
 }

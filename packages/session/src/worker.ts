@@ -6,6 +6,7 @@ import {
   wispBackend,
 } from 'unkernel/web'
 import { publishGuest } from '@potty/unkernel-netbird'
+import { joinIroh } from './iroh.ts'
 import { joinNetbird } from './netbird.ts'
 import { internetBackend } from './internet.ts'
 import { startBridge } from './bridge.ts'
@@ -130,6 +131,7 @@ async function boot({
   network,
   internet,
   netbird,
+  iroh,
   memoryMiB,
   initialSize,
   sessionLimit,
@@ -155,9 +157,11 @@ async function boot({
       ...netbird,
       onAuth: (auth) => postMessage({ auth }),
     })
-  const net = vpn
-    ? vpn.backend
-    : internet
+  if (iroh) link = await joinIroh(assets, iroh)
+  const net =
+    link?.backend ??
+    vpn?.backend ??
+    (internet
       ? policyBackend(
           internetBackend(internet.hosts),
           networkPolicy(internet),
@@ -169,7 +173,7 @@ async function boot({
         ? policyBackend(wispBackend(proxy.url), networkPolicy(proxy), {
             connectByName: true,
           })
-        : undefined
+        : undefined)
   const project =
     workFiles && (await workGuest(assets, workFiles, false, memoryMiB))
   work = project?.fs
@@ -190,6 +194,10 @@ async function boot({
   if (vpn)
     for (const rule of netbird?.publish ?? [])
       services.push(await publishGuest(vpn.peer, vm, rule))
+  if (link && iroh?.mode === 'publish')
+    services.push(
+      await publishGuest(link, vm, { port: iroh.port, guestPort: iroh.port }),
+    )
   if (network)
     await startBridge(vm, (body, signal) =>
       postResponses(network, body, signal),
@@ -217,6 +225,7 @@ async function boot({
 
 let provider: ReturnType<typeof ptyProvider> | undefined
 
+let link: Awaited<ReturnType<typeof joinIroh>> | undefined
 let vpn: Awaited<ReturnType<typeof joinNetbird>> | undefined
 
 let unsubscribe: (() => void) | undefined
@@ -250,11 +259,19 @@ async function handle({ method, key, payload }: GuestRequest) {
   }
   if (method === 'boot') {
     provider = await boot(payload)
-    return
+    return link?.id
+  }
+  if (method === 'pairIroh') {
+    if (!link) throw Error('Iroh unavailable')
+    return link.pair(payload)
   }
   if (method === 'dispose') {
     unsubscribe?.()
-    await Promise.allSettled([provider?.dispose(), vpn?.backend.close()])
+    await Promise.allSettled([
+      provider?.dispose(),
+      vpn?.backend.close(),
+      link?.close(),
+    ])
     return
   }
   if (
