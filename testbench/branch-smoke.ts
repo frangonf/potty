@@ -18,6 +18,15 @@ const button = (name: string) =>
   potty!.getByRole('button', { name, exact: true })
 const status = (hasText: string | RegExp) =>
   potty!.locator('#status').filter({ hasText }).waitFor()
+async function waitForShutdown() {
+  // The host can report a stop or boot failure before Chromium reports close.
+  await Promise.all(
+    potty!
+      .workers()
+      .map((worker) => worker.waitForEvent('close', { timeout: 7000 })),
+  )
+  assert.equal(potty!.workers().length, 0)
+}
 async function run(command: string, marker: RegExp) {
   await potty!.locator('#shell textarea').focus()
   await potty!.keyboard.type(command, { delay: 2 })
@@ -282,10 +291,8 @@ try {
   // Stopping ends the only worker, open requests included, and says so.
   const pending = call(frame, '/api/ticks').catch(() => 'interrupted')
   await tab.waitForTimeout(300)
-  const closed = potty.workers()[0]!.waitForEvent('close', { timeout: 7000 })
   await button('Stop').click()
-  await closed
-  assert.equal(potty.workers().length, 0)
+  await waitForShutdown()
   await tab.getByText('The Potty tab stopped this guest').waitFor()
   assert.equal(await pending, 'interrupted')
   assert.equal(frame.isDetached(), true)
@@ -318,6 +325,7 @@ try {
   await button('Stop').click()
   loading.resolve()
   await dismissed
+  await waitForShutdown()
 
   // A second run starts from the seed, not from the first run's data.
   began = performance.now()
@@ -327,6 +335,7 @@ try {
   await status('Server ready')
   await button('Stop').click()
   await again.close()
+  await waitForShutdown()
 
   // Nothing runs from a bundle that differs from the reviewed one.
   await context.route('**/app.tar.gz', (route) =>
@@ -334,7 +343,7 @@ try {
   )
   const refused = await openPreview('Start')
   await status('digest mismatch')
-  assert.equal(potty.workers().length, 0)
+  await waitForShutdown()
   await refused.getByText('The Potty tab stopped this guest').waitFor()
   assert.deepEqual(errors, [])
   console.log(
