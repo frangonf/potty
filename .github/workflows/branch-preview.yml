@@ -1,0 +1,54 @@
+name: Branch preview
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/branch-preview.yml
+      - devenv.lock
+      - nix/branch.nix
+      - nix/ci.nix
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - examples/branch/**
+      - packages/client-core/src/**
+      - packages/protocol/src/**
+      - packages/session/src/**
+      - packages/sidecar/src/engine.ts
+      - apps/workspace/branch*
+      - apps/workspace/preview.css
+      - apps/workspace/src/branch*
+      - packaging/branch*
+      - packaging/libraries.mjs
+      - testbench/branch-smoke.ts
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: CI build in a browser guest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read # build the sample app and guest image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - name: Provision pinned tools and the guest image
+        run: |
+          nix-build --out-link "$RUNNER_TEMP/tools" nix/ci.nix
+          nix-build --out-link "$RUNNER_TEMP/base" nix/branch.nix
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+          echo "POTTY_BRANCH_BASE=$RUNNER_TEMP/base" >> "$GITHUB_ENV"
+      - name: Install dependencies and Chromium
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright-core install --only-shell chromium
+      - name: Exercise the preview, resets and isolation on loopback
+        run: pnpm bench:branch

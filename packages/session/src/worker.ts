@@ -10,6 +10,7 @@ import { joinIroh } from './iroh.ts'
 import { joinNetbird } from './netbird.ts'
 import { internetBackend } from './internet.ts'
 import { startBridge } from './bridge.ts'
+import { createAppServer, startApp } from './app.ts'
 import { postResponses } from '../../network/src/fetch.ts'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { makeAdapter } from '../../sidecar/src/engine.ts'
@@ -132,6 +133,7 @@ async function boot({
   internet,
   netbird,
   iroh,
+  app,
   memoryMiB,
   initialSize,
   sessionLimit,
@@ -177,17 +179,16 @@ async function boot({
   const project =
     workFiles && (await workGuest(assets, workFiles, false, memoryMiB))
   work = project?.fs
-  const vm =
-    project?.vm ??
-    (await createKernel({
-      kernel: new URL('unkernel.wasm', assets).href,
-      // Already inside Potty’s worker. A policy callback cannot cross a second worker boundary.
-      worker: false,
-      cpus: 1,
-      memoryMiB,
-      distro: image,
-      net,
-    }))
+  const machine = {
+    kernel: new URL('unkernel.wasm', assets).href,
+    // Already inside Potty’s worker. A policy callback cannot cross a second worker boundary.
+    worker: false,
+    cpus: 1,
+    memoryMiB,
+    distro: image,
+    net,
+  } as const
+  let vm = project?.vm ?? (await createKernel(machine))
   for (const tool of tools) await install(vm, tool)
 
   const services: Awaited<ReturnType<typeof publishGuest>>[] = []
@@ -202,7 +203,7 @@ async function boot({
     await startBridge(vm, (body, signal) =>
       postResponses(network, body, signal),
     )
-  return ptyProvider({
+  const sessions = ptyProvider({
     project: 'Unkernel Linux',
     sessionLimit,
     initialSize,
@@ -221,8 +222,36 @@ async function boot({
       await vm.stop()
     },
   })
+  if (app) {
+    await startApp(vm, await verifiedBytes(app.url, app.sha256), app)
+    // Taken before any terminal or preview can change the app's data.
+    const restore = await vm.snapshot()
+    let restoring: Promise<void> | undefined
+    const server = createAppServer(async (path, init) => {
+      if (restoring) throw Error('The guest is resetting')
+      return vm.fetch(`http://localhost:${app.port}${path}`, init)
+    })
+    preview = {
+      serve: server.serve,
+      reset() {
+        if (restoring) return restoring
+        server.cancelAll()
+        // Reject late requests during restore. A failed restore is final.
+        restoring = (async () => {
+          await sessions.closeSessions()
+          await vm.stop()
+          vm = await createKernel({ ...machine, restore })
+          restoring = undefined
+        })()
+        return restoring
+      },
+    }
+  }
+  return sessions
 }
 
+let preview:
+  { serve(port: MessagePort): void; reset(): Promise<void> } | undefined
 let provider: ReturnType<typeof ptyProvider> | undefined
 
 let link: Awaited<ReturnType<typeof joinIroh>> | undefined
@@ -264,6 +293,10 @@ async function handle({ method, key, payload }: GuestRequest) {
   if (method === 'pairIroh') {
     if (!link) throw Error('Iroh unavailable')
     return link.pair(payload)
+  }
+  if (method === 'serveApp' || method === 'resetApp') {
+    if (!preview) throw Error('No app bundle')
+    return method === 'serveApp' ? preview.serve(payload) : preview.reset()
   }
   if (method === 'dispose') {
     unsubscribe?.()

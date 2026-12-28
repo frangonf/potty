@@ -95,6 +95,12 @@ HTTP/1.1 POST requests to `/v1/responses`. The guest image needs BusyBox
 nc with persistent listen support and kwbox vsock. All processes in this
 guest can use this route. Keep the provider API key on the server.
 
+The experimental `app` option starts an HTTP server from a `.tar.gz` bundle
+with a known SHA-256, in a guest without networking. `workspace.app.serve(port)`
+answers requests from one preview page, and `workspace.app.reset()` restores
+the first ready state. The guest image must contain the server's runtime.
+See the [branch preview](../../examples/branch/README.md).
+
 To connect two browser guests, see the [Iroh demo and SDK example](../../examples/iroh/README.md).
 The optional `iroh` configuration selects one relay, role and TCP port.
 Check each guest's `workspace.iroh.id` over a trusted channel before calling

@@ -22,6 +22,18 @@ const endpoint: string = network.endpoint
 const guest: GuestWorkspace = await createGuest({
   network: { kind: 'gateway', token: 'example' },
 })
+const preview = await createGuest({
+  app: {
+    url: '/app.tar.gz',
+    sha256: 'example',
+    argv: ['/usr/local/bin/node', 'server.mjs'],
+    port: 3000,
+  },
+})
+await preview.app?.serve(new MessageChannel().port1)
+await preview.app?.reset()
+// @ts-expect-error An app bundle needs a reviewed digest.
+createGuest({ app: { url: '/app.tar.gz', argv: ['/bin/sh'], port: 3000 } })
 const host = hostWorkspace(endpoint)
 const project = await createGuest({ workFiles: [] })
 const inputs: WorkFile[] = await project.readWorkFiles!(['input.txt'])

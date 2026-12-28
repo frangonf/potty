@@ -146,6 +146,8 @@ bytes. Use non-sensitive test data and keep backups outside browser storage.
   [npm publishing](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#private).
 - [Pair two browser guests over Iroh](examples/iroh/README.md) to try a
   file transfer through a local relay. Each guest authorizes one peer.
+- [Preview a CI build](examples/branch/README.md) with its server and
+  SQLite data running in an offline browser guest.
 - [Connect a guest to NetBird](docs/netbird.md) or
   [use the browser sockets directly](packages/netbird/README.md#standalone-browser-sockets).
   The [architecture notes](docs/netbird-architecture.md) explain how the packages fit together.

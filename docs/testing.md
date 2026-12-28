@@ -50,6 +50,10 @@ setup above for the terminal checks. No cloud account is required.
 - **Iroh.** Use the [WASM toolchain](../examples/iroh/README.md) and run
   `pnpm bench:iroh`. Three isolated browser guests check authorized file
   transfer, denied access and teardown against a real loopback relay.
+- **Branch preview.** Build the [guest base image](../examples/branch/README.md)
+  and run `pnpm bench:branch`. A Potty tab and a preview tab on two origins
+  check HTTP through the guest, three data resets, storage and network
+  isolation, a stopped service worker, teardown and a modified bundle.
 - **Ratatui comparison.** Run `pnpm bench:preview`. Two independent Linux
   guests should agree on exit 7 and differ on row 8. The baseline reports
   **Passed** and the candidate **Failed**. The test also checks linked and

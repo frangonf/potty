@@ -58,6 +58,8 @@ export const replies: {
     return value
   },
   pairIroh: done,
+  serveApp: done,
+  resetApp: done,
   readWorkFiles(value) {
     validateFiles(value)
     return value

@@ -115,6 +115,16 @@ resulting `dist/netbird-lab/lab` binary is a local test server. Never
 package or publish it. The browser client imports none of NetBird's AGPL
 directories.
 
+## Branch preview example
+
+The private [branch preview](examples/branch/) bundles Hono 5.0.6,
+@hono/node-server 2.2.0 and React (all MIT). Its `base.erofs` image combines
+the pinned Alpine image with Node.js and its library closure from the locked
+nixpkgs. That closure includes GNU libc and GCC runtime libraries.
+`pnpm package:sources` does not cover the added packages. Before publishing
+the image, review the paths in `node-closure.txt` and collect their notices
+and matching source.
+
 ## Optional Rust examples
 
 The private [Iroh demo](examples/iroh/) builds `iroh_bg.wasm` and

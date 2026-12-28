@@ -113,6 +113,14 @@ export PATH="$(nix-build --no-out-link nix/iroh.nix)/bin:$PATH"
 pnpm demo:iroh
 ```
 
+For the [branch preview](../examples/branch/README.md), build its ARM64
+guest image first. Nix downloads the ARM64 packages and compiles nothing.
+
+```sh
+export POTTY_BRANCH_BASE="$(nix-build --no-out-link nix/branch.nix)"
+pnpm demo:branch
+```
+
 The [optional verifier](../services/verifier/README.md#local-checks) has
 a separate pnpm workspace and lockfile. Run its install and typecheck
 inside `services/verifier`. The [local checks](testing.md#optional-integrations)
