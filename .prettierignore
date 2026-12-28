@@ -7,5 +7,6 @@ coverage/
 .devenv*/
 .direnv/
 pnpm-lock.yaml
+services/verifier/pnpm-lock.yaml
 result
 result-*

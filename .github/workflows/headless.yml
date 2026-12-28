@@ -82,6 +82,12 @@ jobs:
         run: nixfmt --check devenv.nix nix/*.nix
       - name: Run project checks
         run: pnpm check
+      - name: Check the optional verifier against the pinned Worker types
+        if: runner.os == 'Linux'
+        working-directory: services/verifier
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
       - name: Run isolated PTY and engine probes
         run: pnpm bench
       - name: Install Chromium
