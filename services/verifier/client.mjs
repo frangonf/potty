@@ -78,6 +78,8 @@ async function main(args) {
     body,
     signal: AbortSignal.timeout(verifying ? 120000 : 60000),
   })
+  if (response.status === 422)
+    throw Error('A script exceeded the 64 KiB output limit.')
   if (!response.ok)
     throw Error(
       'Verifier returned ' + response.status + '. No automatic retry.',

@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import {
   mkdtempSync,
   mkdirSync,
+  readdirSync,
   realpathSync,
   readFileSync,
   rmSync,
@@ -13,7 +14,7 @@ import {
   symlinkSync,
 } from 'node:fs'
 import { createConnection } from 'node:net'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -159,6 +160,36 @@ test('unfinished reservations are unknown, signaled jobs stay distinct, and unsa
   assert.throws(() => reserveJob(binding.directory, id, sessionId))
   assert.notEqual(call('status', id).status, 0)
   assert.equal(readFileSync(other, 'utf8'), '')
+})
+
+test('a crash while creating the ledger leaves the project ready for a new reservation', (t) => {
+  const { binding, db, call, status } = project(t)
+  const id = randomUUID(),
+    sessionId = randomUUID()
+  const receipts = new URL(
+    '../dist/runtime/packages/sidecar/receipts.mjs',
+    import.meta.url,
+  )
+  const crashed = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '--eval',
+      `import { DatabaseSync } from 'node:sqlite'
+      import { reserveJob } from ${JSON.stringify(receipts.href)}
+      DatabaseSync.prototype.exec = () => process.kill(process.pid, 'SIGKILL')
+      reserveJob(...${JSON.stringify([binding.directory, id, sessionId])})`,
+    ],
+    { timeout: 8000, encoding: 'utf8' },
+  )
+  assert.equal(crashed.signal, 'SIGKILL', crashed.stderr)
+  assert.match(call('status', id).stderr, /No recorded job receipts/)
+  reserveJob(binding.directory, id, sessionId)
+  assert.deepEqual(status(id), { id, sessionId, state: 'unknown' })
+  assert.deepEqual(
+    readdirSync(binding.directory).filter((name) => name.startsWith('jobs')),
+    [basename(db)],
+  )
 })
 
 test('full project ledgers reject new reservations without evicting older jobs', (t) => {

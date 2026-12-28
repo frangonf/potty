@@ -1,16 +1,33 @@
-import { closeSync, lstatSync, openSync } from 'node:fs'
+import { closeSync, lstatSync, openSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import wire from '../../protocol/src/wire.ts'
+
+// An empty ledger is refused because its reservations may have been lost. Publish
+// the file only once it has a table, so a crash cannot leave an empty one. The
+// manager holds the project socket, so no other process creates it concurrently.
+function create(file: string) {
+  const draft = file + '.new'
+  rmSync(draft, { force: true })
+  closeSync(openSync(draft, 'wx', 0o600))
+  const db = new DatabaseSync(draft)
+  try {
+    db.exec(
+      'CREATE TABLE jobs(id TEXT PRIMARY KEY, sessionId TEXT NOT NULL, exitCode INTEGER, signal INTEGER) STRICT',
+    )
+  } finally {
+    db.close()
+  }
+  renameSync(draft, file)
+}
 
 // Directory ownership and permissions come from the project binding. Only a
 // reservation may create the file. Status never takes a write lock.
 function ledger(directory: string, mode: 'reserve' | 'finish' | 'status') {
   const file = join(directory, 'jobs.sqlite')
   let stat = lstatSync(file, { throwIfNoEntry: false })
-  const create = mode === 'reserve' && !stat
-  if (create) {
-    closeSync(openSync(file, 'wx', 0o600))
+  if (mode === 'reserve' && !stat) {
+    create(file)
     stat = lstatSync(file)
   }
   if (!stat) throw Error('No recorded job receipts in this project')
@@ -22,21 +39,10 @@ function ledger(directory: string, mode: 'reserve' | 'finish' | 'status') {
     stat.size > 2 * 1024 * 1024
   )
     throw Error('Unsafe project receipts')
-  const db = new DatabaseSync(file, {
+  return new DatabaseSync(file, {
     readOnly: mode === 'status',
     timeout: 250,
   })
-  if (create) {
-    try {
-      db.exec(
-        'CREATE TABLE jobs(id TEXT PRIMARY KEY, sessionId TEXT NOT NULL, exitCode INTEGER, signal INTEGER) STRICT',
-      )
-    } catch (error) {
-      db.close()
-      throw error
-    }
-  }
-  return db
 }
 
 // One committed insert before spawning. Never evict an ID to make space.

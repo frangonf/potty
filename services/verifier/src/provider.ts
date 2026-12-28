@@ -16,7 +16,9 @@ export async function readBounded(
     while (true) {
       const { done, value } = await reader.read()
       if (done) return bytes.slice(0, length)
-      if (length + value.length > limit) throw Error('Size limit exceeded')
+      // The code survives the Durable Object call and matches the browser guest.
+      if (length + value.length > limit)
+        throw Object.assign(Error('Size limit exceeded'), { code: 'ENOBUFS' })
       bytes.set(value, length)
       length += value.length
     }
