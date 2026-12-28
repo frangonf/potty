@@ -20,6 +20,7 @@
     "bench:package": "pnpm build:runtime && node testbench/package-smoke.mjs",
     "bench:clients": "pnpm build:runtime && sh testbench/clients.sh",
     "bench:perf": "pnpm build:runtime && node testbench/performance.mjs",
+    "bench:soak": "pnpm build:runtime && node testbench/soak.ts",
     "bench:prepare": "pnpm build:runtime && node testbench/cli.mjs prepare",
     "check:licenses": "node packaging/licenses.mjs",
     "check:compilers": "node testbench/compilers.ts",
