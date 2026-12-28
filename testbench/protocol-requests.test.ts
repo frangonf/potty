@@ -78,6 +78,23 @@ test('tasks require string arguments and only accept explicit capture opt-in', (
   for (const argv of ['/bin/true', [null], null]) invalid({ ...spawn, argv })
 })
 
+test('only explicit tasks can ask the manager for a durable receipt', () => {
+  const receiptId = 'a22147df-8ee8-44c8-be8e-3c919a51bd7a'
+  const task = { ...spawn, argv: ['/bin/true'] }
+  valid({ ...task, receiptId })
+  invalid({ ...spawn, receiptId })
+  for (const bad of [
+    null,
+    [receiptId],
+    'auto',
+    'a'.repeat(36),
+    receiptId + 'x',
+    'x' + receiptId,
+    'A'.repeat(8) + receiptId.slice(8),
+  ])
+    invalid({ ...task, receiptId: bad })
+})
+
 test('key releases and single Unicode code points are valid terminal input', () => {
   const key = { type: 'key', action: 'press', code: 'KeyA', mods: 0 } as const
   valid({ ...key, text: '🌊' })

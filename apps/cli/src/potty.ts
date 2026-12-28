@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { randomUUID } from 'node:crypto'
 import { parseArgs } from 'node:util'
 import { join, resolve, basename, delimiter } from 'node:path'
 import { realpathSync, statSync } from 'node:fs'
@@ -29,7 +30,8 @@ const help =
   '  potty history                Show opt-in session metadata\n' +
   '  potty serve [--session-limit N]   Foreground manager, optional --journal\n' +
   '  potty limit [N]              Read or set the running project limit (1–8)\n' +
-  '  potty run [--capture] --name TASK -- CMD [ARGS]  Launch a background job\n' +
+  '  potty run [--capture] [--id UUID|auto] [--name TASK] -- CMD [ARGS]  Launch a background job\n' +
+  '  potty status UUID            Read a durable job receipt as JSON\n' +
   '  potty result ID --json      Read one retained task transcript\n' +
   '  potty jobs [--json]          Running jobs and latest outcomes\n' +
   '  potty wait NAME|ID           Wait for a job and return its exit code\n' +
@@ -95,6 +97,7 @@ async function main() {
       html: { type: 'string' },
       journal: { type: 'boolean' },
       capture: { type: 'boolean' },
+      id: { type: 'string' },
       clean: { type: 'boolean' },
       json: { type: 'boolean' },
       yes: { type: 'boolean' },
@@ -119,6 +122,7 @@ async function main() {
       'shell',
       'run',
       'jobs',
+      'status',
       'result',
       'record',
       'replay',
@@ -154,6 +158,7 @@ async function main() {
         'record',
         'replay',
         'result',
+        'status',
       ].includes(cmd) !==
         (target !== undefined))
   )
@@ -167,6 +172,15 @@ async function main() {
   if (rawLimit !== undefined) {
     sessionLimit = /^[1-9][0-9]*$/.test(rawLimit) ? Number(rawLimit) : NaN
     wire.validateSessionLimit(sessionLimit)
+  }
+  const receiptId = v.id === 'auto' ? randomUUID() : v.id
+  if (receiptId !== undefined) {
+    if (cmd !== 'run') throw Error('--id requires run')
+    wire.validateReceiptId(receiptId)
+  }
+  if (cmd === 'status') {
+    if (v.obsidian) throw Error('Job receipts require a standalone project')
+    wire.validateReceiptId(target)
   }
   if (cmd === 'result') {
     if (!v.json || v.obsidian)
@@ -236,6 +250,32 @@ async function main() {
   if (scope && cmd === 'serve')
     throw new Error('Start the Obsidian manager from its plugin')
   const binding = host.projectBinding(root, { scope })
+  if (cmd === 'status') {
+    const { readReceipt } =
+      await import('../../../packages/sidecar/src/receipts.ts')
+    let receipt = readReceipt(binding.directory, target)
+    if (receipt.state === 'unknown') {
+      // Only a live manager can confirm that the task is still running.
+      // Never create a manager or infer completion from an absent session.
+      const current = host.connectProject(binding, {
+        existingOnly: true,
+        cleanOnly: v.clean,
+      })
+      if (current) {
+        try {
+          const sessions = await current.list()
+          if (
+            sessions.some((s) => s.id === receipt.sessionId && s.task && s.pid)
+          )
+            receipt.state = 'running'
+          else receipt = readReceipt(binding.directory, target)
+        } finally {
+          await current.close()
+        }
+      }
+    }
+    return console.log(JSON.stringify(receipt))
+  }
   if (cmd === 'history') {
     const { readHistory } =
       await import('../../../packages/sidecar/src/journal.ts')
@@ -385,7 +425,9 @@ async function main() {
     if (cmd === 'stop') return await manager.stop()
     if (cmd === 'shell') return await interactive(manager, undefined, profile)
     if (cmd === 'new' || cmd === 'run') {
+      if (receiptId) console.error('Job receipt ' + receiptId)
       const s = await manager.open(() => {}, undefined, profile, {
+        receiptId,
         argv,
         capture: v.capture || undefined,
         name:
