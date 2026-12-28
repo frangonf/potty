@@ -39,6 +39,13 @@ test('Iroh needs an explicit role, one TCP port and a trusted relay origin', () 
     { relay: 'wss://relay.test' },
   ])
     assert.throws(() => parse({ ...dial, ...extra }))
+  for (const relay of ['https://Relay.Test', 'https://relay.test:443/'])
+    assert.deepEqual(parse({ ...dial, relay }), dial)
+  for (const relay of ['', 'relay.test', undefined])
+    assert.throws(
+      () => parse({ ...dial, relay }),
+      /HTTPS relay origin without a path/,
+    )
   for (const key of ['internet', 'network', 'netbird', 'proxy'])
     assert.throws(
       () => guestOptions({ iroh: dial, [key]: {} }, origin),

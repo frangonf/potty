@@ -162,13 +162,20 @@ function irohOptions(config: GuestOptions['iroh'], origin: string) {
     throw Error('Expected one Iroh role and TCP port')
   const page = new URL(origin)
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(page.hostname)
-  const url = new URL(relay)
+  const url = URL.parse(relay)
   if (
+    !url ||
     (page.protocol !== 'https:' && !(local && page.protocol === 'http:')) ||
     (url.protocol !== 'https:' &&
       !(local && url.protocol === 'http:' && url.hostname === '127.0.0.1')) ||
-    (relay !== url.origin && relay !== url.origin + '/')
+    url.username ||
+    url.password ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash
   )
-    throw Error('Use an HTTPS relay origin or a loopback demo relay')
+    throw Error(
+      'Enter an HTTPS relay origin without a path, or a loopback demo relay',
+    )
   return { mode, relay: url.origin, port }
 }
