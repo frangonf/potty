@@ -50,4 +50,6 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm exec playwright-core install --only-shell chromium
       - name: Exercise guest TCP and peer authorization on loopback
+        env:
+          CC: gcc # Match the native compiler setting in the Linux development shell.
         run: pnpm bench:iroh

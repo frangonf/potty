@@ -8,6 +8,6 @@ pkgs.buildEnv {
     pkgs.stdenv.cc
     pkgs.wasm-bindgen-cli
     # ring needs freestanding headers for WASM. The native wrapper injects libc.
-    (pkgs.writeShellScriptBin "clang" ''exec ${pkgs.clang.cc}/bin/clang "$@"'')
+    (pkgs.writeShellScriptBin "potty-wasm-clang" ''exec ${pkgs.clang.cc}/bin/clang "$@"'')
   ];
 }
