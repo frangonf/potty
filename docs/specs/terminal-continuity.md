@@ -49,3 +49,76 @@ Advance only if all ten transfers preserve the session and shell state,
 each new view begins with a full frame, observer writes and resizes have
 zero effect, and no input repeats. Block release on stale access, duplicate
 controllers or any public listener.
+
+## Optional Iroh comparison
+
+Can a developer resume one running host shell from a second approved
+device without manually setting up an SSH forward? First record the SSH
+result in [#151](https://github.com/frangonf/potty/issues/151). Try Iroh
+only if an approved device cannot use the tunnel or a developer has to
+repeat manual forwarding work. Keep the 1.4 acceptance criteria unchanged.
+
+The [guest demo](../../examples/iroh/README.md) connects two browser
+guests to transfer a file. It grants no access to host sessions. For this
+comparison, run an opt-in native Iroh endpoint beside the host manager.
+Use a standalone browser client with Iroh in WASM. Configure both peers
+to use one explicit relay and disable discovery. Keep the manager socket
+and gateway token on the host. The web gateway stays on loopback.
+
+### Session protocol
+
+Carry framed session messages directly over an authenticated bidirectional
+Iroh stream per attachment. Native and browser clients use the same
+bounded, newline-delimited JSON framing as the [v6 sidecar protocol](../../packages/protocol/src/wire.ts).
+The host accepts only the operations allowed by the grant. Keep HTTP
+forwarding and unrestricted sidecar requests out of this protocol.
+
+On every attachment, including reconnects, discard both ends' previous
+row state. Send the session ID, a fresh attachment ID and a full screen.
+Use [incremental row updates](../../apps/web/src/frames.ts) only against a
+screen acknowledged on this attachment. Send a full screen on mismatch.
+
+### One session per grant
+
+1. On the host, select a running session and verify the second device's
+   endpoint ID over a trusted channel. Approve observation for that peer
+   only. The client also verifies the host endpoint. Pairing alone grants
+   no terminal access. Start with an ephemeral browser identity. Reloading
+   the page requires fresh approval. Reconnecting with the same identity
+   still requires a valid grant.
+2. Bind the grant to the peer, host account, project, manager launch and
+   session ID. Set an expiry. Reuse the [session API](../../packages/session/README.md)
+   for watching, attaching and detaching. Enforce the grant on the host.
+   Exclude other sessions, shell creation, task launch and transcript APIs.
+3. Start with a read-only screen. Require separate host approval for
+   control, which permits running commands as the host account. Apply
+   the same single-controller and reconnect rules as SSH.
+4. On expiry or revocation, disconnect the peer immediately and deny
+   reconnection.
+   Reject a changed peer, replaced manager or missing session. Leave the
+   original client's access intact.
+
+### Evidence to keep or drop Iroh
+
+Run the ten handoffs and failure cases above on the same fixtures.
+Record setup steps, time to first screen, time to control and actual
+relay use. Check these failures explicitly.
+
+- Reload the tab. Verify a new key and require fresh host approval.
+  Expire a grant without reloading and deny the same peer ID. Also
+  reject a revoked peer and requests for a different session.
+- Start with the configured relay unreachable. Monitor both peers at
+  startup and after a drop. Require zero attempts to use another relay
+  or public discovery service.
+- Cut the relay during input. Show disconnection, discard queued input
+  and verify zero automatic replay after reconnect. Require a fresh full
+  screen before accepting input and reject the previous attachment ID.
+
+Require all access and recovery checks to pass. Keep Iroh only if it
+enables the blocked handoff or reduces manual steps. Record the decision
+separately from #151.
+
+A native host paired with a stock browser still uses a relay. A separate
+native-to-native test can measure direct UDP and relay fallback if the
+test plan explicitly allows peer UDP sockets. Keep that test outside
+the SSH acceptance run. Neither test requires a general UDP proxy.

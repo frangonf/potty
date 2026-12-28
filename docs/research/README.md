@@ -86,3 +86,46 @@ for [1.4](../specs/terminal-continuity.md). Measure time and manual steps to
 regain control. Test stale manager identity and revoked access first.
 Consider another transport only for a documented failure of the baseline.
 Changing how the screen travels cannot recover a dead process.
+
+## Can two browser tabs on different devices connect directly?
+
+Keep this standalone, with no Potty packages, terminal access or release
+dependency. Before gathering ICE candidates, explain that a direct
+connection can reveal network addresses, including the public IP seen
+by STUN, to the paired peer. Require both peers to opt in. Keep relay-only
+mode available and omit addresses and candidate details from reports.
+
+### Stage 1 · Browser to browser
+
+Use two ordinary browsers without a helper. Send synthetic interactive
+messages alongside a file. Compare the standard Iroh relay with Iroh
+packets over an unordered WebRTC data channel with retransmits disabled.
+Keep peer identities and inputs fixed. Set latency and CPU budgets against
+the relay baseline before comparing results.
+
+- Compare a clean LAN with separate NATs and a UDP-blocked path. Vary
+  round-trip time and loss (0%, 1%, 3%). Include a 1,280-byte path MTU.
+  Check whether a 1,200-byte QUIC Initial arrives. Measure SCTP
+  fragmentation, drops and stalls under competing congestion controls.
+- Record time to first message, p95 interactive latency during transfer,
+  throughput and relay bytes. Separate signaling from payload and count
+  TURN as relayed. Verify the selected route at both ends.
+- With `RTCPeerConnection` on the window and Iroh in a worker, measure
+  main-thread CPU and event-loop delay while moving packets through
+  `MessagePort`. Compare with the idle page and the relay run.
+- Interrupt the direct path mid-transfer. Verify recovery over the Iroh
+  relay, the file digest and zero duplicate messages. Record any pause.
+
+If tunneling QUIC misses the MTU, loss or responsiveness targets, compare
+sending application messages directly over `RTCDataChannel`. Authenticate
+the channel against the paired Iroh endpoint IDs and retain relay fallback.
+
+### Stage 2 · Browser to native
+
+Advance only if Stage 1 reduces relayed payload on a verified direct path,
+meets the budgets under impairment and passes the recovery checks. Repeat
+with a native Iroh peer using [str0m](https://docs.rs/str0m/) as a custom
+transport for the QUIC test. Check whether the Node bindings expose the
+required hooks before relying on them. Compare with the relayed
+[host handoff](../specs/terminal-continuity.md#optional-iroh-comparison)
+before proposing any Potty integration.
