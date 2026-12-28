@@ -118,6 +118,8 @@ Try these workflows in the default guest.
 - **Reproduce a failed check.** Choose **Bundles… → Load example → Run in fresh guest**.
   Download the case and [inspect it in another tab](docs/specs/reproduction.md#try-the-prototype).
   Choose **Run again** to check for the same result.
+  For a trusted group, the optional [private R2 exchange](services/cases/README.md)
+  accepts reviewed bundles by ID. Uploads are explicit.
 - **Repair a failing shell test.** Choose **Bundles… → Test a shell filter**
   and **Load example**. Review and run the script, then **Fork to fix**.
   [Review a patch and rerun both scripts](docs/filter.md) or
