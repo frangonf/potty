@@ -293,7 +293,11 @@ export function ptyProvider({
     void pump().catch(fail)
     return session
   }
+  async function closeSessions() {
+    await Promise.allSettled([...all.values()].map((s) => s.close()))
+  }
   return {
+    closeSessions,
     async setSessionLimit(limit: number) {
       if (disposed) throw Error('Workspace closed')
       wire.validateSessionLimit(limit)
@@ -326,7 +330,7 @@ export function ptyProvider({
     async dispose() {
       if (disposed) return
       disposed = true
-      await Promise.allSettled([...all.values()].map((s) => s.close()))
+      await closeSessions()
       await shutdown?.()
     },
   }

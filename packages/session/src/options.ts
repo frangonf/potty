@@ -15,6 +15,7 @@ export function guestOptions(
     internet,
     netbird,
     iroh,
+    app,
     tools = [],
     workFiles,
     memoryMiB = 384,
@@ -56,6 +57,8 @@ export function guestOptions(
     throw Error('Invalid guest memory budget')
   if ([proxy, network, internet, netbird, iroh].filter(Boolean).length > 1)
     throw Error('Choose a single network provider')
+  if (app && (workFiles || proxy || network || internet || netbird || iroh))
+    throw Error('An app bundle requires an offline guest')
   const enrollment = enrollmentOptions(netbird, origin)
   if (enrollment && netbird?.publish !== undefined) {
     const rules = netbird.publish
@@ -132,6 +135,7 @@ export function guestOptions(
     proxy,
     netbird: enrollment,
     iroh: irohOptions(iroh, origin),
+    app: appOptions(app, local),
     internet: internet ? { hosts: internet.hosts } : undefined,
     network: networkOptions(network, origin),
     memoryMiB,
@@ -148,6 +152,26 @@ export function networkPolicy({ hosts }: { hosts: string[] }): NetPolicy {
     protocol === 'tls' &&
     name !== undefined &&
     allowed.has(name)
+}
+
+function appOptions(
+  app: GuestOptions['app'],
+  local: (value: string) => string,
+) {
+  if (app === undefined) return
+  const { url, sha256, argv, port } = app
+  // The guest runs the app without root, so it cannot use a privileged port.
+  if (
+    typeof url !== 'string' ||
+    typeof sha256 !== 'string' ||
+    !/^[0-9a-f]{64}$/.test(sha256) ||
+    !Number.isInteger(port) ||
+    port < 1024 ||
+    port > 65535
+  )
+    throw Error('Invalid app bundle')
+  wire.validateArgv(argv)
+  return { url: local(url), sha256, argv: argv.slice(), port }
 }
 
 function irohOptions(config: GuestOptions['iroh'], origin: string) {

@@ -44,6 +44,8 @@ type GuestOperations = {
   readWorkFiles(key: number, paths: string[]): WorkFile[]
   boot(key: number, config: GuestConfig): string | undefined
   pairIroh(key: number, id: string): void
+  serveApp(key: number, port: MessagePort): void
+  resetApp(): void
   open(key: number, options: OpenOptions): string
   detach(key: number): void
   send(key: number, event: Action): void

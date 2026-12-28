@@ -41,6 +41,11 @@ export interface GuestOptions {
     | { kind: 'gateway'; endpoint?: string; token: string }
   /** Requires the optional Iroh assets. One paired peer and one TCP port. */
   iroh?: { mode: 'publish' | 'dial'; relay: string; port: number }
+  /**
+   * Experimental. Unpack one verified .tar.gz bundle in an offline guest, start
+   * its HTTP server on guest loopback and keep a checkpoint for resets.
+   */
+  app?: { url: string; sha256: string; argv: string[]; port: number }
   /** Requires the optional NetBird assets. */
   netbird?: Enrollment & { publish?: { port: number; guestPort: number }[] }
   internet?: { hosts: string[] }
@@ -49,6 +54,13 @@ export interface GuestOptions {
 export interface GuestWorkspace extends Workspace {
   /** An ephemeral endpoint. Verify the remote ID before pairing. */
   iroh?: { readonly id: string; pair(id: string): Promise<void> }
+  /** Present when the guest was started with an app bundle. */
+  app?: {
+    /** Give one preview access to the app's port. Transfers the message port. */
+    serve(port: MessagePort): Promise<void>
+    /** Return to the first ready state. Ends every session in the guest. */
+    reset(): Promise<void>
+  }
   /** Read just the selected relative paths from a guest started with workFiles. */
   readWorkFiles?(paths: string[]): Promise<WorkFile[]>
   /** Change admission without ending existing sessions. */
@@ -94,6 +106,7 @@ function startWorker(
 async function startWorker(options?: GuestOptions, run?: Recipe) {
   const config = guestOptions(options, location.origin)
   const hasNetbird = !!config.netbird
+  const hasApp = !!config.app
   const signal = options?.signal
   const onAuth = options?.onNetbirdAuth
   if (config.netbird?.deviceLogin && typeof onAuth !== 'function')
@@ -194,7 +207,10 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
     const value = await new Promise<unknown>((resolve, reject) => {
       pending.set(request, { resolve, reject })
       try {
-        worker.postMessage({ method, key, payload, request })
+        worker.postMessage(
+          { method, key, payload, request },
+          payload instanceof MessagePort ? [payload] : [],
+        )
       } catch (error) {
         pending.delete(request)
         reject(error)
@@ -210,7 +226,7 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
     () => stop(Error(operation + ' timed out')),
     config.netbird?.deviceLogin
       ? 660000
-      : config.tools.length || config.netbird
+      : config.tools.length || config.netbird || hasApp
         ? 180000
         : 60000,
   )
@@ -306,6 +322,12 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
       )
         throw Error('Unexpected guest file reply')
       return files
+    }
+  }
+  if (hasApp) {
+    workspace.app = {
+      serve: (port) => rpc('serveApp', 0, port),
+      reset: () => rpc('resetApp'),
     }
   }
   if (irohId) {
