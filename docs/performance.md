@@ -17,6 +17,24 @@ measurements. It has no application, vault or executable argument.
 The native Coder engine was removed on 2026-12-17. The comparisons below are
 historical and cannot be repeated with the current command.
 
+## Browser frame costs
+
+Use the [soak test](soak.md) to track process memory and keyboard latency.
+For a shorter comparison run `pnpm bench:frames` with headless Chromium
+installed or set `CHROME` to an absolute executable path. The test uses a
+fresh profile and synthetic 100×30 screens. It changes either one row or
+all 30 rows, discards four warm-up frames and measures the next 32.
+
+Each JSON line reports response body bytes and timings in milliseconds.
+`engine` covers feeding bytes and reading a snapshot. `encode` covers
+building the JSON response. A loopback server returns the prebuilt bytes
+so `transfer` measures browser fetch through body text acquisition separately.
+`decode` covers parsing the body. `render` measures synchronous work in the
+SDK renderer including accessible text. `animation` includes the wait for
+the next animation frame and the scheduled canvas draw. Physical display
+latency, PTY scheduling, manager IPC and coalescing are outside this test.
+Compare byte counts and timings on the same machine and browser.
+
 ## Linux x64 baseline, 2026-12-12
 
 Run `run-YHZcsR` used Nix Node 26.13.0 on Linux 6.12.118+deb13-amd64,
