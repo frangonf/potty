@@ -192,8 +192,11 @@ function onMessage(event: globalThis.Event) {
 }
 $('new').onclick = () => connect()
 $('detach').onclick = async () => {
+  if (loading) return
+  loading = true
+  controls()
   try {
-    await term.disconnect()
+    const disconnected = term.disconnect()
     current = null
     document.title = 'Potty'
     $('name').textContent = 'Workspace'
@@ -201,11 +204,15 @@ $('detach').onclick = async () => {
     term.hidden = true
     $('empty').hidden = false
     $('intro').textContent = 'Choose a session to resume or start a new shell.'
+    status('Detaching…')
+    await disconnected
     status('Detached')
-    controls()
     await refresh()
   } catch (error) {
     report(error)
+  } finally {
+    loading = false
+    controls()
   }
 }
 $('find').onclick = () => term.view?.find()

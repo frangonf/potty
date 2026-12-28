@@ -167,6 +167,31 @@ try {
     throw Error('Could not navigate to the private gateway')
   })
   await check('RETURN-' + pid)
+  // Hold the detach response so a second selection cannot race the old view.
+  const release = Promise.withResolvers()
+  await page.route(
+    '**/detach',
+    async (route) => {
+      await release.promise
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  const detaching = page.waitForRequest('**/detach')
+  await button('Detach').click()
+  await detaching
+  try {
+    assert.ok(await page.locator('#new').isDisabled())
+    assert.ok(await page.locator('#detach').isDisabled())
+  } finally {
+    release.resolve()
+  }
+  await page.locator('#new:enabled').waitFor()
+  await page
+    .locator('#sessions button')
+    .filter({ hasText: 'Detached · ' + pid })
+    .click()
+  await check('RETURN-' + pid)
   await input('MARK=kept')
   const extra = []
   await page.route(
