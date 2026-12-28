@@ -42,6 +42,25 @@ attachment controls input and PTY size. Others can watch. See
   network through [NetBird and its Unkernel adapter](netbird-architecture.md).
   Sessions in the guest share that access.
 
+## Failure review
+
+- The protocol defines [file selections](../packages/protocol/src/files.ts),
+  [bundles](../packages/protocol/src/bundle.ts) and single-script
+  [patches](../packages/protocol/src/patch.ts). Each format is independent
+  of React, IndexedDB, Node and model providers.
+- The [verifier](../packages/session/src/verify.ts) accepts a fresh execution
+  function. The [source CLI](case-cli.md) and [browser](filter.md) supply it
+  using the same pinned image and read-only input policy. The original
+  check runs again before the candidate. A [reducer](../packages/session/src/reduce.ts)
+  can produce a separate diagnostic case. Verification always uses the
+  chosen baseline.
+- Project [revision history](specs/browser-workspaces.md) is optional.
+  A reviewer can work entirely in memory. A proposed patch carries no
+  terminal control, storage access, credentials or claimed success.
+- [Job receipts](platform.md#recover-a-submitted-job) live in the standalone
+  project manager's state directory. They record process outcomes.
+  They have no dependency on the browser case formats or SSH targets.
+
 ## Planned evolution
 
 ### 1.0 Trustworthy terminal

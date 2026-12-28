@@ -113,6 +113,10 @@ Try these workflows in the default guest.
 - **Reproduce a failed check.** Choose **Bundles… → Load example → Run in fresh guest**.
   Download the case and [inspect it in another tab](docs/specs/reproduction.md#try-the-prototype).
   Choose **Run again** to check for the same result.
+- **Repair a failing shell test.** Choose **Bundles… → Test a shell filter**
+  and **Load example**. Review and run the script, then **Fork to fix**.
+  [Review a patch and rerun both scripts](docs/filter.md) or
+  [inspect a CI artifact](docs/case-cli.md).
 - **Compare execution targets.** Use **Sort lines** in **Bundles…** and
   download its result. [Inspect it and approve a run](docs/targets.md) with
   `potty target` locally or on an authorized SSH host. Compare the output

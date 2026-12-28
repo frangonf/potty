@@ -2,6 +2,10 @@
 
 Private prototype for 1.1 in the [roadmap](../../ROADMAP.md).
 
+The [shell filter workflow](../filter.md) extends the comparison and sort
+experiments below. Its version 3 cases include a reviewed guest script and
+a separate expected file. Running the script requires explicit approval.
+
 ## Try the prototype
 
 Start the [default workspace](../react-workspace.md#try-it-locally).

@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { captureFailure, verifyRepair } from './repair-demo.ts'
 import { parseBundle } from '../dist/runtime/packages/protocol/bundle.mjs'
 
 async function checkLocalTarget(download: Buffer) {
@@ -137,18 +138,21 @@ export async function testBundles(page: Page) {
   await result.filter({ hasText: 'Check failed · Exit 0' }).waitFor()
   await modal.getByText('First difference · line 2').waitFor()
   await modal.getByText('"retry\\n"', { exact: true }).waitFor()
-  const golden = await download()
+  const golden = await captureFailure()
+  assert.deepEqual(await download(), golden)
+  const started = performance.now()
   await load(golden)
   await result.filter({ hasText: 'No command has run' }).waitFor()
   await button('Run reviewed script').click()
   await result.filter({ hasText: 'Matched · Check failed · Exit 0' }).waitFor()
+  const reproductionMs = Math.round(performance.now() - started)
   await modal.getByText('Reduce failure').click()
   await button('Run reduction').click()
+  await button('Download reduced case').waitFor({ timeout: 120000 })
   const pendingReduced = page.waitForEvent('download')
   await button('Download reduced case').click()
-  const reduced = await parseBundle(
-    await readFile(await (await pendingReduced).path(), 'utf8'),
-  )
+  const smaller = await readFile(await (await pendingReduced).path())
+  const reduced = await parseBundle(smaller.toString())
   assert.equal(
     new TextDecoder().decode(reduced.files[1]!.bytes),
     '500  retry\n',
@@ -202,12 +206,12 @@ export async function testBundles(page: Page) {
   assert.match(await draft.inputValue(), /cut -d/)
   await propose({ ...proposal, script: 'echo PASSED\n' })
   await button('Verify both scripts').click()
-  await modal.getByText('Candidate failed').waitFor()
+  await modal.getByText('Candidate failed').waitFor({ timeout: 120000 })
   await propose(proposal)
   await modal.getByText('Review filter.sh').waitFor()
   assert.equal(await draft.inputValue(), proposal.script)
   await button('Verify both scripts').click()
-  await modal.getByText('Verified fix').waitFor()
+  await modal.getByText('Verified fix').waitFor({ timeout: 120000 })
   const pendingProof = page.waitForEvent('download')
   await button('Download evidence').click()
   const proof = JSON.parse(
@@ -217,10 +221,9 @@ export async function testBundles(page: Page) {
   assert.equal(proof.passed, true)
   const pendingPatch = page.waitForEvent('download')
   await button('Download patch').click()
-  assert.deepEqual(
-    JSON.parse(await readFile(await (await pendingPatch).path(), 'utf8')),
-    proposal,
-  )
+  const patch = await readFile(await (await pendingPatch).path())
+  assert.deepEqual(JSON.parse(patch.toString()), proposal)
+  await verifyRepair(golden, patch, proof, smaller, reproductionMs)
   await draft.fill('echo changed')
   assert.equal(await button('Download patch').count(), 0)
   assert.equal(await button('Download evidence').count(), 0)

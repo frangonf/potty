@@ -87,7 +87,21 @@ jobs:
       - name: Install Chromium
         run: pnpm exec playwright-core install --only-shell chromium
       - name: Exercise packaged Obsidian plugin and browser clients
+        env:
+          POTTY_REPAIR_DEMO: ${{ runner.os == 'Linux' && '1' || '0' }}
         run: pnpm bench:clients
+      - name: Share the synthetic failure and independently checked fix
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: potty-repair-demo
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            dist/repair-demo/failure.json
+            dist/repair-demo/patch.json
+            dist/repair-demo/evidence.json
+            dist/repair-demo/reduced.json
 
   desktop:
     name: Linux desktop smoke

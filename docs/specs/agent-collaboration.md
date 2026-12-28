@@ -1,6 +1,9 @@
 # Agent collaboration
 
-Proposed for 1.3 in the [roadmap](../../ROADMAP.md).
+The [patch review prototype](../filter.md#propose-a-fix) accepts a file
+proposal from a human or external agent and checks it against the original
+failure. Interactive delegation in a dedicated editing guest remains a
+separate 1.3 experiment in the [roadmap](../../ROADMAP.md).
 
 A developer can let an agent work on a copy of a failing project, take
 control mid-task and check the proposed changes in a fresh environment.

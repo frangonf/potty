@@ -67,6 +67,7 @@ export function Verification({
       {proof && (
         <div>
           Baseline reproduced · Candidate exit {proof.exitCode}
+          <p>These results cover only the reviewed input.</p>
           <code>Output SHA-256 {proof.outputSha256}</code>
           <button
             onClick={() =>
