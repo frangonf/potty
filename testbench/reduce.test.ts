@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { reduceFilter } from '../packages/session/src/reduce.ts'
+import * as runtime from '../dist/runtime/packages/session/reduce.mjs'
 import type { WorkFile } from '../packages/protocol/src/files.ts'
 
+const { reduceFilter }: typeof import('../packages/session/src/reduce.ts') =
+  runtime
 const bytes = (s: string) => new TextEncoder().encode(s)
 const result = (s: string, exitCode = 0) => ({ exitCode, stdout: bytes(s) })
 const fixture = (input: string, expected: string) => [
@@ -60,7 +62,8 @@ test('skip unsupported baseline formats and passing checks without launching a g
     [baseline(), bytes('a\nb\nc\n')],
     [baseline(), bytes('a\nb\n')],
     [baseline(), bytes('a\n\nc')],
-    [baseline(), bytes('a\n\rc\n')],
+    [baseline(), bytes('a\n\t\nc\n')],
+    [baseline(), bytes('a\n\r\nc\n')],
     [baseline(), bytes('a\nΩ\nc\n')],
   ] as const) {
     assert.equal(
@@ -93,6 +96,42 @@ test('reject nonzero exits, inconsistent reruns and malformed outputs and propag
       throw Error('cancelled')
     }),
     /cancelled/,
+  )
+})
+
+test('invalid attempts never reach confirmation, even when the first row matches the failure', async () => {
+  for (const output of [
+    result('wrong\n', 1),
+    result('wrong\nextra\n'),
+    result('wrong'),
+    result('\x7f\n'),
+  ]) {
+    let calls = 0
+    const reduced = await reduceFilter(
+      fixture('0\n1\n', 'a\nb\n'),
+      bytes('wrong\nb\n'),
+      async () => {
+        calls++
+        return output
+      },
+    )
+    assert.equal(reduced, undefined)
+    assert.equal(calls, 1)
+  }
+})
+
+test('the stdout limit includes both line endings and accepts printable ASCII endpoints', async () => {
+  const files = fixture('0\n1\n', 'a\nb\n')
+  const long = ' ' + '~'.repeat(65532) + '\n'
+  const reduced = await reduceFilter(files, bytes(long + 'b\n'), async () =>
+    result(long),
+  )
+  assert.equal(reduced?.runs, 2)
+  assert.equal(
+    await reduceFilter(files, bytes(long + 'bb\n'), async () =>
+      assert.fail('oversized baseline'),
+    ),
+    undefined,
   )
 })
 

@@ -38,6 +38,12 @@ export async function reduceFilter(
   const at = actual.findIndex((value, i) => value !== expected[i])
   if (at < 0) return
 
+  // Keep the baseline and the candidate to be confirmed independent of
+  // buffers owned by the caller or a previous guest.
+  const script = {
+    path: files[0]!.path,
+    bytes: new Uint8Array(files[0]!.bytes),
+  }
   let start = 0,
     end = input.length,
     runs = 0
@@ -46,12 +52,12 @@ export async function reduceFilter(
     const slice = (lines: string[]) =>
       new TextEncoder().encode(lines.slice(left, right).join('\n') + '\n')
     const candidate = [
-      files[0]!,
+      script,
       { path: 'input.txt', bytes: slice(input) },
       { path: 'expected.txt', bytes: slice(expected) },
     ]
     runs++
-    const result = await run(candidate)
+    const result = await run(structuredClone(candidate))
     const out = rows(result.stdout)
     if (
       result.exitCode !== 0 ||
@@ -77,7 +83,7 @@ export async function reduceFilter(
       await attempt(start, end - drop)
   }
   if (!best) return
-  const confirm = await run(best.files)
+  const confirm = await run(structuredClone(best.files))
   const previous = best.result.stdout
   if (
     confirm.exitCode !== 0 ||

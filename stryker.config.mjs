@@ -37,6 +37,20 @@ const targets = new Map([
     },
   ],
   [
+    'reduction',
+    {
+      mutate: [
+        'packages/session/src/reduce.ts',
+        'packages/session/src/verify.ts',
+      ],
+      tests: [
+        'reduce.test.ts',
+        'verify.test.ts',
+        'reduction-properties.test.ts',
+      ],
+    },
+  ],
+  [
     'bundles',
     {
       mutate: [
