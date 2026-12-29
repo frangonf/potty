@@ -44,6 +44,46 @@ test('detach flushes accepted browser input before releasing control', async () 
   assert.deepEqual(errors, [])
 })
 
+test('browser input consumes each acknowledgement before sending the next batch', async () => {
+  const { channel, first, calls, errors } = await delayedSend()
+  const body = Promise.withResolvers<void>()
+  const reply = new Response(
+    new ReadableStream({
+      async start(controller) {
+        await body.promise
+        controller.close()
+      },
+    }),
+  )
+  first.resolve(reply)
+  const done = channel.detach()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  const before = [...calls]
+  body.resolve()
+  await done
+  assert.deepEqual(before, ['resize'])
+  assert.equal(reply.bodyUsed, true)
+  assert.deepEqual(calls, ['resize', 'input', 'detach'])
+  assert.deepEqual(errors, [])
+})
+
+test('an interrupted acknowledgement drops queued input without retrying', async () => {
+  const { channel, first, calls, errors } = await delayedSend()
+  const done = channel.detach()
+  first.resolve(
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.error(new Error('Lost acknowledgement'))
+        },
+      }),
+    ),
+  )
+  await assert.rejects(done, /Lost acknowledgement/)
+  assert.deepEqual(calls, ['resize', 'detach'])
+  assert.deepEqual(errors, ['Lost acknowledgement'])
+})
+
 test('a failed poll releases control without waiting for a stalled send', async () => {
   const { channel, first, poll, detached, calls, errors } = await delayedSend()
   const done = channel.detach()

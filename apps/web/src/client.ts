@@ -107,7 +107,10 @@ export function projectClient(
           const events = queue
           queue = []
           bytes = 0
-          await post('/send', { id, events }, controller.signal)
+          const reply = await post('/send', { id, events }, controller.signal)
+          // Fetch resolves at the headers. Unread bodies can exhaust Chromium's
+          // resources during long sessions, even for these tiny replies.
+          await reply.arrayBuffer()
         }
       } catch (error) {
         // The gateway removes the stream as it replies to the final /next.
