@@ -18,12 +18,14 @@ import {
 import { firstMismatch } from '../../../packages/protocol/src/comparison.ts'
 import type { GuestRecipeResult } from '@potty/session/guest'
 import { Reduction } from './reduction.tsx'
+import { ComparisonFork } from './comparison-fork.tsx'
 import { CaseFork } from './case-fork.tsx'
 import type { AnyWorkspace } from './types.ts'
 
 type Preview = {
   files: WorkFile[]
   digests: string[]
+  sample?: boolean
   saved?: Awaited<ReturnType<typeof parseBundle>>
   text?: string
 }
@@ -113,7 +115,7 @@ export function Bundles({
             ? example(recipe)
             : await workspace.readWorkFiles!(paths)
         validateRecipe(recipe, files)
-        next = { files }
+        next = { files, sample: source === 'example' }
       } else {
         if (source.size > MAX_BUNDLE_BYTES)
           throw Error('Bundle exceeds 128 KiB.')
@@ -190,12 +192,20 @@ export function Bundles({
         onClose={reset}
       >
         {forking && preview?.saved ? (
-          <CaseFork
-            base={preview.saved}
-            assets={assets}
-            workspace={workspace}
-            discard={() => fork(false)}
-          />
+          recipe === 'cmp' ? (
+            <ComparisonFork
+              base={preview.saved}
+              assets={assets}
+              discard={() => fork(false)}
+            />
+          ) : (
+            <CaseFork
+              base={preview.saved}
+              assets={assets}
+              workspace={workspace}
+              discard={() => fork(false)}
+            />
+          )
         ) : (
           <>
             <strong>Execution bundles</strong>
@@ -317,6 +327,15 @@ export function Bundles({
                   Download bundle
                 </button>
               )}
+              {recipe === 'cmp' &&
+                preview?.sample &&
+                preview.saved &&
+                observed?.exitCode === 1 &&
+                observed.id === preview.saved.id && (
+                  <button onClick={() => fork(true)}>
+                    Try scripted repair
+                  </button>
+                )}
               {recipe === 'filter' &&
                 preview?.saved &&
                 observed &&
