@@ -121,6 +121,17 @@ function requireField(condition: unknown): asserts condition {
     throw Error('Invalid study data. Use the generated observation form.')
 }
 
+function parseObservations(text: string) {
+  const study: unknown = JSON.parse(text)
+  // In valid JSON each colon outside a string introduces one field.
+  // A repeated key anywhere loses at least one field when parsed, even
+  // when its second spelling uses escapes. Leave whitespace up to the editor.
+  const fields = (json: string) =>
+    json.replace(/"(?:[^"\\]|\\.)*"/g, '').split(':').length - 1
+  requireField(fields(text) === fields(JSON.stringify(study)))
+  return study
+}
+
 function sameFields(value: object, required: object) {
   requireField(
     value &&
@@ -270,7 +281,8 @@ if (import.meta.main) {
       requireField(size <= 8192)
       chunks.push(chunk)
     }
-    console.log(summarizeStudy(JSON.parse(Buffer.concat(chunks).toString())))
+    const text = Buffer.concat(chunks).toString()
+    console.log(summarizeStudy(parseObservations(text)))
   } catch {
     console.error(
       'Invalid study. Provide the generated observations.json on stdin, up to 8 KiB.',

@@ -59,7 +59,9 @@ Use the [testing safety rules](testing-safety.md) throughout.
 ## Decide with the recipient
 
 Read the observation form locally using the trusted checkout. The reporter
-accepts up to 8 KiB on standard input and rejects added fields or free text.
+accepts up to 8 KiB of JSON on standard input. You can change indentation
+and line endings. The reporter rejects duplicate or added fields and free
+text.
 
 ```sh
 node testbench/reproduction-study.ts < dist/comparison-handoff/observations.json

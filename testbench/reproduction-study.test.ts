@@ -121,17 +121,39 @@ test('bad observations and unexpected free text are rejected without echoing the
     assert.throws(() => summarizeStudy(candidate), /^Error: Invalid study/)
 })
 
-test('the local reporter refuses oversized or malformed stdin without printing fragments', () => {
+function report(input: string) {
+  return spawnSync(process.execPath, ['testbench/reproduction-study.ts'], {
+    input,
+    encoding: 'utf8',
+    env: { PATH: '/usr/bin:/bin' },
+  })
+}
+
+test('the local reporter accepts the generated form and hand-edited JSON whitespace', () => {
+  const blank = JSON.stringify(studyTemplate(revision), null, 2) + '\n'
+  assert.match(report(blank).stdout, /Incomplete/)
+  const completed = JSON.stringify(trial(), null, '\t')
+    .replaceAll('\n', '\r\n')
+    .replace('"extraAccess": false', '"extraAccess" \r\n :\tfalse')
+  for (const input of [JSON.stringify(trial()), '\r\n' + completed + '\r\n']) {
+    const run = report(input)
+    assert.equal(run.status, 0)
+    assert.equal(run.stderr, '')
+    assert.equal(run.stdout, summarizeStudy(trial()) + '\n')
+  }
+})
+
+test('the local reporter refuses malformed, oversized or duplicate fields without printing fragments', () => {
+  const valid = JSON.stringify(trial())
   for (const input of [
     'PRIVATE',
     JSON.stringify({ notes: 'PRIVATE' }),
-    ' '.repeat(8193) + JSON.stringify(trial()),
+    ' '.repeat(8193) + valid,
+    valid.replace('"extraAccess":', '"extraAccess":true,"extraAccess":'),
+    valid.replace('"outcome":', '"outcome":0,\r\n"outcome":'),
+    valid.replace('"steps":', '"st\\u0065ps":"PRIVATE","steps":'),
   ]) {
-    const run = spawnSync(
-      process.execPath,
-      ['testbench/reproduction-study.ts'],
-      { input, encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } },
-    )
+    const run = report(input)
     assert.equal(run.status, 1)
     assert.equal(run.stdout, '')
     assert.match(run.stderr, /Invalid study/)
