@@ -79,11 +79,16 @@ export async function testBundles(page: Page) {
     return readFile(await file.path())
   }
   const input = page.locator('textarea')
-  await input.focus()
-  await page.keyboard.type(
+  // Per-key press and release events can fill the guest's 240-request
+  // queue before it acknowledges the fixture, dropping the final Enter.
+  async function enterFixture(command: string) {
+    await input.focus()
+    await page.keyboard.insertText(command)
+    await page.keyboard.press('Enter')
+  }
+  await enterFixture(
     'printf good > expected.txt; printf bad > actual.txt; echo PRIVATE > extra; export KEY=SYNTHETIC_TOKEN; echo HISTORY_MARK; echo TRANSCRIPT_MARK; echo FILES-$$',
   )
-  await page.keyboard.press('Enter')
   await page
     .locator('pre')
     .filter({ hasText: /FILES-\d+/ })
@@ -194,11 +199,9 @@ export async function testBundles(page: Page) {
     await calls.dispose()
   }
   await button('Close bundles').click()
-  await input.focus()
-  await page.keyboard.type(
+  await enterFixture(
     'echo same > expected.txt; cp expected.txt actual.txt; echo SAME-$$',
   )
-  await page.keyboard.press('Enter')
   await page
     .locator('pre')
     .filter({ hasText: /SAME-\d+/ })
