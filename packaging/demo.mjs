@@ -51,6 +51,9 @@ export async function serveDemo({
     'index.html',
     'workspace.css',
     'workspace.mjs',
+    ...(!image && !proxy && !internet
+      ? ['review.html', 'review.css', 'review.mjs']
+      : []),
     'potty/worker.mjs',
     'potty/ghostty.wasm',
     'potty/unkernel.wasm',

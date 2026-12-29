@@ -54,25 +54,55 @@ describes this test. It cannot establish authorship or general correctness.
 
 ## Try the GitHub Actions demo
 
-In a successful **Headless acceptance** run, download the **potty-repair-demo**
-artifact within seven days. The Linux project check publishes just four
-files from a synthetic test. Treat artifacts from other branches as
-untrusted. Use your own trusted checkout to read and run a reviewed case.
+Download **potty-repair-demo** from a successful **Headless acceptance**
+run within seven days. Extract the four JSON files outside the server
+directory. Use your own trusted checkout to build the reader. Never run
+software from an artifact to inspect it.
 
-1. Open `failure.json` in **Bundles… → Inspect bundle** and review the
-   script, input and expected output. Run it and expect a matched failure
-   at line two despite exit zero.
-2. Open **Fork to fix** and import `patch.json`. Check the proposed
-   replacement, then choose **Verify both scripts**.
-3. Compare the downloaded evidence with `evidence.json` and the CLI
-   verification above, substituting `patch.json` for `potty-patch.json`.
-   Inspect `reduced.json` separately to see just the row that triggered
-   the failure. It has a different ID.
+```sh
+pnpm build:workspace
+pnpm demo
+```
 
-Run `pnpm bench:workspace` to repeat the workflow locally. The smoke test
-creates the bundle in Node, compares it with a browser-generated example,
-imports the CLI case in Chromium, checks the failure, reduces it, rejects
-a false fix and verifies the corrected patch. A separate CLI process then
-verifies the patch and compares the entire result with Chromium's evidence.
-The reported time covers automated import through reproduction in a warm
-browser. It excludes user review, initial browser setup and download time.
+Open [the repair review](http://127.0.0.1:5173/review.html) directly in a
+[compatible browser](react-workspace.md#try-it-locally). This page starts
+no shell. You can also reach it from **Bundles…** in an existing offline
+workspace. Select `failure.json`, `reduced.json`, `patch.json` and
+`evidence.json` together. The files stay in memory in this tab.
+
+1. Review the original and proposed scripts, input and expected output.
+   **Show spaces** reveals two spaces before the second label. The smaller
+   case keeps that row and its expected result. Expand the IDs and digests
+   to compare them with the sender. Anyone can construct consistent claims.
+2. Run only trusted, non-sensitive fixtures. **Run original** starts one
+   fresh offline guest. Expect exit 0 and a mismatch at line 2. The original
+   bundle records only the output digest. The differing bytes come from
+   this local run.
+3. **Verify both scripts** always reruns the full original. Only a matching
+   failure allows a second guest to run the proposal against the same input.
+   The browser checks the full original expected bytes outside both guests.
+   Expect **Proposal passed. CI evidence matches both runs.** Use
+   **Download local evidence** to compare the complete result with
+   `evidence.json` or the [CLI check](#verify-a-proposal-on-another-machine)
+   using `patch.json`. A script can hardcode the public answer.
+4. **Run reduced case** separately after reproducing the original. Expect
+   the same mismatch at line 1 in this smaller case. It never replaces
+   the full test. **Clear review** cancels a pending check and discards
+   this tab's results. No change is applied to your files.
+
+The reader accepts the demo's compact JSON formats and zero-exit
+filter mismatches. It checks the [filter limits](filter.md), exact patch,
+paired rows and claimed candidate ID before enabling execution. It rejects
+unknown files, mismatched guest builds and evidence over 1 KiB. After a
+run, different evidence can indicate a stale or fabricated result or
+a nondeterministic script. Investigate before accepting the change.
+An interrupted run or missing image leaves the outcome unknown.
+
+Run `pnpm bench:workspace` to repeat the workflow in Chromium with the
+[testing setup](testing.md). The smoke test compares CLI and browser
+evidence and reopens the same four files in a fresh tab. It checks a
+false success, a stale baseline, a damaged guest image and cancellation.
+To keep just the four synthetic files in a **new** `dist/repair-demo/`
+directory, use `POTTY_REPAIR_DEMO=1 pnpm bench:workspace`. The time
+printed by the smoke covers automated import through reproduction in a
+warm browser. It excludes user review, initial setup and download time.
