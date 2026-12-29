@@ -49,7 +49,8 @@ explicitly. Run `pnpm build:desktop` before trying the source window.
   eight concurrent client connections, including viewers and CLI requests.
   One client controls each session. Observers cannot type, resize, rename or end
   it. Selecting a busy shell in the window opens a viewer. Once the controller
-  detaches, select the session again to take control.
+  detaches, choose **Take control**. Selecting the watched session again
+  only focuses the viewer.
 - `potty kill NAME --yes` ends one detached session. `potty stop --yes` also
   ends active sessions and jobs. Closing a viewer does neither.
 - The manager uses a private Unix socket under

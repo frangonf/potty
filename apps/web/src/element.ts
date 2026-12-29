@@ -15,6 +15,8 @@ export class PottyTerminal extends HTMLElement {
 
   channel: Channel | null = null
 
+  sentInput = false
+
   async connect(
     client: Provider,
     options: OpenOptions = {},
@@ -22,29 +24,52 @@ export class PottyTerminal extends HTMLElement {
   ) {
     await this.disconnect()
     if (!this.isConnected) return
+    let snapshotReceived = false
+    let readOnly = options.observe === true
+    this.sentInput = false
     const view = (this.view = mountTerminal(
       this,
-      (m) => this.channel?.send(m) ?? false,
+      (m) => {
+        if (this.view !== view || !this.channel || readOnly) return false
+        if (!snapshotReceived && m.type !== 'resize') return false
+        if (m.type !== 'resize' && m.type !== 'focus') this.sentInput = true
+        return this.channel.send(m)
+      },
       appearance,
     ))
     const channel = await client.open(options, (m) => {
       if (this.view !== view) return
-      if (m.type === 'snapshot') view.render(m.snapshot)
-      if (m.type === 'ready')
-        view.status(m.name + (m.readOnly ? ' · watching' : ' · connected'))
-      if (m.type === 'error') view.status(m.message)
-      if (m.type === 'exit')
+      if (m.type === 'snapshot') {
+        const first = !snapshotReceived
+        snapshotReceived = true
+        view.render(m.snapshot)
+        if (first && !readOnly) view.focus()
+      }
+      if (m.type === 'ready') {
+        readOnly = readOnly || m.readOnly
+        view.status(
+          m.name +
+            (readOnly ? ' · watching' : ' · connected · waiting for screen'),
+        )
+      }
+      if (m.type === 'error') {
+        this.channel = null
+        view.status(m.message)
+      }
+      if (m.type === 'exit') {
+        this.channel = null
         view.status(m.signal ? 'Signal ' + m.signal : 'Exited · ' + m.exitCode)
+      }
       this.dispatchEvent(new CustomEvent('potty-message', { detail: m }))
     })
     if (this.view !== view) return channel.detach()
     this.channel = channel
-    view.resize()
-    view.focus()
+    if (!readOnly) view.resize()
   }
   async disconnect() {
     this.view?.dispose()
     this.view = null
+    this.sentInput = false
     const channel = this.channel
     this.channel = null
     await channel?.detach()

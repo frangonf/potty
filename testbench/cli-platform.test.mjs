@@ -40,6 +40,29 @@ test('TTY input keeps split bracketed paste intact and separates detach', () => 
     { type: 'detach' },
   ])
 })
+test('TTY discards an entire paste started before input is enabled at every split', () => {
+  const paste = '\x1b[200~early\x1dtext\x1b[201~'
+  for (let split = 1; split <= paste.length; split++) {
+    const events = []
+    const feed = keyboard((m) => events.push(m))
+    feed(paste.slice(0, split), false)
+    feed(paste.slice(split) + 'x\x1d')
+    assert.deepEqual(
+      events,
+      [{ type: 'input', text: 'x' }, { type: 'detach' }],
+      'split at ' + split,
+    )
+  }
+})
+test('TTY keeps new input when a blocked escape prefix is not a paste', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const events = []
+  const feed = keyboard((m) => events.push(m))
+  feed('\x1b[', false)
+  t.mock.timers.tick(50)
+  feed('x')
+  assert.deepEqual(events, [{ type: 'input', text: 'x' }])
+})
 test('independent CLI processes create, discover, attach in a PTY and stop a foreground project', async (t) => {
   const base = realpathSync(mkdtempSync('/tmp/pc-')),
     cwd = join(base, 'project')
