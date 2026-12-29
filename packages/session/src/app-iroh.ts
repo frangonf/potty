@@ -1,12 +1,14 @@
-import { fetchOver, type ByteDuplex, type NetBackend } from 'unkernel/web'
+import {
+  fetchOver,
+  type ByteDuplex,
+  type GuestConnect,
+  type NetBackend,
+} from 'unkernel/web'
 
 // The receiver has no guest or host fetch fallback. Use the same single-peer
 // backend as the Iroh guest demo, including its limit on pending dials.
-export function peerHttp(backend: NetBackend, port: number) {
-  async function connect(
-    destination: number,
-    { signal }: { signal?: AbortSignal },
-  ): Promise<ByteDuplex> {
+export function peerConnector(backend: NetBackend, port: number): GuestConnect {
+  return async (destination, { signal }) => {
     if (destination !== port) throw Error('Wrong preview port')
     const [host] = await backend.lookup('peer.potty.test')
     if (!host) throw Error('Preview peer unavailable')
@@ -37,6 +39,11 @@ export function peerHttp(backend: NetBackend, port: number) {
             cancel: abort,
           })
           const writable = new WritableStream<Uint8Array>({
+            start(controller) {
+              // An early reply can reach EOF while a write awaits drain.
+              // The sink's abort callback would wait for that write to finish.
+              controller.signal.addEventListener('abort', abort)
+            },
             async write(bytes) {
               // fetchOver may supply the entire body in a single write.
               for (let i = 0; i < bytes.length; i += 65536) {
@@ -47,7 +54,6 @@ export function peerHttp(backend: NetBackend, port: number) {
               }
             },
             close: () => socket.end(),
-            abort,
           })
           ready.resolve({ readable, writable })
         },
@@ -63,7 +69,10 @@ export function peerHttp(backend: NetBackend, port: number) {
     signal?.addEventListener('abort', abort, { once: true })
     return ready.promise
   }
+}
 
+export function peerHttp(backend: NetBackend, port: number) {
+  const connect = peerConnector(backend, port)
   return async (path: string, init: RequestInit) => {
     if (!path.startsWith('/')) throw Error('Invalid preview path')
     const headers = new Headers(init.headers)
