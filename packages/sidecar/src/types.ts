@@ -176,6 +176,7 @@ export type ConnectOptions = {
   environment?: Environment
   persistent?: boolean
   existingOnly?: boolean
+  runId?: string
   executable?: string
   validateHost?: () => void
 }
@@ -197,6 +198,7 @@ export type Manager = {
   cleanOnly: boolean
   persistent: boolean
   pid: number | undefined
+  readonly runId: string
   closed: Promise<void>
   readonly ended: boolean
 }

@@ -187,12 +187,28 @@ function connectProject(
     environment,
     persistent = false,
     existingOnly = false,
+    runId: expectedRunId,
     executable = process.execPath,
     validateHost = () => {},
   }: ConnectOptions = {},
 ): Manager | null {
   if (guarded && persistent)
     throw new Error('Persistence disabled for guarded sessions')
+  if (expectedRunId !== undefined) {
+    if (guarded)
+      throw new Error(
+        'Manager identity pinning is unavailable for guarded sessions',
+      )
+    if (!existingOnly)
+      throw new Error('Manager identity pinning requires an existing manager')
+    if (
+      typeof expectedRunId !== 'string' ||
+      !expectedRunId ||
+      expectedRunId.length > 128 ||
+      /[\x00-\x1f\x7f]/.test(expectedRunId)
+    )
+      throw new Error('Invalid manager launch identity')
+  }
   const context: typeof import('./context.ts').default = require('./context.cjs')
   const project = binding.root
   const validate = () => {
@@ -260,6 +276,8 @@ function connectProject(
   const socketPath = join(binding.directory, 'ipc/sidecar.sock')
   const existing = guarded ? null : discover(binding.directory, VERSION)
   if (existingOnly && !existing) return null
+  if (expectedRunId !== undefined && existing?.runId !== expectedRunId)
+    throw new Error('Sidecar changed. Reconnect and list sessions again.')
   if (existing && sessionLimit !== undefined)
     throw Error(
       'Manager already running. Use potty limit to change the session limit.',
@@ -692,6 +710,7 @@ function connectProject(
     cleanOnly: existing?.cleanOnly ?? cleanOnly,
     persistent: lifetime,
     pid: child?.pid ?? existing?.pid,
+    runId: identity,
     closed,
     get ended() {
       if (ended || stopping) return true

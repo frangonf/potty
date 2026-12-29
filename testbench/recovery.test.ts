@@ -28,16 +28,17 @@ function project(t: TestContext) {
     for (const handle of handles.reverse()) await handle.close()
     rmSync(base, { recursive: true, force: true })
   })
-  function connect(existingOnly = false) {
+  function connect(existingOnly = false, runId?: string) {
     const manager = host.connectProject(binding, {
       cleanOnly: true,
       existingOnly,
+      runId,
     })
     assert.ok(manager)
     handles.push(manager)
     return manager
   }
-  return { connect, ipc, descriptor }
+  return { binding, connect, ipc, descriptor }
 }
 
 test('a stale client cannot stop a replacement launched from the same binding', async (t) => {
@@ -56,7 +57,64 @@ test('a stale client cannot stop a replacement launched from the same binding', 
   assert.notEqual(runId(), previous)
   const fresh = connect(true)
   assert.equal(fresh.pid, replacement.pid)
+  assert.equal(fresh.runId, replacement.runId)
   assert.deepEqual(await fresh.list(), [])
+})
+
+test('connectProject pins manager launch identity and refuses replacements or launches', async (t) => {
+  const { binding, connect, descriptor } = project(t)
+  const first = connect()
+  await first.list()
+  const expected = JSON.parse(readFileSync(descriptor, 'utf8')).runId
+  assert.equal(first.runId, expected)
+
+  const pinned = connect(true, expected)
+  assert.equal(pinned.pid, first.pid)
+  assert.equal(pinned.runId, expected)
+  assert.deepEqual(await pinned.list(), [])
+
+  await first.close()
+  assert.equal(
+    host.connectProject(binding, {
+      cleanOnly: true,
+      existingOnly: true,
+      runId: expected,
+    }),
+    null,
+  )
+  assert.throws(
+    () =>
+      host.connectProject(binding, {
+        cleanOnly: true,
+        runId: expected,
+      }),
+    /existing manager/i,
+  )
+  for (const invalid of ['', 'bad\nid', 'x'.repeat(129)]) {
+    assert.throws(
+      () =>
+        host.connectProject(binding, {
+          cleanOnly: true,
+          existingOnly: true,
+          runId: invalid,
+        }),
+      /Invalid manager launch identity/,
+    )
+  }
+
+  const replacement = connect()
+  await replacement.list()
+  assert.notEqual(replacement.runId, expected)
+  assert.throws(
+    () =>
+      host.connectProject(binding, {
+        cleanOnly: true,
+        existingOnly: true,
+        runId: expected,
+      }),
+    /sidecar changed/i,
+  )
+  assert.deepEqual(await replacement.list(), [])
 })
 
 test('a missing resume target never creates a shell', async (t) => {
