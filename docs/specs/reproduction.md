@@ -22,8 +22,8 @@ printf 'red\n' > actual.txt
 ```
 
 1. Select **Bundles… → Compare two files → Review files**. Confirm the
-   exact bytes, file names and command. **Load example** uses sample data
-   and leaves the project alone.
+   exact bytes, file names, SHA-256 digests and command. **Load example**
+   uses sample data and leaves the project alone.
 2. Select **Run in fresh guest**. Expect exit 1. **Download bundle** saves
    the inputs and result as a single JSON file. Keep this file private.
 3. In a new tab with the same build, use **Bundles… → Inspect bundle**.
