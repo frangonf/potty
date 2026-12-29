@@ -194,6 +194,11 @@ the CLI and web gateway. It excludes the desktop binary. The Debian package
 includes a launcher and desktop entry. The SDK command produces a directory
 of private ES modules.
 
+`pnpm package:linux` creates a private output directory (mode `0700`).
+Inside both archives, directories and executables use `0755` and regular
+data files use `0644`. The builder sets archive ownership to root and uses
+`SOURCE_DATE_EPOCH` for timestamps, defaulting to the Unix epoch.
+
 ### Rehearse the private Linux archives
 
 Run `pnpm bench:artifacts` in the Linux x64 development shell with GNU tar,
@@ -214,6 +219,17 @@ A captured job returns 9 and its receipt remains readable after an explicit
 stop. The command keeps the two archives and
 `.potty-dev/run-*/reports/artifacts.json` locally. The Linux client suite
 runs the same rehearsal with temporary output.
+
+The Linux desktop CI job runs `pnpm bench:artifacts --desktop` to check the
+production tarball and Debian package. This uses the same Node archive and offline deploy
+with the Linux build tools listed above. It needs no display or Chromium.
+It compares both packages across the two masks, checks member permissions,
+ownership and checksums, and verifies the Debian launcher and desktop entry.
+The CLI smoke test uses the extracted package in a temporary project. It
+starts a clean foreground server, opens a PTY, runs a job and stops the server.
+The command removes the temporary packages and keeps
+`.potty-dev/run-*/reports/linux-package.json`. It never installs the package
+or opens the desktop window.
 
 Use a clean checkout and keep diagnostic archives private. The comparison
 checks reproducibility within one environment. Signing, independent

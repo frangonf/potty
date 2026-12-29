@@ -2,6 +2,10 @@
 # Exercise the same signed-release archive pins as docs/portable-runtime.md.
 # Do not launch an installed Obsidian or use a personal browser profile.
 set -eu
+case "$#:${1:-}:${2:-}" in
+  0::|1:--artifacts:|2:--artifacts:--desktop) ;;
+  *) echo 'Usage: pnpm bench:clients or pnpm bench:artifacts [--desktop]' >&2; exit 2 ;;
+esac
 work=$(mktemp -d /tmp/potty-clients.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 work=$(cd "$work" && pwd -P)
@@ -24,7 +28,11 @@ pnpm --filter @potty/sidecar deploy --prod --offline "$work/bundle"
 mkdir "$work/bundle/runtime"
 cp "$work/$name/bin/node" "$work/$name/LICENSE" "$work/bundle/runtime/"
 if [ "${1:-}" = --artifacts ]; then
-  node testbench/private-archives.ts "$work/bundle"
+  if [ "${2:-}" = --desktop ]; then
+    node testbench/linux-package.ts "$work/bundle"
+  else
+    node testbench/private-archives.ts "$work/bundle"
+  fi
   exit 0
 fi
 if [ "$target" = linux-x64 ]; then
