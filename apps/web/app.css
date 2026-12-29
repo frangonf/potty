@@ -39,6 +39,7 @@ header {
   font-size: 17px;
 }
 #project,
+#identity,
 #name,
 #message {
   white-space: nowrap;
@@ -46,6 +47,7 @@ header {
   text-overflow: ellipsis;
 }
 #project,
+#identity,
 .slash,
 #mode {
   color: var(--dim);
@@ -231,6 +233,7 @@ input {
   nav small,
   .label,
   .hint,
+  #identity,
   #mode {
     display: none;
   }

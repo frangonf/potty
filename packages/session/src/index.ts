@@ -27,6 +27,11 @@ export type Overview = {
   sessions: SessionInfo[]
   project: string
   mode: string
+  host?: string
+  account?: string
+  managerId?: string
+  attachOnly?: boolean
+  pinnedSessionId?: string
 }
 export type Event =
   | {
@@ -59,6 +64,7 @@ export type LaunchOptions = { name?: string; argv?: string[]; capture?: true }
 export type OpenOptions = LaunchOptions & {
   sessionId?: string
   observe?: boolean
+  managerId?: string
 }
 export interface Provider {
   list(): Promise<Overview>
@@ -143,6 +149,14 @@ export function sessions(provider: Provider): Workspace {
       throw Error('Capture requires a supported task')
     if (options.name !== undefined)
       wire.validateRequest({ type: 'rename', name: options.name })
+    if (
+      options.managerId !== undefined &&
+      (typeof options.managerId !== 'string' ||
+        !options.managerId ||
+        options.managerId.length > 128 ||
+        /[\x00-\x1f\x7f]/.test(options.managerId))
+    )
+      throw Error('Invalid manager launch identity')
     if (
       target !== undefined &&
       (options.argv !== undefined || options.name !== undefined)

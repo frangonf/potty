@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { hostname, userInfo } from 'node:os'
 import { basename } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { once } from 'node:events'
@@ -19,7 +20,15 @@ import type {
 
 type Respond = (code: number, payload?: object) => void
 
-type Address = { port?: number; appOrigin?: string }
+type Address = {
+  port?: number
+  appOrigin?: string
+  allowTasks?: boolean
+  attachOnly?: boolean
+  sessionId?: string
+}
+
+const safe = (text: string) => text.replace(/[\x00-\x1f\x7f-\x9f]/g, '')
 
 /** One browser attachment. */
 type Stream = {
@@ -79,7 +88,14 @@ async function body(req: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString())
 }
 
-export function validateGateway({ port = 0, appOrigin }: Address) {
+export function validateGateway(options: Address) {
+  const {
+    port = 0,
+    appOrigin,
+    allowTasks = false,
+    attachOnly = false,
+    sessionId,
+  } = options
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw Error('Invalid loopback port')
   if (appOrigin !== undefined) {
@@ -94,19 +110,42 @@ export function validateGateway({ port = 0, appOrigin }: Address) {
     )
       throw Error('Expected an exact HTTPS or localhost origin')
   }
+  if (sessionId !== undefined)
+    wire.validateRequest({ type: 'attach', sessionId })
+  if ((attachOnly || sessionId !== undefined) && allowTasks)
+    throw Error('Attach-only gateway cannot launch tasks')
 }
 
 export async function serveWeb(
   manager: Manager,
-  {
+  options: Address & {
+    root: string
+    profile: ShellProfile
+    host?: string
+    account?: string
+  },
+) {
+  const {
     root,
     profile,
     appOrigin,
     port = 0,
     allowTasks = false,
-  }: Address & { root: string; profile: ShellProfile; allowTasks?: boolean },
-) {
-  validateGateway({ appOrigin, port })
+    attachOnly = false,
+    sessionId: pinnedSessionId,
+    host = hostname(),
+    account = userInfo().username,
+  } = options
+  validateGateway({
+    appOrigin,
+    port,
+    allowTasks,
+    attachOnly,
+    sessionId: pinnedSessionId,
+  })
+  const recovery = attachOnly || pinnedSessionId !== undefined
+  const executionHost = safe(host)
+  const executionAccount = safe(account)
   const token = randomBytes(32).toString('base64url')
   const auth = Buffer.from('Bearer ' + token)
   const files = assets()
@@ -168,7 +207,10 @@ export async function serveWeb(
         if (req.url === '/list') {
           validate(data, [])
           const info = await manager.overview()
-          const sessions = info.sessions.map(
+          const visible = pinnedSessionId
+            ? info.sessions.filter((s) => s.id === pinnedSessionId)
+            : info.sessions
+          const sessions = visible.map(
             ({
               id,
               name,
@@ -193,10 +235,15 @@ export async function serveWeb(
           )
           return json(200, {
             sessions,
-            history: info.history,
+            history: pinnedSessionId ? [] : info.history,
             sessionLimit: info.sessionLimit,
             project: basename(root) || '/',
             mode: profile.mode,
+            host: executionHost,
+            account: executionAccount,
+            ...(manager.runId ? { managerId: manager.runId } : {}),
+            ...(recovery ? { attachOnly: true } : {}),
+            ...(pinnedSessionId ? { pinnedSessionId } : {}),
           })
         }
         if (req.url === '/transcript') {
@@ -212,8 +259,32 @@ export async function serveWeb(
             'sessionId',
             'observe',
             'name',
+            'managerId',
             ...(allowTasks ? ['argv', 'capture'] : []),
           ])
+          if (data.managerId !== undefined) {
+            if (
+              typeof data.managerId !== 'string' ||
+              !data.managerId ||
+              data.managerId.length > 128 ||
+              /[\x00-\x1f\x7f]/.test(data.managerId)
+            )
+              return json(400, { message: 'Invalid manager launch identity' })
+            if (!manager.runId || data.managerId !== manager.runId)
+              return json(409, {
+                message: 'Sidecar changed. Reconnect and list sessions again.',
+              })
+          }
+          if (recovery) {
+            if (data.sessionId === undefined)
+              return json(400, {
+                message: 'Attach-only gateway requires an existing session ID',
+              })
+            if (pinnedSessionId && data.sessionId !== pinnedSessionId)
+              return json(403, {
+                message: 'Session not allowed on this gateway',
+              })
+          }
           if (
             data.sessionId !== undefined &&
             (data.name !== undefined || data.argv !== undefined)

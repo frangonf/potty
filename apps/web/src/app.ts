@@ -26,6 +26,10 @@ let term = document.querySelector('potty-terminal') as PottyTerminal
 let lastJob: string | null | undefined
 
 let current: Extract<Event, { type: 'ready' }> | null = null
+let latestSessions: SessionInfo[] = []
+let attachOnly = false,
+  managerId: string | undefined,
+  readyForInput = false
 let full = false,
   loading = false,
   refreshing = false
@@ -35,7 +39,13 @@ function controls() {
     $(id).disabled = !term.view || loading
   for (const id of ['rename', 'end'])
     $(id).disabled = !current || current.readOnly || loading
-  $('new').disabled = loading || full
+  $('new').hidden = attachOnly
+  $('new').disabled = attachOnly || loading || full
+  const watched = current?.readOnly
+    ? latestSessions.find((s) => s.id === current?.sessionId)
+    : undefined
+  $('control').hidden = !current?.readOnly
+  $('control').disabled = loading || !watched || watched.attached
 }
 
 function report(error: Error) {
@@ -71,10 +81,17 @@ async function refresh() {
     const {
       project,
       mode,
+      host,
+      account,
+      managerId: nextManagerId,
+      attachOnly: nextAttachOnly = false,
       sessions,
       history = [],
       sessionLimit = 4,
     } = await client.list()
+    attachOnly = nextAttachOnly === true
+    managerId = nextManagerId
+    latestSessions = sessions
     const result = (job: Job) =>
       job.signal
         ? 'Signal ' + job.signal
@@ -104,8 +121,17 @@ async function refresh() {
     }
     lastJob = newest?.id || null
     $('project').textContent = project
+    const identity = [
+      account && host ? account + '@' + host : host || account,
+      managerId ? 'manager ' + managerId.slice(0, 8) : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    $('identity').textContent = identity
+    $('identity').hidden = !identity
     $('mode').textContent =
-      mode === 'clean' ? 'Clean environment' : 'User shell'
+      (mode === 'clean' ? 'Clean environment' : 'User shell') +
+      (attachOnly ? ' · attach-only' : '')
     full = sessions.length >= sessionLimit
     $('count').textContent = sessions.length + ' / ' + sessionLimit
     controls()
@@ -129,14 +155,14 @@ async function refresh() {
         return item
       }),
     )
-    return { sessions, mode }
+    return { sessions, mode, attachOnly }
   } finally {
     refreshing = false
   }
 }
 
-async function connect(session?: SessionInfo) {
-  if (loading || (!session && full)) return
+async function connect(session?: SessionInfo, observe?: boolean) {
+  if (loading || (!session && (full || attachOnly))) return
   loading = true
   controls()
   // Another client can take the last slot after refresh. Keep the current
@@ -149,7 +175,13 @@ async function connect(session?: SessionInfo) {
     status('Connecting…')
     await next.connect(
       client,
-      session ? { sessionId: session.id, observe: session.attached } : {},
+      session
+        ? {
+            sessionId: session.id,
+            observe: observe ?? session.attached,
+            ...(managerId ? { managerId } : {}),
+          }
+        : {},
     )
   } catch (error) {
     report(error)
@@ -197,34 +229,56 @@ function onMessage(event: globalThis.Event) {
     term.hidden = false
     $('empty').hidden = true
     current = m
+    readyForInput = false
     shellReports()
     document.title = m.name + ' · Potty'
     $('name').textContent = m.name
     status(
       m.readOnly
         ? 'Watching · input disabled'
-        : 'Connected · ' + m.shell?.executable,
+        : 'Connected · waiting for screen',
     )
     controls()
   }
   if (m.type === 'snapshot') {
+    if (!readyForInput && current && !current.readOnly) {
+      readyForInput = true
+      status('Connected · ' + current.shell?.executable)
+    }
     shellReports(m.snapshot.commands)
     $('grid').textContent = m.snapshot.cols + ' × ' + m.snapshot.rows
   }
   if (m.type === 'notice') status(m.message)
   if (m.type === 'error' || m.type === 'exit') {
+    const uncertain =
+      m.type === 'error' && !!current && !current.readOnly && term.sentInput
     current = null
+    if (m.type === 'error') {
+      term.hidden = true
+      $('empty').hidden = false
+      $('intro').textContent = uncertain
+        ? 'Connection lost. Queued input was discarded and will not replay automatically. Recheck identity and shell state before retyping.'
+        : 'Disconnected. Recheck identity and session state to reconnect.'
+    }
     status(
       m.type === 'exit'
         ? m.message ||
             (m.signal ? 'Signal ' + m.signal : 'Shell exited · ' + m.exitCode)
-        : m.message,
+        : uncertain
+          ? m.message + ' · Last input may already have reached the shell.'
+          : m.message,
     )
     controls()
     void refresh().catch(report)
   }
 }
 $('new').onclick = () => connect()
+$('control').onclick = () => {
+  const watched = current?.readOnly
+    ? latestSessions.find((s) => s.id === current?.sessionId && !s.attached)
+    : undefined
+  if (watched) void connect(watched, false)
+}
 $('detach').onclick = async () => {
   if (loading) return
   loading = true
@@ -285,11 +339,18 @@ $('end').onclick = async () => {
 controls()
 $('new').disabled = true
 try {
-  const { sessions, mode } = (await refresh()) as NonNullable<
-    Awaited<ReturnType<typeof refresh>>
-  >
+  const {
+    sessions,
+    mode,
+    attachOnly: recovery,
+  } = (await refresh()) as NonNullable<Awaited<ReturnType<typeof refresh>>>
   controls()
-  if (sessions.length || mode === 'clean')
+  if (recovery) {
+    $('intro').textContent = sessions.length
+      ? 'Verify host, project and manager identity, then choose a session to watch or take control.'
+      : 'No running session found. Recovery never starts a replacement shell.'
+    status('Ready · attach-only')
+  } else if (sessions.length || mode === 'clean')
     await connect(sessions.find((s) => !s.attached) || sessions[0])
   else {
     $('intro').textContent =

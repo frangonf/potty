@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { randomUUID } from 'node:crypto'
+import { hostname, userInfo } from 'node:os'
 import { parseArgs } from 'node:util'
 import { join, resolve, basename, delimiter } from 'node:path'
 import { realpathSync, statSync } from 'node:fs'
@@ -24,10 +25,12 @@ const help =
   '  potty desktop                Open the Linux desktop window\n' +
   '  potty web                    Open a private local browser gateway\n' +
   '    [--port N] [--app-origin ORIGIN] [--allow-tasks]\n' +
+  '    [--attach-only] [--manager ID] [--session ID]\n' +
   '  potty record NAME|ID --output FILE   Record visible screens until Ctrl+C\n' +
   '  potty replay FILE [--html FILE]      Replay locally or export an offline viewer\n' +
   '  potty target --help          Review and run a portable sort bundle locally or over SSH\n' +
   '  potty history                Show opt-in session metadata\n' +
+  '  potty info [--json]          Show running manager identity and sessions\n' +
   '  potty serve [--session-limit N]   Foreground manager, optional --journal\n' +
   '  potty limit [N]              Read or set the running project limit (1–8)\n' +
   '  potty run [--capture] [--id UUID|auto] [--name TASK] -- CMD [ARGS]  Launch a background job\n' +
@@ -38,8 +41,8 @@ const help =
   '  potty ssh [user@]host        Start interactive OpenSSH\n' +
   '  potty new [--name NAME]      Start a detached session\n' +
   '  potty list [--json]          Show project sessions\n' +
-  '  potty attach NAME|ID         Control a detached shell\n' +
-  '  potty watch NAME|ID          Follow a session read-only\n' +
+  '  potty attach NAME|ID [--manager ID]  Control a detached shell\n' +
+  '  potty watch NAME|ID [--manager ID]   Follow a session read-only\n' +
   '  potty kill NAME|ID --yes     End a detached session\n' +
   '  potty stop --yes             Stop the manager and all its sessions\n\n' +
   'Options: --project DIR, --clean, --shell /absolute/path, --obsidian\n' +
@@ -106,6 +109,9 @@ async function main() {
       'session-limit': { type: 'string' },
       'app-origin': { type: 'string' },
       'allow-tasks': { type: 'boolean' },
+      'attach-only': { type: 'boolean' },
+      manager: { type: 'string' },
+      session: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean' },
     },
@@ -127,6 +133,7 @@ async function main() {
       'record',
       'replay',
       'history',
+      'info',
       'wait',
       'ssh',
       'desktop',
@@ -189,11 +196,31 @@ async function main() {
   }
 
   let webOptions:
-    { port: number; appOrigin?: string; allowTasks?: boolean } | undefined
+    | {
+        port: number
+        appOrigin?: string
+        allowTasks?: boolean
+        attachOnly?: boolean
+        sessionId?: string
+      }
+    | undefined
+  if (v['attach-only'] && cmd !== 'web')
+    throw Error('--attach-only requires web')
+  if (v.session !== undefined && cmd !== 'web')
+    throw Error('--session requires web')
+  if (
+    v.manager !== undefined &&
+    !['web', 'attach', 'watch', 'info'].includes(cmd)
+  )
+    throw Error('--manager requires web, attach, watch or info')
+  if (v.session !== undefined)
+    wire.validateRequest({ type: 'attach', sessionId: v.session })
   if (
     v.port !== undefined ||
     v['app-origin'] !== undefined ||
-    v['allow-tasks']
+    v['allow-tasks'] ||
+    v['attach-only'] ||
+    v.session !== undefined
   ) {
     if (cmd !== 'web') throw Error('Gateway options require web')
     if (v.port !== undefined && !/^[1-9][0-9]{0,4}$/.test(v.port))
@@ -204,6 +231,8 @@ async function main() {
       port: Number(v.port || 0),
       appOrigin: v['app-origin'],
       allowTasks: v['allow-tasks'],
+      attachOnly: v['attach-only'] || v.session !== undefined,
+      sessionId: v.session,
     }
     const { validateGateway } = await import('../../web/src/server.ts')
     validateGateway(webOptions)
@@ -295,15 +324,12 @@ async function main() {
       )
     return
   }
-  const create = [
-    'run',
-    'ssh',
-    'desktop',
-    'web',
-    'serve',
-    'new',
-    'shell',
-  ].includes(cmd)
+  const attachOnlyWeb =
+    cmd === 'web' &&
+    (!!v['attach-only'] || v.session !== undefined || v.manager !== undefined)
+  const create =
+    ['run', 'ssh', 'desktop', 'serve', 'new', 'shell'].includes(cmd) ||
+    (cmd === 'web' && !attachOnlyWeb)
   const manager = host.connectProject(binding, {
     cleanOnly: v.clean,
     tasks: !scope,
@@ -311,6 +337,7 @@ async function main() {
     sessionLimit: cmd === 'serve' ? sessionLimit : undefined,
     persistent: ['run', 'ssh', 'new', 'shell', 'desktop'].includes(cmd),
     existingOnly: !!scope || !create,
+    runId: v.manager,
   })
   if (!manager) {
     if (cmd === 'list' || cmd === 'jobs')
@@ -334,6 +361,39 @@ async function main() {
     }
     const info = await manager.overview()
     const sessions = info.sessions
+    if (cmd === 'info') {
+      const identity = {
+        host: safe(hostname()),
+        account: safe(userInfo().username),
+        project: root,
+        managerId: manager.runId,
+        pid: manager.pid,
+        cleanOnly: manager.cleanOnly,
+        sessionLimit: info.sessionLimit,
+        sessions,
+      }
+      if (v.json) return console.log(JSON.stringify(identity))
+      console.log(
+        'Host ' +
+          identity.host +
+          ' · account ' +
+          identity.account +
+          ' · manager ' +
+          identity.managerId +
+          ' (pid ' +
+          identity.pid +
+          ')',
+      )
+      for (const s of sessions)
+        console.log(
+          s.id +
+            '  ' +
+            (s.attached ? 'active  ' : 'detached') +
+            '  ' +
+            safe(s.name),
+        )
+      return
+    }
     if (cmd === 'result') {
       if (!info.history.some((job) => job.id === target))
         throw Error('No retained job with that ID')
@@ -374,6 +434,12 @@ async function main() {
       })
     }
     if (cmd === 'web' || cmd === 'desktop') {
+      if (
+        cmd === 'web' &&
+        webOptions?.sessionId &&
+        !sessions.some((s) => s.id === webOptions.sessionId)
+      )
+        throw new Error('Unknown session')
       const { serveWeb } = await import('../../web/src/server.ts')
       const gateway = await serveWeb(manager, { root, profile, ...webOptions })
       if (cmd === 'desktop') {

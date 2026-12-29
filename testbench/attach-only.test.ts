@@ -1,0 +1,301 @@
+import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import runtime from '../dist/runtime/packages/sidecar/host.cjs'
+import { serveWeb, validateGateway } from '../dist/runtime/apps/web/server.mjs'
+import { hostWorkspace } from '../dist/runtime/packages/session/index.mjs'
+import type { Workspace } from '../packages/session/src/index.ts'
+import type { Manager } from '../packages/sidecar/src/types.ts'
+
+const host = runtime as typeof import('../packages/sidecar/src/host.ts').default
+const cli = fileURLToPath(
+  new URL('../dist/runtime/apps/cli/potty.mjs', import.meta.url),
+)
+
+function tempProject(t: TestContext) {
+  const base = realpathSync(mkdtempSync('/tmp/pa-'))
+  const root = join(base, 'project')
+  mkdirSync(root)
+  const stateRoot = join(base, 'state')
+  const binding = host.projectBinding(root, { stateRoot })
+  const handles: Manager[] = []
+  t.after(async () => {
+    for (const handle of handles.reverse()) await handle.close()
+    rmSync(base, { recursive: true, force: true })
+  })
+  function connect(existingOnly = false, runId?: string) {
+    const manager = host.connectProject(binding, {
+      cleanOnly: true,
+      existingOnly,
+      runId,
+    })
+    assert.ok(manager)
+    handles.push(manager)
+    return manager
+  }
+  return { base, root, stateRoot, binding, connect }
+}
+
+async function postJson(link: string, path: string, data: object) {
+  const { origin, hash } = new URL(link)
+  const response = await fetch(origin + path, {
+    method: 'POST',
+    headers: {
+      origin,
+      authorization: 'Bearer ' + hash.slice(1),
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify(data),
+  })
+  return {
+    status: response.status,
+    body: (await response.json()) as Record<string, unknown>,
+  }
+}
+
+test('attach-only gateway exposes execution identity, pins session and managerId, and refuses spawns', async (t) => {
+  assert.throws(
+    () => validateGateway({ attachOnly: true, allowTasks: true }),
+    /cannot launch tasks/i,
+  )
+  assert.throws(
+    () => validateGateway({ sessionId: 'not-a-uuid' }),
+    /Invalid session ID/,
+  )
+
+  const { root, connect } = tempProject(t)
+  const manager = connect()
+  const one = await manager.open(
+    () => {},
+    undefined,
+    { mode: 'clean' },
+    {
+      name: 'primary',
+    },
+  )
+  await one.detach()
+  const two = await manager.open(
+    () => {},
+    undefined,
+    { mode: 'clean' },
+    {
+      name: 'other',
+    },
+  )
+  await two.detach()
+
+  const gateway = await serveWeb(manager, {
+    root,
+    profile: { mode: 'clean' },
+    attachOnly: true,
+    sessionId: one.id,
+    host: 'build-box',
+    account: 'dev',
+  })
+  t.after(() => gateway.close())
+
+  const { origin } = new URL(gateway.url)
+  const workspace: Workspace = hostWorkspace(gateway.url, (url, opts) =>
+    fetch(url, { ...opts, headers: { ...opts?.headers, origin } }),
+  )
+  t.after(() => workspace.dispose())
+
+  const overview = await workspace.list()
+  assert.equal(overview.host, 'build-box')
+  assert.equal(overview.account, 'dev')
+  assert.equal(overview.managerId, manager.runId)
+  assert.equal(overview.attachOnly, true)
+  assert.equal(overview.pinnedSessionId, one.id)
+  assert.deepEqual(
+    overview.sessions.map((s) => s.id),
+    [one.id],
+  )
+  assert.deepEqual(overview.history, [])
+
+  // Never allow spawning a replacement shell or attaching to another session.
+  const spawnAttempt = await postJson(gateway.url, '/open', {})
+  assert.equal(spawnAttempt.status, 400)
+  assert.match(String(spawnAttempt.body.message), /attach-only/i)
+
+  const wrongSession = await postJson(gateway.url, '/open', {
+    sessionId: two.id,
+    managerId: manager.runId,
+  })
+  assert.equal(wrongSession.status, 403)
+  assert.match(String(wrongSession.body.message), /not allowed/i)
+
+  const wrongManager = await postJson(gateway.url, '/open', {
+    sessionId: one.id,
+    managerId: crypto.randomUUID(),
+  })
+  assert.equal(wrongManager.status, 409)
+  assert.match(String(wrongManager.body.message), /sidecar changed/i)
+
+  const badManager = await postJson(gateway.url, '/open', {
+    sessionId: one.id,
+    managerId: 'bad\nid',
+  })
+  assert.equal(badManager.status, 400)
+
+  await assert.rejects(
+    workspace.open({ sessionId: one.id, managerId: '' }, () => {}),
+    /Invalid manager launch identity/,
+  )
+
+  const attached = await workspace.open(
+    { sessionId: one.id, managerId: manager.runId },
+    () => {},
+  )
+  assert.equal(attached.sessionId, one.id)
+  assert.equal(attached.readOnly, false)
+  await attached.detach()
+  assert.equal((await manager.list()).length, 2)
+})
+
+test('CLI info and attach-only recovery flags refuse missing managers, replacements and unknown sessions', async (t) => {
+  const base = realpathSync(mkdtempSync('/tmp/pac-'))
+  const cwd = join(base, 'project')
+  mkdirSync(cwd)
+  const env = {
+    PATH: '/usr/bin:/bin',
+    HOME: base,
+    XDG_STATE_HOME: join(base, 'state'),
+    TERM: 'xterm-256color',
+  }
+  const call = (...args: string[]) =>
+    spawnSync(process.execPath, [cli, '--clean', ...args], {
+      cwd,
+      env,
+      encoding: 'utf8',
+      timeout: 8000,
+    })
+
+  t.after(() => rmSync(base, { recursive: true, force: true }))
+
+  // Without a running manager, attach-only recovery and info never start one.
+  assert.notEqual(call('info', '--json').status, 0)
+  assert.match(call('web', '--attach-only').stderr, /No running manager/)
+  assert.match(call('list', '--json').stdout, /^\[\]\n$/)
+  assert.match(
+    call('web', '--attach-only', '--allow-tasks').stderr,
+    /cannot launch tasks/i,
+  )
+  assert.match(
+    call('list', '--attach-only').stderr,
+    /--attach-only requires web/,
+  )
+  assert.match(
+    call('list', '--session', crypto.randomUUID()).stderr,
+    /--session requires web/,
+  )
+  assert.match(
+    call('list', '--manager', crypto.randomUUID()).stderr,
+    /--manager requires/,
+  )
+
+  const server = spawn(process.execPath, [cli, '--clean', 'serve'], {
+    cwd,
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  const serverDone = once(server, 'close')
+  t.after(async () => {
+    server.kill()
+    await serverDone
+  })
+  const served = await Promise.race([once(server.stdout, 'data'), serverDone])
+  assert.match(String(served[0]), /Serving/)
+
+  const created = call('new', '--name', 'work')
+  assert.equal(created.status, 0, created.stderr)
+  const sessionId = created.stdout.trim()
+
+  const infoResult = call('info', '--json')
+  assert.equal(infoResult.status, 0, infoResult.stderr)
+  const info = JSON.parse(infoResult.stdout) as {
+    host: string
+    account: string
+    project: string
+    managerId: string
+    pid: number
+    sessions: Array<{ id: string }>
+  }
+  assert.equal(info.project, cwd)
+  assert.ok(info.host.length > 0)
+  assert.ok(info.account.length > 0)
+  assert.ok(info.managerId.length > 0)
+  assert.deepEqual(
+    info.sessions.map((s) => s.id),
+    [sessionId],
+  )
+
+  // Wrong manager launch identity or missing session fails without spawning shells.
+  const wrongRunId = crypto.randomUUID()
+  assert.match(call('info', '--manager', wrongRunId).stderr, /Sidecar changed/i)
+  assert.match(
+    call('attach', sessionId, '--manager', wrongRunId).stderr,
+    /Sidecar changed/i,
+  )
+  assert.match(
+    call('watch', sessionId, '--manager', wrongRunId).stderr,
+    /Sidecar changed/i,
+  )
+  assert.match(
+    call('web', '--attach-only', '--manager', wrongRunId).stderr,
+    /Sidecar changed/i,
+  )
+  assert.match(
+    call('web', '--attach-only', '--session', crypto.randomUUID()).stderr,
+    /Unknown session/,
+  )
+
+  // Starting attach-only web gateway pinned to the real manager and session succeeds on 127.0.0.1.
+  const web = spawn(
+    process.execPath,
+    [
+      cli,
+      '--clean',
+      'web',
+      '--attach-only',
+      '--manager',
+      info.managerId,
+      '--session',
+      sessionId,
+    ],
+    { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] },
+  )
+  const webDone = once(web, 'close')
+  t.after(async () => {
+    web.kill('SIGTERM')
+    await webDone
+  })
+  let output = ''
+  const link = await new Promise<string>((resolve, reject) => {
+    web.stdout.on('data', (chunk) => {
+      output += String(chunk)
+      const match = output.match(/http:\/\/127\.0\.0\.1:\d+\/#[-_a-zA-Z0-9]+/)
+      if (match) resolve(match[0])
+    })
+    web.once('close', () =>
+      reject(new Error('web gateway exited early: ' + output)),
+    )
+  })
+  const { origin } = new URL(link)
+  const listed = await postJson(link, '/list', {})
+  assert.equal(listed.status, 200)
+  assert.equal(listed.body.attachOnly, true)
+  assert.equal(listed.body.managerId, info.managerId)
+  assert.equal(listed.body.pinnedSessionId, sessionId)
+  assert.equal((await postJson(link, '/open', {})).status, 400)
+  assert.equal(new URL(origin).hostname, '127.0.0.1')
+
+  web.kill('SIGTERM')
+  await webDone
+  assert.equal(JSON.parse(call('list', '--json').stdout).length, 1)
+  assert.equal(call('stop', '--yes').status, 0)
+  await serverDone
+})
