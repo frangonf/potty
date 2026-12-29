@@ -38,7 +38,7 @@ const server = createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': file.type })
   res.end(file.bytes)
 })
-let browser, gateway
+let browser, gateway, recovery
 let project: Manager | undefined
 try {
   server.listen(0, '127.0.0.1')
@@ -329,6 +329,71 @@ try {
   await page.keyboard.press('Enter')
   await check(/\nPASTED-CLIPBOARD\n/)
 
+  // Attach-only browser watcher at mobile width (<= 720px): keep identity
+  // visible before control, stay connected while the controller detaches, then
+  // promote to controller via Take control on the same live shell.
+  recovery = await serveWeb(manager, {
+    root,
+    profile: { mode: 'clean' },
+    attachOnly: true,
+    sessionId: id,
+    host: 'remote-host',
+    account: 'dev',
+  })
+  const watcher = await browser.newPage({
+    viewport: { width: 640, height: 720 },
+  })
+  watcher.setDefaultTimeout(15000)
+  watcher.on('pageerror', (e) => errors.push(e.message))
+  await watcher.goto(recovery.url)
+  await watcher
+    .locator('#message')
+    .filter({ hasText: 'Ready · attach-only' })
+    .waitFor()
+  await watcher.locator('#identity').waitFor({ state: 'visible' })
+  assert.equal(
+    await watcher.locator('#identity').innerText(),
+    'dev@remote-host · manager ' + manager.runId.slice(0, 8),
+  )
+  assert.equal(await watcher.locator('#new').isVisible(), false)
+  assert.equal(await watcher.locator('#sessions button').count(), 1)
+  await watcher.locator('#sessions button').first().click()
+  await watcher
+    .locator('#message')
+    .filter({ hasText: 'Watching · input disabled' })
+    .waitFor()
+  await watcher
+    .locator('pre')
+    .filter({ hasText: 'PASTED-CLIPBOARD' })
+    .waitFor({ state: 'attached' })
+  await watcher.locator('#control').waitFor({ state: 'visible' })
+  assert.ok(await watcher.locator('#control').isDisabled())
+  // Detach the first controller while the watcher stays connected.
+  await button('Detach').click()
+  await watcher.locator('#control:enabled').waitFor()
+  // Clicking the active watched session row stays focus-only; promotion requires Take control.
+  await watcher.locator('#sessions button').first().click()
+  assert.equal(
+    await watcher.locator('#message').innerText(),
+    'Watching · input disabled',
+  )
+  assert.ok(await watcher.locator('#control').isEnabled())
+  await watcher.locator('#control').click()
+  await watcher
+    .locator('#message')
+    .filter({ hasText: /^Connected · \// })
+    .waitFor()
+  await watcher.locator('#control').waitFor({ state: 'hidden' })
+  await watcher.locator('textarea').focus()
+  await watcher.keyboard.type('echo TAKEOVER-$$-$MARK', { delay: 10 })
+  await watcher.keyboard.press('Enter')
+  await watcher
+    .locator('pre')
+    .filter({ hasText: 'TAKEOVER-' + pid + '-kept' })
+    .waitFor({ state: 'attached' })
+  await watcher.getByRole('button', { name: 'Detach', exact: true }).click()
+  await watcher.close()
+
   for (const shell of extra) await shell.detach()
   assert.deepEqual(errors, [])
   console.log(
@@ -337,6 +402,7 @@ try {
   )
 } finally {
   await browser?.close()
+  await recovery?.close()
   await gateway?.close()
   await project?.close()
   server.close()
