@@ -55,3 +55,9 @@ jobs:
         run: pnpm bench:branch
       - name: Measure a fresh start at 50 Mbit/s
         run: node testbench/branch-startup.ts
+      - name: Exercise the same preview with FastAPI and record its cold start
+        run: |
+          nix-build --out-link "$RUNNER_TEMP/fastapi-base" nix/branch.nix --argstr backend fastapi
+          POTTY_FASTAPI_BASE="$RUNNER_TEMP/fastapi-base" node examples/branch/fastapi.mjs
+          node testbench/branch-smoke.ts --fastapi
+          node testbench/branch-startup.ts --fastapi
