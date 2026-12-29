@@ -165,20 +165,18 @@ image (`nix/branch.nix`).
   75 to 96 ms (137 to 152 ms in CI; target under 1 s), API latency was p50
   9 ms / p95 23 to 28 ms (target under 50 ms), and guest memory stayed at
   37 to 39 MiB of 367 MiB.
-- **Missed target:** A first visit on a simulated 50 Mbit/s link took
-  **14.9 s** against a 5 to 10 s target (7.1 s on a second start in the same
-  tab), because it downloads ~65 MiB (49 MiB of the 94 MiB Node-on-Alpine
-  image plus 16 MiB of Potty and kernel files).
+- **Cold download.** Host compression reduced the first transfer from
+  64.65 to 54.15 MiB. Zstandard inside EROFS and a digest-matched profile
+  of Node startup reads reduced it again to **32.71 MiB**. All six
+  [fresh Chromium runs](../../examples/branch/README.md#guest-image-comparison)
+  showed data in **7.95 to 7.96 s** on a shared Linux host at a simulated
+  50 Mbit/s. This fixture met the 10 s target.
 
 ### Open TODOs before expanding fixtures
 
-1. **Cut the cold download before adding more fixtures.** With host
-   compression the [paired cold starts](../../examples/branch/README.md#host-compression-comparison)
-   transferred 54.15 MiB, down from 64.65 MiB. The image alone still cost
-   48.75 MiB and startup exceeded 10 s on a busy machine.
-   Shrink the Node guest image, trim downloaded chunks and recheck how the
-   next published Unkernel's dual-ISA `unkernel.wasm` size affects the
-   Potty/kernel share.
+1. **Repeat the cold-start check after updates.** Rebuild the startup
+   profile for a new image. Recheck how the next published Unkernel's
+   dual-ISA `unkernel.wasm` size affects transfer and first data.
 2. **Close preview runtime gaps:**
    - **Cookie sessions:** browsers drop `Set-Cookie` from Service Worker
      responses; decide whether to support session cookies without breaking
@@ -197,7 +195,7 @@ image (`nix/branch.nix`).
      published (plus `/dev/kwprog` `#470` or host-accelerated JS `#233` if
      emulated server latency limits heavier apps).
 3. **Second fixture (FastAPI + built React/Vite + SQLite or Postgres):**
-   Proceed only after the cold-download target passes. Pre-install compiled
+   Measure the new fixture against the same cold-start target. Pre-install compiled
    Python wheels in a cached base image, mount only application files and seed
    data, and compare embedded PGlite against a minimal tuned `postgres` daemon
    (`fsync=off`, small shared buffers).
