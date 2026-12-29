@@ -23,6 +23,7 @@ tar -xzf "$work/node.tar.gz" -C "$work" "$name/bin/node" "$name/LICENSE"
 pnpm --filter @potty/sidecar deploy --prod --offline "$work/bundle"
 mkdir "$work/bundle/runtime"
 cp "$work/$name/bin/node" "$work/$name/LICENSE" "$work/bundle/runtime/"
+node testbench/handoff-smoke.ts
 pnpm bench:package "$work/bundle"
 pnpm bench:workspace
 node testbench/sdk-smoke.mjs

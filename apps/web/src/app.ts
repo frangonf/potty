@@ -14,6 +14,7 @@ type Job = NonNullable<
 /** The page's own elements. Only a few need more than a button's properties. */
 type Lookup = {
   (id: 'dialog'): HTMLDialogElement
+  (id: 'shell-reports'): HTMLDetailsElement
   (id: 'value'): HTMLInputElement
   (id: string): HTMLButtonElement
 }
@@ -23,13 +24,16 @@ const client = projectClient(location.hash.slice(1))
 history.replaceState(null, '', '/')
 let term = document.querySelector('potty-terminal') as PottyTerminal
 
+$('shell-reports').open = window.matchMedia('(min-width: 721px)').matches
 let lastJob: string | null | undefined
+let lastList = ''
 
 let current: Extract<Event, { type: 'ready' }> | null = null
 let latestSessions: SessionInfo[] = []
 let attachOnly = false,
   managerId: string | undefined,
-  readyForInput = false
+  pinnedSession: string | undefined,
+  screenReady = false
 let full = false,
   loading = false,
   refreshing = false
@@ -38,14 +42,31 @@ function controls() {
   for (const id of ['copy', 'find', 'detach'])
     $(id).disabled = !term.view || loading
   for (const id of ['rename', 'end'])
-    $(id).disabled = !current || current.readOnly || loading
+    $(id).disabled = !current || !screenReady || current.readOnly || loading
   $('new').hidden = attachOnly
   $('new').disabled = attachOnly || loading || full
   const watched = current?.readOnly
     ? latestSessions.find((s) => s.id === current?.sessionId)
     : undefined
   $('control').hidden = !current?.readOnly
-  $('control').disabled = loading || !watched || watched.attached
+  $('control').disabled =
+    loading || !screenReady || !watched || watched.attached
+  $('release').hidden = !attachOnly || !current || current.readOnly
+  $('release').disabled = loading || !screenReady
+  $('session').textContent =
+    current?.sessionId ?? pinnedSession ?? 'Select a session to watch'
+  if (
+    attachOnly &&
+    watched &&
+    screenReady &&
+    !loading &&
+    $('message').textContent?.startsWith('Watching ·')
+  )
+    status(
+      watched.attached
+        ? 'Watching · another client has control'
+        : 'Watching · control available',
+    )
 }
 
 function report(error: Error) {
@@ -84,6 +105,7 @@ async function refresh() {
       host,
       account,
       managerId: nextManagerId,
+      pinnedSessionId,
       attachOnly: nextAttachOnly = false,
       sessions,
       history = [],
@@ -91,6 +113,7 @@ async function refresh() {
     } = await client.list()
     attachOnly = nextAttachOnly === true
     managerId = nextManagerId
+    pinnedSession = pinnedSessionId
     latestSessions = sessions
     const result = (job: Job) =>
       job.signal
@@ -121,10 +144,14 @@ async function refresh() {
     }
     lastJob = newest?.id || null
     $('project').textContent = project
-    const identity = [
-      account && host ? account + '@' + host : host || account,
-      managerId ? 'manager ' + managerId.slice(0, 8) : '',
-    ]
+    const peer = account && host ? account + '@' + host : host || account
+    $('connection').hidden = !attachOnly
+    if (attachOnly) {
+      $('peer').textContent = peer || 'Unavailable'
+      $('folder').textContent = project
+      $('manager').textContent = managerId || 'Unavailable'
+    }
+    const identity = [peer, managerId ? 'manager ' + managerId.slice(0, 8) : '']
       .filter(Boolean)
       .join(' · ')
     $('identity').textContent = identity
@@ -135,6 +162,10 @@ async function refresh() {
     full = sessions.length >= sessionLimit
     $('count').textContent = sessions.length + ' / ' + sessionLimit
     controls()
+    // Preserve keyboard focus while polling an unchanged list.
+    const list = JSON.stringify([current?.sessionId, sessions])
+    if (list === lastList) return { sessions, mode, attachOnly }
+    lastList = list
     $('sessions').replaceChildren(
       ...sessions.map((s) => {
         const active = s.id === current?.sessionId
@@ -175,7 +206,7 @@ async function connect(session?: SessionInfo, observe?: boolean) {
       session
         ? {
             sessionId: session.id,
-            observe: observe ?? session.attached,
+            observe: observe ?? (attachOnly || session.attached),
             ...(managerId ? { managerId } : {}),
           }
         : {},
@@ -226,7 +257,7 @@ function onMessage(event: globalThis.Event) {
     term.hidden = false
     $('empty').hidden = true
     current = m
-    readyForInput = false
+    screenReady = false
     shellReports()
     document.title = m.name + ' · Potty'
     $('name').textContent = m.name
@@ -238,9 +269,10 @@ function onMessage(event: globalThis.Event) {
     controls()
   }
   if (m.type === 'snapshot') {
-    if (!readyForInput && current && !current.readOnly) {
-      readyForInput = true
-      status('Connected · ' + current.shell?.executable)
+    if (!screenReady && current) {
+      screenReady = true
+      if (!current.readOnly) status('Connected · ' + current.shell?.executable)
+      controls()
     }
     shellReports(m.snapshot.commands)
     $('grid').textContent = m.snapshot.cols + ' × ' + m.snapshot.rows
@@ -276,8 +308,15 @@ $('control').onclick = () => {
     : undefined
   if (watched) void connect(watched, false)
 }
-$('detach').onclick = async () => {
+$('detach').onclick = () => disconnect(false)
+$('release').onclick = () => disconnect(true)
+async function disconnect(watch: boolean) {
   if (loading) return
+  const resume = watch
+    ? latestSessions.find((s) => s.id === current?.sessionId)
+    : undefined
+  if (watch && (!attachOnly || !resume || current?.readOnly)) return
+  const sentInput = term.sentInput
   loading = true
   controls()
   try {
@@ -289,17 +328,25 @@ $('detach').onclick = async () => {
     shellReports()
     term.hidden = true
     $('empty').hidden = false
-    $('intro').textContent = 'Choose a session to resume or start a new shell.'
+    $('intro').textContent = attachOnly
+      ? 'Select an existing session to watch.'
+      : 'Choose a session to resume or start a new shell.'
     status('Detaching…')
+    // Do not open a watcher until input is drained and release is confirmed.
     await disconnected
     status('Detached')
-    await refresh()
+    await refresh().catch(report)
   } catch (error) {
+    if (sentInput)
+      $('intro').textContent =
+        'Last input may already have reached the shell. Check its state before retyping.'
     report(error)
+    return
   } finally {
     loading = false
     controls()
   }
+  if (resume) await connect(resume, true)
 }
 $('find').onclick = () => term.view?.find()
 $('copy').onclick = () => term.view?.copy()
@@ -344,7 +391,7 @@ try {
   controls()
   if (recovery) {
     $('intro').textContent = sessions.length
-      ? 'Verify host, project and manager identity, then choose a session to watch or take control.'
+      ? 'Verify the connection and select a session to watch. Choose Take control when you are ready to type.'
       : 'No running session found. Recovery never starts a replacement shell.'
     status('Ready · attach-only')
   } else if (sessions.length || mode === 'clean')
@@ -354,9 +401,13 @@ try {
       'New shell loads your account shell and startup files.'
     status('Ready')
   }
+  // Only an active attach-only watcher needs a fast controller update.
+  let tick = 0
   setInterval(() => {
+    const watching = attachOnly && current?.readOnly && !document.hidden
+    if (++tick % 3 && !watching) return
     if (!loading) void refresh().catch(report)
-  }, 3000)
+  }, 1000)
 } catch {
   $('intro').textContent = 'Use the private link from potty web to reconnect.'
   status('Disconnected')

@@ -16,9 +16,19 @@ working directory or foreground process from the journal.
 3. Run `potty attach ID --project DIR --manager MANAGER_ID` when the session is
    detached, or open a single-session browser gateway with
    `potty web --attach-only --project DIR --manager MANAGER_ID --session ID`.
-   Check the execution host, manager identity and restored full screen before
-   typing. The last input before a disconnect may have reached the shell. Avoid
-   repeating a command until you know its outcome.
+   Use **Verify connection** to compare the account, host, project name,
+   full manager identity and session ID with your trusted CLI. Verify the
+   canonical directory on the host. The browser only shows its basename.
+4. The attach-only page opens a session in watch mode, even if nobody
+   controls it. Inspect the screen. Choose **Take control** and wait for the
+   fresh screen before typing. Choose **Watch only** to drain pending input,
+   release control and reconnect as a viewer. **Detach** leaves the session.
+   A private link still authorizes control. Keep it private and stop the
+   gateway to revoke it.
+
+The last input before a disconnect may have reached the shell. Avoid
+repeating a command until you know its outcome. Reopening the browser link
+requires a new selection and another explicit takeover.
 
 For an existing standard Obsidian manager, add `--obsidian` and use the exact
 vault path. Project and vault managers have separate session lists.
@@ -43,5 +53,7 @@ testbench/attach-only.test.ts testbench/continuity.test.ts`.
 These tests use synthetic foreground managers, private temporary state and
 clean shells. They simulate connection loss, manager replacement, per-gateway
 revocation and ten alternating two-client handoffs without starting a
-replacement shell. App crashes, app restarts and persistent lifecycle checks
+replacement shell. `pnpm bench:handoff` exercises the browser controls and
+the same access rules in two independent Chromium contexts.
+App crashes, app restarts and persistent lifecycle checks
 remain subject to [testing isolation](testing-safety.md).

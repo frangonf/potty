@@ -44,6 +44,15 @@ synthetic baseline with two attach-only loopback gateways (`--attach-only`,
 write/resize rejection, mid-input drop without replay, manager replacement
 refusal and per-gateway revocation.
 
+Run `pnpm bench:handoff` for the [browser controls](../session-recovery.md).
+Two isolated Chromium contexts use desktop and phone viewport widths.
+The check stalls a first frame, transfers the same shell ten times, drops a
+reply with a second key queued, reconnects and revokes just one gateway.
+It checks every initial frame and compares a numbered shell response after
+recovery. Timing starts at session selection for the first screen and at
+**Watch only** for a handoff. It ends on the new full screen. This measures
+automated interaction on loopback. Keep the two-device comparison separate.
+
 Next, repeat the procedure over SSH on two approved test devices: alternate
 control ten times while a shell counter advances, drop a connection during
 input, try a stale attachment after replacing the test manager, and stop one
