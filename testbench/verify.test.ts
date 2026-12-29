@@ -60,6 +60,9 @@ test('the evidence binds both runs and the exact proposal, independent of status
       return candidate
     })
     assert.equal(calls, 2)
+    // A filter proof must retain its original format for offline review.
+    assert.equal(Object.hasOwn(proof, 'recipe'), false)
+    assert.equal(Object.hasOwn(proof, 'baselineExitCode'), false)
     assert.equal(proof.base, base.id)
     assert.equal(proof.patchSha256, await digest(encode(patch)))
     assert.equal(proof.passed, candidate === success)

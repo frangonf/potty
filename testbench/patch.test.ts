@@ -85,8 +85,29 @@ test('comparison changes bind one file, keep file order and count both files aga
         () => parseComparisonChange(original, bad),
         /^Error: Invalid comparison change for this bundle\.$/,
       )
-    for (const invalid of ['before', '\x00', null, 42, 'x'.repeat(65537)])
-      assert.throws(() => createComparisonChange(original, invalid))
+    let coerced = false
+    assert.throws(() =>
+      parseComparisonChange(original, {
+        toString() {
+          coerced = true
+          return change
+        },
+      }),
+    )
+    assert.equal(coerced, false)
+    assert.throws(
+      () => createComparisonChange(original, 'before'),
+      /No changes to review/,
+    )
+    assert.throws(
+      () => createComparisonChange(original, '\x00'),
+      /printable ASCII/,
+    )
+    for (const invalid of [null, 42, 'x'.repeat(65537)])
+      assert.throws(
+        () => createComparisonChange(original, invalid),
+        /bounded change/,
+      )
     for (const invalid of [
       base,
       { ...original, exitCode: 0 },
