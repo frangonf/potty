@@ -18,7 +18,20 @@ app.post('/api/notes', async (c) => {
   console.log('Added a note')
   return c.json(list())
 })
-// Used by the browser test to check redirects, binary data and streaming.
+// Browser probes use only synthetic values. Never echo incoming cookies.
+app.get('/api/cookies', (c) => {
+  const headers = new Headers()
+  headers.append('Set-Cookie', 'guest_visible=fixture; Path=/')
+  headers.append('Set-Cookie', 'guest_private=fixture; Path=/; HttpOnly')
+  return Response.json(
+    {
+      probe: c.req.header('X-Preview-Probe') === 'fixture',
+      cookie: c.req.header('Cookie') !== undefined,
+      issued: headers.getSetCookie().length,
+    },
+    { headers },
+  )
+})
 app.get('/api/old', (c) => c.redirect('/api/notes'))
 app.post('/api/echo', async (c) => c.body(await c.req.arrayBuffer()))
 app.get('/api/ticks', () => {

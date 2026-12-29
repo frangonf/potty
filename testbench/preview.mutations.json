@@ -1,0 +1,13 @@
+{
+  "group": "review",
+  "mutate": [
+    "apps/workspace/src/branch-tab.ts",
+    "packages/session/src/verified-bytes.ts",
+    "packages/session/src/app-iroh.ts"
+  ],
+  "tests": [
+    "dispatch-review.test.ts",
+    "branch-boundaries.test.ts",
+    "branch-iroh.test.ts"
+  ]
+}
