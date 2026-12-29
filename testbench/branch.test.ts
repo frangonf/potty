@@ -578,7 +578,9 @@ test('Node and FastAPI startup hints bind the exact image and runtime', async ()
     })
     const fallback = { ...image, prefetchBytes: 0 }
     assert.equal(startupImage(fallback, runtime, false).profile, 'fallback')
-    assert.throws(() => startupImage(fallback, runtime, true))
+    assert.throws(() => startupImage(fallback, runtime, true), {
+      message: `Missing pinned ${runtime} startup profile for ${sha256} (${image.bytes} bytes). Review the image and refresh its ranges.`,
+    })
     assert.throws(() =>
       startupImage(image, runtime === 'node' ? 'fastapi' : 'node', true),
     )

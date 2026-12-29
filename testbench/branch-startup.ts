@@ -23,9 +23,7 @@ export function startupImage(
   if (requireProfile)
     assert.ok(
       prefetchBytes > 0,
-      'Missing pinned ' +
-        runtime +
-        ' startup profile. Review the image and refresh its ranges.',
+      `Missing pinned ${runtime} startup profile for ${sha256} (${bytes} bytes). Review the image and refresh its ranges.`,
     )
   if (prefetchBytes) {
     const name =

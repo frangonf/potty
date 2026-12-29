@@ -117,6 +117,13 @@ before hosting a build.
 
 ### Refresh the startup profile
 
+Generate the checked-in profiles on Linux x64, matching CI. Nix can hard-link
+identical files when optimizing its store. Preserving those links made the
+guest layout depend on the builder. The image now copies each Nix file
+independently and uses fixed EROFS settings. Both profile checks still
+require an exact SHA-256 match. If one fails, compare the reported image
+digest and size before retracing.
+
 After updating the pinned image or kernel, export `POTTY_BRANCH_BASE` as
 above. Run this only on a reviewed Nix build. The trace runs a fixed Node
 HTTP request and an in-memory SQLite query in an offline guest. It needs no
@@ -218,6 +225,11 @@ refactor, again without a relay. At one-minute host load averages of
 29 to 36 the earlier build took 12.250, 10.326 and 9.814 s. The later
 build took 9.213, 9.771 and 9.793 s. All six transferred 32.71 MiB.
 Timings on this shared machine vary enough to miss the advisory target.
+
+After normalizing the Nix file copies, single-worker and four-worker builds
+produced identical images. A fresh run on `base.c280d8319fc64933.erofs`
+transferred 32.72 MiB and showed data after 7.959 s under the same link
+simulation. The 156 planned reads cover 28,635,136 bytes.
 
 ## Scope and limits
 

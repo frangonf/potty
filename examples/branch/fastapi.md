@@ -85,6 +85,14 @@ Two loopback browser checks exercised the complete fixture. Each measured
 | 1   | 224 ms        | 21.688 s   | 141, 143, 103 ms | 22.2 ms | 27.7 ms |
 | 2   | 194 ms        | 16.299 s   | 131, 136, 102 ms | 26.9 ms | 32.8 ms |
 
+After [normalizing Nix file copies](README.md#refresh-the-startup-profile),
+the Python image grew to 117.47 MiB. A fresh run on
+`base.c517c103fc49eebf.erofs` needed 23.62 MiB of that image and 29.01 MiB
+overall. The three notes appeared after 15.512 s. This missed the 10 s
+target again. One and four compressor workers produced identical images
+and the same set of 239 planned reads. Adjacent reads can change order
+between traces.
+
 ## Refresh the startup profile
 
 Only profile a reviewed Nix build. The trace starts an offline guest
