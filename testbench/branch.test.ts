@@ -387,6 +387,12 @@ test('compressed host assets retain decoded bytes and ranges stay on the origina
   assert.equal(zipped.headers.get('vary'), 'Accept-Encoding')
   assert.equal(Number(zipped.headers.get('content-length')), br.length)
   assert.deepEqual(Buffer.from(await zipped.arrayBuffer()), data)
+  const weighted = await fetch(url, {
+    headers: { 'Accept-Encoding': 'gzip, br;q=1.0' },
+  })
+  assert.equal(weighted.headers.get('content-encoding'), 'br')
+  await weighted.body?.cancel()
+  assert.equal((await fetch(url + '.br')).status, 404)
   const plain = await fetch(url, {
     headers: {
       'Accept-Encoding': 'br;q=0, identity',

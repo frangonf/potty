@@ -140,7 +140,8 @@ export async function packageBranch(input, base, out = 'dist/branch') {
     nodeClosure: existsSync(closure)
       ? readFileSync(closure, 'utf8')
           .trim()
-          .split('\n')
+          .split(/\r?\n/)
+          .filter(Boolean)
           .map((line) => line.split('/').at(-1))
       : null,
   }

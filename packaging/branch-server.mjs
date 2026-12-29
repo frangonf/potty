@@ -55,7 +55,8 @@ export async function serveBranch(dir = 'dist/branch', shape) {
         !path.startsWith(RESERVED)
           ? files.get('/index.html')
           : undefined)
-      if (!file) return res.writeHead(404).end()
+      if (!file || (!fallback && path.endsWith('.br')))
+        return res.writeHead(404).end()
       // Only select build-generated variants on the trusted host. Range
       // offsets and validators always refer to the unencoded disk image.
       const variant =
@@ -63,9 +64,13 @@ export async function serveBranch(dir = 'dist/branch', shape) {
       const compressed =
         variant &&
         !req.headers.range &&
-        req.headers['accept-encoding']
-          ?.split(',')
-          .some((token) => token.trim().toLowerCase() === 'br')
+        req.headers['accept-encoding']?.split(',').some((token) => {
+          const match =
+            /^br(?:\s*;\s*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$/i.exec(
+              token.trim(),
+            )
+          return match && Number(match[1] ?? 1) > 0
+        })
       const content = compressed ? variant : file
       const { size, mtimeMs } = statSync(content)
       const headers = {
