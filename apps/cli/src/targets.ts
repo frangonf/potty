@@ -31,8 +31,10 @@ import host from '../../../packages/sidecar/src/host.ts'
 const help = `potty target inspect FILE (--local | --ssh [user@]host)
 potty target run FILE (--local | --ssh [user@]host) --approve HASH [--id UUID]
 potty target status UUID (--local | --ssh [user@]host)
+potty target compare FILE LOCAL_JSON PEER_JSON --expect-ssh [user@]host
 
 Inspect reveals the input. Review the target and data before approving the transfer.
+Compare checks saved CLI receipts offline. It cannot authenticate their origin.
 Only the portable ASCII sort recipe is supported. Use trusted test accounts.
 If a reply is lost, check status on the same target. Never retry automatically.`
 const sort = '/usr/bin/sort'
@@ -47,15 +49,15 @@ function runId(s: unknown): string {
   return s
 }
 
-function readBundle(path: string) {
+function readDocument(path: string, limit = MAX_BUNDLE_BYTES) {
   const fd = openSync(
     path,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
   )
   try {
     const stat = fstatSync(fd)
-    if (!stat.isFile() || stat.size > MAX_BUNDLE_BYTES)
-      throw Error('Expected a regular bundle file up to 128 KiB')
+    if (!stat.isFile() || stat.size > limit)
+      throw Error('Expected a regular file up to ' + limit / 1024 + ' KiB')
     const bytes = Buffer.alloc(stat.size)
     if (readSync(fd, bytes) !== stat.size || fstatSync(fd).size !== stat.size)
       throw Error('File changed during review')
@@ -297,6 +299,7 @@ export async function targetCommand(args: string[]): Promise<void> {
       help: { type: 'boolean' },
       local: { type: 'boolean' },
       ssh: { type: 'string' },
+      'expect-ssh': { type: 'string' },
       id: { type: 'string' },
       approve: { type: 'string' },
     },
@@ -304,8 +307,21 @@ export async function targetCommand(args: string[]): Promise<void> {
   const { local, ssh, approve, id } = values
   if (values.help || !args.length) return console.log(help)
   const [action, value] = positionals
+  const destination =
+    /^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9_][a-zA-Z0-9_.:-]*$/
+  const expected = values['expect-ssh']
+  if (
+    action === 'compare' &&
+    positionals.length === 4 &&
+    positionals.every(Boolean) &&
+    expected !== undefined &&
+    destination.test(expected) &&
+    tokens.filter((t) => t.kind === 'option').length === 1
+  )
+    return compare(value!, positionals[2]!, positionals[3]!, expected)
   if (
     !action ||
+    expected !== undefined ||
     !value ||
     positionals.length !== 2 ||
     !['inspect', 'run', 'status'].includes(action) ||
@@ -317,10 +333,7 @@ export async function targetCommand(args: string[]): Promise<void> {
     throw Error('Invalid target command. Use potty target --help')
   if (
     !!local === (ssh !== undefined) ||
-    (ssh !== undefined &&
-      !/^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9_][a-zA-Z0-9_.:-]*$/.test(
-        ssh,
-      ))
+    (ssh !== undefined && !destination.test(ssh))
   )
     throw Error('Choose exactly one target with --local or --ssh [user@]host')
   if (id !== undefined) runId(id)
@@ -331,7 +344,7 @@ export async function targetCommand(args: string[]): Promise<void> {
   if (action === 'status')
     request = { version: 1, action: 'status', id: runId(value) }
   else {
-    const bundle = readBundle(value)
+    const bundle = readDocument(value)
     original = await portable(bundle)
     const probe = await ask({ version: 1, action: 'probe' })
     if (probe?.version === 1 && probe.toolSha256 === null)
@@ -397,12 +410,22 @@ function report(
         reply.toolSha256 !== request.toolSha256))
   )
     throw Error('Invalid target receipt. Check status.')
-  const { bundleId, toolSha256, state, outputSha256, exitCode, matches } = reply
+  const { bundleId, toolSha256, state } = reply
   const result = { target, id: request.id, bundleId, toolSha256, state }
   if (state === 'unknown' || state === 'failed') {
     process.exitCode = 1
     return console.log(JSON.stringify(result))
   }
+  const outcome = finished(reply, original)
+  if (!outcome.matches) process.exitCode = 1
+  console.log(JSON.stringify({ ...result, ...outcome }))
+}
+
+function finished(
+  reply: Reply,
+  original?: Awaited<ReturnType<typeof portable>>,
+) {
+  const { state, outputSha256, exitCode, matches } = reply
   if (
     state !== 'finished' ||
     !sha(outputSha256) ||
@@ -417,6 +440,60 @@ function report(
           outputSha256 === original.outputSha256))
   )
     throw Error('Invalid target result. Check status.')
+  return { outputSha256, exitCode, matches }
+}
+
+async function compare(
+  file: string,
+  localPath: string,
+  peerPath: string,
+  destination: string,
+) {
+  const bundle = await portable(readDocument(file))
+  function read(path: string, target: string) {
+    const text = readDocument(path, 4096).trim()
+    const result = readReply(text)
+    // Accept one unedited CLI record. Reject repeated JSON keys and extra fields.
+    if (
+      JSON.stringify(result) !== text ||
+      Object.keys(result).length !== 8 ||
+      result.target !== target ||
+      result.bundleId !== bundle.id ||
+      !sha(result.toolSha256)
+    )
+      throw Error(
+        'Expected the matching target, bundle and original CLI receipt.',
+      )
+    return {
+      id: runId(result.id),
+      toolSha256: result.toolSha256,
+      ...finished(result, bundle),
+    }
+  }
+  const local = read(localPath, 'local'),
+    peer = read(peerPath, 'ssh:' + destination)
+  if (local.id === peer.id)
+    throw Error('Use separate attempt IDs for the two targets')
+  const input = bundle.files[0]!.bytes
+  const matches = local.matches && peer.matches
   if (!matches) process.exitCode = 1
-  console.log(JSON.stringify({ ...result, outputSha256, exitCode, matches }))
+  console.log(
+    JSON.stringify(
+      {
+        bundleId: bundle.id,
+        guestBuild: GUEST_BUILD,
+        bytes: input.length,
+        inputSha256: await digest(input),
+        browser: {
+          exitCode: bundle.exitCode,
+          outputSha256: bundle.outputSha256,
+        },
+        local,
+        peer,
+        matches,
+      },
+      null,
+      2,
+    ),
+  )
 }
