@@ -130,3 +130,96 @@ code {
 footer {
   padding-bottom: 20px;
 }
+
+#review nav {
+  justify-content: space-between;
+}
+#review h2 {
+  padding: 0;
+  border: 0;
+}
+.dispatch-review {
+  margin: 0 0 2rem;
+}
+.dispatch-review > strong {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 1.1rem;
+}
+.dispatch-review details {
+  margin-bottom: 0.55rem;
+  background: #101a24;
+  border: 1px solid #293849;
+  border-radius: 10px;
+}
+.dispatch-review summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  white-space: pre-wrap;
+  font:
+    600 14px/1.6 ui-monospace,
+    monospace;
+}
+.dispatch-review summary b {
+  color: #7ce5ce;
+  margin-left: 1rem;
+  font-weight: 500;
+}
+.dispatch-review summary code {
+  margin-left: 1rem;
+  color: #e9f4f4;
+  overflow-wrap: anywhere;
+}
+.dispatch-review [data-result='changed'] summary b {
+  color: #ffbc85;
+}
+.dispatch-review details[open] {
+  border-color: #4f6979;
+}
+.dispatch-review .grid {
+  margin: 4px 12px 12px;
+  gap: 12px;
+}
+.dispatch-review h2,
+#review .dispatch-review h2 {
+  padding: 12px 12px 0;
+  border: 0;
+  font-size: 0.92rem;
+}
+.dispatch-review small {
+  display: block;
+  padding: 4px 12px 10px;
+  color: #a7bacb;
+  font-size: 0.8rem;
+}
+.dispatch-review pre {
+  overflow: auto;
+  margin: 0;
+  border-top: 1px solid #263441;
+  padding: 12px 6px;
+  font:
+    13px/1.5 ui-monospace,
+    monospace;
+}
+.dispatch-review i {
+  color: #8199ac;
+  font-style: normal;
+  user-select: none;
+}
+.dispatch-review mark {
+  background: #ffc89b;
+  color: #281608;
+  border-radius: 2px;
+  font-weight: 700;
+}
+.dispatch-review section + section mark {
+  background: #7ce5ce;
+  color: #091c1a;
+}
+main p code {
+  overflow-wrap: anywhere;
+}
+:focus-visible {
+  outline: 2px solid #7ce5ce;
+  outline-offset: 3px;
+}

@@ -40,5 +40,10 @@ await build({
   bundle: true,
   format: 'esm',
   outfile: join(out, 'preview.mjs'),
-  define: { PREVIEW_BUILDS: JSON.stringify(builds) },
+  define: {
+    PREVIEW_BUILDS: JSON.stringify(builds),
+    PREVIEW_CSS: JSON.stringify(
+      readFileSync('apps/workspace/preview.css', 'utf8'),
+    ),
+  },
 })

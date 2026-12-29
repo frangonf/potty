@@ -20,13 +20,14 @@ on:
       - packages/protocol/src/**
       - apps/workspace/preview.*
       - apps/workspace/src/preview.ts
+      - apps/workspace/src/dispatch-review.ts
       - packaging/libraries.mjs
       - packaging/preview*
       - packaging/ratatui-notices.mjs
       - packaging/musl-1.2.5-COPYRIGHT
       - services/preview/**
       - testbench/ratatui-native.mjs
-      - testbench/preview-smoke.mjs
+      - testbench/preview-smoke.ts
 
 permissions: {}
 
@@ -66,9 +67,9 @@ jobs:
       - name: Replay and compare in Chromium
         run: |
           pnpm package:preview
-          node testbench/preview-smoke.mjs
+          node testbench/preview-smoke.ts
           cd dist
-          sha256sum preview/before.bin preview/after.bin > SHA256SUMS
+          sha256sum preview/before.bin preview/after.bin dispatch-review.html > SHA256SUMS
       - name: Test the read-only dashboard with a temporary project
         run: |
           cargo fmt --manifest-path apps/tui/Cargo.toml --check
@@ -84,6 +85,7 @@ jobs:
           path: |
             dist/SHA256SUMS
             dist/dispatch.png
+            dist/dispatch-review.html
             dist/preview/before.bin
             dist/preview/after.bin
             dist/preview/builds.json

@@ -53,6 +53,23 @@ function screenRows(screen: Snapshot) {
   return rows
 }
 
+// Use the same normalization as diffScreens, including styled spaces.
+// Return coordinates only. Callers decide which visible glyphs to show.
+export function changedCells(before: Snapshot, after: Snapshot) {
+  const left = screenRows(before),
+    right = screenRows(after)
+  const result = new Map<number, Set<number>>()
+  for (let row = 0; row < Math.max(left.length, right.length); row++) {
+    const a = left[row]?.cells,
+      b = right[row]?.cells
+    const columns = new Set([...(a?.keys() ?? []), ...(b?.keys() ?? [])])
+    for (const col of columns)
+      if (a?.get(col) === b?.get(col)) columns.delete(col)
+    if (columns.size) result.set(row, columns)
+  }
+  return result
+}
+
 export function diffScreens(before: Snapshot, after: Snapshot) {
   const left = screenRows(before),
     right = screenRows(after)

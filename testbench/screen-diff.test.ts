@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Snapshot } from '../packages/protocol/src/index.ts'
-import { diffScreens } from '../dist/runtime/packages/protocol/screen-diff.mjs'
+import {
+  diffScreens,
+  changedCells,
+} from '../dist/runtime/packages/protocol/screen-diff.mjs'
 
 const base: Snapshot = {
   cols: 8,
@@ -85,6 +88,24 @@ test('detect viewport, visible cursor and terminal mode changes on otherwise ide
   assert.equal(diffScreens(active, { ...active, cursorCol: 2 }).cursor, true)
   assert.equal(diffScreens(base, { ...base, isAltScreen: false }).mode, true)
   assert.throws(() => diffScreens(base, { ...base, rows: 0 }))
+})
+
+test('column highlights follow the same sparse, style-aware grid as row differences', () => {
+  const edited = structuredClone(base)
+  edited.cells[0]!.foreground = '#AABBCC'
+  edited.cells.pop()
+  edited.cells.push({ row: 1, col: 5, text: ' ', width: 1 })
+  assert.deepEqual(changedCells(base, edited), new Map([[2, new Set([3])]]))
+  edited.cells[0]!.bold = false
+  edited.cells.push({ row: 2, col: 1, text: 'X', width: 1 })
+  const expected = new Map([
+    [0, new Set([1])],
+    [2, new Set([1, 3])],
+  ])
+  assert.deepEqual(changedCells(base, edited), expected)
+  assert.deepEqual(changedCells(edited, base), expected)
+  edited.cells.push(edited.cells[0]!)
+  assert.throws(() => changedCells(edited, base), /duplicate/i)
 })
 
 test('ambiguous duplicate positions cannot hide a difference', () => {
