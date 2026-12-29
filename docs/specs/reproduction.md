@@ -95,6 +95,11 @@ network dependencies or live session recovery.
 
 ## Decision
 
+Use the [second-developer handoff kit](../reproduction-study.md) to
+prepare the exact comparison and passing control used in the Chromium
+check. Its separate observation form records recipient setup time, steps
+and questions.
+
 Proceed if three fresh guests reproduce exit code 1 from the same saved case
 offline. As a control, create a reviewed case with identical files and verify
 exit code 0. Record the build, input sizes and elapsed time for each run.

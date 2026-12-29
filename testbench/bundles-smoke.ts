@@ -6,6 +6,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { destination, targetFixture } from './target-fixture.ts'
 import { captureFailure, verifyRepair } from './repair-demo.ts'
 import { testRepairReview } from './repair-review-smoke.ts'
+import { writeStudy, type ComparisonRun } from './reproduction-study.ts'
 import { parseBundle } from '../dist/runtime/packages/protocol/bundle.mjs'
 
 async function compareTargets(download: Buffer) {
@@ -79,6 +80,17 @@ export async function testBundles(page: Page) {
     const file = await pending
     return readFile(await file.path())
   }
+  const checks: ComparisonRun[] = []
+  async function compare(fixture: 'failure' | 'control', repeat = false) {
+    const expected = fixture === 'failure' ? 1 : 0
+    const start = performance.now()
+    await button(repeat ? 'Run again' : 'Run in fresh guest').click()
+    const label = (repeat ? 'Matched · ' : '') + 'Exit ' + expected
+    await result.filter({ hasText: label }).waitFor()
+    const elapsedMs = Math.round(performance.now() - start)
+    assert.equal(await result.innerText(), label)
+    checks.push({ fixture, elapsedMs, outcome: expected })
+  }
   const input = page.locator('textarea')
   // Per-key press and release events can fill the guest's 240-request
   // queue before it acknowledges the fixture, dropping the final Enter.
@@ -108,8 +120,7 @@ export async function testBundles(page: Page) {
     }
   }
   await checkDigests()
-  await button('Run in fresh guest').click()
-  await result.filter({ hasText: 'Exit 1' }).waitFor()
+  await compare('failure')
   const bytes = await download()
   const data = await parseBundle(bytes.toString())
   assert.equal(data.exitCode, 1)
@@ -188,8 +199,7 @@ export async function testBundles(page: Page) {
     assert.equal(workers, 0)
     assert.equal(requests, 0)
     for (let n = 0; n < 3; n++) {
-      await button('Run again').click()
-      await result.filter({ hasText: 'Matched · Exit 1' }).waitFor()
+      await compare('failure', true)
       assert.deepEqual(await calls.evaluate((read) => read(false)), ['recipe'])
     }
     assert.equal(workers, 3)
@@ -209,8 +219,9 @@ export async function testBundles(page: Page) {
     .waitFor({ state: 'attached' })
   await button('Bundles…').click()
   await button('Review files').click()
-  await button('Run in fresh guest').click()
-  await result.filter({ hasText: 'Exit 0' }).waitFor()
+  await compare('control')
+  if (process.env.POTTY_COMPARISON_HANDOFF === '1')
+    await writeStudy(bytes, await download(), checks)
   await modal.getByLabel('Recipe').selectOption('sort')
   await button('Load example').click()
   await button('Run in fresh guest').click()
