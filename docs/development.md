@@ -44,6 +44,8 @@ on their own after both checks pass. Terminal engine packages, major versions an
 minor bumps below 1.0 wait for review. Dependabot cannot read `devenv.lock`, so
 the monthly `nix-update.yml` workflow opens that pull request, which always needs
 review. NetBird, the Alpine image and the source pins are updated by hand.
+See the [update policy](update-policy.md) for full cadence, security-response
+and rollback rules.
 
 `pnpm test` runs the harness and probe tests independently. They require Unix and
 available native prebuilds. The current platform tests ran on Linux x64.

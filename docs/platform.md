@@ -204,15 +204,15 @@ manifest afterward. Keep packaged builds private until the
 [distribution checks](../THIRD_PARTY.md#before-distributing-builds) pass.
 The [source publication checks](../THIRD_PARTY.md#source-publication) apply separately.
 
-| Area          | Acceptance criteria                                                                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Runtime       | Verify shell startup, PTY size, input and rendering under sustained output. Record latency and memory use with the workload.                                                   |
-| CLI and web   | Reattach the same shell, reject observer input and verify job status, [opt-in transcripts](specs/job-transcripts.md) and offline replay.                                       |
-| Linux desktop | Exercise the production window on a real display. Check focus, scaling, keyboard input, clipboard, accessibility and client handoff.                                           |
-| Obsidian      | In the approved synthetic vault, check keyboard input, IME, paste, selection, resizing, screen reader access and pane reopening.                                               |
-| Lifetime      | Check foreground cleanup. Use an approved isolated machine for persistent sessions, app restart and crash recovery.                                                            |
-| Integrations  | Test an independent SDK consumer. Verify live SSH separately with an approved test host.                                                                                       |
-| Distribution  | Test clean installation, upgrade, rollback and removal on each target. Review signing, permissions, [third-party notices and source](../THIRD_PARTY.md) and the update policy. |
+| Area          | Acceptance criteria                                                                                                                                                                                |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime       | Verify shell startup, PTY size, input and rendering under sustained output. Record latency and memory use with the workload.                                                                       |
+| CLI and web   | Reattach the same shell, reject observer input and verify job status, [opt-in transcripts](specs/job-transcripts.md) and offline replay.                                                           |
+| Linux desktop | Exercise the production window on a real display. Check focus, scaling, keyboard input, clipboard, accessibility and client handoff.                                                               |
+| Obsidian      | In the approved synthetic vault, check keyboard input, IME, paste, selection, resizing, screen reader access and pane reopening.                                                                   |
+| Lifetime      | Check foreground cleanup. Use an approved isolated machine for persistent sessions, app restart and crash recovery.                                                                                |
+| Integrations  | Test an independent SDK consumer. Verify live SSH separately with an approved test host.                                                                                                           |
+| Distribution  | Test clean installation, upgrade, rollback and removal on each target. Review signing, permissions, [third-party notices and source](../THIRD_PARTY.md) and the [update policy](update-policy.md). |
 
 See [acceptance reports](../reports/acceptance/) for results by revision
 and [GitHub Issues](https://github.com/frangonf/potty/issues) for follow-up work.
