@@ -225,7 +225,10 @@ async function connect(session?: SessionInfo, observe?: boolean) {
         : {},
     )
   } catch (error) {
-    if (observe === false) watcher = {}
+    // Invalidate stale polls. Only a change of ownership should replace
+    // the refusal when the follow-up list arrives.
+    if (observe === false)
+      watcher = { reportedAttached: watcher.reportedAttached }
     report(error)
     term.view?.focus()
   } finally {

@@ -31,6 +31,27 @@ async function watchStatus(page: Page, busy: boolean) {
   await page.locator(busy ? '#control:disabled' : '#control:enabled').waitFor()
 }
 
+async function checkRefusedClaim(page: Page) {
+  // At the gateway stream limit the shell is still free. A successful
+  // follow-up poll should enable retry without erasing the refusal.
+  await watchStatus(page, false)
+  await page.route(
+    '**/open',
+    (route) => route.fulfill({ status: 429, json: {} }),
+    { times: 1 },
+  )
+  const [refusal] = await Promise.all([
+    page.waitForResponse('**/open'),
+    page.locator('#control').click(),
+  ])
+  assert.equal(refusal.status(), 429)
+  await page.locator('#control:enabled').waitFor()
+  assert.equal(
+    await page.locator('#message').textContent(),
+    'Connection refused (429)',
+  )
+}
+
 async function checkListRecovery(page: Page) {
   const retry = Promise.withResolvers<void>()
   let fail = true
@@ -259,6 +280,8 @@ async function exercise(base: string, manager: Manager, root: string) {
     await identity(false, 2)
     await watchStatus(observer.page, false)
     await checkListRecovery(observer.page)
+    await checkRefusedClaim(controller.page)
+    await identity(false, 2)
 
     // Both clients saw free control. Keep the second claim in flight until
     // the first client owns the shell, so the real manager rejects it.
@@ -403,6 +426,7 @@ async function exercise(base: string, manager: Manager, root: string) {
     await identity(false, 1)
     await controller.watch(11)
     await controller.take(11)
+    await watchStatus(observer.page, true)
     await controller.page.locator('textarea').focus()
     await controller.page.keyboard.press('r')
     await screen(observer.page, 12, 'r')
@@ -440,7 +464,7 @@ async function exercise(base: string, manager: Manager, root: string) {
     assert.equal(observed.count, expectedKeys.length, 'Unexpected key count')
     assert.equal(observed.keys, expectedKeys, 'Unexpected key sequence')
     assert.equal(errors, 0)
-    assert.equal(deniedOpens, 1)
+    assert.equal(deniedOpens, 2)
     assert.equal(frames, opens)
     const worst = (values: number[]) => Math.round(Math.max(...values))
     console.log(

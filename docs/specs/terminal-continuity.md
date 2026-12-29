@@ -48,6 +48,7 @@ Run `pnpm bench:handoff` for the [browser controls](../session-recovery.md).
 Two isolated Chromium contexts use desktop and phone viewport widths.
 The check stalls a first frame, races two requests for control and verifies
 that a failed session list disables takeover until the next successful poll.
+A gateway refusal stays visible when polling confirms the shell is still free.
 It checks each initial frame, transfers the same shell ten times, drops a
 reply with a second key queued, reconnects and revokes one gateway. After
 the last release it asks the original shell for the exact key count and
