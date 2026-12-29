@@ -96,3 +96,123 @@ fn signal_takes_precedence_and_malformed_history_is_rejected() {
         assert!(load(None, |_| Ok(bad)).is_err());
     }
 }
+
+fn key(code: KeyCode) -> Event {
+    Event::Key(event::KeyEvent::new(code, KeyModifiers::NONE))
+}
+
+fn edit(app: &mut Dashboard, event: Event) {
+    assert!(!app.handle(event, |_| panic!("unexpected lookup")));
+}
+
+#[test]
+fn lookup_submits_once_then_refreshes_only_that_receipt_and_clears_stale_results() {
+    let mut app = Dashboard::default();
+    app.refresh(Ok(jobs()));
+    edit(&mut app, key(KeyCode::Char('s')));
+    for c in FIRST.chars() {
+        edit(&mut app, key(KeyCode::Char(c)));
+    }
+    let prompt = screen(&mut app, 80, 14);
+    assert!(prompt.contains("Receipt UUID") && prompt.contains(FIRST));
+    assert!(!prompt.contains("running"));
+    screen(&mut app, 9, 2);
+    let mut release = event::KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+    release.kind = KeyEventKind::Release;
+    edit(&mut app, Event::Key(release));
+    assert!(!app.handle(key(KeyCode::Enter), |args| {
+        assert_eq!(args, ["status", FIRST]);
+        Ok(json!({"id":FIRST,"sessionId":SECOND,"state":"exited","exitCode":7}))
+    }));
+    let status = screen(&mut app, 80, 14);
+    for expected in [FIRST, SECOND, "exit 7", "Esc"] {
+        assert!(status.contains(expected));
+    }
+    edit(&mut app, key(KeyCode::Enter));
+    assert!(!app.handle(key(KeyCode::Char('r')), |args| {
+        assert_eq!(args, ["status", FIRST]);
+        Err("Lookup failed")
+    }));
+    let missing = screen(&mut app, 80, 14);
+    assert!(missing.contains("Lookup failed") && missing.contains("before retrying"));
+    assert!(!missing.contains("exit 7") && !missing.contains(SECOND));
+    assert!(!app.handle(key(KeyCode::Esc), |args| {
+        assert_eq!(args, ["jobs", "--json"]);
+        Ok(json!([]))
+    }));
+    let jobs = screen(&mut app, 80, 14);
+    assert!(jobs.contains("No jobs") && jobs.contains("Press s") && !jobs.contains(FIRST));
+}
+
+#[test]
+fn clearing_draft_does_not_change_the_current_receipt_or_refresh_it() {
+    let mut app = Dashboard {
+        receipt: Some(FIRST.into()),
+        ..Dashboard::default()
+    };
+    app.reload(|_| Ok(json!({"id":FIRST,"sessionId":SECOND,"state":"exited","exitCode":0})));
+    edit(&mut app, key(KeyCode::Char('s')));
+    edit(&mut app, Event::Paste(SECOND.into()));
+    edit(
+        &mut app,
+        Event::Key(event::KeyEvent::new(
+            KeyCode::Char('u'),
+            KeyModifiers::CONTROL,
+        )),
+    );
+    assert!(!screen(&mut app, 80, 14).contains(SECOND));
+    edit(&mut app, key(KeyCode::Enter));
+    assert!(screen(&mut app, 80, 14).contains("Invalid receipt"));
+    edit(&mut app, key(KeyCode::Esc));
+    let restored = screen(&mut app, 80, 14);
+    for expected in [FIRST, SECOND, "exit 0"] {
+        assert!(restored.contains(expected));
+    }
+    edit(&mut app, key(KeyCode::Char('s')));
+    edit(&mut app, Event::Paste(SECOND.into()));
+    assert!(!app.handle(key(KeyCode::Enter), |args| {
+        assert_eq!(args, ["status", SECOND]);
+        Ok(json!({"id":SECOND,"sessionId":FIRST,"state":"signaled","signal":15}))
+    }));
+    let changed = screen(&mut app, 80, 14);
+    assert!(changed.contains("signal 15") && !changed.contains("exit 0"));
+}
+
+#[test]
+fn malformed_overlong_or_cancelled_receipts_never_query_or_display_untrusted_input() {
+    let mut app = Dashboard::default();
+    app.refresh(Ok(jobs()));
+    app.move_by(1);
+    edit(&mut app, Event::Paste("rqs".into()));
+    for input in [
+        "--help",
+        "x",
+        &FIRST.to_uppercase(),
+        &format!("{FIRST}0"),
+        &format!("{FIRST}\n"),
+    ] {
+        edit(&mut app, key(KeyCode::Char('s')));
+        edit(&mut app, Event::Paste(input.into()));
+        edit(&mut app, key(KeyCode::Enter));
+        assert!(screen(&mut app, 80, 14).contains("Invalid receipt"));
+        edit(&mut app, key(KeyCode::Esc));
+        assert!(screen(&mut app, 80, 14).contains(SECOND));
+    }
+    edit(&mut app, key(KeyCode::Char('s')));
+    for c in FIRST.chars().chain(['x', 'q', 'r']) {
+        edit(&mut app, key(KeyCode::Char(c)));
+    }
+    edit(&mut app, key(KeyCode::Enter));
+    assert!(screen(&mut app, 80, 14).contains("Invalid receipt"));
+    edit(&mut app, key(KeyCode::Backspace));
+    edit(&mut app, key(KeyCode::Backspace));
+    edit(&mut app, key(KeyCode::Enter));
+    edit(&mut app, Event::Paste(FIRST.into()));
+    assert!(!app.handle(key(KeyCode::Enter), |args| {
+        assert_eq!(args, ["status", FIRST]);
+        Ok(json!({"id":FIRST,"sessionId":SECOND,"state":"unknown"}))
+    }));
+    let unknown = screen(&mut app, 80, 14);
+    assert!(unknown.contains("unknown") && unknown.contains("before retrying"));
+    assert!(!unknown.contains("exit 0"));
+}

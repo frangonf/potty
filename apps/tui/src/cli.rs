@@ -28,7 +28,11 @@ pub struct Job {
 }
 
 pub fn uuid(s: &str) -> bool {
-    s.len() == 36
+    s.len() == 36 && uuid_prefix(s)
+}
+
+pub fn uuid_prefix(s: &str) -> bool {
+    s.len() <= 36
         && s.bytes().enumerate().all(|(i, b)| match i {
             8 | 13 | 18 | 23 => b == b'-',
             _ => b.is_ascii_digit() || (b'a'..=b'f').contains(&b),

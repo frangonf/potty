@@ -5,7 +5,13 @@ mod tests;
 use std::io::{self, IsTerminal};
 
 use cli::{Job, State, load};
-use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::{
+    event::{
+        self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEventKind,
+        KeyModifiers,
+    },
+    execute,
+};
 use ratatui::{
     Frame,
     layout::{Constraint::*, Layout, Margin},
@@ -13,15 +19,100 @@ use ratatui::{
     text::Line,
     widgets::{Block, BorderType, List, ListState},
 };
+use serde_json::Value;
+
+#[derive(Default)]
+struct ReceiptInput {
+    value: String,
+    invalid: bool,
+}
+
+impl ReceiptInput {
+    fn push(&mut self, c: char) {
+        if self.invalid {
+            return;
+        }
+        self.value.push(c);
+        if !cli::uuid_prefix(&self.value) {
+            self.value.pop();
+            // Never submit a valid prefix of an overlong or malformed ID.
+            self.invalid = true;
+        }
+    }
+
+    fn paste(&mut self, value: String) {
+        self.invalid = !cli::uuid(&value);
+        self.value = if self.invalid { String::new() } else { value };
+    }
+}
 
 #[derive(Default)]
 struct Dashboard {
     rows: Vec<Job>,
     list: ListState,
     error: Option<&'static str>,
+    receipt: Option<String>,
+    input: Option<ReceiptInput>,
 }
 
 impl Dashboard {
+    fn reload(&mut self, query: impl FnOnce(&[&str]) -> cli::Result<Value>) {
+        self.refresh(load(self.receipt.as_deref(), query));
+    }
+
+    // Return true to quit. Editing never invokes the CLI until a valid
+    // receipt is explicitly submitted.
+    fn handle(&mut self, event: Event, query: impl FnOnce(&[&str]) -> cli::Result<Value>) -> bool {
+        let key = match event {
+            Event::Key(key) if key.kind != KeyEventKind::Release => key,
+            Event::Paste(value) => {
+                if let Some(input) = &mut self.input {
+                    input.paste(value);
+                }
+                return false;
+            }
+            _ => return false,
+        };
+        let control = key.modifiers.contains(KeyModifiers::CONTROL);
+        if key.code == KeyCode::Char('c') && control {
+            return true;
+        }
+        if let Some(input) = &mut self.input {
+            match key.code {
+                KeyCode::Esc => self.input = None,
+                KeyCode::Char('u') if control => *input = ReceiptInput::default(),
+                KeyCode::Backspace => {
+                    if !input.invalid {
+                        input.value.pop();
+                    }
+                    input.invalid = false;
+                }
+                KeyCode::Enter if !input.invalid && cli::uuid(&input.value) => {
+                    self.receipt = Some(std::mem::take(&mut input.value));
+                    self.input = None;
+                    self.reload(query);
+                }
+                KeyCode::Enter => input.invalid = true,
+                KeyCode::Char(c) if !control => input.push(c),
+                _ => {}
+            }
+        } else {
+            match key.code {
+                KeyCode::Esc if self.receipt.is_some() => {
+                    self.receipt = None;
+                    self.reload(query);
+                }
+                KeyCode::Esc | KeyCode::Char('q') => return true,
+                KeyCode::Char('s') if !control => self.input = Some(ReceiptInput::default()),
+                KeyCode::Char('r') if !control => self.reload(query),
+                KeyCode::Down | KeyCode::Char('j') => self.move_by(1),
+                KeyCode::Up | KeyCode::Char('k') => self.move_by(-1),
+                _ => {}
+            }
+        }
+        false
+    }
+
     fn refresh(&mut self, data: cli::Result<Vec<Job>>) {
         let prior = self.list.selected().and_then(|i| self.rows.get(i));
         self.error = data.as_ref().err().copied();
@@ -45,6 +136,27 @@ impl Dashboard {
         let area = f.area().inner(Margin::new(1, 1));
         let [title, jobs, selected, keys] =
             Layout::vertical([Length(2), Min(1), Length(2), Length(1)]).areas(area);
+        let panel = Block::bordered()
+            .border_type(BorderType::Rounded)
+            .border_style(Color::DarkGray);
+        if let Some(input) = &self.input {
+            f.render_widget("Look up a job receipt".bold(), title);
+            f.render_widget(format!(" {}_", input.value).cyan(), panel.inner(jobs));
+            f.render_widget(panel.title(" Receipt UUID "), jobs);
+            f.render_widget(
+                if input.invalid {
+                    "Invalid receipt. Backspace to correct or paste a lowercase UUID.".yellow()
+                } else {
+                    "Type or paste the lowercase ID from potty run --id auto (stderr).".dark_gray()
+                },
+                selected,
+            );
+            f.render_widget(
+                "Enter  Look up    Ctrl+U  Clear    Esc  Cancel".cyan(),
+                keys,
+            );
+            return;
+        }
         let count = self.rows.len();
         let live = self
             .rows
@@ -54,21 +166,29 @@ impl Dashboard {
         f.render_widget(
             Line::from(vec![
                 " POTTY ".black().on_light_green().bold(),
-                "  Project jobs  ".bold(),
+                (if self.receipt.is_some() {
+                    "  Receipt status  "
+                } else {
+                    "  Project jobs  "
+                })
+                .bold(),
                 format!("{live} running / {count} shown").dark_gray(),
             ]),
             title,
         );
 
-        let panel = Block::bordered()
-            .border_type(BorderType::Rounded)
-            .border_style(Color::DarkGray);
+        let [identity, warning] = Layout::vertical([Length(1), Length(1)]).areas(selected);
         if self.rows.is_empty() {
             f.render_widget(
-                self.error.unwrap_or("No jobs in this project").yellow(),
+                self.error
+                    .unwrap_or("No jobs in this project. Press s to look up a saved receipt.")
+                    .yellow(),
                 panel.inner(jobs),
             );
             f.render_widget(panel, jobs);
+            if let Some(receipt) = &self.receipt {
+                f.render_widget(format!("Receipt  {receipt}"), identity);
+            }
         } else {
             let rows = self.rows.iter().map(|job| {
                 let state = match job.state {
@@ -92,11 +212,39 @@ impl Dashboard {
                         "Session  ".dark_gray(),
                         self.rows[i].id.as_str().into(),
                     ]),
-                    selected,
+                    identity,
                 );
             }
         }
-        f.render_widget("↑ ↓  Select     r  Refresh     q  Quit".cyan(), keys);
+        if self.receipt.is_some()
+            && (self.error.is_some()
+                || self
+                    .rows
+                    .first()
+                    .is_some_and(|job| job.state == State::Unknown))
+        {
+            f.render_widget(
+                "Check the effects of the command before retrying.".yellow(),
+                warning,
+            );
+        }
+        f.render_widget(
+            (if self.receipt.is_some() {
+                "s  Receipt    r  Refresh    Esc  Jobs    q  Quit"
+            } else {
+                "s  Receipt    r  Refresh    ↑ ↓  Select    q  Quit"
+            })
+            .cyan(),
+            keys,
+        );
+    }
+}
+
+struct PasteMode;
+
+impl Drop for PasteMode {
+    fn drop(&mut self) {
+        let _ = execute!(io::stdout(), DisableBracketedPaste);
     }
 }
 
@@ -118,27 +266,18 @@ fn main() -> io::Result<()> {
             "Open potty-tui in an interactive terminal",
         ));
     }
-    let mut app = Dashboard::default();
-    let refresh = || load(receipt.as_deref(), cli::query);
-    app.refresh(refresh());
+    let mut app = Dashboard {
+        receipt,
+        ..Dashboard::default()
+    };
+    app.reload(cli::query);
     ratatui::run(|terminal| {
+        execute!(io::stdout(), EnableBracketedPaste)?;
+        let _paste = PasteMode;
         loop {
             terminal.draw(|frame| app.draw(frame))?;
-            let Event::Key(key) = event::read()? else {
-                continue;
-            };
-            if key.kind == KeyEventKind::Release {
-                continue;
-            }
-            match key.code {
-                KeyCode::Esc | KeyCode::Char('q') => return Ok(()),
-                KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                    return Ok(());
-                }
-                KeyCode::Char('r') => app.refresh(refresh()),
-                KeyCode::Down | KeyCode::Char('j') => app.move_by(1),
-                KeyCode::Up | KeyCode::Char('k') => app.move_by(-1),
-                _ => {}
+            if app.handle(event::read()?, cli::query) {
+                return Ok(());
             }
         }
     })
