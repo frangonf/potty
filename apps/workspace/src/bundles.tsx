@@ -8,6 +8,7 @@ import {
 } from '../../../packages/protocol/src/bundle.ts'
 import {
   GUEST_BUILD,
+  fileManifest,
   recipePaths,
   filterPasses,
   recipeArgv,
@@ -22,6 +23,7 @@ import type { AnyWorkspace } from './types.ts'
 
 type Preview = {
   files: WorkFile[]
+  digests: string[]
   saved?: Awaited<ReturnType<typeof parseBundle>>
   text?: string
 }
@@ -104,7 +106,7 @@ export function Bundles({
     pending.current = control
     working(true)
     try {
-      let next: Preview
+      let next: Omit<Preview, 'digests'>
       if (typeof source === 'string') {
         const files =
           source === 'example'
@@ -122,9 +124,10 @@ export function Bundles({
         const saved = await parseBundle(text)
         next = { files: saved.files, saved, text }
       }
+      const manifest = await fileManifest(next.files)
       if (control.signal.aborted) return
       if (next.saved) choose(next.saved.recipe)
-      show(next)
+      show({ ...next, digests: manifest.map((file) => file.sha256) })
       report('Ready for review · No command has run')
     } catch (e) {
       if (!control.signal.aborted) report(e.message)
@@ -250,12 +253,13 @@ export function Bundles({
                     the guest.
                   </p>
                 )}
-                {preview.files.map(({ path, bytes }) => (
+                {preview.files.map(({ path, bytes }, index) => (
                   <div key={path}>
                     {path} · {bytes.length} bytes
                     <code>
                       {JSON.stringify(new TextDecoder().decode(bytes))}
                     </code>
+                    SHA-256 <code>{preview.digests[index]}</code>
                   </div>
                 ))}
                 {observed && recipe === 'filter' && (

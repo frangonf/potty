@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import type { Page } from 'playwright-core'
 import { spawnSync } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -55,7 +56,7 @@ export async function testBundles(page: Page) {
   const input = page.locator('textarea')
   await input.focus()
   await page.keyboard.type(
-    'printf good > expected.txt; printf bad > actual.txt; echo PRIVATE > extra; echo FILES-$$',
+    'printf good > expected.txt; printf bad > actual.txt; echo PRIVATE > extra; export KEY=SYNTHETIC_TOKEN; echo HISTORY_MARK; echo TRANSCRIPT_MARK; echo FILES-$$',
   )
   await page.keyboard.press('Enter')
   await page
@@ -65,6 +66,17 @@ export async function testBundles(page: Page) {
   await button('Bundles…').click()
   await button('Review files').click()
   await modal.getByText('"good"', { exact: true }).waitFor()
+  const checkDigests = async () => {
+    for (const [path, content] of [
+      ['expected.txt', 'good'],
+      ['actual.txt', 'bad'],
+    ] as const) {
+      const row = modal.locator('.case-details > div').filter({ hasText: path })
+      const hash = createHash('sha256').update(content).digest('hex')
+      await row.getByText(hash, { exact: true }).waitFor()
+    }
+  }
+  await checkDigests()
   await button('Run in fresh guest').click()
   await result.filter({ hasText: 'Exit 1' }).waitFor()
   const bytes = await download()
@@ -74,7 +86,24 @@ export async function testBundles(page: Page) {
     data.files.map((f: { path: string }) => f.path),
     ['expected.txt', 'actual.txt'],
   )
+  const manifest = JSON.parse(bytes.toString()).manifest
+  for (const [i, file] of data.files.entries()) {
+    assert.equal(file.path, manifest.files[i].path)
+    assert.equal(
+      manifest.files[i].sha256,
+      createHash('sha256').update(file.bytes).digest('hex'),
+    )
+    assert.equal(Buffer.from(file.bytes).toString(), i ? 'bad' : 'good')
+  }
+  assert.doesNotMatch(
+    bytes.toString(),
+    /PRIVATE|SYNTHETIC_TOKEN|HISTORY_MARK|TRANSCRIPT_MARK/,
+  )
   await page.reload()
+  await page
+    .locator('pre')
+    .filter({ hasText: 'potty$' })
+    .waitFor({ state: 'attached' })
   await button('Bundles…').click()
   const load = (buffer: Buffer) =>
     modal.getByLabel('Inspect bundle').setInputFiles({
@@ -82,16 +111,63 @@ export async function testBundles(page: Page) {
       mimeType: 'application/json',
       buffer,
     })
-  await load(bytes)
-  await button('Run again').waitFor()
-  assert.match(await result.innerText(), /Reviewed|Ready/)
-  for (let n = 0; n < 3; n++) {
-    await button('Run again').click()
-    await result.filter({ hasText: 'Matched · Exit 1' }).waitFor()
+  // Observe the existing guest as well as new workers. An inspection must
+  // never send input, launch a job or request an asset, even on rejection.
+  const calls = await page.evaluateHandle(() => {
+    const seen: string[] = []
+    const post = Worker.prototype.postMessage
+    Worker.prototype.postMessage = new Proxy(post, {
+      apply(target, worker, args) {
+        const { method, payload } = args[0]
+        if (
+          ['recipe', 'boot', 'open'].includes(method) ||
+          (method === 'send' && payload?.type === 'input')
+        )
+          seen.push(method)
+        return Reflect.apply(target, worker, args)
+      },
+    })
+    return (finish: boolean) => {
+      if (finish) Worker.prototype.postMessage = post
+      return seen.splice(0)
+    }
+  })
+  let requests = 0,
+    workers = 0
+  const request = () => {
+    requests++
   }
-  await load(Buffer.from(bytes.toString().replace('Z29vZA==', 'QkFECg==')))
-  await result.filter({ hasText: 'Invalid' }).waitFor()
-  assert.equal(await button('Run again').count(), 0)
+  const worker = () => {
+    workers++
+  }
+  page.on('request', request)
+  page.on('worker', worker)
+  try {
+    await load(bytes)
+    await button('Run again').waitFor()
+    await load(Buffer.from(bytes.toString().replace('Z29vZA==', 'QkFECg==')))
+    await result.filter({ hasText: 'Invalid' }).waitFor()
+    assert.equal(await button('Run again').count(), 0)
+    assert.deepEqual(await calls.evaluate((read) => read(false)), [])
+    await load(bytes)
+    await button('Run again').waitFor()
+    assert.match(await result.innerText(), /Reviewed|Ready/)
+    await checkDigests()
+    assert.deepEqual(await calls.evaluate((read) => read(false)), [])
+    assert.equal(workers, 0)
+    assert.equal(requests, 0)
+    for (let n = 0; n < 3; n++) {
+      await button('Run again').click()
+      await result.filter({ hasText: 'Matched · Exit 1' }).waitFor()
+      assert.deepEqual(await calls.evaluate((read) => read(false)), ['recipe'])
+    }
+    assert.equal(workers, 3)
+  } finally {
+    page.off('request', request)
+    page.off('worker', worker)
+    await calls.evaluate((read) => read(true))
+    await calls.dispose()
+  }
   await button('Close bundles').click()
   await input.focus()
   await page.keyboard.type(
@@ -122,7 +198,6 @@ export async function testBundles(page: Page) {
       .slice(0, -1)
       .sort()
       .join('\n') + '\n'
-  const { createHash } = await import('node:crypto')
   assert.equal(
     sorted.outputSha256,
     createHash('sha256').update(expected).digest('hex'),
