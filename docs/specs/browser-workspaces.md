@@ -95,6 +95,17 @@ Each restore starts new processes. Live checkpoints, PTYs, shell variables,
 terminal history and network connections are outside this milestone.
 [Host session recovery](../session-recovery.md) follows its own lifecycle.
 
+## Measure the fixture
+
+Run `pnpm bench:workspace` in a clean checkout. The Chromium check compares
+each restored file with its synthetic text or binary fixture. It reads
+the committed records independently and prints the revision, browser,
+SHA-256 of each ordered list of paths and byte arrays, and payload bytes
+for the latest revision and all retained revisions. Counts exclude database
+metadata. Save time runs from the save click to confirmation. Restore time
+runs from the replacement click to the new shell prompt. Both include
+browser automation overhead. No file contents go into the measurements.
+
 ## Decision
 
 Proceed if three save and reload cycles preserve every selected byte and

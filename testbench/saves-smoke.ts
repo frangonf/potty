@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import type { Page } from 'playwright-core'
 
 // Use only the workspace smoke test's private origin and browser context.
@@ -17,6 +19,73 @@ export async function testSaves(page: Page) {
       .filter({ hasText: marker })
       .waitFor({ state: 'attached' })
   }
+  // Match exact bytes from the running guest, including NUL, 0xff and
+  // trailing newlines. The expected marker never appears in the typed input.
+  const fixtures = {
+    Alpha: {
+      note: Buffer.from('original\n'),
+      'raw.bin': Buffer.from([97, 0, 255]),
+    },
+    Beta: { note: Buffer.from('forked\n'), extra: Buffer.from('new\n') },
+  }
+  type Name = keyof typeof fixtures
+  const verify = async (name: Name) => {
+    const second = name === 'Alpha' ? 'raw.bin' : 'extra'
+    const missing = name === 'Alpha' ? 'extra' : 'raw.bin'
+    const expected = Object.values(fixtures[name]).map((b: Buffer) =>
+      b.toString('base64'),
+    )
+    await input(
+      `cd /work && test ! -e private && test ! -e ${missing} && echo DATA-$(busybox base64 note)-$(busybox base64 ${second})-END`,
+      'DATA-' + expected.join('-') + '-END',
+    )
+  }
+  // Inspect the committed IndexedDB payload independently of the app's
+  // manifest. Count selected bytes separately from retained revision bytes.
+  const inspect = async (name: Name) => {
+    const record = await page.evaluate(async (key) => {
+      const open = indexedDB.open('potty-workspaces', 1)
+      type Snapshot = { files: { path: string; bytes: Uint8Array }[] }
+      return new Promise<{
+        files: [string, number[]][]
+        retainedBytes: number
+      }>((resolve, reject) => {
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const db = open.result
+          const req = db
+            .transaction('projects')
+            .objectStore('projects')
+            .get(key)
+          db.close()
+          req.onerror = () => reject(req.error)
+          req.onsuccess = () => {
+            const saved: (Snapshot & { history: Snapshot[] }) | undefined =
+              req.result
+            if (!saved) return reject(Error('Missing workspace'))
+            resolve({
+              files: saved.files.map((f) => [f.path, Array.from(f.bytes)]),
+              retainedBytes: [saved, ...saved.history]
+                .flatMap((s) => s.files)
+                .reduce((n, f) => n + f.bytes.length, 0),
+            })
+          }
+        }
+      })
+    }, name)
+    const files = record.files.map(
+      ([path, bytes]) => [path, Buffer.from(bytes)] as const,
+    )
+    assert.deepEqual(files, Object.entries(fixtures[name]))
+    return {
+      sha256: createHash('sha256')
+        .update(JSON.stringify(record.files))
+        .digest('hex'),
+      bytes: files.reduce((total, [, b]) => total + b.length, 0),
+      retainedBytes: record.retainedBytes,
+    }
+  }
+  const timings: { restoreMs: number; saveMs: number }[] = []
   const open = () => button('Workspaces…').click()
   const choose = async (name: string) => {
     await dialog.getByLabel('Saved workspace').selectOption({ label: name })
@@ -24,17 +93,19 @@ export async function testSaves(page: Page) {
   }
   const replaceGuest = async () => {
     await button('Restore').click()
+    const started = performance.now()
     await button('Replace guest').click()
     await dialog.waitFor({ state: 'hidden', timeout: 60000 })
     await page
       .locator('pre')
       .filter({ hasText: 'potty$' })
       .waitFor({ state: 'attached' })
+    return Math.round(performance.now() - started)
   }
   const restore = async (name: string) => {
     await open()
     await choose(name)
-    await replaceGuest()
+    return replaceGuest()
   }
   const fork = async (name: string) => {
     await button('Fork').click()
@@ -44,7 +115,9 @@ export async function testSaves(page: Page) {
   }
   const save = async () => {
     await button('Review files').click()
+    const started = performance.now()
     await button('Save workspace').click()
+    return started
   }
   await input(
     "cd /work && echo original > note && printf 'a\\000\\377' > raw.bin && echo omit > private && echo OK-$((1+2))",
@@ -77,15 +150,15 @@ export async function testSaves(page: Page) {
   await input('echo PRESERVED-$(cat /work/private)', 'PRESERVED-omit')
   for (let revision = 2; revision <= 4; revision++) {
     await page.reload()
-    await restore('Alpha')
-    await input(
-      'cd /work && test ! -e private && echo CHECK-$(cat note)',
-      'CHECK-original',
-    )
+    const restoreMs = await restore('Alpha')
+    await verify('Alpha')
     await open()
-    await save()
+    const started = await save()
     await status('Saved Alpha · revision ' + revision)
+    timings.push({ restoreMs, saveMs: Math.round(performance.now() - started) })
+    await inspect('Alpha')
   }
+  const original = await inspect('Alpha')
 
   // Fail one write before commit and one after a successful put request.
   await button('Done').click()
@@ -167,6 +240,9 @@ export async function testSaves(page: Page) {
   await dialog.getByText('Binary or control characters · 3 bytes').waitFor()
   await button('Save workspace').click()
   await status('Saved Beta · revision 2')
+  const forked = await inspect('Beta')
+  assert.notEqual(original.sha256, forked.sha256)
+  assert.deepEqual(await inspect('Alpha'), original)
   await choose('Beta')
   await dialog.getByText('Changed note', { exact: true }).click()
   await dialog
@@ -189,8 +265,10 @@ export async function testSaves(page: Page) {
   await revisions.selectOption('1')
   await fork('Gamma')
   await page.reload()
+  assert.deepEqual(await inspect('Alpha'), original)
+  assert.deepEqual(await inspect('Beta'), forked)
   await restore('Alpha')
-  await input('echo CHECK-$(cat /work/note)', 'CHECK-original')
+  await verify('Alpha')
   await changeRecord('corrupt')
   await open()
   await dialog.getByLabel('Saved workspace').selectOption({ label: 'Alpha' })
@@ -204,8 +282,9 @@ export async function testSaves(page: Page) {
   await button('Delete permanently').click()
   await status('Deleted Alpha')
   await page.reload()
+  assert.deepEqual(await inspect('Beta'), forked)
   await restore('Beta')
-  await input('echo CHECK-$(cat /work/note)', 'CHECK-forked')
+  await verify('Beta')
   await open()
   for (let revision = 3; revision <= 6; revision++) {
     await save()
@@ -225,6 +304,18 @@ export async function testSaves(page: Page) {
     .locator('pre')
     .filter({ hasText: 'potty$' })
     .waitFor({ state: 'attached' })
+  console.log(
+    'Workspace measurements',
+    JSON.stringify({
+      revision: execFileSync('git', ['rev-parse', 'HEAD'], {
+        encoding: 'utf8',
+      }).trim(),
+      chromium: page.context().browser()!.version(),
+      timings,
+      original,
+      forked,
+    }),
+  )
   console.log(
     'Workspaces: offline restores, binary files, revision retention and diffs, historical fork, stale and failed writes, corruption and deletion passed',
   )
