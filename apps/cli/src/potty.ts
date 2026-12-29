@@ -215,12 +215,16 @@ async function main() {
     throw Error('--manager requires web, attach, watch or info')
   if (v.session !== undefined)
     wire.validateRequest({ type: 'attach', sessionId: v.session })
+  if (v.manager !== undefined && ['attach', 'watch'].includes(cmd))
+    wire.validateRequest({ type: 'attach', sessionId: target })
+  const recoveryWeb =
+    cmd === 'web' &&
+    (!!v['attach-only'] || v.session !== undefined || v.manager !== undefined)
   if (
     v.port !== undefined ||
     v['app-origin'] !== undefined ||
     v['allow-tasks'] ||
-    v['attach-only'] ||
-    v.session !== undefined
+    recoveryWeb
   ) {
     if (cmd !== 'web') throw Error('Gateway options require web')
     if (v.port !== undefined && !/^[1-9][0-9]{0,4}$/.test(v.port))
@@ -231,7 +235,7 @@ async function main() {
       port: Number(v.port || 0),
       appOrigin: v['app-origin'],
       allowTasks: v['allow-tasks'],
-      attachOnly: v['attach-only'] || v.session !== undefined,
+      attachOnly: recoveryWeb,
       sessionId: v.session,
     }
     const { validateGateway } = await import('../../web/src/server.ts')
@@ -324,12 +328,9 @@ async function main() {
       )
     return
   }
-  const attachOnlyWeb =
-    cmd === 'web' &&
-    (!!v['attach-only'] || v.session !== undefined || v.manager !== undefined)
   const create =
     ['run', 'ssh', 'desktop', 'serve', 'new', 'shell'].includes(cmd) ||
-    (cmd === 'web' && !attachOnlyWeb)
+    (cmd === 'web' && !recoveryWeb)
   const manager = host.connectProject(binding, {
     cleanOnly: v.clean,
     tasks: !scope,
@@ -502,7 +503,11 @@ async function main() {
       await s.detach()
       return console.log(s.id)
     }
-    const session = select(sessions, target)
+    const session =
+      v.manager !== undefined && ['attach', 'watch'].includes(cmd)
+        ? sessions.find((s) => s.id === target)
+        : select(sessions, target)
+    if (!session) throw new Error('Unknown session')
     if (cmd === 'record') {
       const { record } = await import('./replay.ts')
       console.error(

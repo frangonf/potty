@@ -295,7 +295,69 @@ test('CLI info and attach-only recovery flags refuse missing managers, replaceme
 
   web.kill('SIGTERM')
   await webDone
-  assert.equal(JSON.parse(call('list', '--json').stdout).length, 1)
+
+  // Pinned attach/watch must match exact session IDs only, never a collision
+  // where another session was named after an ended session's UUID.
+  assert.equal(call('kill', sessionId, '--yes').status, 0)
+  const decoy = call('new', '--name', sessionId)
+  assert.equal(decoy.status, 0, decoy.stderr)
+  const decoyId = decoy.stdout.trim()
+  assert.notEqual(decoyId, sessionId)
+  assert.match(
+    call('attach', sessionId, '--manager', info.managerId).stderr,
+    /Unknown session/,
+  )
+  assert.match(
+    call('watch', sessionId, '--manager', info.managerId).stderr,
+    /Unknown session/,
+  )
+  assert.match(
+    call('attach', 'work', '--manager', info.managerId).stderr,
+    /Invalid session ID/,
+  )
+  assert.equal(call('kill', decoyId, '--yes').status, 0)
+  assert.deepEqual(JSON.parse(call('list', '--json').stdout), [])
+
+  // web --manager alone must also enforce attach-only on an empty clean manager.
+  assert.match(
+    call('web', '--manager', info.managerId, '--allow-tasks').stderr,
+    /cannot launch tasks/i,
+  )
+  const managerOnly = spawn(
+    process.execPath,
+    [cli, '--clean', 'web', '--manager', info.managerId],
+    { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] },
+  )
+  const managerOnlyDone = once(managerOnly, 'close')
+  t.after(async () => {
+    managerOnly.kill('SIGTERM')
+    await managerOnlyDone
+  })
+  let managerOnlyOut = ''
+  const managerOnlyLink = await new Promise<string>((resolve, reject) => {
+    managerOnly.stdout.on('data', (chunk) => {
+      managerOnlyOut += String(chunk)
+      const match = managerOnlyOut.match(
+        /http:\/\/127\.0\.0\.1:\d+\/#[-_a-zA-Z0-9]+/,
+      )
+      if (match) resolve(match[0])
+    })
+    managerOnly.once('close', () =>
+      reject(new Error('manager-only web exited early: ' + managerOnlyOut)),
+    )
+  })
+  const emptyList = await postJson(managerOnlyLink, '/list', {})
+  assert.equal(emptyList.status, 200)
+  assert.equal(emptyList.body.attachOnly, true)
+  assert.equal(emptyList.body.managerId, info.managerId)
+  assert.deepEqual(emptyList.body.sessions, [])
+  const blockedSpawn = await postJson(managerOnlyLink, '/open', {})
+  assert.equal(blockedSpawn.status, 400)
+  assert.match(String(blockedSpawn.body.message), /attach-only/i)
+  managerOnly.kill('SIGTERM')
+  await managerOnlyDone
+  assert.deepEqual(JSON.parse(call('list', '--json').stdout), [])
+
   assert.equal(call('stop', '--yes').status, 0)
   await serverDone
 })
