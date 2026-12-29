@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
 import { projectClient } from '../dist/runtime/apps/web/client.mjs'
-import { settled } from './settled.ts'
+import { settled, transportTest as test } from './settled.ts'
 import type { Action, Provider } from '../packages/session/src/index.ts'
 
 async function delayedSend() {
@@ -195,7 +194,6 @@ for (const stalled of ['/send', '/detach'] as const) {
   test(
     'a stalled ' + stalled + ' cannot block browser handoff forever',
     async (t) => {
-      t.mock.timers.enable({ apis: ['setTimeout'] })
       const stalledResponse = Promise.withResolvers<Response>()
       const poll = Promise.withResolvers<Response>()
       const calls: string[] = []

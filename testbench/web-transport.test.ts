@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import { projectClient } from '../dist/runtime/apps/web/client.mjs'
-import { assertNoDeadlines, settled } from './settled.ts'
+import { settled, transportTest as test } from './settled.ts'
 import type { Action, Event, Provider } from '../packages/session/src/index.ts'
 
 const key = 'fixture'
@@ -289,8 +288,7 @@ for (const failed of [false, true])
   test(
     'detach stops polling and clears its deadline on ' +
       (failed ? 'refusal' : 'success'),
-    async (t) => {
-      t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+    async () => {
       const poll = Promise.withResolvers<Response>()
       let signal: AbortSignal | undefined
       const client: Provider = projectClient(key, async (path, init) => {
@@ -313,6 +311,5 @@ for (const failed of [false, true])
       else await settled(done)
       assert.ok(signal?.aborted)
       poll.resolve(Response.json([]))
-      assertNoDeadlines(t)
     },
   )
