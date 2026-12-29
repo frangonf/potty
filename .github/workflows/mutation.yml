@@ -24,6 +24,7 @@ on:
       - packages/session/src/verified-bytes.ts
       - packages/session/src/app-iroh.ts
       - apps/workspace/src/branch-tab.ts
+      - apps/workspace/src/saves.ts
       - packages/protocol/src/bundle.ts
       - packages/protocol/src/files.ts
       - packages/protocol/src/patch.ts
@@ -32,6 +33,7 @@ on:
       - packages/sidecar/src/output.ts
       - packages/sidecar/src/transcript.ts
       - testbench/generation.ts
+      - testbench/saves-properties.ts
       - testbench/*.mutations.json
       - testbench/settled.ts
       - testbench/guest-files.test.ts
@@ -128,6 +130,10 @@ jobs:
             POTTY_TEST_SEED=$(node -p "require('node:crypto').randomInt(-2147483648, 2147483648)")
           fi
           export POTTY_TEST_SEED
-          printf 'Replay with\n\n    POTTY_TEST_SCALE=%s POTTY_TEST_SEED=%s pnpm test:fuzz\n' \
-            "$POTTY_TEST_SCALE" "$POTTY_TEST_SEED" | tee -a "$GITHUB_STEP_SUMMARY"
+          for script in test:fuzz test:fuzz:workspace; do
+            printf 'Replay with\n\n    POTTY_TEST_SCALE=%s POTTY_TEST_SEED=%s pnpm %s\n\n' \
+              "$POTTY_TEST_SCALE" "$POTTY_TEST_SEED" "$script" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
           pnpm test:fuzz
+          pnpm exec playwright-core install --only-shell chromium
+          pnpm test:fuzz:workspace
