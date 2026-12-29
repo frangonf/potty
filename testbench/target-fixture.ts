@@ -1,9 +1,10 @@
 // The only remote target in the tests is a second local CLI with independent state.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 
 const cli = fileURLToPath(
   new URL('../dist/runtime/apps/cli/potty.mjs', import.meta.url),
@@ -24,12 +25,19 @@ export function targetFixture(cwd: string, bundle: string) {
   const file = join(cwd, 'sort.json')
   writeFileSync(file, bundle, { flag: 'wx', mode: 0o600 })
   const trace = join(cwd, 'starts')
+  const command = (args: string[]) => [
+    '--import',
+    adapter,
+    cli,
+    'target',
+    ...args,
+  ]
   const run = (
     args: string[],
     stdin = '',
     overrides: Record<string, string> = {},
   ) =>
-    spawnSync(process.execPath, ['--import', adapter, cli, 'target', ...args], {
+    spawnSync(process.execPath, command(args), {
       env: { ...env, ...overrides },
       cwd,
       input: stdin,
@@ -56,6 +64,13 @@ export function targetFixture(cwd: string, bundle: string) {
       return path
     },
     run,
+    submit: (args: string[]) =>
+      promisify(execFile)(process.execPath, command(args), {
+        env,
+        cwd,
+        timeout: 12000,
+        encoding: 'utf8',
+      }),
     ok,
   }
 }

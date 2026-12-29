@@ -1,14 +1,20 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import {
+  chmodSync,
   existsSync,
+  linkSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   statSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { dirname } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { test, type TestContext } from 'node:test'
 import { destination, targetFixture } from './target-fixture.ts'
 import {
@@ -110,6 +116,178 @@ test('fixed local sort compares the browser result and keeps only bounded metada
   assert.equal(contents.includes('antelope'), false)
   assert.equal(contents.includes(input.toString('base64')), false)
 })
+
+test('looking up a missing attempt never creates local or peer history', async (t) => {
+  const { run, state, peerState, starts } = await fixture(t)
+  const id = randomUUID()
+  assert.equal(run(['status', id, '--local']).status, 1)
+  assert.equal(run(['status', id, '--ssh', destination]).status, 1)
+  assert.equal(existsSync(dirname(state)), false)
+  assert.equal(existsSync(dirname(peerState)), false)
+  mkdirSync(dirname(state), { recursive: true, mode: 0o700 })
+  assert.equal(run(['status', id, '--local']).status, 1)
+  assert.equal(existsSync(state), false)
+  assert.deepEqual(starts(), [])
+})
+
+test('an unfinished reservation in an older ledger remains readable and blocks retry', async (t) => {
+  const { ok, run, state, file, starts } = await fixture(t)
+  const id = randomUUID()
+  const { approval, bundleId, toolSha256 } = ok(['inspect', file, '--local'])
+  mkdirSync(dirname(state), { recursive: true, mode: 0o700 })
+  writeFileSync(state, '', { flag: 'wx', mode: 0o600 })
+  const db = new DatabaseSync(state)
+  try {
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, result TEXT NOT NULL)',
+    )
+    const receipt = { version: 1, id, bundleId, toolSha256, state: 'unknown' }
+    db.prepare('INSERT INTO runs VALUES (?,?)').run(id, JSON.stringify(receipt))
+    db.exec('BEGIN IMMEDIATE')
+    const lookup = run(['status', id, '--local'])
+    assert.equal(lookup.status, 1)
+    assert.deepEqual(JSON.parse(lookup.stdout), {
+      target: 'local',
+      id,
+      bundleId,
+      toolSha256,
+      state: 'unknown',
+    })
+  } finally {
+    db.close()
+  }
+  const retry = run(['run', file, '--local', '--approve', approval, '--id', id])
+  assert.match(retry.stderr, /duplicate/i)
+  assert.deepEqual(starts(), [])
+})
+
+for (const damage of ['truncated', 'missing table', 'missing primary key']) {
+  test(
+    'damaged target history blocks a second launch · ' + damage,
+    async (t) => {
+      const { ok, run, state, file, starts } = await fixture(t)
+      const id = randomUUID()
+      const { approval } = ok(['inspect', file, '--local'])
+      const args = ['run', file, '--local', '--approve', approval, '--id', id]
+      ok(args)
+      if (damage === 'truncated') writeFileSync(state, '')
+      else {
+        const db = new DatabaseSync(state)
+        try {
+          db.exec('ALTER TABLE runs RENAME TO old_runs')
+          if (damage === 'missing primary key') {
+            db.exec('CREATE TABLE runs AS SELECT * FROM old_runs')
+            db.exec('DROP TABLE old_runs')
+          }
+        } finally {
+          db.close()
+        }
+      }
+      const damaged = readFileSync(state)
+      const lookup = run(['status', id, '--local'])
+      const retry = run(args)
+      assert.deepEqual(starts(), ['local'])
+      assert.equal(lookup.status, 1)
+      assert.equal(retry.status, 1)
+      assert.ok(readFileSync(state).equals(damaged))
+    },
+  )
+}
+
+test('a shared or redirected ledger cannot be read or changed by a fresh run', async (t) => {
+  const { ok, run, state, file, starts } = await fixture(t)
+  const { approval } = ok(['inspect', file, '--local'])
+  const attempt = ['run', file, '--local', '--approve', approval, '--id']
+  const first = randomUUID()
+  ok([...attempt, first])
+  const original = readFileSync(state)
+  const refused = () => {
+    assert.equal(run(['status', first, '--local']).status, 1)
+    assert.equal(run([...attempt, randomUUID()]).status, 1)
+    assert.deepEqual(starts(), ['local'])
+    assert.ok(readFileSync(state).equals(original))
+  }
+  chmodSync(state, 0o644)
+  refused()
+  chmodSync(state, 0o600)
+  const backup = state + '.saved'
+  linkSync(state, backup)
+  refused()
+  unlinkSync(state)
+  symlinkSync(backup, state)
+  refused()
+})
+
+test('the 4096th attempt fits, then history stays readable without eviction', async (t) => {
+  const { ok, run, state, file, starts } = await fixture(t)
+  const { approval } = ok(['inspect', file, '--local'])
+  const attempt = ['run', file, '--local', '--approve', approval, '--id']
+  const first = randomUUID()
+  ok([...attempt, first])
+  const before = ok(['status', first, '--local'])
+  const db = new DatabaseSync(state)
+  try {
+    db.exec('BEGIN')
+    const insert = db.prepare('INSERT INTO runs(id,result) VALUES (?,?)')
+    for (let i = 1; i < 4095; i++) {
+      const id = randomUUID()
+      insert.run(
+        id,
+        JSON.stringify({
+          version: 1,
+          id,
+          state: 'unknown',
+          bundleId: before.bundleId,
+          toolSha256: before.toolSha256,
+        }),
+      )
+    }
+    db.exec('COMMIT')
+  } finally {
+    db.close()
+  }
+  const last = randomUUID()
+  ok([...attempt, last])
+  const overflow = run([...attempt, randomUUID()])
+  assert.equal(overflow.status, 1)
+  assert.match(overflow.stderr, /history full/i)
+  assert.deepEqual(starts(), ['local', 'local'])
+  assert.deepEqual(ok(['status', first, '--local']), before)
+  assert.equal(ok(['status', last, '--local']).id, last)
+})
+
+for (const same of [true, false]) {
+  test(
+    'concurrent first submissions retain one result per ID · ' +
+      (same ? 'duplicate ID' : 'distinct IDs'),
+    async (t) => {
+      const { ok, submit, starts, file } = await fixture(t)
+      const { approval } = ok(['inspect', file, '--local'])
+      const first = randomUUID()
+      const ids = [first, same ? first : randomUUID()]
+      const attempts = await Promise.allSettled(
+        ids.map((id) =>
+          submit(['run', file, '--local', '--approve', approval, '--id', id]),
+        ),
+      )
+      const completed = attempts.filter(
+        (attempt) => attempt.status === 'fulfilled',
+      )
+      assert.equal(completed.length, same ? 1 : 2)
+      assert.deepEqual(starts(), same ? ['local'] : ['local', 'local'])
+      for (const [index, attempt] of attempts.entries()) {
+        if (attempt.status === 'rejected') {
+          assert.match(attempt.reason.stderr, /duplicate/i)
+          continue
+        }
+        const winner = JSON.parse(attempt.value.stdout)
+        assert.equal(winner.id, ids[index])
+        assert.equal(winner.matches, true)
+        assert.deepEqual(ok(['status', winner.id, '--local']), winner)
+      }
+    },
+  )
+}
 
 test('a peer rejects unsupported recipes and mismatched input or tool digests before dispatch', async (t) => {
   const { ok, run, state, bundle } = await fixture(t)

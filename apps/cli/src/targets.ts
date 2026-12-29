@@ -5,6 +5,7 @@ import {
   closeSync,
   constants,
   fstatSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -12,10 +13,12 @@ import {
   readFileSync,
   readSync,
   rmSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import {
   MAX_BUNDLE_BYTES,
@@ -128,45 +131,85 @@ async function peerRequest(): Promise<Request> {
   throw Error('Invalid peer request')
 }
 
-// Reserve before launching, even if the SSH connection vanishes during the run.
-// Never evict run IDs to make space. Losing the reservation would allow a replay.
-function ledger() {
+const runTable = 'CREATE TABLE runs(id TEXT PRIMARY KEY, result TEXT NOT NULL)'
+
+// Two independent CLI processes can submit the very first run. Publish a
+// complete SQLite file without ever replacing the other process's reservations.
+function createLedger(file: string) {
+  const draft = file + '.' + randomUUID() + '.new'
+  closeSync(openSync(draft, 'wx', 0o600))
+  try {
+    const db = new DatabaseSync(draft)
+    try {
+      db.exec(runTable)
+    } finally {
+      db.close()
+    }
+    try {
+      linkSync(draft, file)
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+    }
+  } finally {
+    unlinkSync(draft)
+  }
+}
+
+// Only a new submission can create history. A lookup must never turn a
+// missing or damaged ledger into an apparently fresh one.
+async function ledger(action: 'run' | 'status') {
   const root = host.defaultStateRoot()
   const file = join(root, 'targets.sqlite')
-  mkdirSync(root, { recursive: true, mode: 0o700 })
-  const dir = lstatSync(root)
+  if (action === 'run') mkdirSync(root, { recursive: true, mode: 0o700 })
+  const dir = lstatSync(root, { throwIfNoEntry: false })
+  if (!dir) throw Error('No recorded attempts on this target')
   if (
     !dir.isDirectory() ||
     dir.uid !== process.getuid?.() ||
     (dir.mode & 0o777) !== 0o700
   )
     throw Error('Unsafe target state directory')
-  const fd = openSync(
-    file,
-    constants.O_CREAT |
-      constants.O_RDWR |
-      constants.O_NOFOLLOW |
-      constants.O_NONBLOCK,
-    0o600,
-  )
-  try {
-    const db = fstatSync(fd)
-    if (
-      !db.isFile() ||
-      db.nlink !== 1 ||
-      db.uid !== process.getuid?.() ||
-      (db.mode & 0o777) !== 0o600 ||
-      db.size > 8 * 1024 * 1024
-    )
-      throw Error('Unsafe target history')
-  } finally {
-    closeSync(fd)
+  let stat = lstatSync(file, { throwIfNoEntry: false })
+  if (!stat && action === 'run') {
+    createLedger(file)
+    stat = lstatSync(file)
   }
-  const db = new DatabaseSync(file, { timeout: 2000 })
-  db.exec(
-    'CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, result TEXT NOT NULL)',
+  if (!stat) throw Error('No recorded attempts on this target')
+  // A concurrent creator may still be unlinking its private draft.
+  if (stat.nlink === 2) {
+    await sleep(10)
+    stat = lstatSync(file)
+  }
+  if (
+    !stat.isFile() ||
+    stat.nlink !== 1 ||
+    stat.uid !== process.getuid?.() ||
+    (stat.mode & 0o777) !== 0o600 ||
+    !stat.size ||
+    stat.size > 8 * 1024 * 1024
   )
-  return { root, db }
+    throw Error('Unsafe target history')
+  const db = new DatabaseSync(file, {
+    readOnly: action === 'status',
+    timeout: 2000,
+  })
+  try {
+    // SQLite removes IF NOT EXISTS from the original schema. Require the
+    // existing primary key and its index before trusting duplicate detection.
+    const schema = db
+      .prepare('SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL LIMIT 2')
+      .all()
+    if (
+      schema.length !== 1 ||
+      schema[0]!.sql !== runTable ||
+      db.prepare('PRAGMA integrity_check(1)').get()?.integrity_check !== 'ok'
+    )
+      throw Error('Invalid target history')
+    return { root, db }
+  } catch (error) {
+    db.close()
+    throw error
+  }
 }
 
 type Reply = Record<string, unknown>
@@ -193,7 +236,7 @@ async function execute(request: Request): Promise<Reply> {
       request.toolSha256 !== (await fingerprint()))
   )
     throw Error('Target or bundle changed. Inspect again.')
-  const { db, root } = ledger()
+  const { db, root } = await ledger(request.action)
   try {
     if (request.action === 'status' || !bundle) {
       const row = db.prepare('SELECT result FROM runs WHERE id=?').get(id)
@@ -203,6 +246,7 @@ async function execute(request: Request): Promise<Reply> {
     }
     const { bundleId, toolSha256 } = request
     const receipt = { version: 1, id, bundleId, toolSha256 }
+    // Reserve before launching, even if SSH vanishes. Never evict run IDs.
     const reserved = db
       .prepare(
         'INSERT OR IGNORE INTO runs SELECT ?,? WHERE (SELECT COUNT(*) FROM runs)<4096',
