@@ -5,11 +5,13 @@ on:
     paths:
       - .github/workflows/iroh.yml
       - devenv.lock
+      - nix/branch.nix
       - nix/ci.nix
       - nix/iroh.nix
       - nix/rust.nix
       - package.json
       - pnpm-lock.yaml
+      - examples/branch/**
       - examples/iroh/**
       - packages/client-core/src/**
       - packages/netbird/src/**
@@ -17,11 +19,15 @@ on:
       - packages/session/src/**
       - packages/sidecar/src/engine.ts
       - packages/unkernel-netbird/src/**
+      - apps/workspace/branch*
+      - apps/workspace/src/branch*
       - apps/workspace/iroh.*
       - apps/workspace/preview.css
       - apps/workspace/src/iroh.ts
       - packaging/libraries.mjs
+      - packaging/branch*
       - packaging/iroh*
+      - testbench/branch-pair-smoke.ts
       - testbench/iroh-smoke.ts
 
 permissions: {}
@@ -57,3 +63,7 @@ jobs:
         env:
           CC: gcc # Match the native compiler setting in the Linux development shell.
         run: pnpm bench:iroh
+      - name: Pair two tabs and interrupt active requests on loopback
+        run: |
+          nix-build --out-link "$RUNNER_TEMP/branch-base" nix/branch.nix
+          POTTY_BRANCH_BASE="$RUNNER_TEMP/branch-base" node testbench/branch-pair-smoke.ts
