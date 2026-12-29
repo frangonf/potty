@@ -32,7 +32,9 @@ range from 2 to 3600 seconds and cycle counts from 1 to 10.
 
 Throughout, the browser sends one key about every 500 ms to the first shell
 and alternates viewport sizes every 30 keys (more often for short runs).
-Each key must produce its numbered acknowledgement in the accessible screen.
+The shell accepts only `x`. Each key must produce its numbered acknowledgement
+on the last nonblank line of the accessible screen. The harness checks the
+count again at the end of each phase so a stale reply cannot hide a duplicate.
 Latency spans browser keydown through the next animation frame after that
 update. This excludes the driver round trip and does not measure display
 scanout. The test also waits for grid changes on resize.
@@ -69,7 +71,9 @@ RSS with JavaScript heap use and DOM counts after collection.
 If a phase throws, the runner attempts to save `soak-partial.json` before
 returning the failure. It includes completed phases, the interrupted phase's
 samples and latency summary, and the last key counts seen at keydown, the
-screen update and the animation frame if the page still responds. The top-level
+screen update and the animation frame if the page still responds. An optional
+`unexpected` count of zero marks an incorrect byte. A positive count means
+the shell acknowledged more keys than the page had sent. The top-level
 key and resize counts in this file are attempts. Samples include the system's
 one-minute load average (`load1`) for context. A partial report cannot pass the
 candidate comparison. A process kill can still prevent writing a report.
@@ -94,6 +98,8 @@ All three modes use Playwright over the same Chromium debugging protocol.
 The **default** arm keeps its network recording settings. The **bounded**
 arm asks DevTools to retain at most 1 MiB of payloads in total and
 256 KiB per resource. These limits apply to recorded payloads only.
+The diagnostic requires a successful reply to that request on the same
+DevTools session that delivered the page's first session listing.
 The **off** arm stops network event recording on the page after setup.
 The browser and app continue to make and consume requests normally.
 The harness checks that the requested recording state took effect.

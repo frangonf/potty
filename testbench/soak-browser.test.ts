@@ -7,7 +7,7 @@ test('DevTools diagnostics preserve the command envelope and change only recordi
     const driver = inspector(mode)
     const command = {
       id: 4,
-      sessionId: 'session',
+      sessionId: '/list',
       method: 'Network.enable',
       params: { maxPostDataSize: 16 },
     }
@@ -32,6 +32,10 @@ test('DevTools diagnostics preserve the command envelope and change only recordi
       })
       assert.deepEqual(command.params, { maxPostDataSize: 16 })
     } else assert.equal(driver.send(command), command)
+    assert.equal(
+      driver.observe({ id: 4, sessionId: '/list', result: {} }),
+      false,
+    )
     for (const path of ['/list', '/other']) {
       assert.equal(
         driver.observe({
@@ -72,6 +76,42 @@ test('DevTools diagnostics preserve the command envelope and change only recordi
         { id: -1, sessionId: '/list', method: 'Network.disable' },
       ])
     else assert.deepEqual(sent, [])
+  }
+})
+
+test('bounded recording needs a successful enable reply for the measured page', async () => {
+  for (const outcome of [
+    'missing',
+    'pending',
+    'refused',
+    'wrong session',
+    'wrong request',
+    'empty',
+  ]) {
+    const driver = inspector('bounded')
+    const command = { id: 42, method: 'Network.enable', sessionId: 'page' }
+    if (outcome !== 'missing') driver.send(command)
+    if (outcome !== 'pending') {
+      driver.observe({
+        id: outcome === 'wrong request' ? 43 : 42,
+        sessionId: outcome === 'wrong session' ? 'popup' : 'page',
+        ...(outcome === 'refused'
+          ? { error: { code: 1 } }
+          : outcome === 'empty'
+            ? {}
+            : { result: {} }),
+      })
+    }
+    driver.observe({
+      method: 'Network.responseReceived',
+      sessionId: 'page',
+      params: { response: { url: 'http://localhost/list' } },
+    })
+    await assert.rejects(
+      driver.begin(() => {}),
+      /bounded recording/,
+      outcome,
+    )
   }
 })
 
