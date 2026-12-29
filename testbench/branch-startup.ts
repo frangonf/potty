@@ -18,15 +18,20 @@ function shape(path: string) {
       ? 'wasm'
       : 'other'
   let ready = performance.now() + 20
+  let timer: ReturnType<typeof setTimeout> | undefined
   return new Transform({
     transform(chunk, _, done) {
       const now = performance.now()
       next = Math.max(now, ready, next) + chunk.length / bytesPerMs
       ready = 0
-      setTimeout(() => {
+      timer = setTimeout(() => {
         if (!this.destroyed) bytes[part] += chunk.length
         done(null, chunk)
       }, next - now)
+    },
+    destroy(error, done) {
+      clearTimeout(timer)
+      done(error)
     },
   })
 }
@@ -46,21 +51,28 @@ try {
   const context = await browser.newContext()
   context.setDefaultTimeout(60000)
   const page = await context.newPage()
-  await page.goto(lab.host)
+  const failed = Promise.withResolvers<never>()
+  context.on('weberror', (event) => failed.reject(event.error()))
+  const watch = <T>(step: Promise<T>) => Promise.race([step, failed.promise])
+  await watch(page.goto(lab.host))
   assert.equal(page.workers().length, 0)
   const began = performance.now()
-  const [preview] = await Promise.all([
-    page.waitForEvent('popup'),
-    page.getByRole('button', { name: 'Start', exact: true }).click(),
-  ])
-  await preview
-    .frameLocator('iframe')
-    .locator('ul li:nth-child(3):last-child')
-    .waitFor()
+  const [preview] = await watch(
+    Promise.all([
+      page.waitForEvent('popup'),
+      page.getByRole('button', { name: 'Start', exact: true }).click(),
+    ]),
+  )
+  await watch(
+    preview
+      .frameLocator('iframe')
+      .locator('ul li:nth-child(3):last-child')
+      .waitFor(),
+  )
   const firstDataMs = Math.round(performance.now() - began)
   const transferred = { ...bytes }
   const status = page.locator('#status').filter({ hasText: 'Server ready' })
-  await status.waitFor()
+  await watch(status.waitFor())
   const seconds = /^Server ready in ([\d.]+) s$/.exec(await status.innerText())
   assert(seconds)
   assert(transferred.image > 0 && transferred.wasm > 0)
@@ -74,7 +86,7 @@ try {
       withinBudget: firstDataMs <= 10000,
     }),
   )
-  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await watch(page.getByRole('button', { name: 'Stop', exact: true }).click())
 } finally {
   await browser?.close()
   lab.close()
