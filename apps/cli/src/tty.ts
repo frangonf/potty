@@ -71,46 +71,48 @@ export function paint(frame: Snapshot) {
 export function keyboard(send: (event: Keystroke) => void) {
   const start = esc + '200~',
     end = esc + '201~'
-  let pending = '',
-    pasting = false
+  let pending = ''
+  // Keep the opening marker until a paste ends. Even one buffered character
+  // from before the first frame makes the whole paste ineligible.
+  let blocked = 0
+  function consume(length: number) {
+    pending = pending.slice(length)
+    blocked = Math.max(0, blocked - length)
+  }
 
   let timer: NodeJS.Timeout | undefined
   function flush() {
     clearTimeout(timer)
-    if (pending && !pasting) {
+    if (pending) {
       send({ type: 'input', text: pending })
       pending = ''
     }
   }
-  return (chunk: string) => {
+  return (chunk: string, enabled = true) => {
     clearTimeout(timer)
     pending += chunk
+    if (!enabled) blocked = pending.length
     while (pending) {
-      if (pasting) {
-        const at = pending.indexOf(end)
+      if (pending.startsWith(start)) {
+        const at = pending.indexOf(end, start.length)
         if (at === -1) {
-          if (pending.length > 65536) throw new Error('Paste exceeds limit')
+          if (pending.length - start.length > 65536)
+            throw new Error('Paste exceeds limit')
           return
         }
-        const text = pending.slice(0, at)
+        const text = pending.slice(start.length, at)
         if (Buffer.byteLength(text) > 16384)
           throw new Error('Paste exceeds 16 KiB')
-        send({ type: 'paste', text })
-        pending = pending.slice(at + end.length)
-        pasting = false
-        continue
-      }
-      if (pending.startsWith(start)) {
-        pasting = true
-        pending = pending.slice(start.length)
+        if (!blocked) send({ type: 'paste', text })
+        consume(at + end.length)
         continue
       }
       if (start.startsWith(pending)) {
-        timer = setTimeout(flush, 30)
+        if (!blocked) timer = setTimeout(flush, 30)
         return
       }
       if (pending[0] === '\x1d') {
-        pending = ''
+        consume(pending.length)
         send({ type: 'detach' })
         return
       }
@@ -123,8 +125,8 @@ export function keyboard(send: (event: Keystroke) => void) {
       )
         n++
       if (/[\ud800-\udbff]/.test(pending.charAt(n - 1))) n++
-      send({ type: 'input', text: pending.slice(0, n) })
-      pending = pending.slice(n)
+      if (n > blocked) send({ type: 'input', text: pending.slice(blocked, n) })
+      consume(n)
     }
   }
 }
@@ -194,11 +196,11 @@ export async function interactive(
   }
   const feed = keyboard((m) => {
     if (m.type === 'detach') detach()
-    else if (!options.observe && (!waitForSnapshot || drawn)) session.send(m)
+    else if (!options.observe) session.send(m)
   })
   const input = (data: string) => {
     try {
-      feed(data)
+      feed(data, !waitForSnapshot || drawn)
     } catch (error) {
       reason = error.message
       code = 1

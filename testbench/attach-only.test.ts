@@ -381,7 +381,8 @@ test('CLI attach gates input and paste until the first snapshot is drawn while k
         async open(receive) {
           listener = receive
           if (${sendSnapshot}) {
-            setTimeout(() => {
+            // Draw only after the first input chunk has gone through the parser.
+            process.stdin.once('data', () => setImmediate(() => {
               listener({
                 type: 'snapshot',
                 sessionId: '00000000-0000-0000-0000-000000000001',
@@ -397,7 +398,7 @@ test('CLI attach gates input and paste until the first snapshot is drawn while k
                   cells: Array.from('FRAME_READY', (text, col) => ({ row: 0, col, width: 1, text })),
                 },
               })
-            }, 250)
+            }))
           }
           return {
             id: '00000000-0000-0000-0000-000000000001',
@@ -446,8 +447,8 @@ test('CLI attach gates input and paste until the first snapshot is drawn while k
       await delay(15)
     assert.ok(out.includes('\x1b[?1049h'), 'entered interactive mode')
     // Send paste and keystrokes before any snapshot arrives.
-    term.write('\x1b[200~EARLY_PASTE\x1b[201~EARLY_KEY')
-    await delay(60)
+    const early = '\x1b[200~EARLY_PASTE\x1b[201~EARLY_KEY'
+    term.write(sendSnapshot ? early + '\x1b[200~EARLY_SPLIT' : early)
     if (!sendSnapshot) {
       // Detach must work immediately even before the first frame arrives.
       term.write('\x1d')
@@ -455,7 +456,8 @@ test('CLI attach gates input and paste until the first snapshot is drawn while k
       for (let i = 0; i < 100 && !out.includes('FRAME_READY'); i++)
         await delay(20)
       assert.ok(out.includes('FRAME_READY'), 'drew initial snapshot')
-      term.write('\x1b[200~AFTER_PASTE\x1b[201~AFTER_KEY')
+      // Finish the early paste, then send a new one in the same chunk.
+      term.write('_TAIL\x1b[201~\x1b[200~AFTER_PASTE\x1b[201~AFTER_KEY')
       await delay(50)
       term.write('\x1d')
     }
@@ -477,18 +479,15 @@ test('CLI attach gates input and paste until the first snapshot is drawn while k
 
   const afterFrame = await runCase(true)
   const forwarded = afterFrame.filter((m) => m.type !== 'resize')
-  assert.ok(
-    forwarded.some((m) => m.type === 'paste' && m.text === 'AFTER_PASTE'),
+  assert.deepEqual(
+    forwarded.filter((m) => m.type === 'paste'),
+    [{ type: 'paste', text: 'AFTER_PASTE' }],
   )
-  assert.ok(
+  assert.equal(
     forwarded
       .filter((m) => m.type === 'input')
       .map((m) => m.text)
-      .join('')
-      .includes('AFTER_KEY'),
-  )
-  assert.equal(
-    forwarded.some((m) => m.text?.includes('EARLY')),
-    false,
+      .join(''),
+    'AFTER_KEY',
   )
 })
