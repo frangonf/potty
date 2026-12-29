@@ -12,6 +12,11 @@ test('soak durations and cycle counts are bounded before launch', () => {
     assert.throws(() => settings(['--cycles', bad]))
   }
   assert.throws(() => settings(['--project', '/']))
+  for (const devtools of ['default', 'bounded', 'off']) {
+    assert.equal(settings(['--devtools', devtools]).devtools, devtools)
+  }
+  for (const mode of ['', 'disabled', 'unknown'])
+    assert.throws(() => settings(['--devtools', mode]))
 })
 
 test('soak summaries retain the first and last latency windows and the tail', () => {

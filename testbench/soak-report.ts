@@ -20,6 +20,8 @@ type Sample = {
 }
 type Report = {
   revision: string
+  devtools?: string
+  responses?: { send: number; next: number; list: number; encodedBytes: number }
   clean?: boolean
   startedAtMs?: number
   resizeEvery: number
@@ -60,6 +62,30 @@ function median(values: number[]) {
 
 export function summarizeSoak(r: Report) {
   assert(!('interrupted' in r), 'Incomplete soak')
+  const { devtools, responses } = r
+  assert(
+    devtools === undefined ||
+      devtools === 'default' ||
+      devtools === 'bounded' ||
+      devtools === 'off',
+    'Invalid browser driver',
+  )
+  assert(
+    (devtools === undefined) === (responses === undefined),
+    'Unexpected diagnostic counters',
+  )
+  if (responses !== undefined) {
+    assert(
+      responses &&
+        [
+          responses.send,
+          responses.next,
+          responses.list,
+          responses.encodedBytes,
+        ].every((n) => Number.isSafeInteger(n) && n > 0),
+      'Invalid recording counts',
+    )
+  }
   assert(
     r.seconds === 600 && r.cycles === 3,
     'Expected --seconds 600 --cycles 3',
@@ -209,7 +235,14 @@ export function summarizeSoak(r: Report) {
     ? browserGroups.map((name) => trend(name, (s) => s.chromiumKiB![name]))
     : undefined
   const { revision, platform, arch, node, chromium, elapsedMs } = r
-  const build = { revision, platform, arch, node, chromium }
+  const build = {
+    revision,
+    platform,
+    arch,
+    node,
+    chromium,
+    ...(devtools ? { devtools } : {}),
+  }
   const run = {
     elapsedMs,
     keys,
@@ -217,12 +250,38 @@ export function summarizeSoak(r: Report) {
     outputs,
     memory,
     chromium: chromiumDetails,
+    ...(responses
+      ? {
+          responses: {
+            send: responses.send,
+            next: responses.next,
+            list: responses.list,
+            encodedBytes: responses.encodedBytes,
+          },
+        }
+      : {}),
     maxLoad1,
     investigate,
   }
   const row = (values: (string | number)[]) => '| ' + values.join(' | ') + ' |'
   const markdown = [
     '### Browser soak',
+    ...(responses
+      ? [
+          '',
+          'DevTools diagnostic · ' +
+            devtools +
+            ' recording. Exclude from acceptance.',
+          responses.send +
+            ' input, ' +
+            responses.next +
+            ' poll and ' +
+            responses.list +
+            ' list responses. ' +
+            responses.encodedBytes +
+            ' encoded body bytes across those responses.',
+        ]
+      : []),
     '',
     `Revision \`${r.revision}\` on ${r.platform} ${r.arch}, Node ${r.node}, Chromium ${r.chromium}.`,
     `${keys} acknowledgements and ${resizes} resizes in ${(r.elapsedMs / 1000).toFixed(1)} seconds.`,
@@ -287,7 +346,9 @@ export function summarizeSoak(r: Report) {
     '',
     investigate.length
       ? 'Investigate ' + investigate.join(', ') + '.'
-      : 'Within the proposed soak budgets.',
+      : devtools
+        ? 'No diagnostic threshold exceeded.'
+        : 'Within the proposed soak budgets.',
   ].join('\n')
   return { markdown, investigate, build, run }
 }
@@ -330,7 +391,9 @@ export function compareSoaks(first: Report, repeat: Report) {
         '. Profile before accepting.'
       : flagged
         ? 'Investigate the flagged measurements. A second run cannot clear the first.'
-        : 'Both runs met the proposed soak budgets. Verify host and idle conditions separately.',
+        : a.build.devtools
+          ? 'Diagnostic comparison only. Keep the standard soak result separate.'
+          : 'Both runs met the proposed soak budgets. Verify host and idle conditions separately.',
   ].join('\n\n')
   return { markdown, build: a.build, runs, repeatedGrowth, flagged }
 }

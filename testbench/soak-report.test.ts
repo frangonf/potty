@@ -191,6 +191,35 @@ test('pairing distinguishes repeated component growth from single excursions', (
   assert.match(result.markdown, /75\.00/)
 })
 
+test('DevTools diagnostics require complete counters and cannot be paired across drivers', () => {
+  const withProbe = (devtools: string, r = fixture()) =>
+    Object.assign(r, {
+      devtools,
+      responses: {
+        send: 17200,
+        next: 8500,
+        list: 1400,
+        encodedBytes: 50000000,
+      },
+    })
+  const a = withProbe('default')
+  const b = withProbe('bounded', second())
+  assert.throws(() => compareSoaks(a, b))
+  assert.throws(() => compareSoaks(fixture(), b))
+  const result = compareSoaks(a, withProbe('default', second()))
+  assert.match(result.markdown, /diagnostic.*default/i)
+  assert.match(result.markdown, /17[,.]?200/)
+  assert.doesNotMatch(result.markdown, /Both runs met/)
+  assert.throws(() => summarizeSoak(withProbe('unknown')))
+  assert.throws(() => summarizeSoak({ ...a, responses: undefined }))
+  for (const field of Object.keys(a.responses)) {
+    assert.throws(() =>
+      summarizeSoak({ ...a, responses: { ...a.responses, [field]: 0 } }),
+    )
+  }
+  assert.throws(() => summarizeSoak({ ...a, devtools: undefined }))
+})
+
 test('a passing repeat cannot erase a failed first run', () => {
   const first = fixture(),
     repeat = second()
