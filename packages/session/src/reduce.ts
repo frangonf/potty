@@ -6,7 +6,9 @@ import {
 
 type Result = { exitCode: number; stdout: Uint8Array }
 
-export function filterRows(bytes: Uint8Array) {
+export { rows as filterRows }
+
+function rows(bytes: Uint8Array) {
   if (
     bytes.length > MAX_RECIPE_BYTES ||
     bytes.at(-1) !== 10 ||
@@ -25,9 +27,9 @@ export async function reduceFilter(
   run: (files: WorkFile[]) => Promise<Result>,
 ): Promise<{ files: WorkFile[]; result: Result; runs: number } | undefined> {
   validateRecipe('filter', files)
-  const input = filterRows(files[1]!.bytes)
-  const expected = filterRows(files[2]!.bytes)
-  const actual = filterRows(stdout)
+  const input = rows(files[1]!.bytes)
+  const expected = rows(files[2]!.bytes)
+  const actual = rows(stdout)
   if (
     !input ||
     input.length < 2 ||
@@ -58,7 +60,7 @@ export async function reduceFilter(
     ]
     runs++
     const result = await run(structuredClone(candidate))
-    const out = filterRows(result.stdout)
+    const out = rows(result.stdout)
     if (
       result.exitCode !== 0 ||
       out?.length !== right - left ||
