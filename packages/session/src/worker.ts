@@ -1,3 +1,4 @@
+import { verifiedBytes } from './verified-bytes.ts'
 import {
   BaseDisk,
   createKernel,
@@ -79,21 +80,6 @@ async function install(vm: KernelHandle, tool: GuestConfig['tools'][number]) {
 
 // Small, pinned images also work on simple static hosts without Range support.
 // Verify the image before attempting enrollment with a one-off key.
-
-async function verifiedBytes(url: string, expected: string) {
-  const response = await fetch(url, {
-    mode: 'same-origin',
-    credentials: 'omit',
-    redirect: 'error',
-  })
-  if (!response.ok) throw Error('Missing guest image')
-  const bytes = new Uint8Array(await response.arrayBuffer())
-  const digest = Array.from(sha256(bytes), (b) =>
-    b.toString(16).padStart(2, '0'),
-  ).join('')
-  if (digest !== expected) throw Error('Guest image digest mismatch')
-  return bytes
-}
 
 async function verifiedImage({ url, sha256 }: { url: string; sha256: string }) {
   const bytes = await verifiedBytes(url, sha256)
