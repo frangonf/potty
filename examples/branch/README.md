@@ -44,8 +44,11 @@ before sending data. The report counts encoded body bytes from page load
 through the third visible seed note, including worker requests. It excludes
 headers and connection setup. The timer starts at the Start click. It gives
 the host's server-ready time (rounded to 100 ms) and time to the third note.
-The 10 s target is advisory. CI checks the data loads and reports the
-timings, which also depend on the machine and browser.
+The 10 s target is advisory. Each run reports the image digest, profile
+and planned read size. CI adds `--require-profile` for both pinned images
+so a changed image cannot silently drop the optimization. A custom build
+can still use the demand reader and will report `fallback`. The timing
+also depends on the machine and browser.
 
 ## Package another app
 
@@ -94,8 +97,9 @@ for other clients and range requests. Never compress the EROFS ranges.
 
 The [Nix build](../../nix/branch.nix) uses Zstandard inside EROFS. After
 **Start**, the worker prefetches up to four ranges in parallel while Linux
-boots. It shares the same read-only disk, range checks and cached blocks
-with later reads and resets. Serve the same file for `?kwb=<number>` URLs.
+boots. Each hint must fit in one 512 KiB cache block. Ranges may touch
+but cannot overlap. The app shares the same read-only disk, range checks
+and cached blocks with later reads and resets. Serve the same file for `?kwb=<number>` URLs.
 The [Node profile](../../packaging/branch-profile.json) applies only to
 `/usr/local/bin/node`. The [Python profile](../../packaging/branch-fastapi-profile.json)
 applies only to `/usr/local/bin/python3`. Both require an exact image
@@ -129,14 +133,17 @@ node testbench/branch-startup.ts
 ## How a request reaches the guest
 
 The preview's static host serves `dist/`. A service worker on the preview
-origin intercepts only the `backend` paths. It passes each request to the
-preview's top page, which holds a message port to the guest worker in the
-Potty tab. The worker checks the request and calls the server on guest
-loopback. The page chooses a path. The host and port are fixed.
+origin intercepts only the `backend` paths. The top page holds a Web
+Lock for this preview and a message port to the guest worker. It forwards
+only requests from the current app frame. Opening the static page in
+another tab gives it no API connection. The guest worker checks each
+request and calls a fixed host and port on guest loopback.
 
-After the server first answers, Potty saves the guest in memory. A reset
-cancels active and queued requests before restoring that copy. Requests
-that reach the guest during the restore fail. The preview then reloads.
+After the server first answers, Potty saves the guest in memory. Reset
+revokes the old ports and cancels active and queued requests before
+restoring that copy. Even an upload delivered late to the old port fails.
+The new app frame gets a fresh connection after the restore. A reset
+starts the preview at the root of the app.
 
 ## Measurements
 

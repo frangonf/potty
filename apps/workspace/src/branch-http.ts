@@ -11,6 +11,7 @@ export const PREVIEW_CSP = [
 
 /** The preview's own pages. Branch files cannot use this path. */
 export const RESERVED = '/__potty/'
+export const PREVIEW_LOCK = 'potty-preview'
 
 /** Match whole path segments, so /api covers /api/notes but not /apiary. */
 export function isBackend(path: string, prefixes: string[]) {

@@ -1,7 +1,8 @@
 // Only the trusted tabs know peer IDs. Their isolated preview tabs keep the
 // existing service worker, body limits and origin policy.
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { hash } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -87,6 +88,27 @@ async function revoke(app: FrameLocator, close: () => Promise<void>) {
 }
 
 try {
+  const root = 'dist/branch-pair'
+  const { pairing } = JSON.parse(
+    readFileSync(join(root, 'inputs.json'), 'utf8'),
+  )
+  assert.deepEqual(
+    pairing.map((item: { file: string }) => item.file),
+    [
+      'iroh.css',
+      'potty/iroh.js',
+      'potty/iroh_bg.wasm',
+      'potty/iroh-crates.txt',
+      'index.html',
+      'branch-pair.mjs',
+      'branch-pair-worker.mjs',
+    ],
+  )
+  for (const { file, bytes, sha256 } of pairing) {
+    const raw = readFileSync(join(root, 'host', file))
+    assert.equal(raw.length, bytes)
+    assert.equal(hash('sha256', raw), sha256)
+  }
   const chrome = (browser = await chromium.launch({
     executablePath: process.env.CHROME,
     env: { HOME: home, TMPDIR: home, PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
@@ -196,6 +218,23 @@ try {
   await app.locator('li:nth-child(3):last-child').waitFor()
   const firstDataMs = Math.round(performance.now() - began)
   await app.getByText(/Node v.* on linux arm64/).waitFor()
+  // Keep a second same-origin client open through a change of peer.
+  const other = await viewer.page.context().newPage()
+  await other.goto(lab.preview)
+  await other.getByRole('alert').waitFor()
+  const denyOtherTab = async () => {
+    const status = await other.evaluate(
+      async () =>
+        (
+          await fetch('/api/notes', {
+            method: 'POST',
+            body: JSON.stringify({ text: 'Unrelated tab' }),
+          })
+        ).status,
+    )
+    assert.equal(status, 502)
+  }
+  await denyOtherTab()
   assert.equal(await publisher.page.locator('#connections').innerText(), '1')
   await app.getByLabel('Note').fill('Paired note')
   await app.getByRole('button', { name: 'Add' }).click()
@@ -282,12 +321,16 @@ try {
   // A tab can lose its worker before pagehide sends an orderly shutdown.
   // Force this ordering so both requests must detect transport loss.
   const closing = await start('publish')
-  const last = await start('dial')
+  const last = { page: viewer.page, id: await endpoint(viewer.page) }
+  assert.notEqual(last.id, viewer.id)
   await pair(closing.page, last.id)
   await pair(last.page, closing.id)
   const tab = await open(last.page)
   const appTab = tab.frameLocator('iframe')
   await appTab.locator('li:nth-child(3):last-child').waitFor()
+  await denyOtherTab()
+  assert.equal(await closing.page.locator('#connections').innerText(), '1')
+  await other.close()
   const closeMs = await revoke(appTab, async () => {
     const [worker] = closing.page.workers()
     assert.ok(worker)

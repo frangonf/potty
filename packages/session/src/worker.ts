@@ -247,7 +247,13 @@ async function boot({
       return vm.fetch(`http://localhost:${app.port}${path}`, init)
     })
     preview = {
-      serve: server.serve,
+      serve(port) {
+        if (restoring) {
+          port.close()
+          throw Error('The guest is resetting')
+        }
+        server.serve(port)
+      },
       reset() {
         if (restoring) return restoring
         server.cancelAll()

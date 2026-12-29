@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { hash } from 'node:crypto'
+import { getEventListeners } from 'node:events'
 import { test, type TestContext } from 'node:test'
 import { connectPreview } from '../dist/runtime/apps/workspace/branch-tab.mjs'
 import { verifiedBytes } from '../dist/runtime/packages/session/verified-bytes.mjs'
@@ -38,6 +39,7 @@ function tabs(t: TestContext) {
     posted,
     received,
     stop: () => controller.abort(),
+    pending: () => getEventListeners(controller.signal, 'abort').length,
     launch: () =>
       connectPreview(
         site,
@@ -69,6 +71,9 @@ test('blocked, busy or cancelled preview launches transfer no ports', (t) => {
   lab.send()
   assert.equal(lab.launch(), true)
   lab.stop()
+  // The host can keep this signal for the guest's entire lifetime. It
+  // must not retain a closed tab once the handshake has been cancelled.
+  assert.equal(lab.pending(), 0)
   lab.send()
   assert.equal(lab.close.mock.callCount(), 1)
   assert.deepEqual(lab.received, [])

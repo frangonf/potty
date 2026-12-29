@@ -35,6 +35,7 @@ let guest: Promise<GuestWorkspace> | undefined
 // One control port per open preview. They stay in this page because a
 // terminated worker cannot tell anyone that it has gone.
 const previews = new Set<MessagePort>()
+let opening = new AbortController()
 function finish(message: string) {
   for (const preview of previews) {
     preview.postMessage('stopped')
@@ -51,8 +52,15 @@ function finish(message: string) {
 
 // Requests made before the guest is ready wait in the message port.
 function openPreview(running: Promise<GuestWorkspace>, signal: AbortSignal) {
-  const opened = connectPreview(site, signal, (requests, control) => {
+  const pending = AbortSignal.any([signal, opening.signal])
+  const opened = connectPreview(site, pending, (requests, control) => {
     previews.add(control)
+    control.onmessage = ({ data }) => {
+      if (data === 'closed') {
+        previews.delete(control)
+        control.close()
+      }
+    }
     // A failed start calls finish(), which reports to every preview.
     running.then((ready) => ready.app!.serve(requests)).catch(() => {})
   })
@@ -133,19 +141,27 @@ open.onclick = () => {
 reset.onclick = async () => {
   if (!guest || !current) return
   const { signal } = current
-  reset.disabled = true
+  open.disabled = reset.disabled = true
+  opening.abort()
+  opening = new AbortController()
   status.textContent = 'Resetting…'
   views?.abort()
   try {
     const ready = await guest
     const began = performance.now()
     await ready.app!.reset()
-    for (const preview of previews) preview.postMessage('reload')
+    signal.throwIfAborted()
+    for (const preview of previews) {
+      const channel = new MessageChannel()
+      await ready.app!.serve(channel.port1)
+      signal.throwIfAborted()
+      preview.postMessage('reload', [channel.port2])
+    }
     const elapsed = Math.round(performance.now() - began)
     await openTerminals(ready, signal)
     signal.throwIfAborted()
     status.textContent = `Reset in ${elapsed} ms`
-    reset.disabled = false
+    open.disabled = reset.disabled = false
   } catch (error) {
     if (!signal.aborted) finish(error.message)
   }

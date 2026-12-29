@@ -136,7 +136,9 @@ guest can use this route. Keep the provider API key on the server.
 The experimental `app` option starts an HTTP server from a `.tar.gz` bundle
 with a known SHA-256, in a guest without networking. `workspace.app.serve(port)`
 answers requests from one preview page, and `workspace.app.reset()` restores
-the first ready state. The guest image must contain the server's runtime.
+the first ready state. Reset revokes all previously served ports, including
+uploads still in transit. After it resolves, give the new page a fresh port
+with `serve`. The guest image must contain the server's runtime.
 See the [branch preview](../../examples/branch/README.md).
 
 To connect two browser guests, see the [Iroh demo and SDK example](../../examples/iroh/README.md).

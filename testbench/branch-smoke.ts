@@ -201,19 +201,30 @@ try {
       }),
     )
   })
-  await tab.evaluate(async () => {
+  await app(tab).evaluate(async () => {
+    const shell = window.parent.navigator.serviceWorker
     const forwarded = Promise.withResolvers<void>()
     function observe({ data }: MessageEvent) {
       if (data.path !== '/api/notes' || data.method !== 'POST') return
-      navigator.serviceWorker.removeEventListener('message', observe)
       forwarded.resolve()
     }
-    navigator.serviceWorker.addEventListener('message', observe)
-    void fetch('/api/notes', {
-      method: 'POST',
-      body: JSON.stringify({ text: 'Queued before reset' }),
-    }).catch(() => {})
-    await forwarded.promise
+    shell.addEventListener('message', observe)
+    const timer = setTimeout(
+      () => forwarded.reject(Error('Queued request was not forwarded')),
+      5000,
+    )
+    try {
+      const response = fetch('/api/notes', {
+        method: 'POST',
+        body: JSON.stringify({ text: 'Queued before reset' }),
+      }).then(() => {
+        throw Error('Queued request completed before forwarding')
+      })
+      await Promise.race([forwarded.promise, response])
+    } finally {
+      clearTimeout(timer)
+      shell.removeEventListener('message', observe)
+    }
   })
   // With the guest still busy, the preview must reject excess uploads itself.
   const overloaded = await app(tab).evaluate(async () => {
@@ -227,10 +238,51 @@ try {
   })
   assert.equal(overloaded, 503)
   for (const round of [1, 2, 3]) {
+    // Restore SQLite while delaying the notification to the old frame.
+    // The guest must already have revoked its request channel.
+    const held =
+      round === 2
+        ? await potty.evaluateHandle(() => {
+            const send = MessagePort.prototype.postMessage
+            let notify: (() => void) | undefined
+            MessagePort.prototype.postMessage = function (
+              this: MessagePort,
+              value: unknown,
+            ) {
+              if (value !== 'reload')
+                return Reflect.apply(send, this, arguments)
+              MessagePort.prototype.postMessage = send
+              notify = () => Reflect.apply(send, this, arguments)
+            }
+            return () => {
+              if (!notify) throw Error('Missing reset notification')
+              notify()
+            }
+          })
+        : undefined
     await button('Reset data').click()
     await status(/Reset in \d+ ms/)
     const text = await potty.locator('#status').textContent()
     resets.push(Number(text!.match(/\d+/)![0]))
+    if (held) {
+      try {
+        assert.equal(
+          await app(tab).evaluate(
+            async () =>
+              (
+                await fetch('/api/notes', {
+                  method: 'POST',
+                  body: JSON.stringify({ text: 'Stale upload' }),
+                })
+              ).status,
+          ),
+          502,
+        )
+      } finally {
+        await held.evaluate((notify) => notify())
+        await held.dispose()
+      }
+    }
     await notes(tab, 3)
     await run(`echo round-$((${round}+10))`, RegExp('round-1' + round))
     await page.getByLabel('Note').fill('Round ' + round)
@@ -305,6 +357,24 @@ try {
   )
   assert.deepEqual([...new Set(parallel)], [200])
 
+  // A transient failure identifying a new document must refuse that
+  // request but allow a retry in the same frame without a reload.
+  await tab.addInitScript(() => {
+    if (location.pathname !== '/retry-identity') return
+    const post = ServiceWorker.prototype.postMessage
+    ServiceWorker.prototype.postMessage = function (
+      this: ServiceWorker,
+      value: unknown,
+    ) {
+      if (value !== 'identify') return Reflect.apply(post, this, arguments)
+      ServiceWorker.prototype.postMessage = post
+      throw new DOMException('Worker unavailable', 'InvalidStateError')
+    }
+  })
+  await frame.goto(lab.preview + '/retry-identity')
+  await frame.getByRole('alert').waitFor()
+  assert.equal((await call(frame, '/api/notes')).status, 200)
+
   // Client routes load from the static host. Backend paths never do.
   await frame.goto(lab.preview + '/deep/route')
   await notes(tab, 4)
@@ -368,6 +438,34 @@ try {
   await devtools.send('ServiceWorker.stopAllWorkers')
   assert.equal((await call(frame, '/api/notes')).status, 200)
 
+  // A separate top-level client and its own nested frame must never
+  // borrow the open preview's service, even after the guest is replaced.
+  const stray = await context.newPage()
+  await stray.goto(lab.preview)
+  await stray.getByRole('alert').waitFor()
+  await stray.evaluate(() => {
+    const iframe = document.createElement('iframe')
+    iframe.src = '/'
+    document.body.append(iframe)
+  })
+  await stray.frameLocator('iframe').getByRole('alert').waitFor()
+  const checkOtherClients = async () => {
+    for (const client of [stray.mainFrame(), app(stray)]) {
+      assert.equal(
+        await client.evaluate(
+          async () =>
+            (
+              await fetch('/api/notes', {
+                method: 'POST',
+                body: JSON.stringify({ text: 'Other tab' }),
+              })
+            ).status,
+        ),
+        502,
+      )
+    }
+  }
+  await checkOtherClients()
   const second = await openPreview('Open preview')
   await second.getByText('Preview not connected').waitFor()
   await second.close()
@@ -388,6 +486,8 @@ try {
   // Closing the Potty tab must not leave a preview waiting either.
   const orphan = await openPreview('Start')
   await notes(orphan, 3, true)
+  await checkOtherClients()
+  await stray.close()
   await tab.bringToFront()
   assert.equal((await call(app(orphan), '/api/notes')).status, 200)
   await tab.close()

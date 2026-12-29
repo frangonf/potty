@@ -72,7 +72,8 @@ export interface GuestWorkspace extends Workspace {
   app?: {
     /** Give one preview access to the app's port. Transfers the message port. */
     serve(port: MessagePort): Promise<void>
-    /** Return to the first ready state. Ends every session in the guest. */
+    /** Restore the first ready state. Ends guest sessions and revokes existing
+     * preview ports. Call serve with a fresh port after the reset completes. */
     reset(): Promise<void>
   }
   /** Read just the selected relative paths from a guest started with workFiles. */

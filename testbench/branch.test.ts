@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
 import { serveBranch } from '../packaging/branch-server.mjs'
+import { startupImage } from './branch-startup.ts'
 import { test, type TestContext } from 'node:test'
 import {
   isBackend,
@@ -200,7 +201,12 @@ test(
     call.app.cancelAll()
     for (const request of [...held, queued])
       assert.match((await request.next()).error!, /reset/)
-    assert.equal((await second(get).next()).status, 200)
+    // A buffered upload can arrive after the restore has finished.
+    const late = { ...get, path: '/write', method: 'POST' }
+    for (const old of [call, second])
+      assert.match((await old(late).next()).error!, /reset/)
+    const current = connect(t, call.app)
+    assert.equal((await current(get).next()).status, 200)
     assert.equal(paths.includes('/write'), false)
   },
 )
@@ -448,6 +454,18 @@ test('only an offline app can prefetch bounded ranges of its matching image', ()
   assert.deepEqual(parsed.prefetch, profile)
   profile.ranges[0]![0] = 0
   assert.deepEqual(parsed.prefetch?.ranges, [[4096, 8192]])
+  // The trace is ordered by first use. Adjoining disjoint ranges can
+  // appear in reverse order and can end exactly at a cache boundary.
+  const block = 512 * 1024
+  const adjacent = [
+    [block, 4096],
+    [4096, block - 4096],
+    [0, 4096],
+  ]
+  assert.deepEqual(
+    parse({ ...profile, ranges: adjacent })?.prefetch?.ranges,
+    adjacent,
+  )
   assert.throws(() => parse(profile, '/other.erofs'), /prefetch/)
   assert.throws(() => parse(profile, { url: distro, sha256 }), /prefetch/)
   for (const change of [
@@ -459,10 +477,33 @@ test('only an offline app can prefetch bounded ranges of its matching image', ()
     { ranges: [[-4096, 4096]] },
     { ranges: [[0, 0]] },
     { ranges: [[0, 1024 * 1024]] },
+    { ranges: [[4096, block]] },
+    { ranges: [[block - 4096, 8192]] },
+    {
+      ranges: [
+        [0, 4096],
+        [0, 4096],
+      ],
+    },
+    {
+      ranges: [
+        [4096, 8192],
+        [0, 8192],
+      ],
+    },
+    {
+      ranges: [
+        [0, 16384],
+        [4096, 4096],
+      ],
+    },
     { ranges: [[4096, 0.1]] },
     { ranges: [[profile.bytes, 4096]] },
     { ranges: Array(257).fill([0, 4096]) },
-    { ranges: Array(129).fill([0, 512 * 1024]) },
+    {
+      bytes: 129 * block,
+      ranges: Array.from({ length: 129 }, (_, i) => [i * block, block]),
+    },
   ])
     assert.throws(() => parse({ ...profile, ...change }), /prefetch/)
 })
@@ -518,8 +559,44 @@ test('Node and FastAPI startup hints bind the exact image and runtime', async ()
     [python, pythonProfile],
   ] as const) {
     const { sha256 } = hints
+    const runtime = command === node ? 'node' : 'fastapi'
+    const prefetchBytes = hints.ranges.reduce(
+      (total: number, [, length]: [number, number]) => total + length,
+      0,
+    )
+    const image = {
+      file: 'base.' + sha256.slice(0, 16) + '.erofs',
+      bytes: hints.bytes,
+      sha256,
+      prefetchBytes,
+    }
+    assert.deepEqual(startupImage(image, runtime, true), {
+      profile: runtime,
+      sha256,
+      bytes: image.bytes,
+      prefetchBytes,
+    })
+    const fallback = { ...image, prefetchBytes: 0 }
+    assert.equal(startupImage(fallback, runtime, false).profile, 'fallback')
+    assert.throws(() => startupImage(fallback, runtime, true))
+    assert.throws(() =>
+      startupImage(image, runtime === 'node' ? 'fastapi' : 'node', true),
+    )
+    assert.throws(() =>
+      startupImage({ ...image, bytes: image.bytes - 4096 }, runtime, true),
+    )
+    assert.throws(() =>
+      startupImage(
+        { ...image, prefetchBytes: prefetchBytes - 4096 },
+        runtime,
+        true,
+      ),
+    )
     assert.equal(select(command, sha256), hints)
     const changed = sha256.slice(0, 63) + (sha256.endsWith('0') ? '1' : '0')
+    assert.throws(() =>
+      startupImage({ ...image, sha256: changed }, runtime, true),
+    )
     assert.equal(select(command, changed), undefined)
     const guest = guestOptions(
       {
