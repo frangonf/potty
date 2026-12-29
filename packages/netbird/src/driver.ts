@@ -1,4 +1,5 @@
 import { NetbirdError } from './errors.ts'
+import { scope } from './identity.ts'
 import type { Socket } from './index.ts'
 
 import type { EnrollmentConfig, Peer, Operation, Arguments } from './peer.ts'
@@ -30,6 +31,16 @@ export function driver(
     for (const job of pending.values()) job.reject(error)
     pending.clear()
     onFailure(error)
+  }
+  let identityLock: string | undefined
+  async function forceStop() {
+    terminate()
+    if (!identityLock) return
+    // terminate() returns before the browser drops the worker's Web Locks.
+    // Wait for that handoff, bounded in case another tab acquired it first.
+    await navigator.locks
+      .request(identityLock, { signal: AbortSignal.timeout(3500) }, () => {})
+      .catch(() => {})
   }
   worker.onerror = worker.onmessageerror = () =>
     terminate(new NetbirdError('START'))
@@ -82,7 +93,17 @@ export function driver(
     }
   }
   return {
-    start: (config) => rpc('join', config),
+    async start(config) {
+      if (config.identity)
+        identityLock = scope(config.managementURL, config.identity.name)
+      try {
+        await rpc('join', config)
+      } catch (error) {
+        if (error instanceof NetbirdError && error.code === 'IO')
+          await forceStop()
+        throw error
+      }
+    },
     listen: (port) => rpc('listen', port),
     accept: (port) => rpc('accept', port).then(socket),
     unlisten: (port) => rpc('unlisten', port),
@@ -97,6 +118,7 @@ export function driver(
       try {
         await rpc('stop')
       } catch {
+        await forceStop()
       } finally {
         clearTimeout(timer)
         terminate()
