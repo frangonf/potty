@@ -38,8 +38,11 @@ export function projectClient(
   }
 
   async function open(options: OpenOptions, receive: Listener) {
+    const { observe } = options
     const response = await post('/open', options)
     const { id, ready, frames } = await response.json()
+    // Neither the caller's options nor the listener's ready event owns access.
+    const readOnly = observe || ready.readOnly === true
     const rows = frames === 'rows-v1'
     let closed = false,
       awaitingExit = false,
@@ -125,8 +128,10 @@ export function projectClient(
       }
     }
 
-    function send(m: Action) {
-      if (closed || detaching || awaitingExit || options.observe) return false
+    function send(action: Action) {
+      if (closed || detaching || awaitingExit || readOnly) return false
+      // The next batch may wait for an earlier reply. Keep the action we sized.
+      const m = { ...action }
       const size = new TextEncoder().encode(JSON.stringify(m)).length + 1
       if (size + bytes > 65000 || queue.length >= 128) {
         fail(new Error('Input queue full. Reconnect to continue.'))

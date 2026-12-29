@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { projectClient } from '../dist/runtime/apps/web/client.mjs'
-import type { Provider } from '../packages/session/src/index.ts'
+import type { Action, Provider } from '../packages/session/src/index.ts'
 
 async function delayedSend() {
   const first = Promise.withResolvers<Response>()
   const poll = Promise.withResolvers<Response>()
   const detached = Promise.withResolvers<void>()
   const calls: string[] = []
+  const sent: Action[] = []
   const errors: string[] = []
   const request: typeof fetch = async (path, options) => {
     if (path === '/open')
@@ -15,6 +16,7 @@ async function delayedSend() {
     if (path === '/next') return poll.promise
     if (path === '/send') {
       const { events } = JSON.parse(String(options?.body))
+      sent.push(...events)
       calls.push(...events.map((event: { type: string }) => event.type))
       if (calls.length === 1) return first.promise
     } else {
@@ -31,7 +33,71 @@ async function delayedSend() {
   })
   assert.ok(channel.send({ type: 'resize', cols: 80, rows: 24 }))
   assert.ok(channel.send({ type: 'input', text: 'pwd\r' }))
-  return { channel, first, poll, detached, calls, errors }
+  return { channel, first, poll, detached, calls, sent, errors }
+}
+
+test('a delayed browser batch preserves each accepted input when its caller reuses the event', async () => {
+  const { channel, first, sent } = await delayedSend()
+  const action = { type: 'input' as const, text: 'first' }
+  assert.ok(channel.send(action))
+  action.text = 'second'
+  assert.ok(channel.send(action))
+  Reflect.deleteProperty(action, 'text')
+  const done = channel.detach()
+  first.resolve(Response.json({}))
+  await done
+  assert.deepEqual(sent, [
+    { type: 'resize', cols: 80, rows: 24 },
+    { type: 'input', text: 'pwd\r' },
+    { type: 'input', text: 'first' },
+    { type: 'input', text: 'second' },
+  ])
+})
+
+for (const [label, observe, readOnly] of [
+  ['requested watcher', true, false],
+  ['controller', false, false],
+  ['gateway-enforced watcher', false, true],
+] as const) {
+  test(
+    'browser access survives edits to options and ready events · ' + label,
+    async () => {
+      const poll = Promise.withResolvers<Response>()
+      const sent: Action[] = []
+      const options = { sessionId: crypto.randomUUID(), observe }
+      const client: Provider = projectClient('test', async (path, init) => {
+        if (path === '/open') {
+          assert.deepEqual(JSON.parse(String(init?.body)), {
+            sessionId: options.sessionId,
+            observe,
+          })
+          return Response.json({
+            id: 'one',
+            ready: { type: 'ready', readOnly },
+          })
+        }
+        if (path === '/next') return poll.promise
+        if (path === '/send')
+          sent.push(...JSON.parse(String(init?.body)).events)
+        else {
+          assert.equal(path, '/detach')
+          poll.resolve(Response.json([]))
+        }
+        return Response.json({})
+      })
+      const opening = client.open(options, (event) => {
+        if (event.type === 'ready') event.readOnly = !readOnly
+      })
+      options.observe = !observe && !readOnly
+      const channel = await opening
+      const input = { type: 'input' as const, text: 'typed' }
+      const accepted = channel.send(input)
+      await channel.detach()
+      const writable = !observe && !readOnly
+      assert.equal(accepted, writable)
+      assert.deepEqual(sent, writable ? [input] : [])
+    },
+  )
 }
 
 test('detach flushes accepted browser input before releasing control', async () => {

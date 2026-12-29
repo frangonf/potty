@@ -133,13 +133,32 @@ export function sessions(provider: Provider): Workspace {
   }
 
   async function connect(
-    options: OpenOptions,
+    request: OpenOptions,
     receive: Listener,
   ): Promise<Attachment> {
     check()
+    // A handoff can wait for an earlier lease. Keep the provider's target,
+    // access and launch arguments independent of edits by the caller.
+    if (!wire.isRecord(request)) throw Error('Invalid session options')
+    const options = { ...request }
+    // Never silently drop a non-enumerable or inherited target or restriction.
+    for (const key of [
+      'sessionId',
+      'observe',
+      'managerId',
+      'name',
+      'argv',
+      'capture',
+    ])
+      if (key in request && !Object.hasOwn(options, key))
+        throw Error('Invalid session options')
     const { sessionId: target, observe = false } = options
     if (typeof receive !== 'function') throw Error('Missing listener')
-    if (options.argv !== undefined) wire.validateArgv(options.argv)
+    if (typeof observe !== 'boolean') throw Error('Invalid observation mode')
+    if (options.argv !== undefined) {
+      wire.validateArgv(options.argv)
+      options.argv = [...options.argv]
+    }
     if (
       options.capture !== undefined &&
       (options.capture !== true ||

@@ -260,6 +260,7 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
     list: () => rpc('list'),
     async open(options, receive) {
       const key = ++next
+      const { observe } = options
       listeners.set(key, receive)
       let id
       try {
@@ -325,7 +326,7 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
         id,
         detach,
         send(event) {
-          if (!listeners.has(key) || options.observe) return false
+          if (!listeners.has(key) || observe) return false
           const copy = { ...event }
           const size = new TextEncoder().encode(JSON.stringify(copy)).length
           if (
