@@ -9,6 +9,7 @@ import {
   createGuest,
   runGuestRecipe,
 } from '../dist/runtime/packages/session/guest.mjs'
+import { assertNoDeadlines, settled } from './settled.ts'
 
 const guestOptions =
   options as typeof import('../packages/session/src/options.ts').guestOptions
@@ -126,6 +127,7 @@ test('a guest recipe distinguishes normal failure from signals and lost or faile
 })
 
 test('guest recipes are one-shot and revocable and file replies must match the request', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
   let workers = 0,
     closed = 0
   let stall = false
@@ -170,21 +172,25 @@ test('guest recipes are one-shot and revocable and file replies must match the r
         : Reflect.deleteProperty(globalThis, name),
     )
   }
-  await assert.rejects(runGuestRecipe('cmp', [...pair, text('extra', '')]))
+  await settled(
+    assert.rejects(runGuestRecipe('cmp', [...pair, text('extra', '')])),
+  )
   assert.equal(workers, 0)
   const selected = pair.map(({ path }) => ({
     path,
     bytes: Uint8Array.of(10, 65, 66).subarray(1),
   }))
-  const guest = await createGuest({ workFiles: selected })
-  await assert.rejects(guest.readWorkFiles!(['actual.txt']), /reply/i)
-  await guest.dispose()
-  assert.equal((await runGuestRecipe('cmp', selected)).exitCode, 1)
+  const guest = await settled(createGuest({ workFiles: selected }))
+  await settled(assert.rejects(guest.readWorkFiles!(['actual.txt']), /reply/i))
+  await settled(guest.dispose())
+  assert.equal((await settled(runGuestRecipe('cmp', selected))).exitCode, 1)
   assert.equal(closed, 2)
   stall = true
   const control = new AbortController()
   const pending = runGuestRecipe('cmp', pair, { signal: control.signal })
+  assert.equal(workers, 3)
   control.abort()
-  await assert.rejects(pending, /cancel/i)
+  await settled(assert.rejects(pending, /Guest recipe cancelled/))
   assert.equal(closed, 3)
+  assertNoDeadlines(t)
 })

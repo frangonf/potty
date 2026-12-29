@@ -29,7 +29,9 @@ export function projectClient(
       const detail = await response.json().catch(() => ({}))
       throw Object.assign(
         new Error(
-          detail.message || 'Connection refused (' + response.status + ')',
+          typeof detail?.message === 'string' && detail.message
+            ? detail.message
+            : 'Connection refused (' + response.status + ')',
         ),
         { status: response.status },
       )
@@ -150,8 +152,9 @@ export function projectClient(
         const events: (Event | Patch)[] = await (
           await post('/next', poll, controller.signal)
         ).json()
-        if (closed) return
         for (const event of events) {
+          // A listener can detach while a batch is being delivered.
+          if (closed) return
           if (event.type === 'rows') {
             if (!previous) throw Error('Missing base screen')
             if (event.base !== previous.sequence) {
@@ -167,15 +170,18 @@ export function projectClient(
             receive(deliver(event))
             continue
           }
-          receive(event)
           if (event.type === 'exit' || event.type === 'error') {
+            // Revoke access before a final listener can send more input.
             closed = true
+            queue = []
             controller.abort()
             if (event.type === 'error')
               detaching?.reject(new Error(event.message))
             else detaching?.resolve()
+            receive(event)
             return
           }
+          receive(event)
         }
       }
     }
