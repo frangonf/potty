@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import runtime from '../dist/runtime/packages/sidecar/host.cjs'
 import { serveWeb, validateGateway } from '../dist/runtime/apps/web/server.mjs'
 import { hostWorkspace } from '../dist/runtime/packages/session/index.mjs'
@@ -12,9 +14,15 @@ import type { Workspace } from '../packages/session/src/index.ts'
 import type { Manager } from '../packages/sidecar/src/types.ts'
 
 const host = runtime as typeof import('../packages/sidecar/src/host.ts').default
+const pty = createRequire(
+  new URL('../packages/sidecar/package.json', import.meta.url),
+)('@lydell/node-pty')
 const cli = fileURLToPath(
   new URL('../dist/runtime/apps/cli/potty.mjs', import.meta.url),
 )
+const ttyUrl = pathToFileURL(
+  fileURLToPath(new URL('../dist/runtime/apps/cli/tty.mjs', import.meta.url)),
+).href
 
 function tempProject(t: TestContext) {
   const base = realpathSync(mkdtempSync('/tmp/pa-'))
@@ -360,4 +368,127 @@ test('CLI info and attach-only recovery flags refuse missing managers, replaceme
 
   assert.equal(call('stop', '--yes').status, 0)
   await serverDone
+})
+
+test('CLI attach gates input and paste until the first snapshot is drawn while keeping detach active', async (t) => {
+  const runCase = async (sendSnapshot: boolean) => {
+    const script = `
+      import { interactive } from ${JSON.stringify(ttyUrl)}
+      const sent = []
+      let listener
+      const closed = Promise.withResolvers()
+      const manager = {
+        async open(receive) {
+          listener = receive
+          if (${sendSnapshot}) {
+            setTimeout(() => {
+              listener({
+                type: 'snapshot',
+                sessionId: '00000000-0000-0000-0000-000000000001',
+                sequence: 1,
+                snapshot: {
+                  rows: 2,
+                  cols: 20,
+                  isAltScreen: false,
+                  cursorRow: 0,
+                  cursorCol: 0,
+                  cursorVisible: true,
+                  visibleLines: [{ row: 0, text: 'FRAME_READY' }, { row: 1, text: '' }],
+                  cells: Array.from('FRAME_READY', (text, col) => ({ row: 0, col, width: 1, text })),
+                },
+              })
+            }, 250)
+          }
+          return {
+            id: '00000000-0000-0000-0000-000000000001',
+            pid: 1,
+            closed: closed.promise,
+            send(m) {
+              sent.push(m)
+              return true
+            },
+            async detach() {
+              closed.resolve()
+            },
+          }
+        },
+      }
+      await interactive(
+        manager,
+        '00000000-0000-0000-0000-000000000001',
+        { mode: 'clean' },
+        { waitForSnapshot: true },
+      )
+      process.stdout.write('\\nSENT=' + JSON.stringify(sent) + '\\n')
+    `
+    const term = pty.spawn(
+      process.execPath,
+      ['--input-type=module', '-e', script],
+      {
+        cols: 80,
+        rows: 24,
+        env: { PATH: '/usr/bin:/bin', TERM: 'xterm-256color' },
+      },
+    )
+    let out = ''
+    term.onData((chunk: string) => {
+      out += chunk
+    })
+    const exited = new Promise<{ exitCode: number }>((resolve) =>
+      term.onExit(resolve),
+    )
+    t.after(() => {
+      try {
+        term.kill()
+      } catch {}
+    })
+    for (let i = 0; i < 100 && !out.includes('\x1b[?1049h'); i++)
+      await delay(15)
+    assert.ok(out.includes('\x1b[?1049h'), 'entered interactive mode')
+    // Send paste and keystrokes before any snapshot arrives.
+    term.write('\x1b[200~EARLY_PASTE\x1b[201~EARLY_KEY')
+    await delay(60)
+    if (!sendSnapshot) {
+      // Detach must work immediately even before the first frame arrives.
+      term.write('\x1d')
+    } else {
+      for (let i = 0; i < 100 && !out.includes('FRAME_READY'); i++)
+        await delay(20)
+      assert.ok(out.includes('FRAME_READY'), 'drew initial snapshot')
+      term.write('\x1b[200~AFTER_PASTE\x1b[201~AFTER_KEY')
+      await delay(50)
+      term.write('\x1d')
+    }
+    const result = await Promise.race([
+      exited,
+      delay(5000, { exitCode: -1 }, { ref: false }),
+    ])
+    assert.equal(result.exitCode, 0)
+    const match = /SENT=(\[.*\])/.exec(out)
+    assert.ok(match, 'missing SENT output: ' + JSON.stringify(out))
+    return JSON.parse(match[1]!) as Array<{ type: string; text?: string }>
+  }
+
+  const detachedEarly = await runCase(false)
+  assert.deepEqual(
+    detachedEarly.filter((m) => m.type !== 'resize'),
+    [],
+  )
+
+  const afterFrame = await runCase(true)
+  const forwarded = afterFrame.filter((m) => m.type !== 'resize')
+  assert.ok(
+    forwarded.some((m) => m.type === 'paste' && m.text === 'AFTER_PASTE'),
+  )
+  assert.ok(
+    forwarded
+      .filter((m) => m.type === 'input')
+      .map((m) => m.text)
+      .join('')
+      .includes('AFTER_KEY'),
+  )
+  assert.equal(
+    forwarded.some((m) => m.text?.includes('EARLY')),
+    false,
+  )
 })

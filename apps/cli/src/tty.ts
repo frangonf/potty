@@ -133,7 +133,10 @@ export async function interactive(
   manager: Manager,
   id: string | undefined,
   profile: ShellProfile,
-  options: OpenOptions = {},
+  {
+    waitForSnapshot = false,
+    ...options
+  }: OpenOptions & { waitForSnapshot?: boolean } = {},
 ) {
   if (!stdin.isTTY || !stdout.isTTY)
     throw new Error('An interactive terminal is required')
@@ -142,7 +145,8 @@ export async function interactive(
 
   let opened: Connection | undefined
   let code: number | undefined
-  let blocked = false,
+  let drawn = false,
+    blocked = false,
     ended = false,
     reason = ''
   const draw = () => {
@@ -150,7 +154,9 @@ export async function interactive(
     if (ended || !latest) return
     const frame = latest
     latest = null
-    if (!stdout.write(paint(frame))) {
+    const ok = stdout.write(paint(frame))
+    drawn = true
+    if (!ok) {
       blocked = true
       stdout.once('drain', draw)
     }
@@ -188,7 +194,7 @@ export async function interactive(
   }
   const feed = keyboard((m) => {
     if (m.type === 'detach') detach()
-    else if (!options.observe) session.send(m)
+    else if (!options.observe && (!waitForSnapshot || drawn)) session.send(m)
   })
   const input = (data: string) => {
     try {

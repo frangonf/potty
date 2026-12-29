@@ -148,10 +148,7 @@ async function refresh() {
           s.pid +
           (s.observers ? ' · ' + s.observers + ' watching' : '')
         item.append(info)
-        item.onclick = () =>
-          active && (!current?.readOnly || s.attached)
-            ? term.view?.focus()
-            : connect(s)
+        item.onclick = () => (active ? term.view?.focus() : connect(s))
         return item
       }),
     )

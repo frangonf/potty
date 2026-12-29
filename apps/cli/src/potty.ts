@@ -41,8 +41,8 @@ const help =
   '  potty ssh [user@]host        Start interactive OpenSSH\n' +
   '  potty new [--name NAME]      Start a detached session\n' +
   '  potty list [--json]          Show project sessions\n' +
-  '  potty attach NAME|ID [--manager ID]  Control a detached shell\n' +
-  '  potty watch NAME|ID [--manager ID]   Follow a session read-only\n' +
+  '  potty attach NAME|ID         Control a detached shell (ID with --manager)\n' +
+  '  potty watch NAME|ID          Follow a session read-only (ID with --manager)\n' +
   '  potty kill NAME|ID --yes     End a detached session\n' +
   '  potty stop --yes             Stop the manager and all its sessions\n\n' +
   'Options: --project DIR, --clean, --shell /absolute/path, --obsidian\n' +
@@ -518,6 +518,7 @@ async function main() {
     if (cmd === 'attach' || cmd === 'watch')
       return await interactive(manager, session.id, profile, {
         observe: cmd === 'watch',
+        waitForSnapshot: cmd === 'attach',
       })
     const connection = await manager.open(() => {}, session.id)
     connection.send({ type: 'kill' })
