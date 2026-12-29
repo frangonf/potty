@@ -11,8 +11,12 @@ function valid(message: Request) {
 }
 
 function invalid(message: unknown) {
-  // A TypeError from processing malformed input is a validator bug.
-  assert.throws(() => wire.validateRequest(message), { name: 'Error' })
+  // Return a diagnostic to clients even for malformed input. A TypeError
+  // from processing a bad field is a validator bug.
+  assert.throws(() => wire.validateRequest(message), {
+    name: 'Error',
+    message: /\S/,
+  })
 }
 
 test('hello requires an integer version and both identity strings', () => {
@@ -72,6 +76,7 @@ test('spawn and rename use the same session name rules', () => {
 
 test('tasks require string arguments and only accept explicit capture opt-in', () => {
   valid({ ...spawn, argv: ['/bin/true'], capture: true })
+  invalid({ ...spawn, capture: true })
   invalid({ ...spawn, argv: ['/bin/true'], capture: false })
   invalid({ ...spawn, argv: ['/bin/true', []] })
   // A bare absolute path is iterable and starts with a slash, just like argv[0].

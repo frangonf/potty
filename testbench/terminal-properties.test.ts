@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as fc from 'fast-check'
+import { generation } from './generation.ts'
 import core from '../dist/runtime/packages/client-core/terminal.cjs'
 import runtime from '../dist/runtime/packages/protocol/wire.cjs'
 
@@ -33,7 +34,7 @@ test('printable key events preserve Unicode scalars, modifiers and repeats on th
           4 * Number(event.altKey),
       )
     }),
-    { seed: 0x6b657973, numRuns: 200 },
+    generation(0x6b657973, 200),
   )
 })
 
@@ -50,6 +51,6 @@ test('composition, dead keys and system shortcuts do not send terminal keys', ()
       ])
         assert.equal(keyEvent({ ...event, ...override }), null)
     }),
-    { seed: 0x696d6521, numRuns: 100 },
+    generation(0x696d6521),
   )
 })

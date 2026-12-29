@@ -363,13 +363,33 @@ test('oversized or non-text payloads fail before JSON parsing and invalid lists 
   )
   assert.throws(() => patches.createPatch(base, 42), /bounded filter script/)
   // Measure work on rejected documents without relying on elapsed time.
+  const encode = t.mock.method(TextEncoder.prototype, 'encode')
+  try {
+    await assert.rejects(
+      parseBundle('x'.repeat(MAX_BUNDLE_BYTES + 1)),
+      /Invalid or incompatible/,
+    )
+    assert.equal(encode.mock.callCount(), 0)
+  } finally {
+    encode.mock.restore()
+  }
   const parse = t.mock.method(JSON, 'parse')
   try {
     for (const text of [null, 'a'.repeat(128 * 1024 + 1), '界'.repeat(45000)])
       await assert.rejects(bundles.parseBundle(text), /Invalid or incompatible/)
-    for (const text of [false, 'a'.repeat(2 * 65536 + 257)])
+    for (const text of [false, ['script'], 'a'.repeat(2 * 65536 + 257)])
       assert.throws(() => patches.parsePatch(base, text), /Invalid patch/)
     assert.equal(parse.mock.callCount(), 0)
+    // Inputs exactly on a limit still reach the parser.
+    await assert.rejects(
+      parseBundle('x'.repeat(MAX_BUNDLE_BYTES)),
+      /Invalid or incompatible/,
+    )
+    assert.throws(
+      () => parsePatch(base, 'x'.repeat(MAX_PATCH_BYTES)),
+      /Invalid patch/,
+    )
+    assert.equal(parse.mock.callCount(), 2)
   } finally {
     parse.mock.restore()
   }
@@ -380,6 +400,7 @@ test('oversized or non-text payloads fail before JSON parsing and invalid lists 
       [{}, {}, {}, {}],
     ],
     [['a'], []],
+    [['a'], [{}, {}]],
     [[null], [{}]],
     [['a'], { 0: {}, length: 1 }],
   ]) {
@@ -395,6 +416,7 @@ test('file and recipe validation agree across independent entry points', async (
   assert.throws(() => validateRecipe('cmp', [valid, valid]), /overlapping/)
   assert.throws(() => validateRecipe('cmp', [valid]), /exactly/)
   assert.throws(() => validateRecipe('other', []), /Unsupported recipe/)
+  assert.throws(() => validateRecipe('other', null), /Unsupported recipe/)
   assert.throws(
     () => validateRecipe('sort', [file('input.txt', 'a')]),
     /newline/,
@@ -406,6 +428,7 @@ test('file and recipe validation agree across independent entry points', async (
   assert.throws(() => validatePaths([null]), /Invalid project path/)
   assert.throws(() => validatePaths(Array(33).fill('a')), /32 files/)
   assert.throws(() => validateFiles(null), /32 files/)
+  assert.throws(() => validateFiles(Array(33)), /32 files/)
   assert.throws(
     () =>
       validateFiles(Array.from({ length: 33 }, (_, i) => file(String(i), ''))),

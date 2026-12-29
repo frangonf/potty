@@ -204,6 +204,34 @@ test('patches need ordered rows and cells, 64 cells and at most half the grid re
   }
 })
 
+test('an incompatible base forces a full screen and rejects a row update', () => {
+  const base = screen()
+  const next = { ...screen(), sequence: 2 }
+  const patch: Patch = encodeFrame(base, next)
+  assert.equal(patch.type, 'rows')
+  for (const fields of [
+    { sessionId: 'other' },
+    { sequence: 1 },
+    { sequence: 1.5 },
+    { sequence: Number.MAX_SAFE_INTEGER + 1 },
+    { snapshot: { ...next.snapshot, cols: 9 } },
+    { snapshot: { ...next.snapshot, isAltScreen: true } },
+  ]) {
+    assert.equal(encodeFrame(base, { ...next, ...fields }).type, 'snapshot')
+    assert.throws(
+      () => decodeFrame(base, { ...patch, ...fields }),
+      /Invalid row update/,
+    )
+  }
+  assert.throws(
+    () => decodeFrame(base, { ...patch, base: 0 }),
+    /Invalid row update/,
+  )
+  base.snapshot.visibleLines.pop()
+  assert.equal(encodeFrame(base, next).type, 'snapshot')
+  assert.throws(() => decodeFrame(base, patch), /Invalid row update/)
+})
+
 test('invalid replacement rows and oversized updates cannot change the prior screen', () => {
   const base = screen()
   const before = structuredClone(base)
