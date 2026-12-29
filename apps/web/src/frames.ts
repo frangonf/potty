@@ -133,6 +133,9 @@ export function deliver(frame: Frame): Frame {
       ...snapshot,
       visibleLines: snapshot.visibleLines.map((line) => ({ ...line })),
       cells: snapshot.cells.map((cell) => ({ ...cell })),
+      ...(snapshot.commands && {
+        commands: snapshot.commands.map((command) => ({ ...command })),
+      }),
     },
   }
 }
