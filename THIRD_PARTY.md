@@ -125,6 +125,26 @@ nixpkgs. That closure includes GNU libc and GCC runtime libraries.
 the image, review the paths in `node-closure.txt` and collect their notices
 and matching source.
 
+The private [FastAPI variant](examples/branch/fastapi.md) shares React and
+the Alpine image. Its separate ARM64 image adds Python 3.14.11, FastAPI
+0.162.0, Uvicorn 0.54.0 and SQLite 3.54.1 from locked nixpkgs.
+`dist/branch-fastapi/python-licenses.json` records the following package
+metadata for the pinned interpreter and Python modules.
+
+| License      | Packages                                                                                                                |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Python-2.0   | CPython, typing-extensions                                                                                              |
+| MIT          | FastAPI, annotated-doc, annotated-types, anyio, deprecated, h11, pydantic, pydantic-core, toml, typing-inspection, zipp |
+| BSD-3-Clause | Uvicorn, click, idna, Starlette                                                                                         |
+| BSD-2-Clause | wrapt                                                                                                                   |
+| Apache-2.0   | importlib-metadata, opentelemetry-api                                                                                   |
+
+Keep `python-closure.txt` alongside that inventory and outside both served
+sites. The closure also includes native packages such as SQLite, Bash,
+GNU libc, GCC runtime libraries, Readline, GDBM and OpenSSL.
+`pnpm package:sources` does not cover this closure. Keep the image private
+until notices and matching source have been reviewed for every added path.
+
 ## Optional Rust examples
 
 The private [Iroh demo](examples/iroh/) builds `iroh_bg.wasm` and

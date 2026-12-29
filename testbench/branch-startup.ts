@@ -36,7 +36,11 @@ function shape(path: string) {
   })
 }
 
-const lab = await serveBranch('dist/branch', shape)
+const fastapi = process.argv[2] === '--fastapi'
+const lab = await serveBranch(
+  fastapi ? 'dist/branch-fastapi' : 'dist/branch',
+  shape,
+)
 const home = mkdtempSync(join(tmpdir(), 'potty-startup-'))
 let browser
 try {
@@ -78,6 +82,7 @@ try {
   assert(transferred.image > 0 && transferred.wasm > 0)
   console.log(
     JSON.stringify({
+      runtime: fastapi ? 'fastapi' : 'node',
       chromium: browser.version(),
       serverReadyMs: Math.round(Number(seconds[1]) * 1000),
       firstDataMs,

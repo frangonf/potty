@@ -8,6 +8,10 @@ can reset the data. No staging server runs.
 CI does the building. The tab never installs packages, bundles files or runs
 a development server.
 
+The default fixture uses Hono on Node.js. The [FastAPI fixture](fastapi.md)
+uses the same compiled React page, SQLite seed and two-origin bridge with
+a separate ARM64 Python image.
+
 ## Try it locally
 
 Use the [development shell](../../docs/development.md#toolchain) with locked

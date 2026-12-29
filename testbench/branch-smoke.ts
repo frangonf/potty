@@ -1,5 +1,5 @@
 // One disposable Chromium profile, a Potty page and an untrusted preview on
-// two loopback origins. Real Linux, Node and SQLite run in the Potty tab.
+// two loopback origins. Linux, the API server and SQLite run in the Potty tab.
 import assert from 'node:assert/strict'
 import { hash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -12,9 +12,25 @@ import { serveBranch } from '../packaging/branch-server.mjs'
 
 // Check the actual package, including the bytes that a Brotli-capable
 // browser decodes, against the build inventory outside both served sites.
-const inventory = JSON.parse(readFileSync('dist/branch/inputs.json', 'utf8'))
+const fastapi = process.argv[2] === '--fastapi'
+const root = fastapi ? 'dist/branch-fastapi' : 'dist/branch'
+const inventory = JSON.parse(readFileSync(join(root, 'inputs.json'), 'utf8'))
+if (fastapi) {
+  assert.equal(inventory.nodeClosure, null)
+  const closure = readFileSync(join(root, 'python-closure.txt'), 'utf8')
+  for (const name of ['python3.14-fastapi-', 'python3.14-uvicorn-', '-sqlite-'])
+    assert.ok(closure.includes(name))
+  const packages = JSON.parse(
+    readFileSync(join(root, 'python-licenses.json'), 'utf8'),
+  )
+  assert.ok(packages.length >= 3)
+  for (const entry of packages) {
+    assert.ok(closure.includes(entry.name))
+    assert.ok(entry.licenses.length > 0)
+  }
+}
 for (const item of [inventory.image, inventory.server, ...inventory.assets]) {
-  const name = join('dist/branch/host', item.file)
+  const name = join(root, 'host', item.file)
   const raw = readFileSync(name)
   assert.equal(raw.length, item.bytes)
   assert.equal(hash('sha256', raw), item.sha256)
@@ -28,7 +44,7 @@ assert.equal(inventory.assets.length, 4)
 
 let imageBytes = 0
 const lab = await serveBranch(
-  'dist/branch',
+  root,
   (path: string) =>
     new Transform({
       transform(chunk, _, done) {
@@ -78,12 +94,21 @@ const app = (tab: Page) => {
   assert.ok(frame)
   return frame
 }
-const notes = (tab: Page, count: number) =>
-  tab
-    .frameLocator('iframe')
+async function notes(tab: Page, count: number, starting = false) {
+  const page = tab.frameLocator('iframe')
+  await page
     .locator('ul')
     .filter({ has: tab.locator(`li:nth-child(${count}):last-child`) })
-    .waitFor()
+    // Emulated ARM64 Python imports can take over 20 s under load.
+    // The cold-start benchmark records the same 10 s target for both apps.
+    .waitFor(fastapi && starting ? { timeout: 60000 } : {})
+  if (count === 3)
+    assert.deepEqual(await page.locator('ul li').allTextContents(), [
+      'Check the north fence',
+      'Refill the feeder',
+      'Call Ana',
+    ])
+}
 const call = (frame: Frame, path: string) =>
   frame.evaluate(async (url) => {
     const response = await fetch(url)
@@ -123,18 +148,43 @@ try {
   await page.getByRole('heading', { name: 'Field notes' }).waitFor()
   results.pageMs = elapsed()
   assert.equal(await potty.locator('#status').textContent(), 'Starting…')
-  await notes(tab, 3)
+  await notes(tab, 3, true)
   results.firstDataMs = elapsed()
   results.imageBytes = imageBytes
   if (inventory.image.prefetchBytes) {
     assert.ok(
       imageBytes > 0 && imageBytes <= 32 * 1024 * 1024,
-      'Node preview cold image budget',
+      'Profiled preview cold image budget',
     )
   }
   await status('Server ready')
-  await log('Listening on 3000')
-  await page.getByText(/Node v\d+.* on linux arm64/).waitFor()
+  await log(fastapi ? 'Uvicorn running on' : 'Listening on 3000')
+  await page
+    .getByText(
+      fastapi
+        ? /FastAPI \d+.*Python \d+.* on linux aarch64/
+        : /Node v\d+.* on linux arm64/,
+    )
+    .waitFor()
+  if (fastapi) {
+    const rejected = await app(tab).evaluate(async () => {
+      const results = []
+      for (const body of [
+        'invalid',
+        'null',
+        '{"text":false}',
+        '{"text":""}',
+        JSON.stringify({ text: '\ud800' }),
+        JSON.stringify({ text: 'x'.repeat(201) }),
+      ]) {
+        results.push(
+          (await fetch('/api/notes', { method: 'POST', body })).status,
+        )
+      }
+      return results
+    })
+    assert.deepEqual(rejected, [400, 400, 400, 400, 400, 400])
+  }
 
   // Change the seed data, then return to it with working terminals each time.
   await page.getByLabel('Note').fill('Written in the preview')
@@ -322,8 +372,8 @@ try {
   await second.getByText('Preview not connected').waitFor()
   await second.close()
   assert.equal((await call(frame, '/api/notes')).status, 200)
-  await potty.screenshot({ path: 'dist/branch-potty.png', fullPage: true })
-  await tab.screenshot({ path: 'dist/branch-preview.png' })
+  await potty.screenshot({ path: root + '-potty.png', fullPage: true })
+  await tab.screenshot({ path: root + '-preview.png' })
 
   // Stopping ends the only worker, open requests included, and says so.
   const pending = call(frame, '/api/ticks').catch(() => 'interrupted')
@@ -337,7 +387,7 @@ try {
 
   // Closing the Potty tab must not leave a preview waiting either.
   const orphan = await openPreview('Start')
-  await notes(orphan, 3)
+  await notes(orphan, 3, true)
   await tab.bringToFront()
   assert.equal((await call(app(orphan), '/api/notes')).status, 200)
   await tab.close()
@@ -367,7 +417,7 @@ try {
   // A second run starts from the seed, not from the first run's data.
   began = performance.now()
   const again = await openPreview('Start')
-  await notes(again, 3)
+  await notes(again, 3, true)
   results.secondStartMs = elapsed()
   await status('Server ready')
   await button('Stop').click()
