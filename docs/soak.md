@@ -56,3 +56,26 @@ and compare the first and last latency windows. Repeat any growth on the
 same revision and browser before profiling that component. Shared pages can
 be counted multiple times, and allocators may retain memory after a peak.
 RSS alone cannot establish a leak.
+
+## Summarize the candidate profile
+
+Before the run, agree on the [proposed budgets](performance.md#proposed-10-budgets)
+and record the candidate revision and target in [#146](https://github.com/frangonf/potty/issues/146).
+Use the report path printed by the benchmark.
+
+```sh
+pnpm bench:soak --seconds 600 --cycles 3
+pnpm report:soak .potty-dev/run-EXAMPLE/reports/soak.json
+```
+
+Allow about 70 minutes for the control and three output and recovery cycles.
+The second command prints Markdown for the acceptance report. It rejects
+short runs, incomplete phases and gaps longer than ten seconds between RSS
+samples. A p95 of 75 ms or more in any output phase or growth above the
+larger of 16 MiB and 10% between the first and third recovery medians
+sets a nonzero exit status. Comparisons use unrounded values.
+
+Review the control trend and repeat any flagged run before diagnosing a
+component. This summary covers the browser soak only. Record the separate
+idle benchmark, target hardware, package checksums and other acceptance
+checks alongside it.
