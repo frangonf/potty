@@ -47,6 +47,21 @@ For a full-screen application, pass `initialSize: { cols: 100, rows: 30 }`
 to `createGuest` before the first draw. New PTYs default to 80×24 and
 accept 2–240 columns and 2–100 rows. Subsequent resize events still apply.
 
+Guest `send()` accepts actions in order. Each writable attachment queues
+up to 512 actions or 65,536 bytes of UTF-8 JSON, including one action awaiting
+a worker reply. If this queue fills or the worker already has 240 pending
+requests, `send()` returns `false` and emits an `Input queue full` notice.
+Show the notice and check the current line before submitting more input.
+An accepted action can still fail in the worker. A worker acknowledgement
+indicates that it handled the action. It cannot confirm shell execution.
+
+Await `detach()` before taking control again. It waits up to four seconds
+for accepted input and release. A failed send or timed-out handoff discards
+unsent actions. Check the shell state before retyping. The client never
+replays uncertain input. Observers and released attachments cannot send.
+See the [terminal input checks](../../docs/input-load.md#guest-keyboard-and-handoff)
+for the delayed-reply and handoff tests.
+
 To install a trusted static ARM64 Linux executable, pass
 `tools: [{ name: 'dispatch', url: '/after.bin', sha256 }]`. Supply the
 expected lowercase SHA-256 digest from a trusted build. The worker checks
