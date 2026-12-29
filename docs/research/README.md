@@ -257,15 +257,13 @@ alongside `MemoryFs` mounts.
 
 ## Can paired tabs share a branch preview without a staging server?
 
-Both the [branch preview](../../examples/branch/README.md) and the
-[Iroh guest demo](../../examples/iroh/README.md) now work independently on
-`main`. Next, test publishing one pinned HTTP port from a running branch
-preview tab to a second paired tab—or exposing one isolated guest port to a
-native host—without deploying a staging server.
+The [paired branch lab](../../examples/branch/PAIRED.md) shares guest
+port 3000 through the [local Iroh relay](../../examples/iroh/README.md).
+The two tabs explicitly pair by endpoint ID. The receiver opens an
+isolated preview without booting another Linux guest. A browser check
+measures first paint and first data, tests the port and peer restrictions,
+and interrupts live streams when the publisher stops or closes the tab.
 
-Require explicit mutual endpoint ID pairing, a single pinned port, bounded
-concurrent flows and instant revocation when either side stops. Measure
-first-paint latency and page load time over the relay. Repeat over WebRTC
-only after [the guest comparison](browser-iroh.md#try-it-in-potty) passes.
-Confirm that an unpaired peer, a wrong port or a revoked grant receives
-no response and that closing the publisher ends all forwarded flows.
+The check uses separate browser contexts on one machine. Remote devices
+and native clients remain untested. Repeat over WebRTC only after
+[the guest comparison](browser-iroh.md#try-it-in-potty) passes.
