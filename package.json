@@ -37,6 +37,7 @@
     "package:obsidian": "pnpm build:runtime && node apps/obsidian/package.mjs",
     "build:branch": "pnpm build:sdk && node examples/branch/build.mjs && node packaging/branch.mjs dist/branch-app",
     "demo:branch": "pnpm build:branch && node packaging/branch-server.mjs",
+    "bench:branch-startup": "pnpm build:branch && node testbench/branch-startup.ts",
     "bench:branch": "pnpm build:branch && node testbench/branch-smoke.ts",
     "build:iroh": "pnpm build:sdk && sh packaging/iroh.sh",
     "demo:iroh": "pnpm build:iroh --lab && node packaging/iroh-server.mjs",

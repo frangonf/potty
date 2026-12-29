@@ -2,6 +2,7 @@
 // preview uses localhost, so browsers treat them as different sites.
 import { once } from 'node:events'
 import { createReadStream, readdirSync, readFileSync, statSync } from 'node:fs'
+import { pipeline, Readable } from 'node:stream'
 import { createServer } from 'node:http'
 import { extname, join, relative, sep } from 'node:path'
 import { PREVIEW_CSP, RESERVED } from '../apps/workspace/src/branch-http.ts'
@@ -32,7 +33,8 @@ function listing(root) {
   return files
 }
 
-export async function serveBranch(dir = 'dist/branch') {
+/** @param {((path: string) => import('node:stream').Transform)} [shape] Optional test link. */
+export async function serveBranch(dir = 'dist/branch', shape) {
   async function site(root, name, csp, fill, fallback) {
     const files = listing(root)
     let authority
@@ -64,8 +66,15 @@ export async function serveBranch(dir = 'dist/branch') {
         ETag: `"${size}-${mtimeMs}"`,
       }
       if (path === RESERVED + 'sw.js') headers['Service-Worker-Allowed'] = '/'
-      if (extname(file) === '.html')
-        return res.writeHead(200, headers).end(fill(readFileSync(file, 'utf8')))
+      // The optional link accounts for both origins and all response bodies.
+      function send(body) {
+        const streams = shape ? [body, shape(path), res] : [body, res]
+        pipeline(streams, () => {}) // A stopped guest can cancel a range.
+      }
+      if (extname(file) === '.html') {
+        res.writeHead(200, headers)
+        return send(Readable.from([fill(readFileSync(file, 'utf8'))]))
+      }
       if (!req.headers.range && req.headers['if-none-match'] === headers.ETag)
         return res.writeHead(304, headers).end()
       headers['Accept-Ranges'] = 'bytes'
@@ -80,9 +89,7 @@ export async function serveBranch(dir = 'dist/branch') {
         'Content-Length': size ? end - start + 1 : 0,
       })
       if (!size) return res.end()
-      const body = createReadStream(file, { start, end })
-      res.on('close', () => body.destroy())
-      body.on('error', () => res.destroy()).pipe(res)
+      send(createReadStream(file, { start, end }))
     })
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')

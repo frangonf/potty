@@ -26,6 +26,20 @@ pnpm demo:branch
    A reset ends the shell and opens a new one.
 4. Choose **Stop** to discard the guest. Press Ctrl+C to stop the local server.
 
+## Measure a cold start
+
+After exporting `POTTY_BRANCH_BASE`, run `pnpm bench:branch-startup`. For
+more samples on the same build run `node testbench/branch-startup.ts`
+again. Each run uses a new Chromium profile and two fresh loopback origins.
+
+Both origins share a 50 Mbit/s response budget. Each response waits 20 ms
+before sending data. The report counts encoded body bytes from page load
+through the third visible seed note, including worker requests. It excludes
+headers and connection setup. The timer starts at the Start click. It gives
+the host's server-ready time (rounded to 100 ms) and time to the third note.
+The 10 s target is advisory. CI checks the data loads and reports the
+timings, which also depend on the machine and browser.
+
 ## Package another app
 
 `build.mjs` stands in for a CI job. Any tool can write the same directory:
