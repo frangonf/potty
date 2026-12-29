@@ -184,7 +184,11 @@ profiles are tied to the exact image digest.
 Three shaped Chromium starts transferred 27.41 MiB and showed data in
 16.56 to 19.79 s. All three missed the 10 s target. Six in-memory resets
 took 102 to 143 ms and the two loopback API p95s were 27.7 and 32.8 ms.
-Keep this fixture private and measure import time before expanding it.
+After normalizing the guest disk, a fresh start took 15.51 s for 29.01 MiB.
+A [separate probe](../../examples/branch/fastapi.md#separate-guest-imports-from-transfer)
+held the image in memory. FastAPI imports took about 8.4 s and the whole
+Python command took 12.80 to 12.97 s. Keep the fixture private and retest
+the guest runtime before expanding it.
 
 ### Open experiments
 
