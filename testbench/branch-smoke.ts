@@ -1,11 +1,29 @@
 // One disposable Chromium profile, a Potty page and an untrusted preview on
 // two loopback origins. Real Linux, Node and SQLite run in the Potty tab.
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { hash } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { brotliDecompressSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Frame, type Page } from 'playwright-core'
 import { serveBranch } from '../packaging/branch-server.mjs'
+
+// Check the actual package, including the bytes that a Brotli-capable
+// browser decodes, against the build inventory outside both served sites.
+const inventory = JSON.parse(readFileSync('dist/branch/inputs.json', 'utf8'))
+for (const item of [inventory.image, inventory.server, ...inventory.assets]) {
+  const name = join('dist/branch/host', item.file)
+  const raw = readFileSync(name)
+  assert.equal(raw.length, item.bytes)
+  assert.equal(hash('sha256', raw), item.sha256)
+  if (inventory.assets.includes(item)) {
+    const encoded = readFileSync(name + '.br')
+    assert.equal(encoded.length, item.brotliBytes)
+    assert.deepEqual(brotliDecompressSync(encoded), raw)
+  }
+}
+assert.equal(inventory.assets.length, 4)
 
 const lab = await serveBranch()
 const home = mkdtempSync(join(tmpdir(), 'potty-branch-'))

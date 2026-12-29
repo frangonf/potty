@@ -56,15 +56,28 @@ export async function serveBranch(dir = 'dist/branch', shape) {
           ? files.get('/index.html')
           : undefined)
       if (!file) return res.writeHead(404).end()
-      const { size, mtimeMs } = statSync(file)
+      // Only select build-generated variants on the trusted host. Range
+      // offsets and validators always refer to the unencoded disk image.
+      const variant =
+        !fallback && /\.(wasm|mjs)$/.test(file) && files.get(path + '.br')
+      const compressed =
+        variant &&
+        !req.headers.range &&
+        req.headers['accept-encoding']
+          ?.split(',')
+          .some((token) => token.trim().toLowerCase() === 'br')
+      const content = compressed ? variant : file
+      const { size, mtimeMs } = statSync(content)
       const headers = {
         'Content-Type': types[extname(file)] ?? 'application/octet-stream',
         'Content-Security-Policy': csp,
         'Cache-Control': /\.[0-9a-f]{16}\.erofs$/.test(file)
           ? 'max-age=31536000, immutable'
           : 'no-cache',
-        ETag: `"${size}-${mtimeMs}"`,
+        ETag: `"${size}-${mtimeMs}${compressed ? '-br' : ''}"`,
       }
+      if (variant) headers.Vary = 'Accept-Encoding'
+      if (compressed) headers['Content-Encoding'] = 'br'
       if (path === RESERVED + 'sw.js') headers['Service-Worker-Allowed'] = '/'
       // The optional link accounts for both origins and all response bodies.
       function send(body) {
@@ -77,7 +90,7 @@ export async function serveBranch(dir = 'dist/branch', shape) {
       }
       if (!req.headers.range && req.headers['if-none-match'] === headers.ETag)
         return res.writeHead(304, headers).end()
-      headers['Accept-Ranges'] = 'bytes'
+      if (!compressed) headers['Accept-Ranges'] = 'bytes'
       const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '')
       const start = range ? Number(range[1]) : 0
       const end = Math.min(range?.[2] ? Number(range[2]) : size, size - 1)
@@ -89,7 +102,7 @@ export async function serveBranch(dir = 'dist/branch', shape) {
         'Content-Length': size ? end - start + 1 : 0,
       })
       if (!size) return res.end()
-      send(createReadStream(file, { start, end }))
+      send(createReadStream(content, { start, end }))
     })
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')

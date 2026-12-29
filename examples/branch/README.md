@@ -79,6 +79,17 @@ branch's static files and the pages that connect it to Potty.
 | A refusal for `Service-Worker: script` requests outside `/__potty/`      | A branch's own service worker would replace the preview's |
 
 [The local server](../../packaging/branch-server.mjs) implements these rules.
+On the Potty origin it also serves prebuilt Brotli variants of the host
+script, worker and WebAssembly modules to browsers offering `br`. Serve
+the original URLs and media types with `Vary: Accept-Encoding`, a distinct
+ETag and `Content-Encoding: br` on compressed responses. Keep the originals
+for other clients and range requests. Never compress the EROFS ranges.
+
+Keep `dist/branch/inputs.json` outside both sites. It records file sizes and
+SHA-256 digests for the host modules, disk image and server archive, compressed
+module sizes and the Node closure from the Nix build. A custom base without
+`node-closure.txt` reports a missing inventory as `null`. The list helps
+trace the build. Notices and corresponding sources still need review.
 Review [distribution requirements](../../THIRD_PARTY.md#branch-preview-example)
 before hosting a build.
 
@@ -110,10 +121,28 @@ run from the click on **Start** or **Reset data**. Ranges cover five runs of
 | API latency, 200 sequential requests                    | p50 9 ms, p95 23 to 28 ms, p99 46 to 53 ms | p95 under 50 ms       |
 | Guest memory in use after the test                      | 37 to 39 MiB of 367                        | under 384 MiB         |
 
-A first visit downloads about 65 MiB: 49 MiB of the 94 MiB image and 16 MiB of
-Potty and kernel files. The sample branch adds a 17 KB server bundle and 70 KB
-of compressed static files. The 50 Mbit/s rows are single runs with bandwidth
-and a 20 ms delay simulated in the local server.
+The original 50 Mbit/s measurements above were single runs before host
+compression. The sample branch adds a 17 KB server bundle and 70 KB of
+compressed static files.
+
+### Host compression comparison
+
+On 2026-12-29, three pairs of fresh Chromium 161.0.8219.4 profiles loaded
+the same package on Linux x64. Each pair used the original files first,
+then enabled the host's Brotli variants. The benchmark above counts bytes
+through the first visible data and simulates 50 Mbit/s with 20 ms of delay.
+
+| Host response | Image MiB | WebAssembly MiB | Other MiB | Total MiB | First data (seconds) |
+| ------------- | --------- | --------------- | --------- | --------- | -------------------- |
+| Original      | 48.75     | 13.56           | 2.34      | 64.65     | 22.56, 21.88, 20.70  |
+| Brotli        | 48.75     | 4.67            | 0.73      | 54.15     | 19.32, 19.31, 18.65  |
+
+The transfer fell by 10.50 MiB (16%). The shared machine was under heavy
+load. Both variants missed the 10 s target and these times do not predict
+an idle machine's startup time. The image still accounts for 90% of the
+compressed transfer. Trials with smaller read-ahead windows saved image
+bytes without a consistent startup improvement. Keep the existing disk
+reader until the next image experiment.
 
 ## Scope and limits
 

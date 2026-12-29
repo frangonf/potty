@@ -3,6 +3,7 @@
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { brotliCompressSync, constants } from 'node:zlib'
 import {
   copyFileSync,
   cpSync,
@@ -91,12 +92,14 @@ export async function packageBranch(input, base, out = 'dist/branch') {
   })
   // The name changes with the content, so browsers can keep the image for good.
   const image = readFileSync(join(base, 'base.erofs'))
-  const distro = `base.${digest(image).slice(0, 16)}.erofs`
+  const imageHash = digest(image)
+  const distro = `base.${imageHash.slice(0, 16)}.erofs`
   writeFileSync(join(host, distro), image)
   copyFileSync(workspace + 'branch.html', join(host, 'index.html'))
   copyFileSync(workspace + 'preview.css', join(host, 'branch.css'))
   copyFileSync('LICENSE', join(host, 'LICENSE'))
-  const sha256 = digest(readFileSync(bundle))
+  const archive = readFileSync(bundle)
+  const sha256 = digest(archive)
   await build({
     entryPoints: [workspace + 'src/branch.ts'],
     bundle: true,
@@ -107,6 +110,44 @@ export async function packageBranch(input, base, out = 'dist/branch') {
     },
     outfile: join(host, 'branch.mjs'),
   })
+  // Preserve originals for hosts without content negotiation. The range-
+  // readable image and the application's compressed archive stay byte exact.
+  const assets = [
+    'branch.mjs',
+    'potty/worker.mjs',
+    'potty/unkernel.wasm',
+    'potty/ghostty.wasm',
+  ].map((file) => {
+    const raw = readFileSync(join(host, file))
+    const br = brotliCompressSync(raw, {
+      params: { [constants.BROTLI_PARAM_QUALITY]: 6 },
+    })
+    writeFileSync(join(host, file + '.br'), br)
+    return {
+      file,
+      sha256: digest(raw),
+      bytes: raw.length,
+      brotliBytes: br.length,
+    }
+  })
+  // Keep the build inventory outside both served directories. This is
+  // evidence for source and notice review, not a distribution approval.
+  const closure = join(base, 'node-closure.txt')
+  const inventory = {
+    image: { file: distro, sha256: imageHash, bytes: image.length },
+    server: { file: 'app.tar.gz', sha256, bytes: archive.length },
+    assets,
+    nodeClosure: existsSync(closure)
+      ? readFileSync(closure, 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => line.split('/').at(-1))
+      : null,
+  }
+  writeFileSync(
+    join(out, 'inputs.json'),
+    JSON.stringify(inventory, null, 2) + '\n',
+  )
 }
 
 if (
