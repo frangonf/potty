@@ -64,19 +64,28 @@ export function reserveJob(directory: string, id: string, sessionId: string) {
   }
 }
 
+function isStatusByte(value: unknown): value is number {
+  return wire.integer(value) && value >= 0 && value <= 255
+}
+
 export function finishJob(
   directory: string,
   id: string,
   sessionId: string,
   result: { exitCode: number; signal?: number },
 ) {
+  // A completion is write-once. Never consume a reservation with a result
+  // that status cannot read. The PTY reports zero for an ordinary exit.
+  const { exitCode, signal = 0 } = result
+  if (!isStatusByte(exitCode) || !isStatusByte(signal))
+    throw Error('Invalid job receipt')
   const db = ledger(directory, 'finish')
   try {
     const row = db
       .prepare(
         'UPDATE jobs SET exitCode=?,signal=? WHERE id=? AND sessionId=? AND exitCode IS NULL',
       )
-      .run(result.exitCode, result.signal || null, id, sessionId)
+      .run(exitCode, signal || null, id, sessionId)
     if (!row.changes) throw Error('Missing or completed reservation')
   } finally {
     db.close()
@@ -94,10 +103,9 @@ export function readReceipt(directory: string, id: string) {
     wire.validateReceiptId(sessionId)
     if (exitCode === null && signal === null)
       return { id, sessionId, state: 'unknown' }
-    if (!wire.integer(exitCode) || exitCode < 0 || exitCode > 255)
-      throw Error('Invalid job receipt')
+    if (!isStatusByte(exitCode)) throw Error('Invalid job receipt')
     if (signal === null) return { id, sessionId, state: 'exited', exitCode }
-    if (!wire.integer(signal) || signal < 1 || signal > 255)
+    if (!isStatusByte(signal) || signal === 0)
       throw Error('Invalid job receipt')
     return { id, sessionId, state: 'signaled', signal }
   } finally {
