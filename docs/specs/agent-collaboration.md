@@ -6,10 +6,12 @@ failure. The built-in comparison example also supports a scripted agent
 in a disposable editing guest. Interactive delegation remains a separate
 `1.0.0-rc.x` workstream in the [roadmap](../../ROADMAP.md).
 
-The [withheld case experiment](../../services/verifier/README.md#checking-a-repair-against-withheld-inputs)
-tests proposed scripts against additional inputs chosen by the operator.
-It gives the proposal no control over the original terminal. A passing
-result applies only to the tested cases.
+Use the [offline CLI](../case-cli.md#check-held-out-inputs-offline) to bind
+a review to the original failure, proposed script and extra inputs chosen
+by the operator. The [hosted experiment](../../services/verifier/README.md#checking-a-repair-against-withheld-inputs)
+uses the same case checks with a separately provisioned suite. Both keep
+expected files outside the guests. A passing result applies only to the
+tested cases.
 
 A developer can let an agent work on a copy of a failing project, take
 control mid-task and check the proposed changes in a fresh environment.
