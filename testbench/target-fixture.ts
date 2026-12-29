@@ -9,7 +9,7 @@ const cli = fileURLToPath(
   new URL('../dist/runtime/apps/cli/potty.mjs', import.meta.url),
 )
 
-const adapter = new URL('./target-peer-fixture.mjs', import.meta.url).href
+const adapter = new URL('./target-peer-fixture.ts', import.meta.url).href
 export const destination = 'guest@example.invalid'
 
 export function targetFixture(cwd: string, bundle: string) {

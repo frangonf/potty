@@ -262,7 +262,10 @@ test('compare reads two finished CLI receipts offline and recomputes both outcom
   const mismatch = check()
   assert.equal(mismatch.status, 1)
   assert.equal(JSON.parse(mismatch.stdout).matches, false)
-  writeFileSync(r, JSON.stringify(b).replace('{', '{"matches":false,'))
+  // Insert an earlier duplicate that JSON.parse alone would silently ignore.
+  const duplicate = '{"matches":false,' + JSON.stringify(b).slice(1)
+  assert.deepEqual(JSON.parse(duplicate), b)
+  writeFileSync(r, duplicate)
   assert.equal(check().status, 1)
   writeFileSync(r, ' '.repeat(4097))
   assert.equal(check().status, 1)

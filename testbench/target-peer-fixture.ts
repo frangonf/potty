@@ -1,5 +1,5 @@
 import { syncBuiltinESMExports } from 'node:module'
-import processApi from 'node:child_process'
+import processApi, { type SpawnSyncOptions } from 'node:child_process'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -11,13 +11,15 @@ if (process.env.NO_SORT) {
   }
 }
 const spawn = processApi.spawnSync
-processApi.spawnSync = (exe, args, opts) => {
+// Intercept just the two synchronous calls used by this CLI. No SSH process
+// is started, including when a test supplies an unexpected destination.
+function intercept(exe: string, args: string[], opts: SpawnSyncOptions) {
   if (process.env.NO_LAUNCH)
     throw Error('Unexpected process launch in offline comparison')
   if (exe === '/usr/bin/sort') {
     fs.appendFileSync(
       'starts',
-      process.env.XDG_STATE_HOME.endsWith('/peer') ? 'peer\n' : 'local\n',
+      process.env.XDG_STATE_HOME?.endsWith('/peer') ? 'peer\n' : 'local\n',
     )
     return spawn(exe, args, opts)
   }
@@ -35,12 +37,12 @@ processApi.spawnSync = (exe, args, opts) => {
     '-oClearAllForwardings=yes',
   ])
     assert.ok(args.includes(flag))
-  const request = JSON.parse(opts.input)
+  const request = JSON.parse(String(opts.input))
   if (request.action === 'probe')
     assert.deepEqual(request, { version: 1, action: 'probe' })
   const result = spawn(
     process.execPath,
-    ['--import', import.meta.url, process.argv[1], 'target', 'peer'],
+    ['--import', import.meta.url, process.argv[1]!, 'target', 'peer'],
     {
       ...opts,
       env: { ...process.env, XDG_STATE_HOME: join(process.cwd(), 'peer') },
@@ -48,11 +50,12 @@ processApi.spawnSync = (exe, args, opts) => {
   )
   if (request.action === 'probe' && process.env.WRONG_BUILD) {
     result.stdout = JSON.stringify({
-      ...JSON.parse(result.stdout),
+      ...JSON.parse(String(result.stdout)),
       guest: '0'.repeat(64),
     })
   }
   if (request.action === 'run' && process.env.LOSE_REPLY) return { status: 255 }
   return result
 }
+Object.assign(processApi, { spawnSync: intercept })
 syncBuiltinESMExports()
