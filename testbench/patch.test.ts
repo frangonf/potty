@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createBundle, parseBundle } from '../packages/protocol/src/bundle.ts'
-import { createPatch, parsePatch } from '../packages/protocol/src/patch.ts'
+import {
+  createBundle,
+  parseBundle,
+} from '../dist/runtime/packages/protocol/bundle.mjs'
+import {
+  createPatch,
+  parsePatch,
+} from '../dist/runtime/packages/protocol/patch.mjs'
 
 const encode = (value: string) => new TextEncoder().encode(value)
 const files = ['exit 1\n', 'one\n', 'ONE\n'].map((value, i) => ({

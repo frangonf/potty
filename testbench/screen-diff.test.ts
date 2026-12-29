@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Snapshot } from '../packages/protocol/src/index.ts'
-import { diffScreens } from '../packages/protocol/src/screen-diff.ts'
+import { diffScreens } from '../dist/runtime/packages/protocol/screen-diff.mjs'
 
 const base: Snapshot = {
   cols: 8,
