@@ -205,19 +205,23 @@ test(
 
     const peers = [clientA, clientB] as const
     let watching: Awaited<ReturnType<Workspace['open']>> | undefined
-    for (let turn = 1; turn <= 10; turn++) {
-      const controllerPeer = peers[(turn - 1) % 2]!
-      const observerPeer = peers[turn % 2]!
+    let transfers = 0
+    // Turn 0 establishes initial control on client A; turns 1..10 perform ten
+    // actual ownership transfers between client A and client B.
+    for (let turn = 0; turn <= 10; turn++) {
+      const controllerPeer = peers[turn % 2]!
+      const observerPeer = peers[(turn + 1) % 2]!
       const controllerEvents: Event[] = []
       const observerEvents: Event[] = []
 
-      // From turn 2 onward, the next controller stays connected as a watcher
-      // across the previous controller's detach, confirms detached state, then
-      // takes control before detaching its watcher stream (matching Take control).
+      // On every transfer (turns 1..10), the incoming owner stays connected as a
+      // watcher across the previous controller's detach, confirms detached state,
+      // then takes control before detaching its watcher stream (matching Take control).
       if (watching) {
         const current = await controllerPeer.workspace.list()
         assert.equal(current.sessions[0]?.attached, false)
         assert.equal(current.sessions[0]?.observers, 1)
+        transfers++
       }
 
       const controller = await controllerPeer.workspace.open(
@@ -233,7 +237,7 @@ test(
       // Wait for a fresh full initial snapshot on every transfer.
       await waitForLine(
         controllerEvents,
-        turn === 1 ? `INIT_${shellPid}` : `TURN_${turn - 1}_${shellPid}`,
+        turn === 0 ? `INIT_${shellPid}` : `TURN_${turn - 1}_${shellPid}`,
         `turn ${turn} controller initial frame`,
       )
       if (watching) {
@@ -265,7 +269,7 @@ test(
       assert.equal(observer.readOnly, true)
       await waitForLine(
         observerEvents,
-        turn === 1 ? `INIT_${shellPid}` : `TURN_${turn - 1}_${shellPid}`,
+        turn === 0 ? `INIT_${shellPid}` : `TURN_${turn - 1}_${shellPid}`,
         `turn ${turn} observer initial frame`,
       )
       const observerWire = observerPeer.wireLog.find(
@@ -300,7 +304,10 @@ test(
       assert.equal(
         controller.send({
           type: 'input',
-          text: `n=$((n+1)); printf '\\nTURN_%d_%d\\n' "$n" "$$"\r`,
+          text:
+            turn === 0
+              ? `printf '\\nTURN_0_%d\\n' "$$"\r`
+              : `n=$((n+1)); printf '\\nTURN_%d_%d\\n' "$n" "$$"\r`,
         }),
         true,
       )
@@ -317,13 +324,14 @@ test(
     await waitDetached(manager, sessionId, 0)
 
     const finalSessions = await manager.list()
+    assert.equal(transfers, 10)
     assert.equal(finalSessions.length, 1)
     assert.equal(finalSessions[0]?.id, sessionId)
     assert.equal(finalSessions[0]?.pid, shellPid)
     assert.equal(finalSessions[0]?.cols, 80)
     assert.equal(finalSessions[0]?.rows, 24)
-    assert.equal(clientA.wireLog.length, 10)
-    assert.equal(clientB.wireLog.length, 10)
+    assert.equal(clientA.wireLog.length, 11)
+    assert.equal(clientB.wireLog.length, 11)
   },
 )
 

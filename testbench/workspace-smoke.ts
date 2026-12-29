@@ -371,6 +371,13 @@ try {
   // Detach the first controller while the watcher stays connected.
   await button('Detach').click()
   await watcher.locator('#control:enabled').waitFor()
+  // Clicking the active watched session row stays focus-only; promotion requires Take control.
+  await watcher.locator('#sessions button').first().click()
+  assert.equal(
+    await watcher.locator('#message').innerText(),
+    'Watching · input disabled',
+  )
+  assert.ok(await watcher.locator('#control').isEnabled())
   await watcher.locator('#control').click()
   await watcher
     .locator('#message')
