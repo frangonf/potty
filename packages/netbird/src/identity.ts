@@ -7,7 +7,11 @@ type StoredPeer = {
   box: ArrayBuffer
 }
 
-type Vault = { privateKey?: string; save?: (value: string) => Promise<void> }
+type Vault = {
+  privateKey?: string
+  save?: (value: string) => Promise<void>
+  release(): Promise<void>
+}
 
 const utf8 = new TextEncoder()
 const fail = () => new NetbirdError('IDENTITY')
@@ -58,8 +62,8 @@ export async function forgetIdentity({
   }
 }
 
-// Keep the lease until this dedicated worker exits. A second tab using the
-// same WireGuard key would displace the first one on the overlay.
+// Hold the lease through peer shutdown. A second tab using the same key
+// would displace a live peer. Worker exit still releases it on hard stops.
 
 export async function unlock({
   identity,
@@ -71,8 +75,16 @@ export async function unlock({
   try {
     const id = scope(managementURL, identity.name)
     const additionalData = utf8.encode(id)
-    navigator.locks
-      .request(id, { ifAvailable: true }, async (lock) => {
+    const stopped = Promise.withResolvers<void>()
+    function release() {
+      stopped.resolve()
+      // Wait until the browser has actually released the Web Lock.
+      return lease
+    }
+    const lease: Promise<void> = navigator.locks.request(
+      id,
+      { ifAvailable: true },
+      async (lock) => {
         if (!lock) throw fail()
 
         const record: StoredPeer | undefined = await store(id, (db, k) =>
@@ -98,9 +110,13 @@ export async function unlock({
         const params = { name: 'AES-GCM', iv, additionalData }
         if (record) {
           const bytes = await crypto.subtle.decrypt(params, key, record.box)
-          ready.resolve({ privateKey: new TextDecoder().decode(bytes) })
+          ready.resolve({
+            privateKey: new TextDecoder().decode(bytes),
+            release,
+          })
         } else {
           ready.resolve({
+            release,
             async save(value) {
               try {
                 if (!value) throw fail()
@@ -116,9 +132,10 @@ export async function unlock({
             },
           })
         }
-        await new Promise(() => {})
-      })
-      .catch(() => ready.reject(fail()))
+        await stopped.promise
+      },
+    )
+    lease.catch(() => ready.reject(fail()))
   } catch {
     throw fail()
   }

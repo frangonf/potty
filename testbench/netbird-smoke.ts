@@ -232,8 +232,21 @@ try {
     await deny(() => make({ setupKey: netbird.setupKey }).connect())
     const restored = make()
     await restored.connect()
-    await restored.close()
-    await erase()
+    // Keep the worker alive until erase completes. A successful close
+    // must release the lease without relying on asynchronous termination.
+    const stop = Worker.prototype.terminate
+    const closing: Worker[] = []
+    Worker.prototype.terminate = function () {
+      closing.push(this)
+    }
+    try {
+      await restored.close()
+      if (closing.length !== 1) throw Error('Expected one peer shutdown')
+      await erase()
+    } finally {
+      Worker.prototype.terminate = stop
+      for (const worker of closing) worker.terminate()
+    }
     await deny(() => make().connect())
   }, netbird)
   const first = page.waitForEvent('console', {

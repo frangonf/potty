@@ -116,7 +116,9 @@ management URL and omit the setup key. A temporary registration can expire
 even with a saved key. If the server has deleted or revoked the peer, remove
 the local record with `await forgetIdentity({ name, managementURL })` and
 enroll again. Forgetting the local record does not revoke the server peer.
-The workspace uses the name `workspace`.
+The workspace uses the name `workspace`. Wait for `await peer.close()`
+before forgetting the record. Normal shutdown releases the browser lock
+after the peer stops. A second tab cannot forget an active peer's record.
 
 Use a dedicated trusted origin. The worker stores only an AES-GCM encrypted
 WireGuard key, salted PBKDF2-SHA256 (600,000 iterations), and a random IV

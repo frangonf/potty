@@ -10,6 +10,7 @@ import type { WorkerRequest, GoListener, GoPeer } from './peer.ts'
 const page = self as unknown as Pick<Worker, 'postMessage'>
 
 let peer: GoPeer
+let releaseIdentity: (() => Promise<void>) | undefined
 let next = 0
 
 const sockets: Map<number, Socket> = new Map()
@@ -36,6 +37,7 @@ async function handle({ method, args }: WorkerRequest) {
       ports.length > 0,
     )
     if (vault?.save) await vault.save(await peer.identity())
+    releaseIdentity = vault?.release
     return
   }
   if (method === 'listen') {
@@ -84,6 +86,7 @@ async function handle({ method, args }: WorkerRequest) {
       return peer.selectExit(...args)
     case 'stop':
       await peer.stop()
+      await releaseIdentity?.()
       return
     default:
       throw Error('Unknown operation')
