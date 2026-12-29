@@ -33,6 +33,9 @@ On macOS arm64 or Linux x64, set `CHROME` to a compatible Chromium executable
 or run `pnpm exec playwright-core install --only-shell chromium`. Then run
 `pnpm bench:clients`. It exercises the packaged plugin in a simulated host
 with real PTYs, the browser workspace, SDK handoff and offline replay.
+It includes [sustained input checks](input-load.md) in smoke mode,
+[handoffs between two browsers](session-recovery.md#automated-coverage) and the Linux
+[private archive rehearsal](platform.md#rehearse-the-private-linux-archives).
 It leaves the installed Obsidian application alone.
 
 Run `pnpm bench:workspace` for the standalone browser workflow. It uses
