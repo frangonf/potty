@@ -266,7 +266,7 @@ async function main() {
         resizes,
         elapsedMs: elapsed(),
         phases,
-        interrupted,
+        ...(interrupted ? { interrupted } : {}),
       }
       writeFileSync(
         join(directory, 'reports', file),
@@ -285,8 +285,8 @@ async function main() {
           text: `while [[ ! -e ${stop} ]]; do printf '\\033[32m%03000d\\033[0m\\n' 1; sleep 0.02; done; printf '\\nDRAIN-%d\\n' ${cycle}\r`,
         })
         const output = await phase('output', cycle)
-        assert(output.outputSnapshots > 1, 'Missing sustained output')
         phases.push(output)
+        assert(output.outputSnapshots > 1, 'Missing sustained output')
         writeFileSync(join(vault, stop), '', { flag: 'wx', mode: 0o600 })
         for (let i = 0; i < 200 && marker !== 'DRAIN-' + cycle; i++)
           await sleep(50)
@@ -308,7 +308,11 @@ async function main() {
           { timeout: 1000 },
         )
         .catch(() => null)
-      save({ active: active?.(), screen, errors, load1: loadavg()[0] })
+      try {
+        save({ active: active?.(), screen, errors, load1: loadavg()[0] })
+      } catch {
+        console.error('Could not write partial soak measurements.')
+      }
       throw error
     }
     save()
