@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="potty-preview" content="" />
+    <meta name="potty-relay" content="" />
+    <title>Paired branch preview · Potty</title>
+    <link rel="stylesheet" href="/iroh.css" />
+    <style>
+      h2 {
+        padding-left: 0;
+        margin-top: 1rem;
+      }
+      textarea {
+        padding: 9px;
+        font: 15px/1.35 monospace;
+        color: #e8f0f7;
+        background: #111820;
+        border: 1px solid #354655;
+        border-radius: 6px;
+        overflow-wrap: anywhere;
+        resize: vertical;
+        field-sizing: content;
+        min-height: 40px;
+        max-height: 9em;
+      }
+      #open:enabled {
+        background: #7ce5ce;
+        color: #091c1a;
+      }
+    </style>
+    <script type="module" src="/branch-pair.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <header>Potty <span>/</span> Local Iroh lab</header>
+      <h1>Paired branch preview</h1>
+      <p>
+        Start one publisher and one receiver in separate tabs. The publisher
+        runs Field notes and its SQLite database in browser Linux. The receiver
+        opens the app through a local relay.
+      </p>
+      <nav>
+        <label>
+          Role
+          <select id="role">
+            <option value="dial">Receiver</option>
+            <option value="publish">Publisher</option>
+          </select>
+        </label>
+        <button id="start">Start</button>
+        <button id="stop" disabled>Stop</button>
+        <output id="status">Ready</output>
+      </nav>
+      <h2>Verify both IDs</h2>
+      <p>
+        Compare the full IDs over a trusted channel. Choose Pair in each tab.
+        Pairing lets the receiver read and change guest data on TCP port 3000.
+        Use synthetic data only.
+      </p>
+      <div class="pairing">
+        <label>
+          Your ID
+          <textarea
+            id="local"
+            readonly
+            rows="3"
+            placeholder="Start to get an ID"
+          ></textarea>
+        </label>
+        <button id="select" disabled>Select ID</button>
+        <label>
+          Peer ID
+          <textarea
+            id="peer"
+            disabled
+            rows="3"
+            placeholder="Verified peer ID"
+            spellcheck="false"
+            autocomplete="off"
+          ></textarea>
+        </label>
+        <button id="pair" disabled>Pair</button>
+      </div>
+      <nav>
+        <button id="open" disabled>Open preview</button>
+        <span id="counter" hidden
+          >Guest connections <output id="connections">0</output></span
+        >
+      </nav>
+      <p>Stop ends this tab's access and discards its temporary ID.</p>
+      <footer>Loopback relay · One authorized peer · Guest port 3000</footer>
+    </main>
+  </body>
+</html>

@@ -4,7 +4,7 @@
 
 use iroh::{
     Endpoint, EndpointAddr, EndpointId, RelayMode, RelayUrl,
-    endpoint::{Connection, IncomingAddr, RecvStream, SendStream, presets},
+    endpoint::{Connection, IncomingAddr, QuicTransportConfig, RecvStream, SendStream, presets},
 };
 use n0_future::time::{Duration, timeout};
 use std::cell::OnceCell;
@@ -24,11 +24,48 @@ pub struct Peer {
 
 #[wasm_bindgen]
 pub async fn start(relay: &str, port: u16, publish: bool) -> Result<Peer, JsError> {
-    let relay: RelayUrl = relay.parse()?;
+    bind(
+        relay.parse()?,
+        port,
+        publish,
+        QuicTransportConfig::default(),
+    )
+    .await
+}
+
+/// A lost worker cannot send an orderly close. Keep quiet connections alive
+/// and detect a missing tab sooner on the local preview's loopback link.
+#[wasm_bindgen(js_name = startPreview)]
+pub async fn start_preview(relay: &str, publish: bool) -> Result<Peer, JsError> {
+    let url: RelayUrl = relay.parse()?;
+    if url.scheme() != "http"
+        || url.host_str() != Some("127.0.0.1")
+        || url.origin().ascii_serialization() != relay
+    {
+        return Err(JsError::new("Expected a loopback relay origin"));
+    }
+    let interval = Duration::from_millis(1500);
+    let idle = Duration::from_secs(6);
+    let transport = QuicTransportConfig::builder()
+        .keep_alive_interval(interval)
+        .default_path_keep_alive_interval(interval)
+        .max_idle_timeout(Some(idle.try_into()?))
+        .default_path_max_idle_timeout(idle)
+        .build();
+    bind(url, 3000, publish, transport).await
+}
+
+async fn bind(
+    relay: RelayUrl,
+    port: u16,
+    publish: bool,
+    transport: QuicTransportConfig,
+) -> Result<Peer, JsError> {
     // The local policy selects the port on both ends. No destination is read
     // from an incoming stream. A different port fails protocol negotiation.
     let alpn = format!("potty/tcp/1/{port}").into_bytes();
     let endpoint = Endpoint::builder(presets::Minimal)
+        .transport_config(transport)
         .relay_mode(RelayMode::custom([relay.clone()]))
         .bind()
         .await?;

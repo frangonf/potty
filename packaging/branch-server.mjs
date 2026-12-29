@@ -33,8 +33,12 @@ function listing(root) {
   return files
 }
 
-/** @param {((path: string) => import('node:stream').Transform)} [shape] Optional test link. */
-export async function serveBranch(dir = 'dist/branch', shape) {
+/**
+ * @param {((path: string) => import('node:stream').Transform)} [shape] Optional test link.
+ * @param {((origin: string) => Promise<{url:string, close():Promise<void>}>)} [startRelay] Paired lab only.
+ */
+export async function serveBranch(dir = 'dist/branch', shape, startRelay) {
+  let relay
   async function site(root, name, csp, fill, fallback) {
     const files = listing(root)
     let authority
@@ -81,6 +85,11 @@ export async function serveBranch(dir = 'dist/branch', shape) {
           : 'no-cache',
         ETag: `"${size}-${mtimeMs}${compressed ? '-br' : ''}"`,
       }
+      if (!fallback && relay && path === '/branch-pair-worker.mjs')
+        headers['Content-Security-Policy'] = csp.replace(
+          "connect-src 'self'",
+          `connect-src 'self' ${relay.url} ${relay.url.replace('http:', 'ws:')}`,
+        )
       if (variant) headers.Vary = 'Accept-Encoding'
       if (compressed) headers['Content-Encoding'] = 'br'
       if (path === RESERVED + 'sw.js') headers['Service-Worker-Allowed'] = '/'
@@ -115,34 +124,50 @@ export async function serveBranch(dir = 'dist/branch', shape) {
     return { server, origin: 'http://' + authority }
   }
   let host, preview
-  const meta = (name, value) => (html) =>
+  const meta = (html, name, value) =>
     html.replace(
       `<meta name="${name}" content="" />`,
-      () => `<meta name="${name}" content="${value()}" />`,
+      () => `<meta name="${name}" content="${value}" />`,
     )
   host = await site(
     join(dir, 'host'),
     '127.0.0.1',
     HOST_CSP,
-    meta('potty-preview', () => preview.origin),
+    (html) => {
+      const page = meta(html, 'potty-preview', preview.origin)
+      return relay ? meta(page, 'potty-relay', relay.url) : page
+    },
     false,
   )
   preview = await site(
     join(dir, 'preview'),
     'localhost',
     PREVIEW_CSP,
-    meta('potty-host', () => host.origin),
+    (html) => meta(html, 'potty-host', host.origin),
     true,
   )
-  return {
-    host: host.origin,
-    preview: preview.origin,
-    close() {
-      for (const { server } of [host, preview]) {
-        server.close()
-        server.closeAllConnections()
-      }
-    },
+  function close() {
+    for (const { server } of [host, preview]) {
+      server.close()
+      server.closeAllConnections()
+    }
+    return relay?.close()
+  }
+  try {
+    if (startRelay) {
+      relay = await startRelay(host.origin)
+      if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(relay.url))
+        throw Error('Expected a loopback relay')
+    }
+    return {
+      host: host.origin,
+      preview: preview.origin,
+      relay: relay?.url,
+      close,
+    }
+  } catch (error) {
+    await close()
+    throw error
   }
 }
 
