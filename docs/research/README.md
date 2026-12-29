@@ -179,6 +179,16 @@ image (`nix/branch.nix`).
   cookies can still span ports and survive a guest reset. See the
   [hosting limits](../../examples/branch/README.md#scope-and-limits).
 
+### Compare a base build with a synthetic PR
+
+The [Field notes comparison](../../examples/branch/README.md#compare-two-field-notes-builds)
+runs two offline Node guests in separate Chromium contexts. The image,
+React client and seeded database match. One server changes the validation
+limit. Both saved 199 characters. At 200, the base saved a fifth note and
+the candidate returned HTTP 400. Resetting the base restored its three
+seed notes. A fresh read in the candidate still returned four. The local
+HTML report records the responses and build hashes without scripts.
+
 ### Second fixture with FastAPI, React and SQLite
 
 The [Python fixture](../../examples/branch/fastapi.md) uses the same
@@ -207,9 +217,9 @@ the guest runtime before expanding it.
      (`#376`) once published, while keeping Potty's **separate isolated
      preview origin** rather than registering the preview Service Worker on
      Potty's own origin.
-   - **Forks & side-by-side comparison:** add `main` vs PR comparison and
-     evaluate `snapshot({ forkDisks })` (`#128`) once published for writable
-     disk overlays alongside in-memory snapshots.
+   - **Disk forks.** Repeat the fixed comparison with writable overlays
+     when a published build supports `snapshot({ forkDisks })` (`#128`).
+     Check that neither side sees the other's writes or resets.
    - **Portability & distribution:** test non-Chromium browsers, complete the
      guest-image license review before hosting builds, and track native
      `x86_64` CI artifact execution once dual-ISA Unkernel (`#100`) is

@@ -33,6 +33,28 @@ pnpm demo:branch
    A reset ends the shell and opens a new one.
 4. Choose **Stop** to discard the guest. Press Ctrl+C to stop the local server.
 
+## Compare two Field notes builds
+
+Use the same pinned `POTTY_BRANCH_BASE` and Chromium installation.
+
+```sh
+pnpm build:sdk
+node testbench/branch-comparison.ts
+```
+
+Open `dist/branch-comparison.html` offline. The script-free report shows
+the first difference between the base and a synthetic PR. Both save a
+199-character note. At 200 characters the PR returns HTTP 400 because its
+server rejects the exact limit. Resetting the base leaves the PR running
+with its fourth note intact.
+
+The test builds the variant in temporary storage from one fixed validation
+edit. Each offline guest gets a fresh Chromium context and its own pair of
+loopback origins. The test checks the submitted bytes, visible notes and
+fresh SQLite reads. Compare the compiled server hashes across runs. Archive
+hashes identify each run's exact bytes and can vary with file timestamps.
+This fixture accepts no PR inputs and saves no guest snapshots.
+
 ## Measure a cold start
 
 After exporting `POTTY_BRANCH_BASE`, run `pnpm bench:branch-startup`. For
