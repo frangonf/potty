@@ -28,7 +28,9 @@ editing guest gets a copy of `actual.txt` only. No model or account is used.
    actual.txt** and **Approve and verify**. The unchanged file still fails.
 3. **Propose fix** again and approve it. Wait for **Edit complete**, review
    the new bytes and verify. The fresh comparison uses the original
-   `expected.txt`. A successful check lets you download the reviewed change.
+   `expected.txt`. If you opened the review early, select **Refresh
+   actual.txt** after the edit completes. Refreshing clears the previous
+   verification. A successful check lets you download the reviewed change.
 4. **Stop editing guest** discards the fork and returns to the original
    bundle. Takeover cannot undo a command that the guest already accepted.
 

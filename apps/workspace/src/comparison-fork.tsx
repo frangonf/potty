@@ -37,6 +37,7 @@ export function ComparisonFork({
   const [review, setReview] = useState<WorkFile>()
   const [verified, pass] = useState(false)
   const [busy, working] = useState(false)
+  const checking = useRef(false)
   const lifetime = useRef<AbortController | null>(null)
 
   useEffect(() => {
@@ -104,39 +105,50 @@ export function ComparisonFork({
   }, [assets, original])
 
   async function propose(line: string) {
-    if (!editor || editor.session.control !== 'human') return
+    if (!editor || checking.current || editor.session.control !== 'human')
+      return
+    const signal = lifetime.current!.signal
+    if (signal.aborted) return
     setReview(undefined)
     pass(false)
     report('')
     const handle = editor.session.grant()
     try {
-      if (await handle.command(line))
+      if ((await handle.command(line)) && !signal.aborted)
         report('Command sent. Wait for output before review.')
     } catch (error) {
-      report(error.message)
+      if (!signal.aborted) report(error.message)
     } finally {
       editor.session.takeOver()
     }
   }
 
-  async function check() {
-    if (!editor || busy || editor.session.control !== 'human') return
+  async function check(action: 'read' | 'verify') {
+    if (!editor || checking.current || editor.session.control !== 'human')
+      return
     const signal = lifetime.current!.signal
+    if (signal.aborted) return
+    checking.current = true
     working(true)
+    pass(false)
     try {
-      if (!review) {
+      if (action === 'read') {
+        setReview(undefined)
+        report('Reading actual.txt…')
         const [file] = await editor.guest.readWorkFiles!(['actual.txt'])
+        if (signal.aborted) return
         validateRecipe('cmp', [expected, file!])
         setReview(file)
         report('Review the exact bytes before verifying.')
         return
       }
-      pass(false)
+      if (!review) return
       report('Running cmp in a fresh guest…')
       const result = await runGuestRecipe('cmp', [expected, review], {
         assets,
         signal,
       })
+      if (signal.aborted) return
       pass(result.exitCode === 0)
       report(
         result.exitCode === 0
@@ -146,7 +158,8 @@ export function ComparisonFork({
     } catch (error) {
       if (!signal.aborted) report(error.message)
     } finally {
-      working(false)
+      checking.current = false
+      if (!signal.aborted) working(false)
     }
   }
   return (
@@ -196,7 +209,10 @@ export function ComparisonFork({
                   Try changing expectation
                 </button>
               </div>
-              {review ? (
+              <button onClick={() => check('read')}>
+                {review ? 'Refresh actual.txt' : 'Review actual.txt'}
+              </button>
+              {review && (
                 <>
                   <div className="case-details">
                     Original actual.txt
@@ -204,7 +220,9 @@ export function ComparisonFork({
                     Proposed actual.txt
                     <code>{JSON.stringify(display(review))}</code>
                   </div>
-                  <button onClick={check}>Approve and verify</button>
+                  <button onClick={() => check('verify')}>
+                    Approve and verify
+                  </button>
                   {verified && (
                     <button
                       onClick={() =>
@@ -224,8 +242,6 @@ export function ComparisonFork({
                     </button>
                   )}
                 </>
-              ) : (
-                <button onClick={check}>Review actual.txt</button>
               )}
             </fieldset>
           )}

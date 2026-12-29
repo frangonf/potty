@@ -24,6 +24,7 @@ export async function testAgentReview(page: Page) {
     const post = Worker.prototype.postMessage
     const editors = new Set<Worker>()
     let inputs = 0
+    let release: (() => void) | undefined
     const mounts: string[][] = []
     const checks: { editor: boolean; paths: string[] }[] = []
     Worker.prototype.postMessage = new Proxy(post, {
@@ -35,7 +36,14 @@ export async function testAgentReview(page: Page) {
             payload.workFiles.map((file: { path: string }) => file.path),
           )
         }
-        if (method === 'send' && payload?.type === 'input') inputs++
+        if (method === 'send' && payload?.type === 'input') {
+          inputs++
+          // Exercise a review while the approved edit is still in flight.
+          if (payload.text.startsWith('echo expected >')) {
+            release = () => Reflect.apply(target, worker, args)
+            return
+          }
+        }
         if (method === 'recipe')
           checks.push({
             editor: editors.has(worker),
@@ -44,8 +52,13 @@ export async function testAgentReview(page: Page) {
         return Reflect.apply(target, worker, args)
       },
     })
-    return (done = false) => {
-      if (done) Worker.prototype.postMessage = post
+    return (action?: 'release' | 'finish') => {
+      if (action === 'release') {
+        if (!release) throw Error('No approved edit waiting')
+        release()
+        release = undefined
+      }
+      if (action === 'finish') Worker.prototype.postMessage = post
       return { inputs, mounts, checks }
     }
   })
@@ -85,8 +98,15 @@ export async function testAgentReview(page: Page) {
       })
       .waitFor()
     await button('Approve command').click()
-    await modal.getByText('Edit complete', { exact: true }).waitFor()
     await button('Review actual.txt').click()
+    await button('Refresh actual.txt').waitFor()
+    assert.equal(
+      await modal.getByText('"actual\\n"', { exact: true }).count(),
+      2,
+    )
+    await trace.evaluate((read) => read('release'))
+    await modal.getByText('Edit complete', { exact: true }).waitFor()
+    await button('Refresh actual.txt').click()
     await modal.getByText('"expected\\n"', { exact: true }).waitFor()
     await button('Approve and verify').click()
     await modal.getByText('Verified fix · Exit 0').waitFor()
@@ -94,6 +114,9 @@ export async function testAgentReview(page: Page) {
     assert.equal(proof.base, baseline.id)
     assert.equal(proof.path, 'actual.txt')
     assert.equal(proof.replacement, 'expected\n')
+    await button('Refresh actual.txt').click()
+    await modal.getByText('Review the exact bytes before verifying.').waitFor()
+    assert.equal(await button('Download verified change').count(), 0)
     await stop()
     assert.deepEqual(await trace.evaluate((read) => read()), {
       inputs: 2,
@@ -104,7 +127,7 @@ export async function testAgentReview(page: Page) {
       ],
     })
   } finally {
-    await trace.evaluate((read) => read(true))
+    await trace.evaluate((read) => read('finish'))
     await trace.dispose()
   }
   await button('Close bundles').click()
