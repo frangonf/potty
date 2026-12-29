@@ -176,9 +176,16 @@ starts the preview at the root of the app.
 
 ## Measurements
 
-Chromium 161 on one Linux x64 machine, with 1 guest CPU and 384 MiB. Times
-run from the click on **Start** or **Reset data**. Ranges cover five runs of
-`pnpm bench:branch` during development.
+Chromium 161 on one Linux x64 machine, with 1 guest CPU and 384 MiB.
+Startup times run from the click on **Start**. Ranges cover five runs
+of `pnpm bench:branch` during development.
+
+**Reset data** reports the guest restore and port renewal time
+(`resetMs`). It excludes reopening terminals and waiting for the page
+to show the seed notes. The smoke test also measures from the automated
+click through all three visible seed notes (`resetToSeedMs`). It records
+the first reset under load and the last reset while idle. The middle
+reset deliberately delays the page refresh to check stale requests.
 
 | Measure                                                 | Result                                     | Target                |
 | ------------------------------------------------------- | ------------------------------------------ | --------------------- |
@@ -186,7 +193,7 @@ run from the click on **Start** or **Reset data**. Ranges cover five runs of
 | First API data on the page, loopback                    | 3.4 to 3.5 s                               | 5 to 10 s             |
 | Server ready, first start at 50 Mbit/s                  | 14.9 s                                     | 5 to 10 s, **missed** |
 | Server ready, second start in the same tab at 50 Mbit/s | 7.1 s                                      | 5 to 10 s             |
-| Data reset                                              | 75 to 96 ms                                | under 1 s             |
+| Guest restore                                           | 75 to 96 ms                                | under 1 s             |
 | API latency, 200 sequential requests                    | p50 9 ms, p95 23 to 28 ms, p99 46 to 53 ms | p95 under 50 ms       |
 | Guest memory in use after the test                      | 37 to 39 MiB of 367                        | under 384 MiB         |
 
@@ -234,7 +241,7 @@ six revised runs met the 10 s target. In pair five the original timed out
 waiting for visible data after 60 s. The cause is unknown. That run
 produced no transfer count. Pair six repeated both tests.
 
-On loopback the profiled build showed data in 3.96 s. Three resets took
+On loopback the profiled build showed data in 3.96 s. Three guest restores took
 93 to 106 ms and API p95 was 27.6 ms over 200 requests. These results
 cover this fixture and link simulation. The benchmark excludes headers
 and does not capture the cost of many small requests on a real network.

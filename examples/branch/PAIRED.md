@@ -40,8 +40,9 @@ The ordinary branch preview and Iroh demo still run independently.
    should fail. Stop the receiver to disconnect the preview tab.
    Use Ctrl+C to stop the two sites and relay.
 
-Each start creates a fresh endpoint. To choose another peer, stop and
-restart both tabs. The publisher discards its guest and data on Stop.
+Each start creates a fresh endpoint. Stopping the receiver disconnects
+its previews. Only the publisher can stop its guest and discard the data.
+To reconnect with fresh IDs, stop and restart both tabs and pair again.
 Use the [ordinary preview](README.md#try-it-locally) for a terminal,
 server log and snapshot resets.
 

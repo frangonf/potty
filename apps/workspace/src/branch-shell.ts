@@ -154,7 +154,9 @@ async function connect() {
       return
     }
     close()
-    location.replace(RESERVED + 'note.html#stopped')
+    // A disconnected receiver cannot know whether the publisher stopped.
+    const reason = data === 'disconnected' ? 'disconnected' : 'stopped'
+    location.replace(RESERVED + 'note.html#' + reason)
   }
   window.addEventListener('pagehide', close, { once: true })
 }

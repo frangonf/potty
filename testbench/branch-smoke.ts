@@ -236,6 +236,7 @@ try {
   await notes(tab, 4)
   await log('Added a note')
   const resets = []
+  const visibleResets: Record<string, number> = {}
   // A write queued behind 16 streams must never run on the restored database.
   await app(tab).evaluate(async () => {
     await Promise.all(
@@ -304,8 +305,17 @@ try {
             }
           })
         : undefined
+    // Measure the visible seed separately from the guest restore timer.
+    // The second round deliberately blocks the new frame.
+    const start = performance.now()
     await button('Reset data').click()
-    await status(/Reset in \d+ ms/)
+    if (!held) {
+      await notes(tab, 3)
+      visibleResets[round === 1 ? 'loaded' : 'idle'] = Math.round(
+        performance.now() - start,
+      )
+    }
+    await status(/Guest restored in \d+ ms/)
     const text = await potty.locator('#status').textContent()
     resets.push(Number(text!.match(/\d+/)![0]))
     if (held) {
@@ -326,8 +336,8 @@ try {
         await held.evaluate((notify) => notify())
         await held.dispose()
       }
+      await notes(tab, 3)
     }
-    await notes(tab, 3)
     await checkCookies(tab)
     await run(`echo round-$((${round}+10))`, RegExp('round-1' + round))
     await page.getByLabel('Note').fill('Round ' + round)
@@ -335,6 +345,7 @@ try {
     await notes(tab, 4)
   }
   results.resetMs = resets
+  results.resetToSeedMs = visibleResets
 
   // HTTP behavior through the bridge.
   let frame = app(tab)

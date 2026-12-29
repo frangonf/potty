@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <title>Preview not connected</title>
     <style>
-      #stopped:not(:target),
-      #stopped:target + p {
+      p[id]:not(:target),
+      p:target ~ p:last-child {
         display: none;
       }
     </style>
@@ -14,6 +14,10 @@
     <h1>Preview not connected</h1>
     <p id="stopped" role="status">
       The Potty tab stopped this guest. Start it again to reconnect.
+    </p>
+    <p id="disconnected" role="status">
+      Receiver disconnected. The publisher may still be running. Restart both
+      tabs and pair their new IDs to reconnect.
     </p>
     <p>
       Open this preview from its Potty tab. If it is already open, use that tab

@@ -48,6 +48,14 @@ async function open(page: Page) {
   ])
   return tab
 }
+async function disconnected(tab: Page) {
+  await tab.getByRole('heading', { name: 'Preview not connected' }).waitFor()
+  assert.equal(
+    await tab.getByRole('status').innerText(),
+    'Receiver disconnected. The publisher may still be running. Restart both tabs and pair their new IDs to reconnect.',
+  )
+}
+
 async function liveStream(app: FrameLocator) {
   const reader = await app
     .locator('body')
@@ -207,7 +215,7 @@ try {
   )
   assert.equal(await publisher.page.locator('#connections').innerText(), '0')
   await stop(unauthorized.page)
-  await denied.getByText('The Potty tab stopped this guest').waitFor()
+  await disconnected(denied)
   await pair(viewer.page, publisher.id)
   await viewer.page.evaluate(() => localStorage.setItem('private', 'host'))
   const began = performance.now()
@@ -294,7 +302,7 @@ try {
     502,
   )
   await stop(viewer.page)
-  await preview.getByText('The Potty tab stopped this guest').waitFor()
+  await disconnected(preview)
 
   // Stop a receiver that has a live stream. Its next Start must create a
   // different endpoint without the publisher's previous permission.
@@ -306,10 +314,12 @@ try {
   const ui = connected.frameLocator('iframe')
   await ui.locator('li:nth-child(3):last-child').waitFor()
   await liveStream(ui)
-  const disconnected = performance.now()
+  const disconnectStart = performance.now()
   await stop(viewer2.page)
-  await connected.getByText('The Potty tab stopped this guest').waitFor()
-  const disconnectMs = Math.round(performance.now() - disconnected)
+  await disconnected(connected)
+  const disconnectMs = Math.round(performance.now() - disconnectStart)
+  assert.equal(await second.page.getByLabel('Your ID').inputValue(), second.id)
+  assert.equal(second.page.workers().length, 1)
   assert.notEqual(await endpoint(viewer2.page), viewer2.id)
   await pair(viewer2.page, second.id)
   const deniedAgain = await open(viewer2.page)

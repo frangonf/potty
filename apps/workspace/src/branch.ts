@@ -160,7 +160,7 @@ reset.onclick = async () => {
     const elapsed = Math.round(performance.now() - began)
     await openTerminals(ready, signal)
     signal.throwIfAborted()
-    status.textContent = `Reset in ${elapsed} ms`
+    status.textContent = `Guest restored in ${elapsed} ms`
     open.disabled = reset.disabled = false
   } catch (error) {
     if (!signal.aborted) finish(error.message)
