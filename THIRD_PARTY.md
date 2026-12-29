@@ -52,7 +52,7 @@ again before distributing any of them.
 - Test install, upgrade, rollback and removal on a clean target as an ordinary
   user. For system installs, verify directory access and runtime execution
   from an account other than the builder's. Keep session state private.
-- Review signing, update policy and the [platform acceptance criteria](docs/platform.md#acceptance)
+- Review signing, the [update policy](docs/update-policy.md) and the [platform acceptance criteria](docs/platform.md#acceptance)
   for each target before release.
 
 ## Bundled in builds
