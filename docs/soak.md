@@ -57,6 +57,14 @@ same revision and browser before profiling that component. Shared pages can
 be counted multiple times, and allocators may retain memory after a peak.
 RSS alone cannot establish a leak.
 
+If a phase throws, the runner attempts to save `soak-partial.json` before
+returning the failure. It includes completed phases, the interrupted phase's
+samples and latency summary, and the last key counts seen at keydown, the
+screen update and the animation frame if the page still responds. The top-level
+key and resize counts in this file are attempts. Samples include the system's
+one-minute load average (`load1`) for context. A partial report cannot pass the
+candidate comparison. A process kill can still prevent writing a report.
+
 ## Summarize the candidate profile
 
 Before the run, agree on the [proposed budgets](performance.md#proposed-10-budgets)

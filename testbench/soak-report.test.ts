@@ -87,6 +87,7 @@ test('short, incomplete and inconsistent reports cannot pass the candidate compa
       (r.phases[3]!.samples[0]!.rssKiB.runner = NaN),
     (r: ReturnType<typeof fixture>) => (r.phases[4]!.outputSnapshots = 0),
     (r: ReturnType<typeof fixture>) => r.keys--,
+    (r: ReturnType<typeof fixture>) => Object.assign(r, { interrupted: true }),
     (r: ReturnType<typeof fixture>) => (r.revision = '/private/path'),
   ]) {
     const report = fixture()

@@ -50,6 +50,7 @@ function median(values: number[]) {
 }
 
 export function summarizeSoak(r: Report) {
+  assert(!('interrupted' in r), 'Incomplete soak')
   assert(
     r.seconds === 600 && r.cycles === 3,
     'Expected --seconds 600 --cycles 3',
