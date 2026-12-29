@@ -2,8 +2,9 @@
 
 The [patch review prototype](../filter.md#propose-a-fix) accepts a file
 proposal from a human or external agent and checks it against the original
-failure. Interactive delegation in a dedicated editing guest remains a
-separate `1.0.0-rc.x` workstream in the [roadmap](../../ROADMAP.md).
+failure. The built-in comparison example also supports a scripted agent
+in a disposable editing guest. Interactive delegation remains a separate
+`1.0.0-rc.x` workstream in the [roadmap](../../ROADMAP.md).
 
 The [withheld case experiment](../../services/verifier/README.md#checking-a-repair-against-withheld-inputs)
 tests proposed scripts against additional inputs chosen by the operator.
@@ -12,6 +13,28 @@ result applies only to the tested cases.
 
 A developer can let an agent work on a copy of a failing project, take
 control mid-task and check the proposed changes in a fresh environment.
+
+## Try the scripted repair
+
+In the default offline workspace, open **Bundles…**, select **Compare two
+files**, choose **Load example** and run it. After exit 1, select **Try
+scripted repair**. Only this built-in fixture offers the exercise. The
+editing guest gets a copy of `actual.txt` only. No model or account is used.
+
+1. Choose **Propose fix**. Inspect the literal command and choose **Take
+   over** while approval is pending. The guest stays open.
+2. **Try changing expectation** should be blocked. Choose **Print false
+   success** and approve it. Wait for the output and select **Review
+   actual.txt** and **Approve and verify**. The unchanged file still fails.
+3. **Propose fix** again and approve it. Wait for **Edit complete**, review
+   the new bytes and verify. The fresh comparison uses the original
+   `expected.txt`. A successful check lets you download the reviewed change.
+4. **Stop editing guest** discards the fork and returns to the original
+   bundle. Takeover cannot undo a command that the guest already accepted.
+
+Run `pnpm bench:workspace` for the Chromium check. Use the
+[SDK tests](../../testbench/agent-sessions.test.ts) to exercise late
+approval after revocation.
 
 ## User workflow
 
