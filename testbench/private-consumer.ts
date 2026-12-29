@@ -9,11 +9,12 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
+import type { Provider } from '../packages/session/src/index.ts'
 
 const pty = createRequire(
   new URL('../packages/sidecar/package.json', import.meta.url),
 )('@lydell/node-pty')
-async function until(check, label) {
+async function until(check: () => unknown, label: string) {
   for (let i = 0; i < 400; i++) {
     if (check()) return
     await delay(25)
@@ -21,7 +22,7 @@ async function until(check, label) {
   throw Error('Timed out waiting for ' + label)
 }
 
-export async function exercise(platform, sdk) {
+export async function exercise(platform: string, sdk: string) {
   const { projectClient } = await import(
     pathToFileURL(join(sdk, 'index.mjs')).href
   )
@@ -37,8 +38,8 @@ export async function exercise(platform, sdk) {
     LANG: 'C.UTF-8',
     TERM: 'xterm-256color',
   }
-  const children = []
-  function start(args) {
+  const children: (() => Promise<void>)[] = []
+  function start(args: string[]) {
     const child = spawn(bin, args, {
       cwd,
       env,
@@ -55,7 +56,7 @@ export async function exercise(platform, sdk) {
     })
     return { read: () => output, done }
   }
-  function call(args, expected = 0) {
+  function call(args: string[], expected = 0) {
     const r = spawnSync(bin, args, {
       cwd,
       env,
@@ -87,13 +88,13 @@ export async function exercise(platform, sdk) {
     })
     let exited = false
     const done = new Promise((resolve) =>
-      terminal.onExit(({ exitCode }) => {
+      terminal.onExit(({ exitCode }: { exitCode: number }) => {
         exited = true
         resolve(exitCode)
       }),
     )
     let screen = ''
-    terminal.onData((chunk) => {
+    terminal.onData((chunk: string) => {
       screen = (screen + chunk).slice(-65536)
     })
     try {
@@ -128,12 +129,16 @@ export async function exercise(platform, sdk) {
     const link = () =>
       web.read().match(/http:\/\/127\.0\.0\.1:\d+\/#[A-Za-z0-9_-]{43}/)?.[0]
     await until(link, 'loopback gateway')
-    const { origin, hash } = new URL(link())
-    const client = projectClient(hash.slice(1), (path, options) =>
-      fetch(origin + path, {
-        ...options,
-        headers: { ...options.headers, origin },
-      }),
+    const url = link()
+    assert(url)
+    const { origin, hash } = new URL(url)
+    const client: Provider = projectClient(
+      hash.slice(1),
+      (path: string, options: RequestInit) =>
+        fetch(origin + path, {
+          ...options,
+          headers: { ...options.headers, origin },
+        }),
     )
     const overview = await client.list()
     assert(overview.managerId === managerId && overview.pinnedSessionId === id)
@@ -167,7 +172,7 @@ export async function exercise(platform, sdk) {
         const page = await browser.newPage()
         page.setDefaultTimeout(10000)
         page.on('pageerror', () => errors++)
-        await page.goto(link()).catch(() => {
+        await page.goto(url).catch(() => {
           throw Error('Packaged gateway navigation failed')
         })
         await page.locator('#sessions button').click()

@@ -24,11 +24,11 @@ pnpm --filter @potty/sidecar deploy --prod --offline "$work/bundle"
 mkdir "$work/bundle/runtime"
 cp "$work/$name/bin/node" "$work/$name/LICENSE" "$work/bundle/runtime/"
 if [ "${1:-}" = --artifacts ]; then
-  node testbench/private-archives.mjs "$work/bundle"
+  node testbench/private-archives.ts "$work/bundle"
   exit 0
 fi
 if [ "$target" = linux-x64 ]; then
-  node testbench/private-archives.mjs "$work/bundle" --temporary
+  node testbench/private-archives.ts "$work/bundle" --temporary
 fi
 node testbench/handoff-smoke.ts
 pnpm bench:package "$work/bundle"

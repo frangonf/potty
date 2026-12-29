@@ -19,21 +19,26 @@ import { packagePlatform } from '../packaging/platform.mjs'
 import { repo } from '../packaging/portable.mjs'
 import { createFixture } from './fixture.mjs'
 
-export function sha256(file) {
+export function sha256(file: string) {
   return createHash('sha256').update(readFileSync(file)).digest('hex')
 }
 
-export function verifyTree(root, expected, executables) {
+export function verifyTree(
+  root: string,
+  expected: string,
+  executables: string[],
+) {
   const manifest = join(root, 'SHA256SUMS')
   assert(
     lstatSync(manifest).isFile() && sha256(manifest) === expected,
     'Wrong manifest',
   )
-  const entries = new Map()
+  const entries = new Map<string, string>()
   for (const line of readFileSync(manifest, 'utf8').trimEnd().split('\n')) {
     const match = /^([a-f0-9]{64})  (.+)$/.exec(line)
     assert(match, 'Invalid manifest line')
-    const [, hash, name] = match
+    const hash = match[1]!,
+      name = match[2]!
     assert(
       name !== 'SHA256SUMS' &&
         !entries.has(name) &&
@@ -65,9 +70,15 @@ export function verifyTree(root, expected, executables) {
   return count
 }
 
-function archive(directory, name, build, executables) {
+function archive(
+  directory: string,
+  name: string,
+  build: (root: string) => { files: number; checksums: string },
+  executables: string[],
+) {
   const output = join(directory, name + '.tar.gz')
-  let metadata
+  let metadata:
+    { files: number; manifestSha256: string; archiveSha256: string } | undefined
   for (const mask of [0o022, 0o077]) {
     const previous = process.umask(mask)
     const source = join(directory, 'build-' + name)
@@ -105,7 +116,7 @@ function archive(directory, name, build, executables) {
     rmSync(source, { recursive: true })
     if (tar !== output) rmSync(tar)
   }
-  assert(sha256(output) === metadata.archiveSha256)
+  assert(metadata && sha256(output) === metadata.archiveSha256)
   const extracted = join(directory, 'relocated ' + name)
   mkdirSync(extracted, { mode: 0o700 })
   execFileSync('tar', [
@@ -133,14 +144,14 @@ async function main() {
     process.argv.length === (temporary ? 4 : 3),
     'Use pnpm bench:artifacts',
   )
-  const git = (...args) =>
+  const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
   const revision = git('rev-parse', 'HEAD')
   const unchanged = () =>
     !git('status', '--porcelain') && git('rev-parse', 'HEAD') === revision
   const startedClean = unchanged()
   const { runId, directory } = createFixture(
-    temporary ? dirname(process.argv[2]) : repo,
+    temporary ? dirname(process.argv[2]!) : repo,
   )
   const platform = archive(
     directory,
@@ -149,7 +160,7 @@ async function main() {
     ['bin/potty', 'lib/runtime/node'],
   )
   const sdk = archive(directory, 'browser-sdk', packageSdk, [])
-  const { exercise } = await import('./private-consumer.mjs')
+  const { exercise } = await import('./private-consumer.ts')
   const { version, chromium } = await exercise(
     platform.extracted,
     sdk.extracted,

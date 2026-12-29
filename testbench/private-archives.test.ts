@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { checksums } from '../packaging/portable.mjs'
-import { sha256, verifyTree } from './private-archives.mjs'
+import { sha256, verifyTree } from './private-archives.ts'
 
 test('private archive checks bind the manifest, exact file set and executable modes', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'pt-tree-'))
