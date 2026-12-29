@@ -61,12 +61,13 @@ Agreed prior to evaluation per
   recovery 1 -> recovery 3 median RSS delta within `max(10%, 16 MiB)` per
   component ([#72](https://github.com/frangonf/potty/issues/72))
 
-| Component | Start (MiB) | Recovery 1 median | Recovery 3 median | Delta | Peak (MiB) | Budget status |
-| --------- | ----------: | ----------------: | ----------------: | ----: | ---------: | ------------- |
-| Browser   |         `-` |               `-` |               `-` |   `-` |        `-` | `<Pass/Hold>` |
-| Runner    |         `-` |               `-` |               `-` |   `-` |        `-` | `<Pass/Hold>` |
-| Manager   |         `-` |               `-` |               `-` |   `-` |        `-` | `<Pass/Hold>` |
-| Workers   |         `-` |               `-` |               `-` |   `-` |        `-` | `<Pass/Hold>` |
+| Component          | Start (MiB) | Recovery 1 median | Recovery 2 median | Recovery 3 median | Delta | Peak (MiB) | Budget status |
+| ------------------ | ----------: | ----------------: | ----------------: | ----------------: | ----: | ---------: | ------------- |
+| Browser            |         `-` |               `-` |               `-` |               `-` |   `-` |        `-` | `<Pass/Hold>` |
+| Runner             |         `-` |               `-` |               `-` |               `-` |   `-` |        `-` | `<Pass/Hold>` |
+| Manager            |         `-` |               `-` |               `-` |               `-` |   `-` |        `-` | `<Pass/Hold>` |
+| Interactive worker |         `-` |               `-` |               `-` |               `-` |   `-` |        `-` | `<Pass/Hold>` |
+| Output worker      |         `-` |               `-` |               `-` |               `-` |   `-` |        `-` | `<Pass/Hold>` |
 
 ## Core acceptance matrix
 
