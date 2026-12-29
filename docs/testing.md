@@ -146,8 +146,10 @@ policy violation. Report suspected vulnerabilities [privately](../SECURITY.md).
   tests and unresolved work here. Link the issue from the PR and describe
   what would resolve it.
 - **[Milestone reports](../reports/acceptance/).** For a release candidate or
-  significant acceptance round, add a dated summary named
-  `YYYY-MM-DD-<scope>.md`. Preserve earlier results as historical evidence.
+  significant acceptance round, copy the sanitized template in
+  [reports/acceptance/README.md](../reports/acceptance/README.md) to a dated
+  summary named `YYYY-MM-DD-<scope>.md`. Preserve earlier results as historical
+  evidence.
 
 Keep raw logs and measurements local in `.potty-dev/`. Omit personal details,
 IP addresses, private paths, credentials and terminal contents from shared evidence.
