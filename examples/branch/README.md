@@ -93,9 +93,11 @@ The [Nix build](../../nix/branch.nix) uses Zstandard inside EROFS. After
 **Start**, the worker prefetches up to four ranges in parallel while Linux
 boots. It shares the same read-only disk, range checks and cached blocks
 with later reads and resets. Serve the same file for `?kwb=<number>` URLs.
-The [startup profile](../../packaging/branch-profile.json) applies only to
-`/usr/local/bin/node` and an exact SHA-256 match at packaging time. Other
-commands and images keep Unkernel's default reader.
+The [Node profile](../../packaging/branch-profile.json) applies only to
+`/usr/local/bin/node`. The [Python profile](../../packaging/branch-fastapi-profile.json)
+applies only to `/usr/local/bin/python3`. Both require an exact image
+SHA-256 match at packaging time. Other commands and images keep Unkernel's
+default reader.
 
 Keep `dist/branch/inputs.json` outside both sites. It records file sizes and
 SHA-256 digests for the host modules, disk image and server archive, compressed

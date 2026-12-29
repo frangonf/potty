@@ -57,3 +57,48 @@ stream cancellation, binary transfers, stopping a busy guest and rejection
 of a modified archive. It allows up to a minute to start Python on a busy
 machine. The separate [cold-start check](README.md#measure-a-cold-start)
 keeps the same 10 s target and prints `withinBudget` for each run.
+
+## Measurements
+
+On 2026-12-29, three fresh Chromium 161.0.8219.4 profiles loaded
+`base.42175b9bc96eee3c.erofs` on a shared Linux x64 host with one guest
+CPU and 384 MiB. Both origins shared a simulated 50 Mbit/s link with a
+20 ms delay per response.
+
+| Cold start | Server ready | Three notes visible | Within 10 s |
+| ---------- | ------------ | ------------------- | ----------- |
+| 1          | 19.3 s       | 19.789 s            | No          |
+| 2          | 18.1 s       | 18.693 s            | No          |
+| 3          | 15.9 s       | 16.555 s            | No          |
+
+Each run transferred 27.41 MiB of response bodies, including 22.02 MiB of
+the 110.61 MiB image. An earlier unprofiled run needed 48.75 MiB of the
+same image. Host load varied between runs. Emulated Python imports remain
+expensive even with the image in memory. All three starts missed the target.
+
+Two loopback browser checks exercised the complete fixture. Each measured
+200 sequential API requests. Both guests reported 52 MiB in use out of
+367 MiB.
+
+| Run | Compiled page | First data | Three resets     | API p50 | API p95 |
+| --- | ------------- | ---------- | ---------------- | ------- | ------- |
+| 1   | 224 ms        | 21.688 s   | 141, 143, 103 ms | 22.2 ms | 27.7 ms |
+| 2   | 194 ms        | 16.299 s   | 131, 136, 102 ms | 26.9 ms | 32.8 ms |
+
+## Refresh the startup profile
+
+Only profile a reviewed Nix build. The trace starts an offline guest
+with no server archive. It imports the Python modules, sets up an in-memory
+SQLite connection and configures Uvicorn without starting a server.
+The profile records aligned disk reads, merging gaps of up to 32 KiB within
+each 512 KiB block to fit the 256-request limit.
+
+```sh
+mkdir -p dist
+node packaging/branch-profile.mjs --fastapi > dist/branch-fastapi-profile.json
+pnpm exec prettier --parser json < dist/branch-fastapi-profile.json > packaging/branch-fastapi-profile.json
+```
+
+Review the digest and ranges, then package and rerun both browser checks.
+Only `/usr/local/bin/python3` on the exact image gets these hints. A different
+image keeps the default reader.

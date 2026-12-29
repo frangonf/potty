@@ -17,8 +17,9 @@ import {
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { PREVIEW_CSP, RESERVED } from '../apps/workspace/src/branch-http.ts'
-import { nodePrefetch } from './branch-profile.mjs'
-import profile from './branch-profile.json' with { type: 'json' }
+import { imagePrefetch } from './branch-profile.mjs'
+import nodeProfile from './branch-profile.json' with { type: 'json' }
+import pythonProfile from './branch-fastapi-profile.json' with { type: 'json' }
 
 export function readManifest(text) {
   const { argv, port, backend } = JSON.parse(text)
@@ -95,7 +96,12 @@ export async function packageBranch(input, base, out = 'dist/branch') {
   // The name changes with the content, so browsers can keep the image for good.
   const image = readFileSync(join(base, 'base.erofs'))
   const imageHash = digest(image)
-  const prefetch = nodePrefetch(app.argv[0], imageHash, profile)
+  const prefetch = imagePrefetch(
+    app.argv[0],
+    imageHash,
+    nodeProfile,
+    pythonProfile,
+  )
   const distro = `base.${imageHash.slice(0, 16)}.erofs`
   writeFileSync(join(host, distro), image)
   copyFileSync(workspace + 'branch.html', join(host, 'index.html'))
