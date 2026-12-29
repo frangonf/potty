@@ -171,9 +171,12 @@ image (`nix/branch.nix`).
 
 ### Open TODOs before expanding fixtures
 
-1. **Cut the ~65 MiB cold download first** (before adding more fixtures).
+1. **Cut the cold download before adding more fixtures.** With host
+   compression the [paired cold starts](../../examples/branch/README.md#host-compression-comparison)
+   transferred 54.15 MiB, down from 64.65 MiB. The image alone still cost
+   48.75 MiB and startup exceeded 10 s on a busy machine.
    Shrink the Node guest image, trim downloaded chunks and recheck how the
-   next published Unkernel's dual-ISA `unkernel.wasm` size affects the 16 MiB
+   next published Unkernel's dual-ISA `unkernel.wasm` size affects the
    Potty/kernel share.
 2. **Close preview runtime gaps:**
    - **Cookie sessions:** browsers drop `Set-Cookie` from Service Worker

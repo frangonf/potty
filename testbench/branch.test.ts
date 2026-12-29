@@ -8,6 +8,8 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { brotliCompressSync } from 'node:zlib'
+import { serveBranch } from '../packaging/branch-server.mjs'
 import { test, type TestContext } from 'node:test'
 import {
   isBackend,
@@ -360,4 +362,64 @@ test('packaging rejects unsafe manifests, links and reserved files', (t) => {
   rmSync(join(root, 'assets/leak'))
   mkdirSync(join(root, '__potty'))
   assert.throws(() => staticFiles(root), /__potty/)
+})
+
+test('compressed host assets retain decoded bytes and ranges stay on the original representation', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'potty-host-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const data = Buffer.from('offline'.repeat(100))
+  const br = brotliCompressSync(data)
+  for (const name of ['host', 'preview']) {
+    const dir = join(root, name)
+    mkdirSync(dir)
+    for (const file of ['test.wasm', 'base.erofs']) {
+      writeFileSync(join(dir, file), data)
+      writeFileSync(join(dir, file + '.br'), br)
+    }
+  }
+  const lab = await serveBranch(root)
+  t.after(() => lab.close())
+  const url = lab.host + '/test.wasm'
+  const headers = { 'Accept-Encoding': 'gzip, br' }
+  const zipped = await fetch(url, { headers })
+  assert.equal(zipped.headers.get('content-type'), 'application/wasm')
+  assert.equal(zipped.headers.get('content-encoding'), 'br')
+  assert.equal(zipped.headers.get('vary'), 'Accept-Encoding')
+  assert.equal(Number(zipped.headers.get('content-length')), br.length)
+  assert.deepEqual(Buffer.from(await zipped.arrayBuffer()), data)
+  const weighted = await fetch(url, {
+    headers: { 'Accept-Encoding': 'gzip, br;q=1.0' },
+  })
+  assert.equal(weighted.headers.get('content-encoding'), 'br')
+  await weighted.body?.cancel()
+  assert.equal((await fetch(url + '.br')).status, 404)
+  const plain = await fetch(url, {
+    headers: {
+      'Accept-Encoding': 'br;q=0, identity',
+      'If-None-Match': zipped.headers.get('etag')!,
+    },
+  })
+  assert.equal(plain.status, 200)
+  assert.equal(plain.headers.get('content-encoding'), null)
+  assert.deepEqual(Buffer.from(await plain.arrayBuffer()), data)
+  for (const resource of [url, lab.host + '/base.erofs']) {
+    const range = await fetch(resource, {
+      headers: { ...headers, Range: 'bytes=3-9' },
+    })
+    assert.equal(range.status, 206)
+    assert.equal(range.headers.get('content-encoding'), null)
+    assert.equal(range.headers.get('content-range'), 'bytes 3-9/700')
+    assert.deepEqual(
+      Buffer.from(await range.arrayBuffer()),
+      data.subarray(3, 10),
+    )
+  }
+  for (const resource of [
+    lab.preview + '/test.wasm',
+    lab.host + '/base.erofs',
+  ]) {
+    const raw = await fetch(resource, { headers })
+    assert.equal(raw.headers.get('content-encoding'), null)
+    await raw.body?.cancel()
+  }
 })
