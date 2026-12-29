@@ -19,6 +19,14 @@ const listeners: Map<number, GoListener> = new Map()
 
 let ports: number[] = []
 
+async function stop() {
+  // Never unlock a live peer. If graceful shutdown failed, the driver
+  // terminates this worker and waits for the browser to drop the lock.
+  const stopped = await peer.stop().catch(() => false)
+  if (!stopped) throw Error('Peer did not stop')
+  await releaseIdentity?.()
+  releaseIdentity = undefined
+}
 async function handle({ method, args }: WorkerRequest) {
   if (method === 'join') {
     const config = args[0]
@@ -26,18 +34,30 @@ async function handle({ method, args }: WorkerRequest) {
       ? await unlock({ ...config, identity: config.identity })
       : undefined
     ports = config.listenPorts ?? []
-    peer = await join(
-      config.managementURL,
-      config.setupKey ?? '',
-      vault?.privateKey ?? '',
-      config.deviceLogin
-        ? (url: string, code, expiresIn) =>
-            page.postMessage({ auth: { url, code, expiresIn } })
-        : null,
-      ports.length > 0,
-    )
-    if (vault?.save) await vault.save(await peer.identity())
     releaseIdentity = vault?.release
+    try {
+      peer = await join(
+        config.managementURL,
+        config.setupKey ?? '',
+        vault?.privateKey ?? '',
+        config.deviceLogin
+          ? (url: string, code, expiresIn) =>
+              page.postMessage({ auth: { url, code, expiresIn } })
+          : null,
+        ports.length > 0,
+      )
+    } catch (error) {
+      await releaseIdentity?.()
+      releaseIdentity = undefined
+      throw error
+    }
+    try {
+      if (vault?.save) await vault.save(await peer.identity())
+    } catch (error) {
+      // Registration succeeded, so stop the peer before giving up its key.
+      await stop()
+      throw error
+    }
     return
   }
   if (method === 'listen') {
@@ -85,9 +105,7 @@ async function handle({ method, args }: WorkerRequest) {
     case 'selectExit':
       return peer.selectExit(...args)
     case 'stop':
-      await peer.stop()
-      await releaseIdentity?.()
-      return
+      return stop()
     default:
       throw Error('Unknown operation')
   }
@@ -102,17 +120,19 @@ self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
     )
   } catch (e) {
     const error =
-      e?.code === 'IDENTITY'
-        ? 'IDENTITY'
-        : e === 'NB_DEVICE'
-          ? 'DEVICE'
-          : e === 'NB_REJECTED'
-            ? 'REJECTED'
-            : e === 'NB_NXDOMAIN'
-              ? 'ENOTFOUND'
-              : method === 'join'
-                ? 'START'
-                : 'IO'
+      releaseIdentity && (method === 'join' || method === 'stop')
+        ? 'IO'
+        : e?.code === 'IDENTITY'
+          ? 'IDENTITY'
+          : e === 'NB_DEVICE'
+            ? 'DEVICE'
+            : e === 'NB_REJECTED'
+              ? 'REJECTED'
+              : e === 'NB_NXDOMAIN'
+                ? 'ENOTFOUND'
+                : method === 'join'
+                  ? 'START'
+                  : 'IO'
     page.postMessage({ id, error })
   }
 }

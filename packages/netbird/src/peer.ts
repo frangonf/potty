@@ -39,7 +39,9 @@ export type Peer = {
 }
 export type GoListener = { accept(): Promise<Socket>; close(): void }
 /** The object that the Go runtime hands to its worker. */
-export type GoPeer = Omit<Peer, 'listen' | 'accept' | 'unlisten'> & {
+export type GoPeer = Omit<Peer, 'listen' | 'accept' | 'unlisten' | 'stop'> & {
+  // main.go reports whether the embedded client actually stopped.
+  stop(): Promise<boolean>
   identity(): Promise<string>
   listen(port: number): Promise<GoListener>
 }

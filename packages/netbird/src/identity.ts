@@ -16,7 +16,7 @@ type Vault = {
 const utf8 = new TextEncoder()
 const fail = () => new NetbirdError('IDENTITY')
 
-function scope(origin: string, name: string) {
+export function scope(origin: string, name: string) {
   if (typeof name !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(name))
     throw fail()
   return 'netbird:v1:' + new URL(origin).origin + ':' + name

@@ -65,6 +65,23 @@ files.set(
   'self.WebSocket=class {constructor(url){console.info("control "+url)} close(){}};\n' +
     files.get('/assets/netbird-worker.mjs')!,
 )
+// Exercise shutdown failures with the packaged worker and real browser
+// storage. Only the Go bridge is substituted on these fixture paths.
+for (const [mode, body] of Object.entries({
+  rejected: "throw 'NB_REJECTED'",
+  unsaved: "return {identity: async () => '', stop: async () => true}",
+  failedStop: 'return {stop: async () => false}',
+  thrownStop: 'return {stop: async () => { throw Error() }}',
+})) {
+  files.set(
+    '/' + mode + '/netbird-worker.mjs',
+    files.get('/fixture/netbird-worker.mjs')!,
+  )
+  files.set(
+    '/' + mode + '/netbird.mjs',
+    'export async function join(){' + body + '}',
+  )
+}
 const workspace = process.argv.includes('--workspace')
 if (workspace) {
   for (const name of [
@@ -230,6 +247,74 @@ try {
     )
     await deny(() => make({ managementURL: 'https://other.invalid' }).connect())
     await deny(() => make({ setupKey: netbird.setupKey }).connect())
+    const terminate = Worker.prototype.terminate
+    // A failed join should release a saved identity before surfacing the
+    // error. The same applies to a failed initial save after a clean stop.
+    for (const mode of ['rejected', 'unsaved']) {
+      const name = mode === 'unsaved' ? 'new' : identity.name
+      const terminating: Worker[] = []
+      Worker.prototype.terminate = function () {
+        terminating.push(this)
+      }
+      try {
+        const failed = make({
+          assets: '/' + mode + '/',
+          identity: { ...identity, name },
+          ...(mode === 'unsaved' ? { setupKey: netbird.setupKey } : {}),
+        })
+        await failed.connect().then(
+          () => {
+            throw Error('Expected failed enrollment')
+          },
+          (error) => {
+            if (error.code !== (mode === 'unsaved' ? 'IDENTITY' : 'REJECTED'))
+              throw error
+          },
+        )
+        if (terminating.length !== 1)
+          throw Error('Expected failed peer shutdown')
+        Worker.prototype.terminate = terminate
+        if (mode === 'unsaved')
+          await forgetIdentity({ name, managementURL: netbird.managementURL })
+        else {
+          const retry = make()
+          await retry.connect()
+          await retry.close()
+        }
+      } finally {
+        Worker.prototype.terminate = terminate
+        for (const worker of terminating) worker.terminate()
+      }
+    }
+    for (const mode of ['failedStop', 'thrownStop']) {
+      const bad = make({ assets: '/' + mode + '/' })
+      await bad.connect()
+      const terminating = Promise.withResolvers<Worker>()
+      Worker.prototype.terminate = function () {
+        terminating.resolve(this)
+      }
+      try {
+        let finished = false
+        const closing = bad.close().then(() => {
+          finished = true
+        })
+        const worker = await Promise.race([
+          terminating.promise,
+          closing.then(() => {
+            throw Error('Missing forced shutdown')
+          }),
+        ])
+        try {
+          await deny(erase)
+          if (finished) throw Error('Close finished before forced shutdown')
+        } finally {
+          terminate.call(worker)
+        }
+        await closing
+      } finally {
+        Worker.prototype.terminate = terminate
+      }
+    }
     const restored = make()
     await restored.connect()
     // Keep the worker alive until erase completes. A successful close

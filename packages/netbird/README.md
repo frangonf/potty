@@ -118,7 +118,10 @@ the local record with `await forgetIdentity({ name, managementURL })` and
 enroll again. Forgetting the local record does not revoke the server peer.
 The workspace uses the name `workspace`. Wait for `await peer.close()`
 before forgetting the record. Normal shutdown releases the browser lock
-after the peer stops. A second tab cannot forget an active peer's record.
+after the peer stops. If shutdown fails, the SDK terminates the worker
+and waits up to 3.5 seconds for the lock. A second tab cannot forget an
+active peer's record. Forced cancellation during enrollment still relies
+on browser cleanup.
 
 Use a dedicated trusted origin. The worker stores only an AES-GCM encrypted
 WireGuard key, salted PBKDF2-SHA256 (600,000 iterations), and a random IV
