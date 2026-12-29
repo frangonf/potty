@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Potty · Markdown example</title>
+    <link rel="stylesheet" href="/markdown.css" />
+    <script type="module" src="/viewer.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <span class="mark">&gt;_</span>
+        <strong>Potty</strong>
+        <span class="slash">/</span>
+        Markdown example
+      </header>
+      <div class="line actions">
+        <label class="picker"
+          >Open Markdown
+          <input type="file" id="file" accept=".md,text/markdown" />
+        </label>
+        <button id="reset">Reset</button>
+        <small>Local preview · queue.md format · 8 KiB maximum</small>
+      </div>
+      <article id="preview">
+        <small>Document text</small>
+        <h1 id="title"></h1>
+        <p id="description"></p>
+        <div class="pair">
+          <div>
+            <h2>Input · input.txt</h2>
+            <pre id="input"></pre>
+          </div>
+          <div>
+            <h2>Expected output</h2>
+            <pre id="expected"></pre>
+          </div>
+        </div>
+        <small id="bytes"></small>
+      </article>
+      <section>
+        <h2>Offline Linux guest</h2>
+        <pre class="command">/bin/busybox sort /work/input.txt</pre>
+        <p>
+          Potty runs this fixed command in /work with LC_ALL=C. The fresh guest
+          receives only input.txt, read-only. No host files, credentials or
+          network access. Use non-sensitive data.
+        </p>
+        <div class="line">
+          <button id="run" disabled>Run example</button>
+          <button id="cancel" hidden>Cancel</button>
+          <span id="status" role="status"></span>
+        </div>
+        <div id="result" hidden>
+          <h2>Standard output</h2>
+          <pre id="output"></pre>
+          <a id="download" download="potty-sort.json" hidden
+            >Download sort bundle</a
+          >
+          <small>The bundle includes the input file and output digest.</small>
+        </div>
+      </section>
+      <details id="manual">
+        <summary>Copy steps for a browser guest</summary>
+        <p>
+          Use a separate, disposable Potty browser guest. These commands create
+          input.txt from the reviewed labels and sort it. Check the file name
+          and contents first.
+        </p>
+        <pre id="commands"></pre>
+      </details>
+    </main>
+  </body>
+</html>
