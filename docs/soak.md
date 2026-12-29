@@ -42,21 +42,29 @@ scanout. The test also waits for grid changes on resize.
 On success, the command prints the path to `.potty-dev/run-*/reports/soak.json`.
 It records Git HEAD, whether the same checkout was clean at both ends,
 the start time, runtime versions, settings, elapsed time, acknowledged
-keys and resizes. Keep local fixture files private. The JSON excludes process
-IDs, local paths and terminal contents.
+keys and resizes. Start and elapsed times share a clock that begins after
+fixture and browser setup, just before warmup. Keep local fixture files
+private. The JSON excludes process IDs, local paths and terminal contents.
 
 Each phase includes latency percentiles in milliseconds, including the first
 and last 120 keys (overlapping on short runs), and a count of output-session
 snapshots. Samples at phase boundaries and roughly every five seconds give
 elapsed milliseconds and RSS in KiB for the runner including gateway, Chromium
 processes combined, manager and each worker. Shell children are excluded.
+The `chromiumKiB` field splits browser RSS into the main process, renderers,
+GPU and other processes. `pnpm report:soak` checks that each split adds up
+to the recorded total, then reports the same trend for each group. Earlier
+reports without a split still work. Compare medians independently. The
+median of the sum can differ from the sum of the medians.
 
 Compare each component's control trend with its peaks under load and its
 end-of-recovery values across cycles. Check whether those values level off,
 and compare the first and last latency windows. Repeat any growth on the
 same revision and browser before profiling that component. Shared pages can
 be counted multiple times, and allocators may retain memory after a peak.
-RSS alone cannot establish a leak.
+RSS alone cannot establish a leak. If Chromium grows, run the separate
+[accelerated profile](input-load.md#profile-chromium) to compare renderer
+RSS with JavaScript heap use and DOM counts after collection.
 
 If a phase throws, the runner attempts to save `soak-partial.json` before
 returning the failure. It includes completed phases, the interrupted phase's

@@ -7,7 +7,14 @@ test('input load has two fixed profiles and no project or gateway override', () 
   assert.ok(full.minimumRequests > 16377)
   assert.ok(full.keys > 8054)
   assert.equal(full.keys % full.resizeEvery, 0)
+  assert.deepEqual(workload(['--profile']), { ...full, profile: true })
+  assert.equal(full.profile, false)
   const smoke = workload(['--smoke'])
+  assert.deepEqual(workload(['--smoke', '--profile']), {
+    ...smoke,
+    profile: true,
+  })
+  assert.equal(smoke.profile, false)
   assert.equal(smoke.keys / smoke.resizeEvery, 2)
   for (const flag of ['--project', '--gateway', '--keys', '--chromium'])
     assert.throws(() => workload([flag, 'override']))

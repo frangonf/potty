@@ -11,7 +11,9 @@ const components = [
   'interactiveWorker',
   'outputWorker',
 ] as const
+const browserGroups = ['main', 'renderer', 'gpu', 'other'] as const
 type Sample = {
+  chromiumKiB?: Record<(typeof browserGroups)[number], number>
   atMs: number
   load1?: number
   rssKiB: Record<(typeof components)[number], number>
@@ -170,24 +172,42 @@ export function summarizeSoak(r: Report) {
   const control = r.phases[1]!.samples
   const recovery = r.phases.filter((p) => p.kind === 'recovery')
   const all = r.phases.flatMap((p) => p.samples)
-  const memory = components.map((name) => {
-    const rss = (s: Sample) => s.rssKiB[name]
+  function trend(name: string, rss: (s: Sample) => number) {
     const medians = recovery.map((p) =>
       median(p.samples.filter((s) => s.atMs >= p.endMs - 60000).map(rss)),
     )
-    const delta = medians[2]! - medians[0]!
-    const limit = Math.max(16 * 1024, medians[0]! / 10)
-    if (delta > limit) investigate.push(name)
     return {
       name,
       idleStartKiB: rss(control[0]!),
       idleEndKiB: rss(control.at(-1)!),
       peakKiB: Math.max(...all.map(rss)),
       recoveryKiB: medians,
-      deltaKiB: delta,
-      limitKiB: limit,
+      deltaKiB: medians[2]! - medians[0]!,
     }
+  }
+  const memory = components.map((name) => {
+    const m = trend(name, (s) => s.rssKiB[name])
+    const limitKiB = Math.max(16 * 1024, m.recoveryKiB[0]! / 10)
+    if (m.deltaKiB > limitKiB) investigate.push(name)
+    return { ...m, limitKiB }
   })
+
+  // Older reports have just the total. If present, each breakdown must
+  // account for exactly that sample. Only the aggregate affects acceptance.
+  const detailed = all.some((s) => s.chromiumKiB !== undefined)
+  if (detailed)
+    for (const { chromiumKiB, rssKiB } of all) {
+      assert(chromiumKiB, 'Missing Chromium memory details')
+      const values = browserGroups.map((group) => chromiumKiB[group])
+      assert(
+        values.every((n) => Number.isSafeInteger(n) && n >= 0) &&
+          values.reduce((a, b) => a + b, 0) === rssKiB.browser,
+        'Invalid Chromium memory details',
+      )
+    }
+  const chromiumDetails = detailed
+    ? browserGroups.map((name) => trend(name, (s) => s.chromiumKiB![name]))
+    : undefined
   const { revision, platform, arch, node, chromium, elapsedMs } = r
   const build = { revision, platform, arch, node, chromium }
   const run = {
@@ -196,6 +216,7 @@ export function summarizeSoak(r: Report) {
     resizes,
     outputs,
     memory,
+    chromium: chromiumDetails,
     maxLoad1,
     investigate,
   }
@@ -234,6 +255,27 @@ export function summarizeSoak(r: Report) {
         ].map((v) => (v / 1024).toFixed(1)),
       ]),
     ),
+    ...(chromiumDetails
+      ? [
+          '',
+          'Chromium process groups in MiB. Only the total above has a budget.',
+          '',
+          '| Group | Idle start | Idle end | Peak | Recovery 1 | Recovery 2 | Recovery 3 | Change |',
+          '| --- | --- | --- | --- | --- | --- | --- | --- |',
+          ...chromiumDetails.map((m) =>
+            row([
+              m.name,
+              ...[
+                m.idleStartKiB,
+                m.idleEndKiB,
+                m.peakKiB,
+                ...m.recoveryKiB,
+                m.deltaKiB,
+              ].map((v) => (v / 1024).toFixed(1)),
+            ]),
+          ),
+        ]
+      : []),
     ...(maxLoad1 === undefined
       ? []
       : [
