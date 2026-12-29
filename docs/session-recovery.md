@@ -6,13 +6,19 @@ working directory or foreground process from the journal.
 
 ## After a client disconnects
 
-1. Run `potty list --json --project DIR` with the original project directory,
-   account and state location. This command looks for an existing manager.
-2. Match the session ID. If another client still controls the shell, use
-   `potty watch ID --project DIR` or wait for that client to release it.
-3. Run `potty attach ID --project DIR` when the session is detached. Check the
-   restored screen before typing. The last input before a disconnect may have
-   reached the shell. Avoid repeating a command until you know its outcome.
+1. Run `potty info --json --project DIR` (or `potty list --json --project DIR`)
+   with the original project directory, account and state location. Both
+   commands look for an existing manager without starting one. `info` also
+   reports the execution host, account and manager launch identity (`managerId`).
+2. Match the session ID and manager launch identity. If another client still
+   controls the shell, use `potty watch ID --project DIR --manager MANAGER_ID`
+   or wait for that client to release it.
+3. Run `potty attach ID --project DIR --manager MANAGER_ID` when the session is
+   detached, or open a single-session browser gateway with
+   `potty web --attach-only --project DIR --manager MANAGER_ID --session ID`.
+   Check the execution host, manager identity and restored full screen before
+   typing. The last input before a disconnect may have reached the shell. Avoid
+   repeating a command until you know its outcome.
 
 For an existing standard Obsidian manager, add `--obsidian` and use the exact
 vault path. Project and vault managers have separate session lists.
@@ -32,8 +38,10 @@ new work and cannot recover a missing session.
 
 ## Automated coverage
 
-After `pnpm build:runtime`, run `node --test testbench/recovery.test.ts`.
+After `pnpm build:runtime`, run `node --test testbench/recovery.test.ts
+testbench/attach-only.test.ts testbench/continuity.test.ts`.
 These tests use synthetic foreground managers, private temporary state and
-clean shells. They simulate connection loss and check a normal manager
-replacement. App crashes, app restarts and persistent lifecycle checks remain
-subject to [testing isolation](testing-safety.md).
+clean shells. They simulate connection loss, manager replacement, per-gateway
+revocation and ten alternating two-client handoffs without starting a
+replacement shell. App crashes, app restarts and persistent lifecycle checks
+remain subject to [testing isolation](testing-safety.md).

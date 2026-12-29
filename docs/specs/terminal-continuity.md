@@ -37,12 +37,19 @@ account. Browser guest migration and recovery after host loss are out of scope.
 
 ## Experiment and decision
 
-Start with two isolated clients and a synthetic foreground manager. Then
-repeat over SSH on two approved test devices. Alternate control ten times
-while a shell counter advances. Drop a connection during input and try a
-stale attachment after replacing the test manager. Stop one gateway and
-confirm its link can no longer reach the shell while the other client
-still works. Compare time and manual steps against the existing tunnel.
+Start with two isolated clients and a synthetic foreground manager. After
+`pnpm build:runtime`, `node --test testbench/continuity.test.ts` runs that
+synthetic baseline with two attach-only loopback gateways (`--attach-only`,
+`--manager`, `--session`), ten alternating control transfers, observer
+write/resize rejection, mid-input drop without replay, manager replacement
+refusal and per-gateway revocation.
+
+Next, repeat the procedure over SSH on two approved test devices: alternate
+control ten times while a shell counter advances, drop a connection during
+input, try a stale attachment after replacing the test manager, and stop one
+gateway to confirm its link can no longer reach the shell while the other
+client still works. Compare time and manual steps against the existing tunnel
+and record the result in [#151](https://github.com/frangonf/potty/issues/151).
 Follow the [test isolation rules](../testing-safety.md).
 
 Advance only if all ten transfers preserve the session and shell state,
