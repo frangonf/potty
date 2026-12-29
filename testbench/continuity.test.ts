@@ -118,13 +118,19 @@ async function waitForLine(
   )
 }
 
-async function waitDetached(manager: Manager, sessionId: string) {
+async function waitDetached(
+  manager: Manager,
+  sessionId: string,
+  observers = 0,
+) {
   for (let i = 0; i < 100; i++) {
     const session = (await manager.list()).find((s) => s.id === sessionId)
-    if (session && !session.attached && session.observers === 0) return
+    if (session && !session.attached && session.observers === observers) return
     await delay(15)
   }
-  assert.fail('Session did not return to detached state')
+  assert.fail(
+    `Session did not reach detached state with ${observers} observer(s)`,
+  )
 }
 
 test(
@@ -198,11 +204,21 @@ test(
     }
 
     const peers = [clientA, clientB] as const
+    let watching: Awaited<ReturnType<Workspace['open']>> | undefined
     for (let turn = 1; turn <= 10; turn++) {
       const controllerPeer = peers[(turn - 1) % 2]!
       const observerPeer = peers[turn % 2]!
       const controllerEvents: Event[] = []
       const observerEvents: Event[] = []
+
+      // From turn 2 onward, the next controller stays connected as a watcher
+      // across the previous controller's detach, confirms detached state, then
+      // takes control before detaching its watcher stream (matching Take control).
+      if (watching) {
+        const current = await controllerPeer.workspace.list()
+        assert.equal(current.sessions[0]?.attached, false)
+        assert.equal(current.sessions[0]?.observers, 1)
+      }
 
       const controller = await controllerPeer.workspace.open(
         { sessionId, managerId: manager.runId },
@@ -220,6 +236,10 @@ test(
         turn === 1 ? `INIT_${shellPid}` : `TURN_${turn - 1}_${shellPid}`,
         `turn ${turn} controller initial frame`,
       )
+      if (watching) {
+        await watching.detach()
+        watching = undefined
+      }
       const controllerWire = controllerPeer.wireLog.find(
         (entry) => entry.channelId === controller.id,
       )
@@ -288,10 +308,13 @@ test(
       await waitForLine(controllerEvents, marker, `turn ${turn} controller`)
       await waitForLine(observerEvents, marker, `turn ${turn} observer`)
 
-      await observer.detach()
+      // Controller releases control first while the watcher stays connected.
       await controller.detach()
-      await waitDetached(manager, sessionId)
+      await waitDetached(manager, sessionId, 1)
+      watching = observer
     }
+    if (watching) await watching.detach()
+    await waitDetached(manager, sessionId, 0)
 
     const finalSessions = await manager.list()
     assert.equal(finalSessions.length, 1)
