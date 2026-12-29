@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import type { Page } from 'playwright-core'
+import { verifyComparisonDownload } from './repair-demo.ts'
 
 // Drive only the built-in comparison fixture. Observe the actual worker
 // boundary so a reassuring UI message cannot mask a leaked approval.
@@ -110,7 +111,8 @@ export async function testAgentReview(page: Page) {
     await modal.getByText('"expected\\n"', { exact: true }).waitFor()
     await button('Approve and verify').click()
     await modal.getByText('Verified fix · Exit 0').waitFor()
-    const proof = JSON.parse(await download('Download verified change'))
+    const change = await download('Download verified change')
+    const proof = JSON.parse(change)
     assert.equal(proof.base, baseline.id)
     assert.equal(proof.path, 'actual.txt')
     assert.equal(proof.replacement, 'expected\n')
@@ -118,6 +120,7 @@ export async function testAgentReview(page: Page) {
     await modal.getByText('Review the exact bytes before verifying.').waitFor()
     assert.equal(await button('Download verified change').count(), 0)
     await stop()
+    await verifyComparisonDownload(original, change)
     assert.deepEqual(await trace.evaluate((read) => read()), {
       inputs: 2,
       mounts: [['actual.txt'], ['actual.txt']],
@@ -132,6 +135,6 @@ export async function testAgentReview(page: Page) {
   }
   await button('Close bundles').click()
   console.log(
-    'Scripted repair: takeover, independent comparison, rejected false fixes and unchanged baseline passed',
+    'Scripted repair, false success, takeover and independent CLI verification of both downloads passed',
   )
 }

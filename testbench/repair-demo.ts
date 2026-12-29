@@ -31,6 +31,37 @@ export async function captureFailure() {
   }
 }
 
+export async function verifyComparisonDownload(
+  original: string,
+  change: string,
+) {
+  const dir = await mkdtemp(join(tmpdir(), 'potty-agent-review-'))
+  try {
+    const inputs = ['potty-bundle.json', 'verified-change.json']
+    await writeFile(join(dir, inputs[0]!), original)
+    await writeFile(join(dir, inputs[1]!), change)
+    const preview = command(dir, 0, 'inspect', ...inputs)
+    assert.equal(preview.files['expected.txt'], 'expected\n')
+    assert.equal(preview.files['actual.txt'], 'actual\n')
+    assert.equal(preview.replacement, 'expected\n')
+    const result = command(
+      dir,
+      0,
+      'verify',
+      ...inputs,
+      '--approve',
+      preview.approval,
+    )
+    assert.equal(result.base, JSON.parse(original).id)
+    assert.equal(result.patchSha256, preview.approval)
+    assert.equal(result.baselineExitCode, 1)
+    assert.equal(result.exitCode, 0)
+    assert.equal(result.passed, true)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
 export async function verifyRepair(
   original: Buffer,
   patch: Buffer,

@@ -12,11 +12,15 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import {
+  parseComparisonChange,
   parsePatch,
   MAX_PATCH_BYTES,
   withScript,
 } from '../../../packages/protocol/src/patch.ts'
-import { verifyPatch } from '../../../packages/session/src/verify.ts'
+import {
+  verifyComparison,
+  verifyPatch,
+} from '../../../packages/session/src/verify.ts'
 import { prepareWithheld } from '../../../packages/session/src/withheld.ts'
 import { createKernel } from 'unkernel/web'
 import {
@@ -30,6 +34,7 @@ import {
   GUEST_BUILD,
   MAX_RECIPE_BYTES,
   MAX_WORK_BYTES,
+  recipeArgv,
   recipePaths,
   validateRecipe,
   type WorkFile,
@@ -63,8 +68,7 @@ function read(file: string, limit: number) {
   }
 }
 
-// The only bytes a filter guest receives are its script and its own input.
-async function runGuest(script: Uint8Array, input: Uint8Array) {
+async function runGuest(recipe: 'cmp' | 'filter', files: WorkFile[]) {
   const kernel = readFileSync(
     new URL(import.meta.resolve('unkernel/unkernel.wasm')),
   )
@@ -78,23 +82,24 @@ async function runGuest(script: Uint8Array, input: Uint8Array) {
   })
   try {
     if (vm.stats().net !== undefined) throw Error('Expected an offline guest.')
-    await vm.mount(
-      '/work',
-      new WorkFiles([
-        { path: 'filter.sh', bytes: script },
-        { path: 'input.txt', bytes: input },
-      ]),
-      { readOnly: true },
-    )
-    return await executeRecipe(vm, 'filter')
+    await vm.mount('/work', new WorkFiles(files), { readOnly: true })
+    return await executeRecipe(vm, recipe)
   } finally {
     await vm.stop()
   }
 }
 
+// The only bytes a filter guest receives are its script and its own input.
+function runFilter(script: Uint8Array, input: Uint8Array) {
+  return runGuest('filter', [
+    { path: 'filter.sh', bytes: script },
+    { path: 'input.txt', bytes: input },
+  ])
+}
+
 function run(files: WorkFile[]) {
   validateRecipe('filter', files)
-  return runGuest(files[0]!.bytes, files[1]!.bytes)
+  return runFilter(files[0]!.bytes, files[1]!.bytes)
 }
 
 const target = 'offline-withheld'
@@ -127,12 +132,28 @@ async function main(args: string[]) {
       decode.decode(read(directory, MAX_BUNDLE_BYTES)),
     )
     const patch = decode.decode(read(output, MAX_PATCH_BYTES))
-    const script = parsePatch(base, patch)
+    const change =
+      base.recipe === 'cmp' ? parseComparisonChange(base, patch) : undefined
+    const proposal = change
+      ? {
+          recipe: 'cmp',
+          argv: recipeArgv('cmp'),
+          path: change.path,
+          replacement: change.replacement,
+        }
+      : { proposedScript: parsePatch(base, patch) }
     const patchSha256 = await digest(encode(patch))
-    const suite =
-      args[3] === '--suite'
-        ? await selectSuite(args[4], base, script, patchSha256)
-        : undefined
+    let suite
+    if (args[3] === '--suite') {
+      if (proposal.proposedScript === undefined)
+        throw Error('Expected a filter patch.')
+      suite = await selectSuite(
+        args[4],
+        base,
+        proposal.proposedScript,
+        patchSha256,
+      )
+    }
     const end = suite ? 5 : 3
     const approval = suite?.approval ?? patchSha256
     if (command === 'inspect' && args.length === end) {
@@ -144,7 +165,7 @@ async function main(args: string[]) {
           {
             base: base.id,
             files,
-            proposedScript: script,
+            ...proposal,
             ...(suite ? { target } : {}),
             approval,
           },
@@ -163,10 +184,12 @@ async function main(args: string[]) {
       throw Error(
         'Review with pnpm case inspect BUNDLE PATCH, then use verify BUNDLE PATCH --approve HASH.',
       )
-    const proof = await verifyPatch(base, patch, run)
+    const proof = change
+      ? await verifyComparison(base, patch, (files) => runGuest('cmp', files))
+      : await verifyPatch(base, patch, run)
     if (suite) {
       const publicPassed = proof.passed
-      const passed = publicPassed && (await suite.check(runGuest))
+      const passed = publicPassed && (await suite.check(runFilter))
       console.log(
         JSON.stringify({
           target,

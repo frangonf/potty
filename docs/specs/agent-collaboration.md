@@ -32,9 +32,11 @@ editing guest gets a copy of `actual.txt` only. No model or account is used.
    the new bytes and verify. The fresh comparison uses the original
    `expected.txt`. If you opened the review early, select **Refresh
    actual.txt** after the edit completes. Refreshing clears the previous
-   verification. A successful check lets you download the reviewed change.
+   verification. After a successful check, choose **Download verified change**.
 4. **Stop editing guest** discards the fork and returns to the original
-   bundle. Takeover cannot undo a command that the guest already accepted.
+   bundle. Choose **Download bundle** and send both files to the reviewer
+   for an [independent offline check](../case-cli.md#recheck-a-comparison-change).
+   Takeover cannot undo a command that the guest already accepted.
 
 Run `pnpm bench:workspace` for the Chromium check. Use the
 [SDK tests](../../testbench/agent-sessions.test.ts) to exercise late

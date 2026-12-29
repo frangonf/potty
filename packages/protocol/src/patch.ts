@@ -43,3 +43,47 @@ export function parsePatch(base: Base, text: string): string {
   }
   throw Error('Invalid patch for this bundle.')
 }
+
+// Keep the scripted fork's original download format. Its exitCode is a
+// claim about the replacement. Only a fresh cmp can establish the result.
+function comparison(base: Base, replacement: string) {
+  if (
+    base.recipe !== 'cmp' ||
+    base.exitCode !== 1 ||
+    typeof replacement !== 'string' ||
+    replacement.length > MAX_RECIPE_BYTES
+  )
+    throw Error('Expected a bounded change to a failed comparison.')
+  const path = 'actual.txt'
+  const files = base.files.map((file) => {
+    if (file.path !== path) return file
+    if (replacement === new TextDecoder().decode(file.bytes))
+      throw Error('No changes to review.')
+    return { path, bytes: new TextEncoder().encode(replacement) }
+  })
+  validateRecipe('cmp', files)
+  const text = JSON.stringify({
+    base: base.id,
+    path,
+    replacement,
+    recipe: 'cmp',
+    exitCode: 0,
+  })
+  return { text, files, path, replacement }
+}
+
+export function createComparisonChange(base: Base, replacement: string) {
+  return comparison(base, replacement).text
+}
+
+export function parseComparisonChange(base: Base, text: string) {
+  if (typeof text === 'string' && text.length <= MAX_PATCH_BYTES) {
+    try {
+      const change = comparison(base, JSON.parse(text).replacement)
+      if (text === change.text) return change
+    } catch {
+      // Do not echo untrusted input.
+    }
+  }
+  throw Error('Invalid comparison change for this bundle.')
+}

@@ -67,3 +67,58 @@ test('the evidence binds both runs and the exact proposal, independent of status
     assert.deepEqual(base.files, files)
   }
 })
+
+test('a comparison replays only the reviewed bytes in distinct copies and ignores claimed success', async () => {
+  const {
+    verifyComparison,
+  }: typeof import('../packages/session/src/verify.ts') =
+    await import('../dist/runtime/packages/session/verify.mjs')
+  const expected = { path: 'expected.txt', bytes: encode('A') }
+  const original = [expected, { path: 'actual.txt', bytes: encode('X') }]
+  const before = await parseBundle(await createBundle('cmp', original, failure))
+  for (const replacement of ['A', 'B']) {
+    const changed = [
+      expected,
+      { path: 'actual.txt', bytes: encode(replacement) },
+    ]
+    const patch = JSON.stringify({
+      base: before.id,
+      path: 'actual.txt',
+      replacement,
+      recipe: 'cmp',
+      exitCode: 0,
+    })
+    const after = { exitCode: replacement === 'A' ? 0 : 1, stdout: encode('') }
+    const candidate = await parseBundle(
+      await createBundle('cmp', changed, after),
+    )
+    let runs = 0
+    const proof = await verifyComparison(before, patch, async (selected) => {
+      assert.deepEqual(selected, runs === 0 ? original : changed)
+      for (const file of selected) file.bytes.fill(0)
+      return ++runs === 1 ? failure : after
+    })
+    assert.equal(runs, 2)
+    assert.deepEqual(proof, {
+      version: 1,
+      base: before.id,
+      recipe: 'cmp',
+      baselineExitCode: 1,
+      patchSha256: await digest(encode(patch)),
+      candidate: candidate.id,
+      passed: replacement === 'A',
+      exitCode: after.exitCode,
+      outputSha256: await digest(encode('')),
+    })
+    assert.deepEqual(before.files, original)
+    let attempts = 0
+    await assert.rejects(
+      verifyComparison(before, patch, async () => {
+        attempts++
+        return { exitCode: 0, stdout: encode('') }
+      }),
+      /Candidate skipped/,
+    )
+    assert.equal(attempts, 1)
+  }
+})

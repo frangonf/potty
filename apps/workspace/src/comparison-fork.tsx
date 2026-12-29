@@ -7,6 +7,7 @@ import {
   type WorkFile,
 } from '@potty/session/guest'
 import { validateRecipe } from '../../../packages/protocol/src/files.ts'
+import { createComparisonChange } from '../../../packages/protocol/src/patch.ts'
 import type { parseBundle } from '../../../packages/protocol/src/bundle.ts'
 import { download } from './download.ts'
 
@@ -227,13 +228,7 @@ export function ComparisonFork({
                     <button
                       onClick={() =>
                         download(
-                          JSON.stringify({
-                            base: base.id,
-                            path: review.path,
-                            replacement: display(review),
-                            recipe: 'cmp',
-                            exitCode: 0,
-                          }),
+                          createComparisonChange(base, display(review)),
                           'verified-change.json',
                         )
                       }
