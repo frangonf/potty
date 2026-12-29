@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { loadavg } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -142,12 +143,13 @@ async function main() {
         'keydown',
         () => {
           start = performance.now()
-          count++
+          screen.dataset.pressed = String(++count)
         },
         true,
       )
       new MutationObserver(() => {
         if (start && screen.textContent.includes('ACK-' + count + '!')) {
+          screen.dataset.observed = String(count)
           const sent = start
           start = 0
           requestAnimationFrame(() => {
@@ -174,6 +176,8 @@ async function main() {
     const resizeEvery = Math.min(30, seconds)
     let keys = 0,
       resizes = 0
+    const version = browser.version()
+    let active: (() => unknown) | undefined
     async function phase(kind: string, cycle: number, duration = seconds) {
       const latencies: number[] = []
       const before = snapshots,
@@ -181,11 +185,20 @@ async function main() {
       const startMs = elapsed()
       const samples: {
         atMs: number
+        load1: number
         rssKiB: Awaited<ReturnType<typeof sample>>
       }[] = []
+      active = () => ({
+        kind,
+        cycle,
+        startMs,
+        samples,
+        latencyMs: latencies.length ? summarize(latencies) : null,
+      })
       const measure = async () =>
         samples.push({
           atMs: elapsed(),
+          load1: loadavg()[0]!,
           rssKiB: await sample(cdp, managerPid, workers),
         })
       let next = startMs
@@ -225,6 +238,7 @@ async function main() {
         ),
         'Interactive session changed',
       )
+      active = undefined
       return {
         kind,
         cycle,
@@ -236,45 +250,72 @@ async function main() {
         samples,
       }
     }
-    const phases = [
-      await phase('warmup', 0, Math.min(seconds, 15)),
-      await phase('control', 0),
-    ]
-    for (let cycle = 1; cycle <= cycles; cycle++) {
-      const stop = 'stop-' + cycle
-      load.send({
-        type: 'input',
-        text: `while [[ ! -e ${stop} ]]; do printf '\\033[32m%03000d\\033[0m\\n' 1; sleep 0.02; done; printf '\\nDRAIN-%d\\n' ${cycle}\r`,
-      })
-      const active = await phase('output', cycle)
-      assert(active.outputSnapshots > 1, 'Missing sustained output')
-      phases.push(active)
-      writeFileSync(join(vault, stop), '', { flag: 'wx', mode: 0o600 })
-      for (let i = 0; i < 200 && marker !== 'DRAIN-' + cycle; i++)
-        await sleep(50)
-      assert.equal(marker, 'DRAIN-' + cycle, 'Missing final output marker')
-      phases.push(await phase('recovery', cycle))
+    const phases: Awaited<ReturnType<typeof phase>>[] = []
+    function save(interrupted?: object) {
+      const file = interrupted ? 'soak-partial.json' : 'soak.json'
+      const report = {
+        revision,
+        node: process.version,
+        platform: process.platform,
+        arch: process.arch,
+        chromium: version,
+        seconds,
+        cycles,
+        resizeEvery,
+        keys,
+        resizes,
+        elapsedMs: elapsed(),
+        phases,
+        ...(interrupted ? { interrupted } : {}),
+      }
+      writeFileSync(
+        join(directory, 'reports', file),
+        JSON.stringify(report, null, 2) + '\n',
+        { flag: 'wx', mode: 0o600 },
+      )
+      console.log(`.potty-dev/${runId}/reports/${file}`)
     }
-    const report = {
-      revision,
-      node: process.version,
-      platform: process.platform,
-      arch: process.arch,
-      chromium: browser.version(),
-      seconds,
-      cycles,
-      resizeEvery,
-      keys,
-      resizes,
-      elapsedMs: elapsed(),
-      phases,
+    try {
+      phases.push(await phase('warmup', 0, Math.min(seconds, 15)))
+      phases.push(await phase('control', 0))
+      for (let cycle = 1; cycle <= cycles; cycle++) {
+        const stop = 'stop-' + cycle
+        load.send({
+          type: 'input',
+          text: `while [[ ! -e ${stop} ]]; do printf '\\033[32m%03000d\\033[0m\\n' 1; sleep 0.02; done; printf '\\nDRAIN-%d\\n' ${cycle}\r`,
+        })
+        const output = await phase('output', cycle)
+        phases.push(output)
+        assert(output.outputSnapshots > 1, 'Missing sustained output')
+        writeFileSync(join(vault, stop), '', { flag: 'wx', mode: 0o600 })
+        for (let i = 0; i < 200 && marker !== 'DRAIN-' + cycle; i++)
+          await sleep(50)
+        assert.equal(marker, 'DRAIN-' + cycle, 'Missing final output marker')
+        phases.push(await phase('recovery', cycle))
+      }
+    } catch (error) {
+      // Preserve timing and RSS even if the page stopped responding. Keep
+      // exception text, process IDs and the contents of the screen private.
+      const screen = await page
+        .locator('pre')
+        .evaluate(
+          ({ dataset }) => ({
+            pressed: Number(dataset.pressed ?? 0),
+            observed: Number(dataset.observed ?? 0),
+            frame: Number(dataset.ack ?? 0),
+          }),
+          undefined,
+          { timeout: 1000 },
+        )
+        .catch(() => null)
+      try {
+        save({ active: active?.(), screen, errors, load1: loadavg()[0] })
+      } catch {
+        console.error('Could not write partial soak measurements.')
+      }
+      throw error
     }
-    writeFileSync(
-      join(directory, 'reports', 'soak.json'),
-      JSON.stringify(report, null, 2) + '\n',
-      { flag: 'wx', mode: 0o600 },
-    )
-    console.log(`.potty-dev/${runId}/reports/soak.json`)
+    save()
   } finally {
     await Promise.all([browser?.close(), gateway?.close(), manager.close()])
   }
