@@ -6,6 +6,7 @@ import type { Snapshot } from '../packages/protocol/src/index.ts'
 import { changedCells } from '../dist/runtime/packages/protocol/screen-diff.mjs'
 import { scenarioRunner } from '../packages/session/src/scenario.ts'
 import {
+  firstStyleChange,
   replayPair,
   visibleCells,
 } from '../apps/workspace/src/dispatch-review.ts'
@@ -101,6 +102,47 @@ test('the exported grid only contains visible glyphs and does not double-count t
   })
   assert.deepEqual([...rows[0]!.values()], ['世', '', 'X', ' '])
   assert.equal(rows[1]!.get(0), '')
+})
+
+test('style details name visible differences without exposing concealed cells or line text', () => {
+  const before: Snapshot = {
+    cols: 8,
+    rows: 4,
+    cursorRow: 0,
+    cursorCol: 0,
+    cursorVisible: false,
+    isAltScreen: true,
+    cells: [
+      { row: 0, col: 1, width: 1, text: 'S', invisible: true, bold: true },
+      {
+        row: 1,
+        col: 3,
+        width: 1,
+        text: 'X',
+        foreground: '#AABBCC',
+        bold: true,
+      },
+    ],
+    visibleLines: [{ row: 0, text: 'secret' }],
+  }
+  const after = structuredClone(before)
+  after.cells[0]!.bold = false
+  after.cells[1]!.foreground = '#aabbcc'
+  assert.equal(firstStyleChange(before, after), undefined)
+  after.cells[1]!.foreground = '#123456'
+  after.cells[1]!.bold = false
+  assert.equal(
+    firstStyleChange(before, after),
+    'Row 2, column 4 · foreground #aabbcc → #123456 · bold on → off',
+  )
+  after.cells[1]!.invisible = true
+  assert.equal(firstStyleChange(before, after), undefined)
+  after.cells = [{ row: 2, col: 5, width: 1, text: ' ', background: '#abcdef' }]
+  before.cells = []
+  assert.equal(
+    firstStyleChange(before, after),
+    'Row 3, column 6 · background default → #abcdef',
+  )
 })
 
 test('column highlights follow the same sparse, style-aware grid as row differences', () => {
