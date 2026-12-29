@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import type { Action } from '../packages/session/src/index.ts'
+import type { Snapshot } from '../packages/protocol/src/index.ts'
+import { changedCells } from '../dist/runtime/packages/protocol/screen-diff.mjs'
 import { scenarioRunner } from '../packages/session/src/scenario.ts'
 import {
   replayPair,
@@ -99,4 +101,46 @@ test('the exported grid only contains visible glyphs and does not double-count t
   })
   assert.deepEqual([...rows[0]!.values()], ['世', '', 'X', ' '])
   assert.equal(rows[1]!.get(0), '')
+})
+
+test('column highlights follow the same sparse, style-aware grid as row differences', () => {
+  const base: Snapshot = {
+    cols: 8,
+    rows: 4,
+    cursorRow: 0,
+    cursorCol: 0,
+    cursorVisible: false,
+    isAltScreen: true,
+    cells: [
+      {
+        row: 0,
+        col: 1,
+        text: '界',
+        width: 2,
+        bold: true,
+        foreground: '#aabbcc',
+      },
+      { row: 2, col: 3, text: ' ', width: 1, background: '#123456' },
+    ],
+    visibleLines: [],
+  }
+  const edited = structuredClone(base)
+  edited.cells[0]!.foreground = '#AABBCC'
+  edited.cells.pop()
+  edited.cells.push({ row: 1, col: 5, text: ' ', width: 1 })
+  assert.deepEqual(changedCells(base, edited), new Map([[2, new Set([3])]]))
+  edited.cells[0]!.bold = false
+  edited.cells.push({ row: 2, col: 1, text: 'X', width: 1 })
+  const expected = new Map([
+    [0, new Set([1])],
+    [2, new Set([1, 3])],
+  ])
+  assert.deepEqual(changedCells(base, edited), expected)
+  assert.deepEqual(changedCells(edited, base), expected)
+  const short = { ...base, rows: 2, cells: base.cells.slice(0, 1) }
+  assert.deepEqual(changedCells(base, short), new Map([[2, new Set([3])]]))
+  assert.deepEqual(changedCells(short, base), new Map([[2, new Set([3])]]))
+  assert.equal(changedCells(base, base).size, 0)
+  edited.cells.push(edited.cells[0]!)
+  assert.throws(() => changedCells(edited, base), /duplicate/i)
 })
