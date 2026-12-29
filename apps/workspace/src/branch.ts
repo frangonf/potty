@@ -1,10 +1,14 @@
-import { createGuest, type GuestWorkspace } from '@potty/session/guest'
+import {
+  createGuest,
+  type GuestOptions,
+  type GuestWorkspace,
+} from '@potty/session/guest'
 import type { Attachment } from '@potty/session'
 import { mountTerminal } from '../../../packages/client-core/src/index.ts'
 
 // Written by packaging/branch.mjs from a reviewed manifest.
 declare const DISTRO: string
-declare const APP: { url: string; sha256: string; argv: string[]; port: number }
+declare const APP: NonNullable<GuestOptions['app']>
 
 const site = document.querySelector<HTMLMetaElement>(
   'meta[name="potty-preview"]',

@@ -2,6 +2,7 @@ import wire from '../../protocol/src/wire.ts'
 import { networkOptions } from '../../network/src/index.ts'
 import { validateFiles } from '../../protocol/src/files.ts'
 import { enrollmentOptions, allowedPorts } from '../../netbird/src/options.ts'
+import { IMAGE_BLOCK, IMAGE_REQUEST } from './app-limits.ts'
 import type { NetPolicy } from 'unkernel/web'
 
 import type { GuestOptions } from './guest.ts'
@@ -135,7 +136,7 @@ export function guestOptions(
     proxy,
     netbird: enrollment,
     iroh: irohOptions(iroh, origin),
-    app: appOptions(app, local),
+    app: appOptions(app, local, image),
     internet: internet ? { hosts: internet.hosts } : undefined,
     network: networkOptions(network, origin),
     memoryMiB,
@@ -157,9 +158,10 @@ export function networkPolicy({ hosts }: { hosts: string[] }): NetPolicy {
 function appOptions(
   app: GuestOptions['app'],
   local: (value: string) => string,
-) {
+  image: GuestOptions['distro'],
+): GuestOptions['app'] {
   if (app === undefined) return
-  const { url, sha256, argv, port } = app
+  const { url, sha256, argv, port, prefetch } = app
   // The guest runs the app without root, so it cannot use a privileged port.
   if (
     typeof url !== 'string' ||
@@ -171,7 +173,45 @@ function appOptions(
   )
     throw Error('Invalid app bundle')
   wire.validateArgv(argv)
-  return { url: local(url), sha256, argv: argv.slice(), port }
+  const bundle = { url: local(url), sha256, argv: argv.slice(), port }
+  if (prefetch === undefined) return bundle
+  // Hints cannot turn a whole-image digest check into a partial download.
+  if (
+    typeof image !== 'string' ||
+    typeof prefetch?.sha256 !== 'string' ||
+    !/^[0-9a-f]{64}$/.test(prefetch.sha256) ||
+    !image.endsWith('/base.' + prefetch.sha256.slice(0, 16) + '.erofs') ||
+    !Number.isSafeInteger(prefetch.bytes) ||
+    !Array.isArray(prefetch.ranges) ||
+    !prefetch.ranges.length ||
+    prefetch.ranges.length > 256
+  )
+    throw Error('Invalid image prefetch profile')
+  let budget = 64 * 1024 * 1024
+  const ranges: [number, number][] = []
+  for (const range of prefetch.ranges) {
+    if (!Array.isArray(range) || range.length !== 2)
+      throw Error('Invalid image prefetch range')
+    const [offset, length] = range
+    if (
+      !Number.isSafeInteger(offset) ||
+      offset < 0 ||
+      offset % IMAGE_BLOCK ||
+      !Number.isSafeInteger(length) ||
+      length <= 0 ||
+      length % IMAGE_BLOCK ||
+      length > IMAGE_REQUEST ||
+      offset + length > prefetch.bytes ||
+      length > budget
+    )
+      throw Error('Invalid image prefetch range')
+    budget -= length
+    ranges.push([offset, length])
+  }
+  return {
+    ...bundle,
+    prefetch: { sha256: prefetch.sha256, bytes: prefetch.bytes, ranges },
+  }
 }
 
 function irohOptions(config: GuestOptions['iroh'], origin: string) {

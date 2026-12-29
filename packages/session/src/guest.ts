@@ -52,7 +52,14 @@ export interface GuestOptions {
    * Experimental. Unpack one verified .tar.gz bundle in an offline guest, start
    * its HTTP server on guest loopback and keep a checkpoint for resets.
    */
-  app?: { url: string; sha256: string; argv: string[]; port: number }
+  app?: {
+    url: string
+    sha256: string
+    argv: string[]
+    port: number
+    /** Optional [offset, length] byte ranges in a content-named disk image. */
+    prefetch?: { sha256: string; bytes: number; ranges: [number, number][] }
+  }
   /** Requires the optional NetBird assets. */
   netbird?: Enrollment & { publish?: { port: number; guestPort: number }[] }
   internet?: { hosts: string[] }

@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { brotliDecompressSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Transform } from 'node:stream'
 import { chromium, type Frame, type Page } from 'playwright-core'
 import { serveBranch } from '../packaging/branch-server.mjs'
 
@@ -25,7 +26,17 @@ for (const item of [inventory.image, inventory.server, ...inventory.assets]) {
 }
 assert.equal(inventory.assets.length, 4)
 
-const lab = await serveBranch()
+let imageBytes = 0
+const lab = await serveBranch(
+  'dist/branch',
+  (path: string) =>
+    new Transform({
+      transform(chunk, _, done) {
+        if (path === '/' + inventory.image.file) imageBytes += chunk.length
+        done(null, chunk)
+      },
+    }),
+)
 const home = mkdtempSync(join(tmpdir(), 'potty-branch-'))
 const errors: string[] = []
 const results: Record<string, unknown> = {}
@@ -101,6 +112,7 @@ try {
   potty = await context.newPage()
   await potty.goto(lab.host)
   assert.equal(potty.workers().length, 0, 'opening the page runs nothing')
+  assert.equal(imageBytes, 0, 'only Start may warm the guest image')
   await potty.evaluate(() => localStorage.setItem('secret', 'potty'))
 
   // The compiled page appears before the server is ready.
@@ -113,6 +125,13 @@ try {
   assert.equal(await potty.locator('#status').textContent(), 'Starting…')
   await notes(tab, 3)
   results.firstDataMs = elapsed()
+  results.imageBytes = imageBytes
+  if (inventory.image.prefetchBytes) {
+    assert.ok(
+      imageBytes > 0 && imageBytes <= 32 * 1024 * 1024,
+      'Node preview cold image budget',
+    )
+  }
   await status('Server ready')
   await log('Listening on 3000')
   await page.getByText(/Node v\d+.* on linux arm64/).waitFor()
