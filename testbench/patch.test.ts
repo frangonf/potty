@@ -44,6 +44,31 @@ test('a human or agent can propose only one changed script for this exact failur
   assert.deepEqual(base.files, files)
 })
 
+test('comparison inspection bounds work before parsing a proposed change', async (t) => {
+  const { MAX_PATCH_BYTES, parseComparisonChange } =
+    await import('../dist/runtime/packages/protocol/patch.mjs')
+  const failed = await parseBundle(
+    await createBundle(
+      'cmp',
+      [
+        { path: 'expected.txt', bytes: encode('good') },
+        { path: 'actual.txt', bytes: encode('bad') },
+      ],
+      { exitCode: 1, stdout: encode('') },
+    ),
+  )
+  const parse = t.mock.method(JSON, 'parse')
+  for (const length of [MAX_PATCH_BYTES + 1, MAX_PATCH_BYTES])
+    assert.throws(
+      () => parseComparisonChange(failed, 'x'.repeat(length)),
+      /Invalid comparison change/,
+    )
+  assert.deepEqual(
+    parse.mock.calls.map((call) => call.arguments[0].length),
+    [MAX_PATCH_BYTES],
+  )
+})
+
 test('comparison changes bind one file, keep file order and count both files against the limit', async () => {
   const { createComparisonChange, parseComparisonChange } =
     await import('../dist/runtime/packages/protocol/patch.mjs')

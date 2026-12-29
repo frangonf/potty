@@ -99,6 +99,23 @@ export async function testBundles(page: Page) {
     await page.keyboard.insertText(command)
     await page.keyboard.press('Enter')
   }
+  await enterFixture(
+    'printf good > expected.txt; printf bad > actual.txt; echo PRIVATE > extra; export KEY=SYNTHETIC_TOKEN; echo HISTORY_MARK; echo TRANSCRIPT_MARK; echo FILES-$$',
+  )
+  await page
+    .locator('pre')
+    .filter({ hasText: /FILES-\d+/ })
+    .waitFor({ state: 'attached' })
+  const checkDigests = async () => {
+    for (const [path, content] of [
+      ['expected.txt', 'good'],
+      ['actual.txt', 'bad'],
+    ] as const) {
+      const row = modal.locator('.case-details > div').filter({ hasText: path })
+      const hash = createHash('sha256').update(content).digest('hex')
+      await row.getByText(hash, { exact: true }).waitFor()
+    }
+  }
   // Check reads as well as exported bytes. Extra files read and then
   // discarded by the workspace would be invisible in the download.
   const observeGuest = () =>
@@ -123,23 +140,6 @@ export async function testBundles(page: Page) {
         return seen.splice(0)
       }
     })
-  await enterFixture(
-    'printf good > expected.txt; printf bad > actual.txt; echo PRIVATE > extra; export KEY=SYNTHETIC_TOKEN; echo HISTORY_MARK; echo TRANSCRIPT_MARK; echo FILES-$$',
-  )
-  await page
-    .locator('pre')
-    .filter({ hasText: /FILES-\d+/ })
-    .waitFor({ state: 'attached' })
-  const checkDigests = async () => {
-    for (const [path, content] of [
-      ['expected.txt', 'good'],
-      ['actual.txt', 'bad'],
-    ] as const) {
-      const row = modal.locator('.case-details > div').filter({ hasText: path })
-      const hash = createHash('sha256').update(content).digest('hex')
-      await row.getByText(hash, { exact: true }).waitFor()
-    }
-  }
   const capture = await observeGuest()
   let bytes: Buffer
   try {
