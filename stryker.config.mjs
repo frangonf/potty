@@ -1,6 +1,15 @@
+import { globSync, readFileSync } from 'node:fs'
+
 // Each group uses only in-process tests against the emitted modules. No
 // shell, network, browser or session manager is started for each mutant.
 const targets = new Map([
+  [
+    'review',
+    {
+      mutate: ['packages/protocol/src/screen-diff.ts'],
+      tests: ['screen-diff.test.ts', 'comparison-properties.test.ts'],
+    },
+  ],
   [
     'wire',
     {
@@ -66,6 +75,31 @@ const targets = new Map([
     },
   ],
 ])
+// A feature registers its source and test files together. Keep the same
+// per-file gate regardless of which other features share the runner.
+for (const path of globSync('testbench/*.mutations.json').sort()) {
+  const { group, mutate, tests } = JSON.parse(readFileSync(path, 'utf8'))
+  const target = targets.get(group)
+  if (
+    !target ||
+    !Array.isArray(mutate) ||
+    !mutate.length ||
+    !mutate.every(
+      (name) =>
+        typeof name === 'string' &&
+        /^(?:apps|packages)\/[a-z-]+\/src\/[a-z-]+\.ts$/.test(name),
+    ) ||
+    !Array.isArray(tests) ||
+    !tests.length ||
+    !tests.every(
+      (name) => typeof name === 'string' && /^[a-z-]+\.test\.ts$/.test(name),
+    )
+  )
+    throw Error('Invalid mutation inputs in ' + path)
+  target.mutate.push(...mutate)
+  target.tests.push(...tests)
+}
+
 const name = process.env.POTTY_MUTATION_TARGET ?? 'wire'
 const target = targets.get(name)
 if (!target)
@@ -87,6 +121,7 @@ export default {
     '!testbench/generation.ts',
     '!testbench/stream-chunks.ts',
     '!testbench/canvas.mjs',
+    '!testbench/settled.ts',
     ...tests.map((path) => '!' + path),
   ],
   testRunner: 'command',

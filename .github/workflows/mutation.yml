@@ -16,7 +16,14 @@ on:
       - packaging/emit.mjs
       - packaging/portable.mjs
       - apps/web/src/frames.ts
+      - apps/web/src/client.ts
+      - packages/session/src/guest.ts
       - packages/protocol/src/wire.ts
+      - packages/protocol/src/screen-diff.ts
+      - packages/session/src/withheld.ts
+      - packages/session/src/verified-bytes.ts
+      - packages/session/src/app-iroh.ts
+      - apps/workspace/src/branch-tab.ts
       - packages/protocol/src/bundle.ts
       - packages/protocol/src/files.ts
       - packages/protocol/src/patch.ts
@@ -25,6 +32,19 @@ on:
       - packages/sidecar/src/output.ts
       - packages/sidecar/src/transcript.ts
       - testbench/generation.ts
+      - testbench/*.mutations.json
+      - testbench/settled.ts
+      - testbench/guest-files.test.ts
+      - testbench/guest-messages.test.ts
+      - testbench/guest-shutdown.test.ts
+      - testbench/worker-rpc.test.ts
+      - testbench/web-handoff.test.ts
+      - testbench/web-transport.test.ts
+      - testbench/screen-diff.test.ts
+      - testbench/dispatch-review.test.ts
+      - testbench/branch-boundaries.test.ts
+      - testbench/branch-iroh.test.ts
+      - testbench/withheld.test.ts
       - testbench/stream-chunks.ts
       - testbench/mutation-report*.ts
       - testbench/*-properties.test.ts
@@ -56,6 +76,7 @@ jobs:
           - { name: Transcript mutation report, target: transcript }
           - { name: Bundle mutation report, target: bundles }
           - { name: Reduction mutation report, target: reduction }
+          - { name: Review mutation report, target: review }
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

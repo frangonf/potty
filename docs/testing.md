@@ -109,7 +109,9 @@ POTTY_TEST_SCALE=10 POTTY_TEST_SEED=27562758 pnpm test:fuzz
 
 - **Wire and display.** Split UTF-8 and JSON frames at arbitrary byte
   boundaries. Check row updates against full screens, blocked writes against
-  a queue model, and keyboard events against request validation.
+  a queue model, and keyboard events against request validation. Compare
+  sparse styled cells in both directions. Check cursor visibility, terminal
+  modes and resizes independently of visible text.
 - **Terminal streams.** Mix a corpus of display sequences with arbitrary
   bytes. Compare one-shot and chunked Ghostty screens and replies, check
   transcripts against strict decoding, and round-trip visible recordings.
@@ -151,19 +153,31 @@ Run `pnpm test:mutation` at the repository root for the wire protocol.
 Choose another group with `POTTY_MUTATION_TARGET`.
 
 ```sh
-for target in wire frames output transcript bundles reduction; do
+for target in wire frames output transcript bundles reduction review; do
   POTTY_MUTATION_TARGET="$target" pnpm test:mutation || exit 1
 done
 ```
 
-| Group        | Code exercised                                         |
-| ------------ | ------------------------------------------------------ |
-| `wire`       | Request, snapshot and framing validation               |
-| `frames`     | Web row updates and consumer isolation                 |
-| `output`     | Sidecar byte limits, backpressure and final writes     |
-| `transcript` | Streaming UTF-8, linear text and retained tails        |
-| `bundles`    | Canonical bundles, work files and patch validation     |
-| `reduction`  | Paired row reduction, repeatability and patch evidence |
+| Group        | Code exercised                                             |
+| ------------ | ---------------------------------------------------------- |
+| `wire`       | Request, snapshot and framing validation                   |
+| `frames`     | Web row updates and consumer isolation                     |
+| `output`     | Sidecar byte limits, backpressure and final writes         |
+| `transcript` | Streaming UTF-8, linear text and retained tails            |
+| `bundles`    | Canonical bundles, work files and patch validation         |
+| `reduction`  | Paired row reduction, repeatability and patch evidence     |
+| `review`     | Sparse screen rows, styling, cursor, mode and grid changes |
+
+A feature can extend a group by including a `testbench/*.mutations.json`
+file with `group` (one name above), `mutate` (source paths) and `tests`
+(in-process test file names under `testbench/`). Include the new paths
+in the workflow trigger. Every registered source must independently clear
+the same threshold. To list the exact files for a checkout, run
+
+```sh
+POTTY_MUTATION_TARGET=review node --input-type=module -e \
+  "import config from './stryker.config.mjs'; console.log(config.mutate)"
+```
 
 Stryker builds the selected source with the production emitter in a temporary
 directory. Each group must pass unmodified. Its focused command counts as one
