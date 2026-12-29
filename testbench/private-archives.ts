@@ -189,6 +189,8 @@ async function main() {
     JSON.stringify(evidence, null, 2) + '\n',
     { mode: 0o600, flag: 'wx' },
   )
+  if (process.env.GITHUB_ACTIONS === 'true')
+    console.log(JSON.stringify({ privateArchives: evidence }))
   if (temporary)
     console.log(
       'Reproducible private CLI/web and SDK archives passed under 0022 and 0077',
