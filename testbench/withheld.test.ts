@@ -55,27 +55,44 @@ test('the entire public and private input set is validated before a runner is av
   for (const invalid of [
     null,
     'invalid',
+    'xx', // Two enumerable keys do not make a primitive a suite.
     {},
     { base },
     { cases },
     { ...valid, base: 'other' },
     { ...valid, extra: true },
-    ...[
-      null,
-      {},
-      [],
-      [...cases, { input: 'fifth', expected: '' }],
-      [null],
-      [{ input: 1, expected: '' }],
-      [{ input: 'ok', expected: 0 }],
-      [{ input: 'public\n', expected: 'changed' }],
-      [{ ...cases[0]!, extra: true }],
-      [cases[0], cases[1], cases[0]],
-      [cases[0], { input: 'bad\r', expected: '' }],
-      [cases[0], { input: 'ok', expected: 'bad\0' }],
-    ].map((entries) => ({ base, cases: entries })),
+    ...[null, {}, [], [...cases, { input: 'fifth', expected: '' }]].map(
+      (entries) => ({ base, cases: entries }),
+    ),
   ])
-    assert.throws(() => prepareWithheld(base, files(), invalid))
+    assert.throws(() => prepareWithheld(base, files(), invalid), {
+      message: 'Missing verification suite.',
+    })
+  // Private contents must stay out of any diagnostic.
+  for (const entries of [
+    [null],
+    [{ input: 1, expected: '' }],
+    [{ input: 'ok', expected: 0 }],
+    [{ input: 'public\n', expected: 'changed' }],
+    [{ ...cases[0]!, extra: true }],
+    [cases[0], cases[1], cases[0]],
+  ])
+    assert.throws(
+      () => prepareWithheld(base, files(), { base, cases: entries }),
+      {
+        message: 'Invalid verification case.',
+      },
+    )
+  for (const last of [
+    { input: 'bad\r', expected: '' },
+    { input: 'ok', expected: 'bad\0' },
+  ])
+    assert.throws(
+      () => prepareWithheld(base, files(), { base, cases: [cases[0], last] }),
+      {
+        message: 'Use printable ASCII text with LF line endings.',
+      },
+    )
   const candidate = files()
   candidate[2]!.path = 'other.txt'
   assert.throws(() => prepareWithheld(base, candidate, valid))
