@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { summarizeSoak } from './soak-report.ts'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { compareSoaks, summarizeSoak } from './soak-report.ts'
 
-function fixture() {
+function fixture(startedAtMs = 10000000) {
   const phases = [
     'warmup',
     'control',
@@ -13,18 +18,26 @@ function fixture() {
     'output',
     'recovery',
   ].map((kind, i) => {
-    const startMs = 600000 * i
+    const startMs = i ? 15000 + (i - 1) * 600000 : 0
     const duration = i ? 600000 : 15000
     return {
       kind,
       cycle: Math.floor(i / 2),
       startMs,
       endMs: startMs + duration,
-      latencyMs: { count: 1200, p95: 25, first120p95: 23, last120p95: 27 },
-      resizes: 40,
+      latencyMs: {
+        count: i ? 1200 : 30,
+        p50: 20,
+        p95: 25,
+        first120p95: 23,
+        last120p95: 27,
+        max: 100,
+      },
+      resizes: i ? 40 : 1,
       outputSnapshots: 1200,
       samples: Array.from({ length: duration / 5000 + 1 }, (_, j) => ({
         atMs: startMs + j * 5000,
+        load1: 0.75,
         rssKiB: {
           runner: 100 * 1024,
           browser: 200 * 1024,
@@ -43,9 +56,12 @@ function fixture() {
     chromium: '161.0',
     seconds: 600,
     cycles: 3,
-    keys: 9600,
-    resizes: 320,
-    elapsedMs: 4800000,
+    keys: 8430,
+    resizes: 281,
+    resizeEvery: 30,
+    clean: true,
+    startedAtMs,
+    elapsedMs: 4215000,
     phases,
     private: 'do not copy',
   }
@@ -87,6 +103,22 @@ test('short, incomplete and inconsistent reports cannot pass the candidate compa
       (r.phases[3]!.samples[0]!.rssKiB.runner = NaN),
     (r: ReturnType<typeof fixture>) => (r.phases[4]!.outputSnapshots = 0),
     (r: ReturnType<typeof fixture>) => r.keys--,
+    (r: ReturnType<typeof fixture>) => (r.phases[1]!.latencyMs.p95 = 101),
+    (r: ReturnType<typeof fixture>) => (r.phases[1]!.startMs = NaN),
+    (r: ReturnType<typeof fixture>) => (r.phases[3]!.samples[1]!.load1 = -1),
+    (r: ReturnType<typeof fixture>) => (r.resizeEvery = 100),
+    (r: ReturnType<typeof fixture>) => {
+      r.phases[2]!.resizes--
+      r.resizes--
+    },
+    (r: ReturnType<typeof fixture>) => {
+      r.phases[2]!.resizes++
+      r.phases[1]!.resizes--
+    },
+    (r: ReturnType<typeof fixture>) => {
+      r.phases[2]!.latencyMs.count = 0
+      r.keys -= 1200
+    },
     (r: ReturnType<typeof fixture>) => Object.assign(r, { interrupted: true }),
     (r: ReturnType<typeof fixture>) => (r.revision = '/private/path'),
   ]) {
@@ -94,4 +126,102 @@ test('short, incomplete and inconsistent reports cannot pass the candidate compa
     change(report)
     assert.throws(() => summarizeSoak(report))
   }
+})
+
+function second() {
+  const report = fixture(20000000)
+  report.phases[0]!.samples[0]!.load1 = 1.5
+  return report
+}
+
+test('pairing distinguishes repeated component growth from single excursions', () => {
+  const first = fixture(),
+    repeat = second()
+  for (const r of [first, repeat]) {
+    for (const s of r.phases[7]!.samples) s.rssKiB.runner += 16 * 1024 + 1
+  }
+  for (const s of first.phases[7]!.samples) s.rssKiB.browser += 21 * 1024
+  repeat.phases[2]!.latencyMs.p95 = 75
+  Object.assign(repeat.phases[2]!.latencyMs, { private: 'do not copy' })
+  const result = compareSoaks(first, repeat)
+  assert.deepEqual(result.repeatedGrowth, ['runner'])
+  assert.deepEqual(
+    result.runs.map((r) => r.investigate),
+    [
+      ['browser', 'runner'],
+      ['output 1', 'runner'],
+    ],
+  )
+  assert.equal(result.runs[1]!.maxLoad1, 1.5)
+  assert.equal(result.runs[1]!.outputs[0]!.max, 100)
+  assert.equal(result.runs[0]!.memory[1]!.deltaKiB, 16 * 1024 + 1)
+  assert.doesNotMatch(JSON.stringify(result), /do not copy/)
+  assert.match(result.markdown, /Repeated recovery growth.*runner/)
+  assert.match(result.markdown, /75\.00/)
+})
+
+test('a passing repeat cannot erase a failed first run', () => {
+  const first = fixture(),
+    repeat = second()
+  assert.equal(compareSoaks(first, repeat).flagged, false)
+  first.phases[6]!.latencyMs.p95 = 75
+  assert.equal(compareSoaks(first, repeat).flagged, true)
+  assert.equal(compareSoaks(second(), first).flagged, true)
+})
+
+test('only two distinct, clean, non-overlapping runs on the same build can be paired', () => {
+  const first = fixture()
+  for (const change of [
+    (r: ReturnType<typeof fixture>) => (r.clean = false),
+    (r: ReturnType<typeof fixture>) => Reflect.deleteProperty(r, 'clean'),
+    (r: ReturnType<typeof fixture>) => Reflect.deleteProperty(r, 'startedAtMs'),
+    (r: ReturnType<typeof fixture>) =>
+      (r.startedAtMs = first.startedAtMs + first.elapsedMs - 1),
+    (r: ReturnType<typeof fixture>) => (r.revision = 'b'.repeat(40)),
+    (r: ReturnType<typeof fixture>) => (r.platform = 'darwin'),
+    (r: ReturnType<typeof fixture>) => (r.arch = 'arm64'),
+    (r: ReturnType<typeof fixture>) => (r.node = '26.15.2'),
+    (r: ReturnType<typeof fixture>) => (r.chromium = '161.0.1'),
+    (r: ReturnType<typeof fixture>) => Object.assign(r, { interrupted: true }),
+  ]) {
+    const repeat = second()
+    change(repeat)
+    assert.throws(() => compareSoaks(first, repeat))
+    assert.throws(() => compareSoaks(repeat, first))
+  }
+  assert.throws(() => compareSoaks(first, structuredClone(first)))
+})
+
+test('a single historical report still works without capture dates or clean flags', () => {
+  const report = fixture()
+  Reflect.deleteProperty(report, 'clean')
+  Reflect.deleteProperty(report, 'startedAtMs')
+  assert.deepEqual(summarizeSoak(report).investigate, [])
+})
+
+test('the reporting command emits only measured values and returns a failing status when flagged', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pt-pair-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const f = join(dir, 'a.json'),
+    s = join(dir, 'b.json')
+  const report = fixture()
+  writeFileSync(f, JSON.stringify(report))
+  writeFileSync(s, JSON.stringify(second()))
+  const cmd = fileURLToPath(new URL('./soak-report.ts', import.meta.url))
+  const run = (...paths: string[]) =>
+    spawnSync(process.execPath, [cmd, ...paths], { encoding: 'utf8' })
+  assert.equal(run(f).status, 0)
+  assert.equal(run(f, f).status, 1)
+  report.phases[4]!.latencyMs.p95 = 75
+  writeFileSync(f, JSON.stringify(report))
+  assert.equal(run(f).status, 1)
+  const result = run('--json', f, s)
+  assert.equal(result.status, 1)
+  const data = JSON.parse(result.stdout)
+  assert.equal(data.flagged, true)
+  assert.equal(data.runs.length, 2)
+  assert.doesNotMatch(
+    result.stdout,
+    /startedAtMs|markdown|do not copy|pt-pair-/,
+  )
 })

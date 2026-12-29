@@ -89,10 +89,13 @@ async function sample(cdp: CDPSession, manager: number, workers: number[]) {
 async function main() {
   const { seconds, cycles } = settings(process.argv.slice(2))
   const repo = fileURLToPath(new URL('../', import.meta.url))
-  const revision = execFileSync('git', ['rev-parse', 'HEAD'], {
-    cwd: repo,
-    encoding: 'utf8',
-  }).trim()
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
+  const revision = git('rev-parse', 'HEAD')
+  const unchanged = () =>
+    !git('status', '--porcelain') && git('rev-parse', 'HEAD') === revision
+  const cleanAtStart = unchanged()
+  const startedAtMs = Date.now()
   const { vault, directory, runId } = createFixture(repo)
   const manager: Manager = host.connectProject(
     { root: vault, directory, runId },
@@ -255,6 +258,8 @@ async function main() {
       const file = interrupted ? 'soak-partial.json' : 'soak.json'
       const report = {
         revision,
+        startedAtMs,
+        clean: !interrupted && cleanAtStart && unchanged(),
         node: process.version,
         platform: process.platform,
         arch: process.arch,

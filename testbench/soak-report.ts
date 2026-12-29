@@ -2,6 +2,7 @@
 // runner writes its report after all acknowledgements and drain checks pass.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { parseArgs } from 'node:util'
 
 const components = [
   'browser',
@@ -12,10 +13,14 @@ const components = [
 ] as const
 type Sample = {
   atMs: number
+  load1?: number
   rssKiB: Record<(typeof components)[number], number>
 }
 type Report = {
   revision: string
+  clean?: boolean
+  startedAtMs?: number
+  resizeEvery: number
   node: string
   chromium: string
   platform: string
@@ -34,6 +39,8 @@ type Report = {
     outputSnapshots: number
     latencyMs: {
       count: number
+      p50: number
+      max: number
       p95: number
       first120p95: number
       last120p95: number
@@ -55,9 +62,16 @@ export function summarizeSoak(r: Report) {
     r.seconds === 600 && r.cycles === 3,
     'Expected --seconds 600 --cycles 3',
   )
-  assert.match(r.revision, /^[a-f0-9]{40}$/)
+  assert(
+    typeof r.revision === 'string' && /^[a-f0-9]{40}$/.test(r.revision),
+    'Invalid revision',
+  )
+  assert(r.resizeEvery === 30, 'Expected resize every 30 keys')
   for (const label of [r.node, r.chromium, r.platform, r.arch])
-    assert.match(label, /^[a-zA-Z0-9.-]{1,32}$/)
+    assert(
+      typeof label === 'string' && /^[a-zA-Z0-9.-]{1,32}$/.test(label),
+      'Invalid build label',
+    )
   assert(Number.isSafeInteger(r.elapsedMs) && r.elapsedMs > 0)
   const order = [
     'warmup',
@@ -71,26 +85,60 @@ export function summarizeSoak(r: Report) {
   ]
   assert.equal(r.phases.length, order.length)
   const investigate: string[] = []
-  const rows: string[] = []
+  const outputs: {
+    cycle: number
+    keys: number
+    snapshots: number
+    p95: number
+    first120p95: number
+    last120p95: number
+    max: number
+  }[] = []
+  let maxLoad1: number | undefined
   let keys = 0,
     resizes = 0,
     end = 0
   for (const [i, phase] of r.phases.entries()) {
     const { kind, cycle, latencyMs, startMs, endMs, samples } = phase
     assert(kind === order[i] && cycle === Math.floor(i / 2), 'Unexpected phase')
-    assert(startMs >= end && endMs - startMs >= (i ? 600000 : 15000))
+    assert(
+      Number.isSafeInteger(startMs) &&
+        Number.isSafeInteger(endMs) &&
+        startMs >= end &&
+        startMs - end <= 10000 &&
+        endMs - startMs >= (i ? 600000 : 15000),
+      'Invalid phase timing',
+    )
     end = endMs
-    assert(Number.isSafeInteger(latencyMs.count) && latencyMs.count > 0)
+    assert(
+      Number.isSafeInteger(latencyMs.count) && latencyMs.count >= (i ? 120 : 1),
+    )
     assert(Number.isSafeInteger(phase.resizes) && phase.resizes >= 0)
     keys += latencyMs.count
     resizes += phase.resizes
-    const timings = [latencyMs.p95, latencyMs.first120p95, latencyMs.last120p95]
-    assert(timings.every((v) => Number.isFinite(v) && v >= 0))
+    assert(
+      resizes === Math.floor(keys / r.resizeEvery),
+      'Missing or unexpected grid change',
+    )
+    const { p50, p95, max, first120p95, last120p95 } = latencyMs
+    assert(
+      [p50, p95, max, first120p95, last120p95].every(
+        (v) => Number.isFinite(v) && v >= 0 && v <= max,
+      ) && p50 <= p95,
+      'Invalid latency summary',
+    )
     let previous = startMs
-    for (const { atMs, rssKiB } of samples) {
+    for (const { atMs, rssKiB, load1 } of samples) {
+      if (load1 !== undefined) {
+        assert(Number.isFinite(load1) && load1 >= 0, 'Invalid load sample')
+        maxLoad1 = Math.max(maxLoad1 ?? 0, load1)
+      }
       // The runner polls every five seconds. Reject missing windows.
       assert(
-        atMs >= previous && atMs <= endMs && atMs - previous <= 10000,
+        Number.isSafeInteger(atMs) &&
+          atMs >= previous &&
+          atMs <= endMs &&
+          atMs - previous <= 10000,
         'Gap in memory samples',
       )
       previous = atMs
@@ -104,16 +152,15 @@ export function summarizeSoak(r: Report) {
           phase.outputSnapshots > 1,
       )
       if (latencyMs.p95 >= 75) investigate.push('output ' + cycle)
-      rows.push(
-        '| ' +
-          [
-            cycle,
-            latencyMs.count,
-            phase.outputSnapshots,
-            ...timings.map((v) => v.toFixed(2)),
-          ].join(' | ') +
-          ' |',
-      )
+      outputs.push({
+        cycle,
+        keys: latencyMs.count,
+        snapshots: phase.outputSnapshots,
+        p95,
+        first120p95,
+        last120p95,
+        max,
+      })
     }
   }
   assert(
@@ -131,49 +178,136 @@ export function summarizeSoak(r: Report) {
     const delta = medians[2]! - medians[0]!
     const limit = Math.max(16 * 1024, medians[0]! / 10)
     if (delta > limit) investigate.push(name)
-    const values = [
-      rss(control[0]!),
-      rss(control.at(-1)!),
-      Math.max(...all.map(rss)),
-      ...medians,
-      delta,
-      limit,
-    ]
-    return (
-      '| ' +
-      [name, ...values.map((v) => (v / 1024).toFixed(1))].join(' | ') +
-      ' |'
-    )
+    return {
+      name,
+      idleStartKiB: rss(control[0]!),
+      idleEndKiB: rss(control.at(-1)!),
+      peakKiB: Math.max(...all.map(rss)),
+      recoveryKiB: medians,
+      deltaKiB: delta,
+      limitKiB: limit,
+    }
   })
+  const { revision, platform, arch, node, chromium, elapsedMs } = r
+  const build = { revision, platform, arch, node, chromium }
+  const run = {
+    elapsedMs,
+    keys,
+    resizes,
+    outputs,
+    memory,
+    maxLoad1,
+    investigate,
+  }
+  const row = (values: (string | number)[]) => '| ' + values.join(' | ') + ' |'
   const markdown = [
     '### Browser soak',
     '',
     `Revision \`${r.revision}\` on ${r.platform} ${r.arch}, Node ${r.node}, Chromium ${r.chromium}.`,
     `${keys} acknowledgements and ${resizes} resizes in ${(r.elapsedMs / 1000).toFixed(1)} seconds.`,
     '',
-    '| Output cycle | Keys | Snapshots | p95 ms | First 120 p95 ms | Last 120 p95 ms |',
-    '| --- | --- | --- | --- | --- | --- |',
-    ...rows,
+    '| Output cycle | Keys | Snapshots | p95 ms | First 120 p95 ms | Last 120 p95 ms | Max ms |',
+    '| --- | --- | --- | --- | --- | --- | --- |',
+    ...outputs.map((o) =>
+      row([
+        o.cycle,
+        o.keys,
+        o.snapshots,
+        ...[o.p95, o.first120p95, o.last120p95, o.max].map((v) => v.toFixed(2)),
+      ]),
+    ),
     '',
     'RSS in MiB. Recovery columns use the median of the final minute.',
     '',
     '| Component | Idle start | Idle end | Peak | Recovery 1 | Recovery 2 | Recovery 3 | Change | Limit |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
-    ...memory,
+    ...memory.map((m) =>
+      row([
+        m.name,
+        ...[
+          m.idleStartKiB,
+          m.idleEndKiB,
+          m.peakKiB,
+          ...m.recoveryKiB,
+          m.deltaKiB,
+          m.limitKiB,
+        ].map((v) => (v / 1024).toFixed(1)),
+      ]),
+    ),
+    ...(maxLoad1 === undefined
+      ? []
+      : [
+          '',
+          'Highest one-minute load average sampled was ' +
+            maxLoad1.toFixed(2) +
+            '.',
+        ]),
     '',
     investigate.length
       ? 'Investigate ' + investigate.join(', ') + '.'
       : 'Within the proposed soak budgets.',
   ].join('\n')
-  return { markdown, investigate }
+  return { markdown, investigate, build, run }
+}
+
+// Compare independent measurements. This checks runner metadata, not host
+// identity, idle conditions or authenticity of the local report files.
+export function compareSoaks(first: Report, repeat: Report) {
+  const [a, b] = [summarizeSoak(first), summarizeSoak(repeat)]
+  assert.deepEqual(
+    a.build,
+    b.build,
+    'Use identical revisions, runtimes and platforms',
+  )
+  function start(r: Report) {
+    assert(r.clean === true, 'Repeat from a clean checkout')
+    const time = r.startedAtMs
+    assert(
+      time !== undefined && Number.isSafeInteger(time) && time > 0,
+      'Missing start time',
+    )
+    return time
+  }
+  const t1 = start(first),
+    t2 = start(repeat)
+  assert(
+    t1 + first.elapsedMs <= t2 || t2 + repeat.elapsedMs <= t1,
+    'Duplicate or overlapping runs',
+  )
+  const runs = [a.run, b.run]
+  const flagged = runs.some((r) => r.investigate.length > 0)
+  const repeatedGrowth = components.filter((c) =>
+    runs.every((r) => r.investigate.includes(c)),
+  )
+  const markdown = [
+    a.markdown,
+    b.markdown,
+    repeatedGrowth.length
+      ? 'Repeated recovery growth above budget for ' +
+        repeatedGrowth.join(', ') +
+        '. Profile before accepting.'
+      : flagged
+        ? 'Investigate the flagged measurements. A second run cannot clear the first.'
+        : 'Both runs met the proposed soak budgets. Verify host and idle conditions separately.',
+  ].join('\n\n')
+  return { markdown, build: a.build, runs, repeatedGrowth, flagged }
 }
 
 if (import.meta.main) {
-  if (process.argv.length !== 3)
-    throw Error('Usage: pnpm report:soak SOAK_JSON')
-  const result = summarizeSoak(
-    JSON.parse(readFileSync(process.argv[2]!, 'utf8')),
-  )
-  console.log(result.markdown)
-  if (result.investigate.length) process.exitCode = 1
+  const { values, positionals: paths } = parseArgs({
+    options: { json: { type: 'boolean' } },
+    allowPositionals: true,
+  })
+  if (paths.length !== 1 && paths.length !== 2)
+    throw Error('Usage: pnpm report:soak [--json] SOAK_JSON [REPEAT_JSON]')
+  const read = (file: string): Report => JSON.parse(readFileSync(file, 'utf8'))
+  const first = read(paths[0]!)
+  const result =
+    paths[1] === undefined
+      ? summarizeSoak(first)
+      : compareSoaks(first, read(paths[1]))
+  const { markdown, ...data } = result
+  console.log(values.json ? JSON.stringify(data, null, 2) : markdown)
+  if ('flagged' in data ? data.flagged : data.investigate.length)
+    process.exitCode = 1
 }

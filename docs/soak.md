@@ -40,7 +40,8 @@ scanout. The test also waits for grid changes on resize.
 ## Reading the result
 
 On success, the command prints the path to `.potty-dev/run-*/reports/soak.json`.
-It records Git HEAD, runtime versions, settings, elapsed time, acknowledged
+It records Git HEAD, whether the same checkout was clean at both ends,
+the start time, runtime versions, settings, elapsed time, acknowledged
 keys and resizes. Keep local fixture files private. The JSON excludes process
 IDs, local paths and terminal contents.
 
@@ -83,7 +84,25 @@ samples. A p95 of 75 ms or more in any output phase or growth above the
 larger of 16 MiB and 10% between the first and third recovery medians
 sets a nonzero exit status. Comparisons use unrounded values.
 
-Review the control trend and repeat any flagged run before diagnosing a
-component. This summary covers the browser soak only. Record the separate
-idle benchmark, target hardware, package checksums and other acceptance
-checks alongside it.
+## Compare two runs
+
+Repeat the full command on the same otherwise idle host. Supply both report
+paths in one call. Use `--json` for unrounded measurements with memory in KiB.
+
+```sh
+pnpm report:soak FIRST/soak.json SECOND/soak.json
+pnpm report:soak --json FIRST/soak.json SECOND/soak.json
+```
+
+Pairing requires two non-overlapping reports with matching revision,
+platform, architecture, Node and Chromium versions. Both runs must start
+and finish on clean checkouts of that revision. Older reports without
+start times or checkout checks still work individually. The command checks
+the resize count against cumulative acknowledgements after each phase.
+Both reports must pass independently. It lists components that exceeded
+the growth limit twice so you can profile them first.
+
+Review the control trend and peak load alongside the two runs. Load average
+cannot establish that the same machine was idle. Record the host conditions,
+separate idle benchmark, target hardware, package checksums and other
+acceptance checks alongside the comparison. Keep JSON local.
