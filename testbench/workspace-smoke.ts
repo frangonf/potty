@@ -362,7 +362,7 @@ try {
   await watcher.locator('#sessions button').first().click()
   await watcher
     .locator('#message')
-    .filter({ hasText: 'Watching · input disabled' })
+    .filter({ hasText: 'Watching · another client has control' })
     .waitFor()
   await watcher
     .locator('pre')
@@ -377,7 +377,7 @@ try {
   await watcher.locator('#sessions button').first().click()
   assert.equal(
     await watcher.locator('#message').innerText(),
-    'Watching · input disabled',
+    'Watching · control available',
   )
   assert.ok(await watcher.locator('#control').isEnabled())
   await watcher.locator('#control').click()
