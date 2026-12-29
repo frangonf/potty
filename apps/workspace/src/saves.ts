@@ -1,6 +1,7 @@
 import {
   GUEST_BUILD,
   fileManifest,
+  validateFiles,
   type WorkFile,
 } from '../../../packages/protocol/src/files.ts'
 
@@ -159,9 +160,10 @@ async function checkRevision(store: IDBObjectStore, expected: Revision) {
 }
 
 export function deleteProject(source: Revision): Promise<void> {
+  const target = { ...source }
   return transaction('readwrite', async (store) => {
-    await checkRevision(store, source)
-    await request(store.delete(source.name))
+    await checkRevision(store, target)
+    await request(store.delete(target.name))
   })
 }
 
@@ -174,7 +176,14 @@ export async function saveProject(
     throw Error(
       'Use up to 48 letters, digits, spaces, dots, underscores or dashes. Start with a letter or digit.',
     )
-  const base = previous?.name === name ? previous : undefined
+  // Capture the revision and the bounded file contents before the first await.
+  // An edit during hashing must never change the bytes committed to IndexedDB.
+  const base = previous?.name === name ? { ...previous } : undefined
+  validateFiles(files)
+  const snapshot = files.map(({ path, bytes }) => ({
+    path,
+    bytes: new Uint8Array(bytes),
+  }))
   const id = base?.id ?? crypto.randomUUID()
   const revision = (base?.revision ?? 0) + 1
   if (!Number.isSafeInteger(revision)) throw Error('Save under a new name.')
@@ -184,8 +193,8 @@ export async function saveProject(
     build: GUEST_BUILD,
     id,
     revision,
-    manifest: await manifest(files),
-    files,
+    manifest: await manifest(snapshot),
+    files: snapshot,
   }
   await transaction('readwrite', async (store) => {
     if (base) {
@@ -194,5 +203,5 @@ export async function saveProject(
       await request(store.put(data, name))
     } else await request(store.add(data, name))
   })
-  return { name, id, revision, paths: files.map((f) => f.path) }
+  return { name, id, revision, paths: snapshot.map((f) => f.path) }
 }
