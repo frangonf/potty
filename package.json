@@ -23,6 +23,7 @@
     "bench:perf": "pnpm build:runtime && node testbench/performance.mjs",
     "bench:soak": "pnpm build:runtime && node testbench/soak.ts",
     "report:soak": "node testbench/soak-report.ts",
+    "bench:handoff": "pnpm build:runtime && node testbench/handoff-smoke.ts",
     "bench:frames": "pnpm build:runtime && node testbench/frames.ts",
     "bench:prepare": "pnpm build:runtime && node testbench/cli.mjs prepare",
     "check:licenses": "node packaging/licenses.mjs",

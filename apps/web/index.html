@@ -26,17 +26,26 @@
     </header>
     <main>
       <aside>
+        <details id="connection" hidden>
+          <summary>Verify connection</summary>
+          <dl>
+            <dt>Account and host</dt>
+            <dd id="peer"></dd>
+            <dt>Project</dt>
+            <dd id="folder"></dd>
+            <dt>Manager</dt>
+            <dd id="manager"></dd>
+            <dt>Session</dt>
+            <dd id="session"></dd>
+          </dl>
+        </details>
         <div class="label">Sessions <span id="count"></span></div>
         <nav id="sessions" aria-label="Sessions"></nav>
-        <div id="shell-reports" hidden>
-          <div
-            class="label"
-            title="Reported by terminal output. These are not verified job results."
-          >
-            Shell reports
-          </div>
+        <details id="shell-reports" hidden>
+          <summary>Shell reports</summary>
+          <p>Reported by the shell. Check job results separately.</p>
           <div id="commands"></div>
-        </div>
+        </details>
         <div id="recent" hidden>
           <div class="label">Recent jobs</div>
           <div id="jobs"></div>
@@ -49,6 +58,7 @@
         <div class="bar">
           <strong id="name">Workspace</strong><span class="spacer"></span>
           <button id="control" class="primary" hidden>Take control</button>
+          <button id="release" hidden>Watch only</button>
           <button id="find">Find</button><button id="copy">Copy</button>
           <button id="rename">Rename</button><button id="detach">Detach</button
           ><button id="end">End</button>

@@ -29,7 +29,8 @@ connected to the terminal. Use `unset -f potty_run` to remove it.
 ## Read the history
 
 The standalone web client shows the five latest entries for the selected
-terminal under **Shell reports** on wider screens. The list returns on
+terminal under **Shell reports**. Expand it on narrower screens. Viewers
+can inspect the same list without taking control. The list returns on
 reattachment to the same live session. **Recent jobs** separately reports
 the results of tasks launched by the manager.
 
