@@ -18,6 +18,9 @@ on:
       - apps/web/src/frames.ts
       - apps/web/src/client.ts
       - packages/session/src/guest.ts
+      - packages/session/src/pty.ts
+      - packages/sidecar/src/engine.ts
+      - packages/sidecar/src/vt.ts
       - packages/protocol/src/wire.ts
       - packages/protocol/src/screen-diff.ts
       - packages/session/src/withheld.ts
@@ -36,6 +39,7 @@ on:
       - testbench/saves-properties.ts
       - testbench/*.mutations.json
       - testbench/settled.ts
+      - testbench/pty-*.ts
       - testbench/guest-files.test.ts
       - testbench/guest-messages.test.ts
       - testbench/guest-shutdown.test.ts

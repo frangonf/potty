@@ -31,7 +31,13 @@ const targets = new Map([
     'frames',
     { mutate: ['apps/web/src/frames.ts'], tests: ['frame-properties.test.ts'] },
   ],
-  ['pty', { mutate: [], tests: [] }],
+  [
+    'pty',
+    {
+      mutate: ['packages/session/src/pty.ts'],
+      tests: ['pty-lifecycle.test.ts', 'pty-policy.test.ts'],
+    },
+  ],
   [
     'output',
     {
@@ -123,6 +129,7 @@ export default {
     '!testbench/stream-chunks.ts',
     '!testbench/canvas.mjs',
     '!testbench/settled.ts',
+    '!testbench/pty-fixture.ts',
     ...tests.map((path) => '!' + path),
   ],
   testRunner: 'command',

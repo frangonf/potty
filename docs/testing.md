@@ -157,7 +157,7 @@ Run `pnpm test:mutation` at the repository root for the wire protocol.
 Choose another group with `POTTY_MUTATION_TARGET`.
 
 ```sh
-for target in wire frames output transcript bundles reduction review; do
+for target in wire frames pty output transcript bundles reduction review; do
   POTTY_MUTATION_TARGET="$target" pnpm test:mutation || exit 1
 done
 ```
@@ -166,6 +166,7 @@ done
 | ------------ | ---------------------------------------------------------- |
 | `wire`       | Request, snapshot and framing validation                   |
 | `frames`     | Web row updates and consumer isolation                     |
+| `pty`        | Guest viewer control, input, launch, exit and history      |
 | `output`     | Sidecar byte limits, backpressure and final writes         |
 | `transcript` | Streaming UTF-8, linear text and retained tails            |
 | `bundles`    | Canonical bundles, work files and patch validation         |
