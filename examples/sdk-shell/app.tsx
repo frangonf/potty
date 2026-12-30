@@ -8,7 +8,12 @@ import {
 } from 'react'
 import { createRoot } from 'react-dom/client'
 import { PottyPanel } from '@potty/react'
-import { keyEvent, type Snapshot, type TerminalView } from '@potty/session'
+import {
+  keyEvent,
+  type Snapshot,
+  type TerminalInput,
+  type TerminalView,
+} from '@potty/session'
 import {
   createCommandShell,
   type CommandShell,
@@ -103,6 +108,13 @@ function Grid({
     }
   }, [terminal])
 
+  // React may still be retiring the previous input when the next command starts.
+  function send(input: TerminalInput) {
+    return (
+      !!commandId && terminal.commandId === commandId && terminal.send(input)
+    )
+  }
+
   function pointer(
     e: PointerEvent<HTMLDivElement>,
     action: 'press' | 'release',
@@ -115,7 +127,7 @@ function Grid({
     const area = e.currentTarget.getBoundingClientRect()
     const cell = measure.current!.getBoundingClientRect()
     if (!cell.width || !cell.height) return
-    const accepted = terminal.send({
+    const accepted = send({
       type: 'mouse',
       action,
       button: 'left',
@@ -137,7 +149,7 @@ function Grid({
   }
 
   function commit(input: HTMLTextAreaElement) {
-    if (input.value) terminal.send({ type: 'input', text: input.value })
+    if (input.value) send({ type: 'input', text: input.value })
     input.value = ''
   }
   return (
@@ -166,25 +178,26 @@ function Grid({
           const key = keyEvent(e.nativeEvent)
           if (!key) return
           e.preventDefault()
-          if (terminal.send(key)) pressed.current.set(key.code, key)
+          if (e.repeat && !pressed.current.has(key.code)) return
+          if (send(key)) pressed.current.set(key.code, key)
         }}
         onKeyUp={(e) => {
           const code = e.code || e.key
           const key = pressed.current.get(code)
-          if (key) terminal.send({ ...key, action: 'release' })
+          if (key) send({ ...key, action: 'release' })
           pressed.current.delete(code)
         }}
         onFocus={() => {
-          terminal.send({ type: 'focus', focused: true })
+          send({ type: 'focus', focused: true })
         }}
         onBlur={() => {
           pressed.current.clear()
-          terminal.send({ type: 'focus', focused: false })
+          send({ type: 'focus', focused: false })
         }}
         onPaste={(e) => {
           e.preventDefault()
           const text = e.clipboardData.getData('text/plain')
-          if (text) terminal.send({ type: 'paste', text })
+          if (text) send({ type: 'paste', text })
         }}
         onInput={(e) => {
           if (!(e.nativeEvent as InputEvent).isComposing)
@@ -204,8 +217,9 @@ function Session({ shell }: { shell: CommandShell }) {
   const [result, setResult] = useState<CommandResult>()
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const active = pending && !!started && !completed
-  const ended = result?.outcome === 'unknown'
+  const [closed, setClosed] = useState(false)
+  const ended = closed || result?.outcome === 'unknown'
+  const active = !ended && pending && !!started && !completed
   // Both renderers borrow the same view. Report refusals without replaying
   // keystrokes that could otherwise reach a later command.
   const terminal = useMemo<TerminalView>(
@@ -217,6 +231,7 @@ function Session({ shell }: { shell: CommandShell }) {
       },
       subscribe(listener) {
         return shell.terminal.subscribe((event) => {
+          if (event.type === 'exit' || event.type === 'error') setClosed(true)
           if (event.type === 'notice' || event.type === 'error')
             setNotice(event.message)
           listener(event)
@@ -356,7 +371,9 @@ function Session({ shell }: { shell: CommandShell }) {
           }
         >
           <strong>
-            {ended ? 'Outcome unknown' : 'Shell status · ' + result.outcome}
+            {result.outcome === 'unknown'
+              ? 'Outcome unknown'
+              : 'Shell status · ' + result.outcome}
           </strong>
           {result.exitCode !== null && ' · exit ' + result.exitCode}
           {' · ' + Math.round(result.durationMs) + ' ms'}

@@ -1,7 +1,8 @@
 // Build outside the workspace. The only Potty code the consumer gets is packed.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import {
+  appendFileSync,
   cpSync,
   mkdirSync,
   mkdtempSync,
@@ -98,14 +99,35 @@ function prepare() {
   }
   for (const file of ['app.tsx', 'build.mjs', 'index.html'])
     cpSync(join(repo, 'examples/sdk-shell', file), join(root, file))
-  execFileSync(process.execPath, ['build.mjs'], {
+  const options = {
     cwd: root,
-    stdio: 'inherit',
     env: {
       ...env,
       PATH: join(repo, 'node_modules/.bin') + delimiter + env.PATH,
     },
+  }
+  execFileSync(process.execPath, ['build.mjs'], {
+    ...options,
+    stdio: 'inherit',
   })
+  // A second build must reject a stale destination before replacing any
+  // published JS or HTML. Change only the disposable consumer's inputs.
+  cpSync(join(root, 'build.mjs'), join(root, 'index.html'))
+  appendFileSync(join(root, 'app.tsx'), "\nconsole.log('changed input')\n")
+  const assets = ['app.mjs', 'index.html', 'potty/worker.mjs']
+  const built = () =>
+    assets.map((file) => readFileSync(join(root, 'dist', file)))
+  const original = built()
+  const retry = spawnSync(process.execPath, ['build.mjs'], {
+    ...options,
+    encoding: 'utf8',
+  })
+  assert.equal(retry.status, 1)
+  assert.match(retry.stderr, /EEXIST/)
+  assert.ok(
+    built().every((bytes, index) => bytes.equals(original[index]!)),
+    'A failed build changed a published asset',
+  )
   const meta = JSON.parse(readFileSync(join(root, 'inputs.json'), 'utf8'))
   for (const file of Object.keys(meta.inputs))
     assert.ok(
@@ -345,7 +367,18 @@ async function exercise(browser: Browser, width: number) {
   await keys.focus()
   const cell = await page.locator('.measure').boundingBox()
   assert.ok(cell)
-  await grid.click({ position: { x: cell.width * 2.5, y: cell.height * 1.5 } })
+  const position = { x: cell.width * 2.5, y: cell.height * 1.5 }
+  if (viewport.width < 600) await grid.tap({ position })
+  else await grid.click({ position })
+  await completed('succeeded', 0)
+
+  await start('echo NEW-READER; read -r answer; test "$answer" = fresh')
+  await grid.filter({ hasText: 'NEW-READER' }).waitFor()
+  // The key was initially pressed in another view, before the reader started.
+  await keys.dispatchEvent('keydown', { key: 'x', code: 'KeyX', repeat: true })
+  await keys.dispatchEvent('keyup', { key: 'x', code: 'KeyX' })
+  await keys.pressSequentially('fresh')
+  await keys.press('Enter')
   await completed('succeeded', 0)
 
   await start('sh -i')
@@ -393,7 +426,9 @@ async function exercise(browser: Browser, width: number) {
 
   // A grandchild can keep the PTY open past its originating command.
   for (const command of [
-    "sh -c '(sleep 1; echo earlier) &'",
+    width < 600
+      ? "sh -c '(sleep 1; echo earlier) >/dev/tty 2>&1 &'"
+      : "sh -c '(sleep 1; echo earlier) &'",
     'sleep 1; echo later',
   ]) {
     await start(command)
@@ -437,6 +472,25 @@ async function exercise(browser: Browser, width: number) {
   ])
   await button('Start shell').waitFor()
   assert.equal(workers, 2)
+  assert.equal(page.workers().length, 0)
+  // An idle shell exit must disable submission without rewriting the last
+  // command result. The background task addresses only its guest shell.
+  await button('Start shell').click()
+  await grid.waitFor()
+  const idleClose = page.workers()[0]!.waitForEvent('close', { timeout: 10000 })
+  await start('outer=$$; (sleep 1; kill -HUP "$outer") &')
+  const before = await completed('succeeded', 0)
+  await idleClose
+  await page
+    .locator('nav [role=status]')
+    .filter({ hasText: 'Ended' })
+    .waitFor({ timeout: 3000 })
+  assert.equal(await button('Run').isDisabled(), true)
+  assert.equal(await result.getAttribute('data-id'), before.id)
+  assert.match((await result.textContent())!, /Shell status · succeeded/)
+  await button('Stop shell').click()
+  await button('Start shell').waitFor()
+  assert.equal(workers, 3)
   assert.equal(page.workers().length, 0)
   assert.deepEqual(requests, new Set(files.keys()))
   assert.deepEqual(errors, [])

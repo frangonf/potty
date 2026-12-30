@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { copyFile } from 'node:fs/promises'
+import { copyFile, mkdir } from 'node:fs/promises'
 import { copyGuestAssets } from '@potty/session/assets'
 
 execFileSync(
@@ -22,6 +22,8 @@ execFileSync(
   ],
   { stdio: 'inherit' },
 )
+// Claim a fresh output directory before writing any part of the build.
+await mkdir('dist')
 execFileSync(
   'esbuild',
   [
