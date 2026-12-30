@@ -882,6 +882,66 @@ for (const reason of [
     },
   )
 
+// A worker can lose synchronization with the JS package. Even when capture
+// was requested, an invalid reply must never publish a partial transcript.
+for (const [label, invalid] of Object.entries({
+  empty: null,
+  ordinal: { ...report, ordinal: 0 },
+  fractional: { ...report, exitCode: 0.5 },
+  negative: { ...report, exitCode: -1 },
+  missing: { ...report, cwd: null },
+  relative: { ...report, cwd: 'work' },
+  oversized: { ...report, cwd: '/' + 'x'.repeat(4096) },
+  unicode: { ...report, cwd: '/\ud800' },
+  ambiguity: { ...report, ambiguous: 'false' },
+  nontext: { ...report, transcript: { text: 'private\x1b', truncated: false } },
+  malformed: {
+    ...report,
+    transcript: { text: 'private\ud800', truncated: true },
+  },
+  extra: {
+    ...report,
+    transcript: { text: 'private', truncated: false, scope: 'job' },
+  },
+  limit: {
+    ...report,
+    transcript: { text: 'x'.repeat(65537), truncated: true },
+  },
+})) {
+  test('invalid command reply with capture enabled · ' + label, async (t) => {
+    const f = await commandFixture(t)
+    const pending = f.shell.run('pwd', { capture: true })
+    const call = f.next('command')
+    f.emit({ commandStarted: 1 })
+    f.reply(call, invalid)
+    const result = await settled(pending)
+    assert.equal(result.outcome, 'unknown')
+    assert.deepEqual(result.output, { kind: 'unavailable', reason: 'unknown' })
+    assert.equal(f.stopped, 1)
+    assert.equal(f.shell.terminal.send(input), false)
+    assert.equal(f.seen.length, 2)
+    assert.doesNotMatch(JSON.stringify(f.seen), /private|transcript|output/)
+    assertNoDeadlines(t)
+  })
+}
+
+test('maximum command metadata and transcript lengths remain valid', async (t) => {
+  const f = await commandFixture(t)
+  const pending = f.shell.run('pwd', { capture: true })
+  const call = f.next('command')
+  const cwd = '/' + 'x'.repeat(4095)
+  const transcript = { text: '界'.repeat(65534) + '💡', truncated: true }
+  f.emit({ commandStarted: 1 })
+  f.reply(call, { ...report, cwd, exitCode: 255, transcript })
+  const result = await settled(pending)
+  assert.equal(result.outcome, 'failed')
+  assert.equal(result.exitCode, 255)
+  assert.equal(result.cwd, cwd)
+  assert.deepEqual(result.output, { kind: 'text', scope: 'pty', ...transcript })
+  assert.doesNotMatch(JSON.stringify(f.seen), /界|transcript|output/)
+  await f.close()
+})
+
 test('disposal stops stalled command input instead of flushing into a dying VM', async (t) => {
   const f = await commandFixture(t)
   const { shell } = f

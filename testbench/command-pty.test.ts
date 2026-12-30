@@ -204,20 +204,26 @@ test('a process outside the job table retaining the PTY prevents capture', async
 })
 
 for (const [problem, holders] of Object.entries({
-  init: '3 19',
+  init: '3',
+  'init-prefix': '3 19',
+  'init-suffix': '3 19',
   alias: '59 3 19',
   'alias-failed': '3 19',
   'alias-empty': '',
   'alias-invalid': '3? 19',
   late: '19 3',
-  none: '3 19',
+  none: '3  \n 19',
 })) {
   test(
     'verify PTY and controlling terminal ownership · ' + problem,
     async (t) => {
       const f = fake()
       t.after(() => f.provider.dispose())
+      // Even if only known holders remain, an incomplete baseline cannot
+      // distinguish the original guest from later terminal writers.
       if (problem === 'init') f.tty.exit = 1
+      if (problem === 'init-prefix') f.tty.holders = '19 ?23'
+      if (problem === 'init-suffix') f.tty.holders = '19 23?'
       await f.provider.open({}, () => {})
       f.tty.exit = problem === 'alias-failed' ? 1 : 0
       f.tty.holders = holders
