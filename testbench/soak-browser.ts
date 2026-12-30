@@ -18,11 +18,26 @@ export function inspector(mode: Mode) {
   // unless the explicit bounded mode changes payload storage.
   let sessionId: string | undefined
   let disabled: PromiseWithResolvers<void> | undefined
+  // Match the rewritten command and its acknowledgement on the page
+  // actually issuing requests. Network events alone also occur by default.
+  const enabling = new Map<string, number>()
+  const bounded = new Set<string>()
   let observed = false
   return {
-    send<T extends { method?: string; params?: object }>(message: T) {
+    send<
+      T extends {
+        id?: number
+        sessionId?: string
+        method?: string
+        params?: object
+      },
+    >(message: T) {
       if (message.method !== 'Network.enable') return message
       if (mode !== 'bounded') return message
+      if (message.sessionId && message.id !== undefined) {
+        enabling.set(message.sessionId, message.id)
+        bounded.delete(message.sessionId)
+      }
       return {
         ...message,
         params: {
@@ -38,7 +53,16 @@ export function inspector(mode: Mode) {
         method?: string
         sessionId?: string
         error?: object
+        result?: object
         params?: { response?: { url: string } }
+      }
+      if (
+        message.sessionId &&
+        message.id !== undefined &&
+        enabling.get(message.sessionId) === message.id
+      ) {
+        enabling.delete(message.sessionId)
+        if (!message.error && message.result) bounded.add(message.sessionId)
       }
       if (message.method === 'Network.responseReceived') {
         if (
@@ -51,13 +75,18 @@ export function inspector(mode: Mode) {
       }
       if (!disabled || message.id !== -1 || message.sessionId !== sessionId)
         return false
-      if (message.error)
+      if (message.error || !message.result)
         disabled.reject(Error('DevTools refused to stop recording'))
       else disabled.resolve()
       return true
     },
     async begin(write: (command: object) => void) {
       assert(sessionId, 'Missing initial network recording')
+      if (mode === 'bounded')
+        assert(
+          bounded.has(sessionId),
+          'Missing bounded recording acknowledgement',
+        )
       if (mode !== 'off') {
         observed = false
         return
@@ -77,6 +106,11 @@ export function inspector(mode: Mode) {
       }
     },
     verify() {
+      if (mode === 'bounded')
+        assert(
+          sessionId && bounded.has(sessionId),
+          'Lost bounded recording acknowledgement',
+        )
       assert.equal(
         observed,
         mode !== 'off',

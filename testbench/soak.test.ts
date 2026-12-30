@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { settings, summarize } from './soak.ts'
+import { lastReply, settings, summarize } from './soak.ts'
+
+test('only the final screen acknowledgement can confirm a key', () => {
+  const prior = 'ACK-9!\n\nACK-10!\n'
+  assert.equal(lastReply.exec(prior)?.[1], '10')
+  assert.equal(lastReply.exec(prior + '\nACK-11!\n  ')?.[1], '11')
+  for (const extra of [
+    'unexpected output',
+    'XACK-11!',
+    'ACK-11',
+    'ACK-11! other',
+  ])
+    assert.equal(lastReply.exec(prior + extra), null)
+})
 
 test('soak durations and cycle counts are bounded before launch', () => {
   assert.deepEqual(settings(['--seconds', '3', '--cycles', '1']), {

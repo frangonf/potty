@@ -15,6 +15,9 @@ import { countResponses, diagnosticBrowser } from './soak-browser.ts'
 import { browserMemory, memory } from './browser-memory.ts'
 import { createFixture } from './fixture.mjs'
 
+// A duplicate can leave both the expected reply and its successor visible.
+export const lastReply = /(?:^|\n)ACK-(\d+)!\s*$/
+
 export function settings(args: string[]) {
   const { values } = parseArgs({
     args,
@@ -109,7 +112,7 @@ async function main() {
     const control = await manager.open(() => {})
     control.send({
       type: 'input',
-      text: 'stty -echo; i=0; echo READY-$$; while IFS= read -rsn1 key; do printf \'\\nACK-%d!\\n\' "$((++i))"; done\r',
+      text: 'stty -echo; i=0; echo READY-$$; while IFS= read -rsn1 key; do [[ "$key" == x ]] || { printf \'\\nACK-0!\\n\'; continue; }; printf \'\\nACK-%d!\\n\' "$((++i))"; done\r',
     })
     await control.detach()
     gateway = await serveWeb(manager, {
@@ -144,7 +147,8 @@ async function main() {
       .filter({ hasText: 'READY-' + control.pid })
       .waitFor({ state: 'attached' })
     await page.locator('textarea').focus()
-    await page.evaluate(() => {
+    await page.evaluate((pattern) => {
+      const latest = new RegExp(pattern)
       const screen = document.querySelector('pre')!
       let count = 0,
         start = 0
@@ -157,7 +161,12 @@ async function main() {
         true,
       )
       new MutationObserver(() => {
-        if (start && screen.textContent.includes('ACK-' + count + '!')) {
+        const acknowledged = Number(latest.exec(screen.textContent)?.[1])
+        // A zero marks an unexpected byte. Preserve any mismatch through a
+        // later repaint so the driver sees it even between two samples.
+        if (acknowledged === 0 || acknowledged > count)
+          screen.dataset.unexpected = String(acknowledged)
+        if (start && acknowledged === count) {
           screen.dataset.observed = String(count)
           const sent = start
           start = 0
@@ -167,7 +176,7 @@ async function main() {
           })
         }
       }).observe(screen, { childList: true })
-    })
+    }, lastReply.source)
     let snapshots = 0,
       marker = ''
     const load = await manager.open((event) => {
@@ -222,7 +231,13 @@ async function main() {
         const sent = elapsed()
         await page.keyboard.press('x')
         const ack = await page.waitForFunction((n) => {
-          const { ack, ms } = document.querySelector('pre')!.dataset
+          const { ack, ms, unexpected } = document.querySelector('pre')!.dataset
+          if (unexpected !== undefined)
+            throw Error(
+              unexpected === '0'
+                ? 'Unexpected input byte'
+                : 'Unexpected extra acknowledgement',
+            )
           return ack === String(n) && Number(ms)
         }, ++keys)
         latencies.push(Number(await ack.jsonValue()))
@@ -243,6 +258,16 @@ async function main() {
         await sleep(Math.max(0, sent + 500 - elapsed()))
       }
       await measure()
+      const latest = await page
+        .locator('pre')
+        .evaluate(
+          ({ dataset, textContent }, pattern) =>
+            dataset.unexpected === undefined
+              ? Number(new RegExp(pattern).exec(textContent)?.[1])
+              : -1,
+          lastReply.source,
+        )
+      assert.equal(latest, keys, 'Unexpected final acknowledgement')
       assert.equal(errors, 0, 'Browser errors')
       assert(
         (await manager.list()).some(
@@ -328,6 +353,9 @@ async function main() {
             pressed: Number(dataset.pressed ?? 0),
             observed: Number(dataset.observed ?? 0),
             frame: Number(dataset.ack ?? 0),
+            ...(dataset.unexpected !== undefined && {
+              unexpected: Number(dataset.unexpected),
+            }),
           }),
           undefined,
           { timeout: 1000 },
