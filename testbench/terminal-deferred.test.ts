@@ -16,8 +16,16 @@ type Node = {
 function mounted() {
   const { doc } = canvasHarness()
   const clipboard = Promise.withResolvers<string>()
+  const gate = { allow: true, reads: 0 }
   Object.assign(doc.defaultView, {
-    navigator: { clipboard: { readText: () => clipboard.promise } },
+    navigator: {
+      clipboard: {
+        readText: () => {
+          gate.reads++
+          return clipboard.promise
+        },
+      },
+    },
   })
   let commandId: string | undefined
   const root = doc.createElement('div') as unknown as Node
@@ -25,6 +33,7 @@ function mounted() {
   const screen = mountTerminal(
     root as unknown as HTMLElement,
     (action) => {
+      if (!gate.allow) return false
       sent.push(action)
     },
     { commandId: () => commandId },
@@ -43,6 +52,7 @@ function mounted() {
   return {
     screen,
     clipboard,
+    gate,
     sent,
     input: input!,
     fire,
@@ -76,6 +86,58 @@ test('deferred clipboard reads stay with the command that requested them', async
     f.screen.dispose()
   }
 })
+test('focus loss and a new view cannot turn held shortcuts or keys into fresh input', async () => {
+  const f = mounted()
+  await setImmediate()
+  const key = { code: 'KeyX', key: 'x' }
+  const paste = { key: 'Insert', shiftKey: true }
+  f.set('1')
+  f.fire('keydown', key)
+  f.fire('keydown', paste)
+  f.fire('blur')
+  f.set('2')
+  f.fire('focus')
+  f.sent.length = 0
+  f.fire('keydown', { ...key, repeat: true })
+  f.fire('keyup', key)
+  f.fire('keydown', { ...paste, repeat: true })
+  f.fire('keydown', { key: 'v', shiftKey: true, ctrlKey: true, repeat: true })
+  f.clipboard.resolve('selected')
+  await setImmediate()
+  assert.equal(f.sent.length, 0)
+  assert.equal(f.gate.reads, 1)
+  f.fire('keydown', key)
+  f.fire('keydown', { ...key, repeat: true })
+  f.fire('keyup', key)
+  assert.deepEqual(
+    f.sent.map((m) => m.type === 'key' && m.action),
+    ['press', 'repeat', 'release'],
+  )
+  f.screen.dispose()
+})
+
+test('only an accepted press can authorize a repeat or a release', () => {
+  const f = mounted()
+  const key = { code: 'KeyX', key: 'x' }
+  f.set('1')
+  f.gate.allow = false
+  f.fire('keydown', key)
+  f.gate.allow = true
+  f.fire('keydown', { ...key, repeat: true })
+  f.fire('keyup', key)
+  assert.equal(f.sent.length, 0)
+  f.fire('keydown', key)
+  f.gate.allow = false
+  f.fire('keydown', { ...key, repeat: true })
+  f.gate.allow = true
+  f.fire('keyup', key)
+  assert.deepEqual(
+    f.sent.map((m) => m.type === 'key' && m.action),
+    ['press', 'release'],
+  )
+  f.screen.dispose()
+})
+
 test('held keys, pending composition and pointer drags cannot spill into a later command', () => {
   const f = mounted()
   f.set('1')
@@ -91,6 +153,11 @@ test('held keys, pending composition and pointer drags cannot spill into a later
     visibleLines: [],
   }
   f.screen.render(frame)
+  f.gate.allow = false
+  f.mouse('pointerdown')
+  f.gate.allow = true
+  f.mouse('pointerup')
+  assert.equal(f.sent.length, 0)
   f.mouse('pointerdown')
   const key = { code: 'KeyX', key: 'x' }
   f.fire('keydown', key)
@@ -109,7 +176,7 @@ test('held keys, pending composition and pointer drags cannot spill into a later
   f.fire('input', { isComposing: false })
   f.mouse('pointermove')
   f.mouse('pointerup')
-  assert.deepEqual(f.sent, [])
+  assert.equal(f.sent.length, 0)
   assert.equal(f.input.value, '')
   f.fire('keydown', key)
   f.fire('keyup', key)

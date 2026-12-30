@@ -427,6 +427,8 @@ function mountTerminal(
     ) {
       e.preventDefault()
       e.stopPropagation()
+      // A repeated shortcut can arrive in a new view after focus changed.
+      if (e.repeat && commandId() !== undefined) return
       void (async () => {
         try {
           const id = commandId()
@@ -455,9 +457,10 @@ function mountTerminal(
       e.stopPropagation()
       const id = commandId()
       const held = pressed.get(key.code)
-      if (e.repeat && held && held.id !== id) return
-      pressed.set(key.code, { key, id })
-      send(key)
+      // A scoped repeat requires a press accepted for this command.
+      // Keep the accepted key for release if a later repeat is refused.
+      if (e.repeat && held?.id !== id) return
+      if (send(key) !== false) pressed.set(key.code, { key, id })
     } else if (!e.metaKey && !e.altKey) e.stopPropagation()
   })
   input.addEventListener('keyup', (e) => {
@@ -520,7 +523,7 @@ function mountTerminal(
     action: Mouse['action'],
     button: Mouse['button'],
   ) {
-    send({
+    return send({
       type: 'mouse',
       ...position(e, frame),
       action,
@@ -545,8 +548,7 @@ function mountTerminal(
     start = end = null
     if (tracking) {
       const button = ['left', 'middle', 'right'][e.button] as Mouse['button']
-      drag = button
-      mouse(e, snapshot, 'press', button)
+      drag = mouse(e, snapshot, 'press', button) === false ? null : button
     } else {
       drag = 'select'
       start = end = index(e, snapshot)
