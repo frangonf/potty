@@ -46,10 +46,16 @@ refusal and per-gateway revocation.
 
 Run `pnpm bench:handoff` for the [browser controls](../session-recovery.md).
 Two isolated Chromium contexts use desktop and phone viewport widths.
-The check stalls a first frame, transfers the same shell ten times, drops a
-reply with a second key queued, reconnects and revokes just one gateway.
-It checks every initial frame and compares a numbered shell response after
-recovery. Timing starts at session selection for the first screen and at
+The check stalls a first frame, races two requests for control and verifies
+that a failed session list disables takeover until the next successful poll.
+A gateway refusal stays visible when polling confirms the shell is still free.
+It checks each initial frame, transfers the same shell ten times, drops a
+reply with a second key queued, reconnects and revokes one gateway. After
+the last release it asks the original shell for the exact key count and
+sequence. Run `node testbench/handoff-smoke.ts --duplicate-last-key` after
+the build as a negative control. It should fail with `Unexpected key count`.
+
+Timing starts at session selection for the first screen and at
 **Watch only** for a handoff. It ends on the new full screen. This measures
 automated interaction on loopback. Keep the two-device comparison separate.
 

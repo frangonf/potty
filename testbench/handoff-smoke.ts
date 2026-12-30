@@ -10,6 +10,79 @@ import type { Manager } from '../packages/sidecar/src/types.ts'
 
 const host = runtime as typeof import('../packages/sidecar/src/host.ts').default
 
+const transferKeys = 'abcdefghij'
+const expectedKeys = transferKeys + 'yrw'
+const duplicateLastKey = process.argv.includes('--duplicate-last-key')
+
+function bounded<T>(result: Promise<T>, message: string) {
+  return Promise.race([
+    result,
+    delay(8000, undefined, { ref: false }).then(() => {
+      throw Error(message)
+    }),
+  ])
+}
+
+async function watchStatus(page: Page, busy: boolean) {
+  const hasText = busy
+    ? 'Watching · another client has control'
+    : 'Watching · control available'
+  await page.locator('#message').filter({ hasText }).waitFor()
+  await page.locator(busy ? '#control:disabled' : '#control:enabled').waitFor()
+}
+
+async function checkRefusedClaim(page: Page) {
+  // At the gateway stream limit the shell is still free. A successful
+  // follow-up poll should enable retry without erasing the refusal.
+  await watchStatus(page, false)
+  await page.route(
+    '**/open',
+    (route) => route.fulfill({ status: 429, json: {} }),
+    { times: 1 },
+  )
+  const [refusal] = await Promise.all([
+    page.waitForResponse('**/open'),
+    page.locator('#control').click(),
+  ])
+  assert.equal(refusal.status(), 429)
+  await page.locator('#control:enabled').waitFor()
+  assert.equal(
+    await page.locator('#message').textContent(),
+    'Connection refused (429)',
+  )
+}
+
+async function checkListRecovery(page: Page) {
+  const retry = Promise.withResolvers<void>()
+  let fail = true
+  await page.route(
+    '**/list',
+    async (route) => {
+      if (fail) {
+        fail = false
+        return route.fulfill({
+          status: 503,
+          json: { message: 'Temporary list failure' },
+        })
+      }
+      await retry.promise
+      await route.fallback()
+    },
+    { times: 2 },
+  )
+  try {
+    await page
+      .locator('#message')
+      .filter({ hasText: 'Temporary list failure' })
+      .waitFor()
+    assert(await page.locator('#control').isDisabled())
+    assert.equal(await page.locator('#sessions button').count(), 0)
+  } finally {
+    retry.resolve()
+  }
+  await watchStatus(page, false)
+}
+
 async function exercise(base: string, manager: Manager, root: string) {
   const seed = await manager.open(
     () => {},
@@ -19,7 +92,12 @@ async function exercise(base: string, manager: Manager, root: string) {
   )
   seed.send({
     type: 'input',
-    text: 'stty -echo; printf "\\033]133;C\\007\\033]133;D;7\\007"; n=0; printf "\\nS%s-0!\\n" "$$"; while IFS= read -rsn1 key; do printf "\\nS%s-%s!%s\\n" "$$" "$((++n))" "$key"; done\r',
+    text:
+      'stty -echo; printf "\\033]133;C\\007\\033]133;D;7\\007"; ' +
+      'n=0; seen=; printf "\\nS%s-0!\\n" "$$"; ' +
+      'while IFS= read -rsn1 key; do ' +
+      'if [[ "$key" == "~" ]]; then printf "\\nFINAL-%s:%s.\\n" "$n" "$seen"; break; fi; ' +
+      'seen+="$key"; printf "\\nS%s-%s!%s\\n" "$$" "$((++n))" "$key"; done\r',
   })
   await seed.detach()
   const marker = (n: number, key = '') => 'S' + seed.pid + '-' + n + '!' + key
@@ -51,6 +129,7 @@ async function exercise(base: string, manager: Manager, root: string) {
   const close = new Set<() => Promise<void>>()
   let errors = 0,
     opens = 0,
+    deniedOpens = 0,
     frames = 0
   const firstScreens: number[] = [],
     transfers: number[] = []
@@ -93,11 +172,15 @@ async function exercise(base: string, manager: Manager, root: string) {
         const data = req.postDataJSON()
         if (data.sessionId !== seed.id || data.managerId !== manager.runId)
           errors++
-        opens++
       }
     })
     // Inspect the first delivery of every new channel, keeping no wire data.
     page.on('response', (res) => {
+      if (res.url().endsWith('/open')) {
+        if (res.ok()) opens++
+        else deniedOpens++
+        return
+      }
       if (
         !res.url().endsWith('/next') ||
         res.request().postDataJSON().base !== 0
@@ -160,6 +243,7 @@ async function exercise(base: string, manager: Manager, root: string) {
       if (width < 720) await reports.locator('summary').click()
     }
     const take = async (n: number) => {
+      await watchStatus(page, false)
       await page.locator('#control').click()
       await page
         .locator('#message')
@@ -194,6 +278,28 @@ async function exercise(base: string, manager: Manager, root: string) {
     await controller.watch(0)
     await observer.watch(0)
     await identity(false, 2)
+    await watchStatus(observer.page, false)
+    await checkListRecovery(observer.page)
+    await checkRefusedClaim(controller.page)
+    await identity(false, 2)
+
+    // Both clients saw free control. Keep the second claim in flight until
+    // the first client owns the shell, so the real manager rejects it.
+    const claim = Promise.withResolvers<void>()
+    await observer.page.route(
+      '**/open',
+      async (route) => {
+        await claim.promise
+        await route.fallback()
+      },
+      { times: 1 },
+    )
+    const [claiming] = await Promise.all([
+      observer.page.waitForRequest('**/open'),
+      observer.page.locator('#control').click(),
+    ])
+    assert.equal(claiming.postDataJSON().observe, false)
+
     // Hold the first screen back. A ready event alone must not enable input.
     const gate = Promise.withResolvers<void>(),
       polled = Promise.withResolvers<void>()
@@ -204,27 +310,27 @@ async function exercise(base: string, manager: Manager, root: string) {
       }
       await route.fallback()
     })
-    await controller.page.locator('#control').click()
-    await Promise.race([
-      polled.promise,
-      delay(8000, undefined, { ref: false }).then(() => {
-        throw Error('No initial poll')
-      }),
-    ])
     try {
       const p = controller.page
+      await p.locator('#control').click()
+      await bounded(polled.promise, 'No initial poll')
       assert(await p.locator('#end').isDisabled())
       await p.locator('textarea').focus()
       await p.keyboard.press('z')
     } finally {
       gate.resolve()
     }
+    const refusal = observer.page.waitForResponse('**/open')
+    claim.resolve()
+    const refused = await refusal
+    assert.equal(refused.status(), 400)
+    assert.equal((await refused.json()).message, 'Session already controlled')
     await screen(controller.page, 0)
     await controller.page.unroute('**/next')
-    for (let i = 1; i <= 10; i++) {
+    for (let i = 1; i <= transferKeys.length; i++) {
+      await watchStatus(observer.page, true)
       await identity(true, 1)
-      // Exercise the state where the waiting tab has already seen a controller.
-      if (i === 1) await observer.page.locator('#control:disabled').waitFor()
+      const key = transferKeys[i - 1]!
       const writes = observer.writes()
       await observer.page.locator('textarea').focus()
       await observer.page.keyboard.press('q')
@@ -233,10 +339,10 @@ async function exercise(base: string, manager: Manager, root: string) {
         height: 720,
       })
       await controller.page.locator('textarea').focus()
-      await controller.page.keyboard.press('x')
+      await controller.page.keyboard.press(key)
       await Promise.all([
-        screen(controller.page, i, 'x'),
-        screen(observer.page, i, 'x'),
+        screen(controller.page, i, key),
+        screen(observer.page, i, key),
       ])
       assert.equal(
         observer.writes(),
@@ -286,22 +392,41 @@ async function exercise(base: string, manager: Manager, root: string) {
     await controller.page.locator('textarea').focus()
     await controller.page.keyboard.press('y')
     await screen(observer.page, 11, 'y')
-    await Promise.race([
-      delivered.promise,
-      delay(8000, undefined, { ref: false }).then(() => {
-        throw Error('Missing send reply')
-      }),
-    ])
+    await bounded(delivered.promise, 'Missing send reply')
     await controller.page.keyboard.press('z')
     drop.resolve()
     await controller.page
       .locator('#intro')
       .filter({ hasText: 'will not replay' })
       .waitFor()
+    // A follow-up list failure must not obscure the uncertain delivery.
+    const warning = controller.page
+      .locator('#message')
+      .filter({ hasText: 'Last input may already have reached the shell' })
+    await warning.waitFor()
+    await Promise.all([
+      controller.page.waitForResponse(
+        (r) => r.url().endsWith('/list') && r.status() === 503,
+      ),
+      controller.page.route(
+        '**/list',
+        (route) =>
+          route.fulfill({ status: 503, json: { message: 'List unavailable' } }),
+        { times: 1 },
+      ),
+    ])
+    await controller.page
+      .locator('#sessions')
+      .filter({ hasText: 'Session list unavailable' })
+      .waitFor()
+    assert(await warning.isVisible())
+    await controller.page.locator('#sessions button').waitFor()
+    assert(await warning.isVisible())
     await controller.page.unroute('**/send')
     await identity(false, 1)
     await controller.watch(11)
     await controller.take(11)
+    await watchStatus(observer.page, true)
     await controller.page.locator('textarea').focus()
     await controller.page.keyboard.press('r')
     await screen(observer.page, 12, 'r')
@@ -312,8 +437,34 @@ async function exercise(base: string, manager: Manager, root: string) {
     await identity(true, 0)
     await observer.page.locator('textarea').focus()
     await observer.page.keyboard.press('w')
+    if (duplicateLastKey) await observer.page.keyboard.press('w')
     await screen(observer.page, 13, 'w')
+    await observer.page.locator('#release').click()
+    await watchStatus(observer.page, false)
+    await identity(false, 1)
+
+    // A previous correct line can stay visible after a duplicate. Drain the
+    // browser first, then ask the original shell for its complete sequence.
+    const final = Promise.withResolvers<{ count: number; keys: string }>()
+    const reader = await manager.open((event) => {
+      if (event.type !== 'snapshot') return
+      for (const { text } of event.snapshot.visibleLines) {
+        const found = /^FINAL-(\d+):(.*)\.$/.exec(text)
+        if (found) final.resolve({ count: Number(found[1]), keys: found[2]! })
+      }
+    }, seed.id)
+    let observed
+    try {
+      assert.equal(reader.pid, seed.pid)
+      assert(reader.send({ type: 'input', text: '~' }))
+      observed = await bounded(final.promise, 'Missing final key sequence')
+    } finally {
+      await reader.detach()
+    }
+    assert.equal(observed.count, expectedKeys.length, 'Unexpected key count')
+    assert.equal(observed.keys, expectedKeys, 'Unexpected key sequence')
     assert.equal(errors, 0)
+    assert.equal(deniedOpens, 2)
     assert.equal(frames, opens)
     const worst = (values: number[]) => Math.round(Math.max(...values))
     console.log(
@@ -325,7 +476,8 @@ async function exercise(base: string, manager: Manager, root: string) {
         maxHandoffMs: worst(transfers),
         pageErrors: errors,
         revoked: true,
-        duplicateKeys: 0,
+        observedKeys: observed.count,
+        duplicateKeys: observed.count - new Set(observed.keys).size,
       }),
     )
   } finally {

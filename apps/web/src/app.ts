@@ -30,6 +30,7 @@ let lastList = ''
 
 let current: Extract<Event, { type: 'ready' }> | null = null
 let latestSessions: SessionInfo[] = []
+let watcher: { session?: SessionInfo; reportedAttached?: boolean } = {}
 let attachOnly = false,
   managerId: string | undefined,
   pinnedSession: string | undefined,
@@ -45,9 +46,7 @@ function controls() {
     $(id).disabled = !current || !screenReady || current.readOnly || loading
   $('new').hidden = attachOnly
   $('new').disabled = attachOnly || loading || full
-  const watched = current?.readOnly
-    ? latestSessions.find((s) => s.id === current?.sessionId)
-    : undefined
+  const watched = current?.readOnly && watcher.session
   $('control').hidden = !current?.readOnly
   $('control').disabled =
     loading || !screenReady || !watched || watched.attached
@@ -56,22 +55,32 @@ function controls() {
   $('session').textContent =
     current?.sessionId ?? pinnedSession ?? 'Select a session to watch'
   if (
-    attachOnly &&
     watched &&
     screenReady &&
     !loading &&
-    $('message').textContent?.startsWith('Watching ·')
-  )
+    watcher.reportedAttached !== watched.attached
+  ) {
+    watcher.reportedAttached = watched.attached
     status(
       watched.attached
         ? 'Watching · another client has control'
         : 'Watching · control available',
     )
+  }
 }
 
 function report(error: Error) {
   status(error.message)
   controls()
+}
+
+function reportListFailure(error: Error) {
+  watcher = {}
+  // Don't offer stale choices. Preserve any warning about uncertain input.
+  lastList = ''
+  $('count').textContent = ''
+  $('sessions').textContent = 'Session list unavailable. Retrying…'
+  if (current?.readOnly) report(error)
 }
 
 function ask(
@@ -99,6 +108,7 @@ async function refresh() {
   if (refreshing) return
   refreshing = true
   try {
+    const pending = watcher
     const {
       project,
       mode,
@@ -115,6 +125,9 @@ async function refresh() {
     managerId = nextManagerId
     pinnedSession = pinnedSessionId
     latestSessions = sessions
+    // A poll started before a channel change or rejected takeover is stale.
+    if (pending === watcher && current?.readOnly)
+      watcher.session = sessions.find((s) => s.id === current?.sessionId)
     const result = (job: Job) =>
       job.signal
         ? 'Signal ' + job.signal
@@ -139,7 +152,7 @@ async function refresh() {
     const [newest] = history
     if (lastJob !== undefined && newest && lastJob !== newest.id) {
       const text = newest.name + ' · ' + result(newest)
-      status(text)
+      if (!attachOnly || current) status(text)
       if (document.hidden) document.title = text + ' · Potty'
     }
     lastJob = newest?.id || null
@@ -212,11 +225,15 @@ async function connect(session?: SessionInfo, observe?: boolean) {
         : {},
     )
   } catch (error) {
+    // Invalidate stale polls. Only a change of ownership should replace
+    // the refusal when the follow-up list arrives.
+    if (observe === false)
+      watcher = { reportedAttached: watcher.reportedAttached }
     report(error)
     term.view?.focus()
   } finally {
     if (next !== term) next.remove()
-    await refresh().catch(report)
+    await refresh().catch(reportListFailure)
     loading = false
     controls()
   }
@@ -257,6 +274,7 @@ function onMessage(event: globalThis.Event) {
     term.hidden = false
     $('empty').hidden = true
     current = m
+    watcher = {}
     screenReady = false
     shellReports()
     document.title = m.name + ' · Potty'
@@ -298,15 +316,13 @@ function onMessage(event: globalThis.Event) {
           : m.message,
     )
     controls()
-    void refresh().catch(report)
+    void refresh().catch(reportListFailure)
   }
 }
 $('new').onclick = () => connect()
 $('control').onclick = () => {
-  const watched = current?.readOnly
-    ? latestSessions.find((s) => s.id === current?.sessionId && !s.attached)
-    : undefined
-  if (watched) void connect(watched, false)
+  const watched = current?.readOnly && watcher.session
+  if (screenReady && watched && !watched.attached) void connect(watched, false)
 }
 $('detach').onclick = () => disconnect(false)
 $('release').onclick = () => disconnect(true)
@@ -335,7 +351,7 @@ async function disconnect(watch: boolean) {
     // Do not open a watcher until input is drained and release is confirmed.
     await disconnected
     status('Detached')
-    await refresh().catch(report)
+    await refresh().catch(reportListFailure)
   } catch (error) {
     if (sentInput)
       $('intro').textContent =
@@ -406,7 +422,7 @@ try {
   setInterval(() => {
     const watching = attachOnly && current?.readOnly && !document.hidden
     if (++tick % 3 && !watching) return
-    if (!loading) void refresh().catch(report)
+    if (!loading) void refresh().catch(reportListFailure)
   }, 1000)
 } catch {
   $('intro').textContent = 'Use the private link from potty web to reconnect.'
