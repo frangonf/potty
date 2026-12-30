@@ -21,7 +21,7 @@ in
   cachix.enable = false;
   dotenv.disableHint = true;
 
-  # The tagged 2.4.0 modules report stale latest-version metadata.
+  # The tagged modules can report stale latest-version metadata.
   # Read the version from the pinned devenv source's Cargo manifest.
   devenv.latestVersion =
     (builtins.fromTOML (builtins.readFile "${inputs.devenv.outPath}/../../Cargo.toml"))

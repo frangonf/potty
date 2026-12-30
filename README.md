@@ -71,7 +71,7 @@ Use a browser with WebAssembly JavaScript Promise Integration (JSPI) for the dem
 
 > [!NOTE]
 > Tested on macOS arm64 with Chromium. The [development environment](docs/development.md#toolchain)
-> requires devenv 2.4.0 and supplies Node.js 26 and [pnpm](https://pnpm.io/) 12.
+> requires devenv 2.5.0 and supplies Node.js 26 and [pnpm](https://pnpm.io/) 12.
 
 ## Install
 
