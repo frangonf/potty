@@ -90,6 +90,10 @@ async function manifest(files: WorkFile[]) {
 function snapshots(data: Stored): Snapshot[] {
   if ((data.version !== 1 && data.version !== 2) || data.build !== GUEST_BUILD)
     throw Error('This workspace requires a different guest build.')
+  // Version 1 never wrote a history field. Treat a conflicting tag as
+  // damage so that the next save cannot silently drop earlier revisions.
+  if (data.version === 1 && Object.hasOwn(data, 'history'))
+    throw Error('This saved history is damaged.')
   const earlier = data.version === 1 ? [] : data.history
   if (!Array.isArray(earlier) || earlier.length >= REVISION_LIMIT)
     throw Error('This saved history is damaged.')

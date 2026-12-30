@@ -59,11 +59,16 @@ function remove(page: Page, source: Revision, replacement?: Revision) {
   )
 }
 
-async function verify(page: Page, name: string, history: Entry[]) {
+async function verify(
+  page: Page,
+  name: string,
+  history: (Entry | { source: Revision; error: string })[],
+) {
   const actual = await page.evaluate(
     async ({ entry, name }) => {
       const { loadHistory }: Saves = await import(entry)
       return (await loadHistory(name)).map(({ source, files, error }) => {
+        if (error && !files) return { source, error }
         if (error || files?.length !== 1 || files[0]!.path !== 'input')
           throw Error(error ?? 'Wrong saved files')
         return { source, bytes: Array.from(files[0]!.bytes) }
@@ -72,6 +77,156 @@ async function verify(page: Page, name: string, history: Entry[]) {
     { entry, name },
   )
   assert.deepEqual(actual, history)
+}
+
+// Inject persisted formats directly into the disposable origin. The application
+// must inspect and migrate them using its own transaction and validation code.
+type Snapshot = {
+  revision: number
+  manifest: string
+  files: { path: string; bytes: Uint8Array }[]
+}
+type Stored = Snapshot & {
+  version: number
+  build: string
+  id: string
+  history?: Snapshot[]
+}
+
+function stored(page: Page, name: string, change?: Stored) {
+  return page.evaluate(
+    ({ name, change }) =>
+      new Promise<Stored>((resolve, reject) => {
+        const open = indexedDB.open('potty-workspaces', 1)
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const db = open.result
+          const tx = db.transaction(
+            'projects',
+            change ? 'readwrite' : 'readonly',
+          )
+          const store = tx.objectStore('projects')
+          if (change) store.put(change, name)
+          const read = store.get(name)
+          tx.oncomplete = () => resolve(read.result)
+          tx.onabort = () => reject(tx.error)
+          db.close()
+        }
+      }),
+    { name, change },
+  )
+}
+
+async function checkHistory(a: Page, b: Page) {
+  const name = 'upgrade'
+  const bytes = [0, 255]
+  const source = { ...(await save(a, name, bytes)), revision: 7 }
+  const { history, ...record } = await stored(b, name)
+  assert.deepEqual(history, [])
+  // The old format counted saves but retained only the latest files.
+  const legacy = { ...record, version: 1, revision: 7 }
+  await stored(b, name, legacy)
+  await assert.rejects(
+    save(a, name, [1], source, 'abort'),
+    /Storage update interrupted/,
+  )
+  assert.deepEqual(await stored(b, name), legacy)
+  await verify(b, name, [{ source, bytes }])
+  const next = await save(a, name, [1], source)
+  assert.deepEqual(next, { ...source, revision: 8 })
+  await b.reload()
+  const upgraded = await stored(b, name)
+  assert.equal(upgraded.version, 2)
+  await verify(b, name, [
+    { source: next, bytes: [1] },
+    { source, bytes },
+  ])
+
+  // A damaged version tag must never make the next save drop retained files.
+  const { history: earlier, ...latest } = upgraded
+  assert.ok(earlier?.length === 1)
+  for (const damaged of [
+    { ...upgraded, version: 1 },
+    latest, // Missing history on a version 2 record.
+    { ...upgraded, history: [{ ...earlier[0]!, revision: next.revision }] },
+    {
+      ...upgraded,
+      history: Array.from({ length: 5 }, (_, i) => ({
+        ...earlier[0]!,
+        revision: 7 - i,
+      })),
+    },
+  ]) {
+    await stored(a, name, damaged)
+    await assert.rejects(save(b, name, [2], next), /history is damaged/)
+    assert.deepEqual(await stored(a, name), damaged)
+    await verify(a, name, [
+      {
+        source: { ...next, paths: [] },
+        error: 'This saved history is damaged.',
+      },
+    ])
+  }
+
+  await stored(b, name, upgraded)
+  const head = await save(a, name, [2], next)
+  const changed = await stored(b, name)
+  assert.ok(changed.history?.length === 2)
+  changed.history[0]!.files[0]!.bytes[0] = 9
+  await stored(b, name, changed)
+  await verify(a, name, [
+    { source: head, bytes: [2] },
+    {
+      source: { ...next, paths: [] },
+      error: 'This saved workspace is damaged.',
+    },
+    { source, bytes },
+  ])
+  const other = { ...changed, build: 'different' }
+  await stored(b, name, other)
+  await verify(a, name, [
+    {
+      source: { ...head, paths: [] },
+      error: 'This workspace requires a different guest build.',
+    },
+  ])
+  await assert.rejects(save(a, name, [3], head), /different guest build/)
+  assert.deepEqual(await stored(b, name), other)
+  await remove(a, head)
+  await assert.rejects(verify(b, name, []), /Workspace missing/)
+}
+
+async function checkIdentity(a: Page, b: Page) {
+  const names = () =>
+    b.evaluate(async (entry) => {
+      const { savedNames }: Saves = await import(entry)
+      return savedNames()
+    }, entry)
+  const name = 'Identity'
+  await assert.rejects(save(a, 'bad/name', [0]), /Use up to 48/)
+  await assert.rejects(
+    a.evaluate(async (entry) => {
+      const { saveProject }: Saves = await import(entry)
+      return saveProject('Empty', [])
+    }, entry),
+    /Select at least one file/,
+  )
+  assert.deepEqual(await names(), [])
+  const first = await save(a, name, [0])
+  await assert.rejects(save(b, name, [1]), /ConstraintError|Key already exists/)
+  await verify(a, name, [{ source: first, bytes: [0] }])
+
+  const record = await stored(a, name)
+  await stored(a, name, { ...record, id: '' })
+  await assert.rejects(verify(b, name, []), /workspace is damaged/)
+  const revision = Number.MAX_SAFE_INTEGER
+  const last = { ...first, revision }
+  await stored(a, name, { ...record, revision })
+  await assert.rejects(save(b, name, [1], last), /Save under a new name/)
+  await verify(a, name, [{ source: last, bytes: [0] }])
+  assert.deepEqual(await names(), [name])
+  await remove(a, last)
+  assert.deepEqual(await names(), [])
 }
 
 const operations = [
@@ -216,6 +371,8 @@ export async function testSaveProperties(browser: Browser) {
       a.goto('https://workspace.test'),
       b.goto('https://workspace.test'),
     ])
+    await checkHistory(a, b)
+    await checkIdentity(a, b)
     let serial = 0
     await fc.assert(
       fc.asyncProperty(
