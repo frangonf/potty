@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
   existsSync,
@@ -10,102 +9,26 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { destination, targetFixture } from './target-fixture.ts'
 import {
   createBundle,
   parseBundle,
 } from '../dist/runtime/packages/protocol/bundle.mjs'
 import { digest } from '../dist/runtime/packages/protocol/files.mjs'
 
-const cli = fileURLToPath(
-  new URL('../dist/runtime/apps/cli/potty.mjs', import.meta.url),
-)
 const input = Buffer.from('zebra\nantelope\nantelope\n')
 const sorted = Buffer.from('antelope\nantelope\nzebra\n')
 
 async function fixture(t: TestContext) {
   const cwd = mkdtempSync('/tmp/pt-target-')
   t.after(() => rmSync(cwd, { force: true, recursive: true }))
-  const env = {
-    PATH: '/usr/bin:/bin',
-    HOME: cwd,
-    XDG_STATE_HOME: join(cwd, 'state'),
-    TMPDIR: cwd,
-  }
-  const state = join(env.XDG_STATE_HOME, 'potty', 'targets.sqlite')
   const bundle = await createBundle(
     'sort',
     [{ path: 'input.txt', bytes: input }],
     { exitCode: 0, stdout: sorted },
   )
-  const file = join(cwd, 'sort.json')
-  writeFileSync(file, bundle)
-  // Keep the entire test offline. Replace OpenSSH in the child process
-  // with a second copy of this CLI using its own synthetic state root.
-  const adapter = join(cwd, 'adapter.mjs')
-  writeFileSync(
-    adapter,
-    `
-import { syncBuiltinESMExports } from 'node:module'
-import processApi from 'node:child_process'
-import fs from 'node:fs'
-import assert from 'node:assert/strict'
-import { join } from 'node:path'
-if(process.env.NO_SORT) {
-  const access = fs.accessSync
-  fs.accessSync = (path,mode) => {
-    if(path==='/usr/bin/sort') throw Error('missing tool')
-    return access(path,mode)
-  }
-}
-const spawn = processApi.spawnSync
-processApi.spawnSync = (exe,args,opts) => {
-  if(exe !== '/usr/bin/ssh') return spawn(exe,args,opts)
-  assert.deepEqual(args.slice(-3),['--','guest@example.invalid','potty target peer'])
-  for(const flag of ['-a','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oClearAllForwardings=yes'])
-    assert.ok(args.includes(flag))
-  const request = JSON.parse(opts.input)
-  if(request.action==='probe') assert.deepEqual(request,{version:1,action:'probe'})
-  const result = spawn(process.execPath,['--import',import.meta.url,process.argv[1],'target','peer'],{
-    ...opts,
-    env:{...process.env,XDG_STATE_HOME:join(process.cwd(),'peer')}
-  })
-  if(request.action==='probe' && process.env.WRONG_BUILD) {
-    result.stdout=JSON.stringify({...JSON.parse(result.stdout),guest:'0'.repeat(64)})
-  }
-  if(request.action==='run' && process.env.LOSE_REPLY) return {status:255}
-  return result
-}
-syncBuiltinESMExports()
-`,
-  )
-  const run = (
-    args: string[],
-    stdin = '',
-    overrides: Record<string, string> = {},
-  ) =>
-    spawnSync(process.execPath, ['--import', adapter, cli, 'target', ...args], {
-      env: { ...env, ...overrides },
-      cwd,
-      input: stdin,
-      encoding: 'utf8',
-      timeout: 12000,
-    })
-  const ok = (args: string[], stdin = '') => {
-    const r = run(args, stdin)
-    assert.equal(r.status, 0, r.stderr)
-    return JSON.parse(r.stdout)
-  }
-  return {
-    state,
-    peerState: join(cwd, 'peer', 'potty', 'targets.sqlite'),
-    file,
-    bundle,
-    run,
-    ok,
-  }
+  return targetFixture(cwd, bundle)
 }
 
 test('target inspection and approval bind the input and destination before launch', async (t) => {
@@ -268,4 +191,90 @@ test('a different output digest is a visible failed comparison', async (t) => {
   assert.equal(result.status, 1)
   assert.equal(JSON.parse(result.stdout).matches, false)
   assert.equal(JSON.parse(result.stdout).outputSha256, await digest(sorted))
+})
+
+test('compare reads two finished CLI receipts offline and recomputes both outcomes', async (t) => {
+  const { ok, run, file, starts, save } = await fixture(t)
+  const local = ['--local'],
+    ssh = ['--ssh', destination]
+  const execute = (flags: string[]) =>
+    ok([
+      'run',
+      file,
+      ...flags,
+      '--approve',
+      ok(['inspect', file, ...flags]).approval,
+    ])
+  const a = execute(local),
+    b = execute(ssh)
+  assert.deepEqual(starts(), ['local', 'peer'])
+  const l = save('local', a),
+    r = save('remote', b)
+  const args = ['compare', file, l, r, '--expect-ssh', destination]
+  const check = (flags = args) => run(flags, '', { NO_LAUNCH: 'true' })
+  const result = check()
+  assert.equal(result.status, 0, result.stderr)
+  assert.doesNotMatch(
+    result.stdout,
+    /guest@|example\.invalid|antelope|zebra|pt-target-/,
+  )
+  const summary = JSON.parse(result.stdout)
+  assert.equal(summary.bundleId, a.bundleId)
+  assert.equal(summary.inputSha256, await digest(input))
+  assert.equal(summary.matches, true)
+  assert.equal(summary.local.id, a.id)
+  assert.equal(summary.peer.id, b.id)
+  for (const entry of [summary.browser, summary.local, summary.peer]) {
+    assert.equal(entry.exitCode, 0)
+    assert.equal(entry.outputSha256, await digest(sorted))
+  }
+  for (const flags of [
+    args.slice(0, 4),
+    [...args, '--local'],
+    [...args, '--approve', a.bundleId],
+    [...args, '--expect-ssh', destination],
+    [...args.slice(0, -1), 'other.invalid'],
+    ['compare', file, r, l, '--expect-ssh', destination],
+    ['status', b.id, ...ssh, '--expect-ssh', destination],
+  ])
+    assert.equal(check(flags).status, 1)
+  for (const patch of [
+    { target: 'local' },
+    { target: 'ssh:other.invalid' },
+    { bundleId: 'a'.repeat(64) },
+    { id: a.id },
+    { id: 'invalid' },
+    { state: 'failed' },
+    { state: 'unknown' },
+    { toolSha256: 'fake' },
+    { exitCode: 1 },
+    { matches: false },
+    { outputSha256: 'b'.repeat(64) },
+    { private: 'must stay hidden' },
+  ]) {
+    save('remote', { ...b, ...patch })
+    const failed = check()
+    assert.equal(failed.status, 1)
+    assert.equal(failed.stdout, '')
+    assert.doesNotMatch(failed.stderr, /must stay hidden/)
+  }
+  save('remote', { ...b, exitCode: 1, matches: false })
+  const mismatch = check()
+  assert.equal(mismatch.status, 1)
+  assert.equal(JSON.parse(mismatch.stdout).matches, false)
+  // Insert an earlier duplicate that JSON.parse alone would silently ignore.
+  const duplicate = '{"matches":false,' + JSON.stringify(b).slice(1)
+  assert.deepEqual(JSON.parse(duplicate), b)
+  writeFileSync(r, duplicate)
+  assert.equal(check().status, 1)
+  writeFileSync(r, ' '.repeat(4097))
+  assert.equal(check().status, 1)
+  save('remote', b)
+  const link = r + '.link'
+  symlinkSync(l, link)
+  assert.equal(
+    check(['compare', file, link, r, '--expect-ssh', destination]).status,
+    1,
+  )
+  assert.deepEqual(starts(), ['local', 'peer'])
 })

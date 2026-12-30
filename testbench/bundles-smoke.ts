@@ -1,42 +1,67 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import type { Page } from 'playwright-core'
-import { spawnSync } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { randomUUID } from 'node:crypto'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { destination, targetFixture } from './target-fixture.ts'
 import { captureFailure, verifyRepair } from './repair-demo.ts'
 import { parseBundle } from '../dist/runtime/packages/protocol/bundle.mjs'
 
-async function checkLocalTarget(download: Buffer) {
+async function compareTargets(download: Buffer) {
   const cwd = await mkdtemp('/tmp/potty-sort-')
   try {
-    const cli = fileURLToPath(
-      new URL('../dist/runtime/apps/cli/potty.mjs', import.meta.url),
+    const { file, ok, run, starts, save } = targetFixture(
+      cwd,
+      download.toString(),
     )
-    const env = {
-      HOME: cwd,
-      XDG_STATE_HOME: cwd,
-      TMPDIR: cwd,
-      PATH: '/usr/bin:/bin',
-    }
-    const call = (action: string, ...args: string[]) => {
-      const flags = [cli, 'target', action, 'bundle.json', '--local', ...args]
-      const r = spawnSync(process.execPath, flags, {
-        cwd,
-        env,
-        encoding: 'utf8',
-        timeout: 12000,
-      })
-      assert.equal(r.status, 0, r.stderr)
-      return JSON.parse(r.stdout)
-    }
-    await writeFile(join(cwd, 'bundle.json'), download, {
-      flag: 'wx',
-      mode: 0o600,
-    })
-    const { approval } = call('inspect')
-    return call('run', '--approve', approval)
+    const ssh = ['--ssh', destination]
+    const local = ok(['inspect', file, '--local'])
+    const peer = ok(['inspect', file, ...ssh])
+    assert.equal(local.bundleId, peer.bundleId)
+    assert.equal(local.inputSha256, peer.inputSha256)
+    assert.notEqual(local.approval, peer.approval)
+    const id = randomUUID()
+    const launch = (bundle: string) => [
+      'run',
+      bundle,
+      ...ssh,
+      '--id',
+      id,
+      '--approve',
+      peer.approval,
+    ]
+    const edited = JSON.parse(download.toString())
+    const changed = Buffer.from(edited.inputs[0], 'base64')
+    changed[0] = changed[0]! ^ 1
+    edited.inputs[0] = changed.toString('base64')
+    assert.match(
+      run(launch(save('altered', edited))).stderr,
+      /Invalid or incompatible/,
+    )
+    assert.match(
+      run(launch(file), '', { NO_SORT: '1' }).stderr,
+      /lacks executable/,
+    )
+    assert.deepEqual(starts(), [])
+
+    const result = ok(['run', file, '--local', '--approve', local.approval])
+    const lost = run(launch(file), '', { LOSE_REPLY: '1' })
+    assert.equal(lost.status, 1)
+    assert(lost.stderr.includes(id))
+    const recovered = ok(['status', id, ...ssh])
+    const report = ok([
+      'compare',
+      file,
+      save('local', result),
+      save('peer', recovered),
+      '--expect-ssh',
+      destination,
+    ])
+    assert.equal(report.matches, true)
+    assert.equal(report.peer.id, id)
+    assert.equal(report.local.id, result.id)
+    assert.deepEqual(starts(), ['local', 'peer'])
+    return report
   } finally {
     await rm(cwd, { recursive: true, force: true })
   }
@@ -202,11 +227,12 @@ export async function testBundles(page: Page) {
     sorted.outputSha256,
     createHash('sha256').update(expected).digest('hex'),
   )
-  const local = await checkLocalTarget(sortBundle)
-  assert.equal(local.bundleId, sorted.id)
-  assert.equal(local.outputSha256, sorted.outputSha256)
-  assert.equal(local.exitCode, sorted.exitCode)
-  assert.equal(local.matches, true)
+  const report = await compareTargets(sortBundle)
+  assert.equal(report.bundleId, sorted.id)
+  for (const entry of [report.browser, report.local, report.peer]) {
+    assert.equal(entry.outputSha256, sorted.outputSha256)
+    assert.equal(entry.exitCode, sorted.exitCode)
+  }
   await modal.getByLabel('Recipe').selectOption('filter')
   await button('Load example').click()
   await button('Run reviewed script').click()
@@ -307,6 +333,6 @@ export async function testBundles(page: Page) {
   assert.deepEqual(await download(), golden)
   await button('Close bundles').click()
   console.log(
-    'Offline bundles: review, guest files, export, three fresh comparisons, tamper rejection and matching guest and local sort passed',
+    'Offline bundles: review, guest files, export, three fresh comparisons, tamper rejection and matching guest, local and synthetic peer sort after a lost reply passed',
   )
 }

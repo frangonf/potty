@@ -67,6 +67,12 @@ a remote test host. Count the manual setup steps saved across all three.
 Repeat with a missing tool, a modified input and a dropped reply after
 launch. Use the [test isolation rules](../testing-safety.md).
 
+The [offline comparison](../targets.md#compare-all-three-results-offline)
+is exercised by `pnpm bench:workspace`. The rehearsal uses a real browser
+export and a second local process in place of SSH. It tests result
+consistency and recovery without establishing live host identity or the
+manual setup cost.
+
 Advance only if all three compatible runs produce the expected digest and
 exit status, both invalid cases launch zero workloads, the lost reply
 causes no duplicate run and the comparison saves setup work. If a target

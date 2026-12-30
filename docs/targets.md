@@ -91,11 +91,42 @@ input in a private temporary directory under its state root, limits sort to
 five seconds and 64 KiB of output, then removes the directory. An interrupted
 process can leave private staging files behind.
 
+## Compare all three results offline
+
+Keep the original browser export. Save stdout from each approved `target run`
+or from `target status` for the same attempt, using one distinct UUID per
+target. These files contain the destination name. Keep them private and
+use a matching installed CLI. For example, with the original two IDs
+substituted and the same approved account and host as before, retrieve the
+two records without submitting another job.
+
+```sh
+potty target status LOCAL_UUID --local > local.json
+potty target status PEER_UUID --ssh tester@example.invalid > peer.json
+potty target compare potty-bundle.json local.json peer.json --expect-ssh tester@example.invalid
+```
+
+Only `status --ssh` contacts the peer in this example. The last command
+reads three local files. It checks the original recipe, input digests, bundle
+ID, target labels, distinct run IDs and finished results. It recomputes
+agreement with the browser's recorded exit code and output digest for
+each receipt. A mismatch prints `matches: false` and exits nonzero. A
+missing, incomplete or inconsistent receipt stops the comparison.
+Use the original compact CLI JSON records, one per regular file, up to 4 KiB
+each. Keep inspection previews separate.
+
+The comparison omits the SSH destination and input contents. It includes
+attempt IDs, input size and digests, so review it before sharing. Only use
+records from trusted sources. A consistent set of files cannot establish
+who ran the workload or authenticate the recorded tool fingerprints.
+
 ## Automated checks
 
 Run `pnpm build:runtime && node --test testbench/targets.test.ts`. These
 checks use a local sort process and a second CLI process as the SSH peer.
 `pnpm bench:workspace` also exports a real browser sort and checks the
-downloaded bundle against a local CLI invocation.
-Actual transport, authentication and cross-machine performance require
+same downloaded bundle with the CLI and a separate local peer process.
+It counts workload launches, rejects changed inputs and a missing tool,
+drops a launch response and recovers by ID before comparing all three
+results. Actual transport, authentication and cross-machine performance require
 separate testing with an approved host.
