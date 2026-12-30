@@ -45,3 +45,4 @@ node testbench/sdk-smoke.mjs
 node testbench/sdk-shell.ts
 node testbench/replay-smoke.mjs
 node testbench/input-load.ts --smoke
+node testbench/soak-matrix.ts --seconds 2 --cycles 1

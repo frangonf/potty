@@ -111,8 +111,8 @@ only totals. None of these modes forces garbage collection.
 Compare request volumes, latency and the renderer RSS trend. Repeat each
 setting and reverse the order to check for drift.
 
-These are diagnostics. Only the ordinary command without `--devtools`
-uses the standard Playwright launcher and contributes to release evidence.
+These are diagnostics. Use the ordinary standalone host command without
+`--devtools` for release evidence.
 A diagnostic cannot clear a flag on the standard run.
 
 ## Summarize the candidate profile
@@ -143,7 +143,7 @@ pnpm report:soak FIRST/soak.json SECOND/soak.json
 pnpm report:soak --json FIRST/soak.json SECOND/soak.json
 ```
 
-Pairing requires two non-overlapping reports with matching revision,
+Standalone pairing requires two non-overlapping reports with matching revision,
 platform, architecture, Node, Chromium and driver settings. Both runs must start
 and finish on clean checkouts of that revision. Older reports without
 start times or checkout checks still work individually. The command checks
@@ -203,3 +203,46 @@ the first and third recovery medians for the browser, renderer group
 and runner separately. Review every entry in `diagnostic.investigate`.
 Use the artifact hashes to check that two runs loaded identical assets.
 Guest timings have their own baseline and make no release decision.
+
+## Run the long checks in parallel
+
+```sh
+# Short host and guest check, two jobs
+pnpm bench:soaks --seconds 3 --cycles 1
+
+# Two runs of each profile, up to ten concurrent jobs
+CHROME=/absolute/path/to/test-chromium pnpm bench:soaks \
+  --profiles all --seconds 600 --cycles 3 --runs 2 --jobs 10
+```
+
+Run the matrix once per checkout. It builds the SDK once, then starts
+isolated Node processes. Each run owns a new fixture, temporary
+directories, browser profile and report. Host gateways use ephemeral
+loopback ports. `pnpm bench:clients` exercises both host and guest with
+two-second phases on CI.
+
+- `--profiles` accepts a comma-separated subset of `host,guest,default,bounded,off`
+  or `all`. The default is `host,guest`. The last three names select
+  [host recording diagnostics](#check-the-cost-of-recording-browser-traffic)
+  and require an absolute `CHROME` path.
+- `--runs` accepts 1 or 2. A second run queues the profiles in reverse
+  order. Jobs start as slots become available, so repeats can overlap.
+- `--jobs` accepts 1 through 10 and defaults to 2. Each job needs its
+  own Chromium process tree. Lower the limit if RAM or CPU is scarce.
+  A full run takes about 70 minutes per batch. With ten free slots the
+  second command starts all ten tests together.
+
+Read `soak-matrix.json` at the printed path for the ordered results and
+individual report paths. A failed child leaves the rest of the queue
+running. Interrupting the parent cancels outstanding work. A nonzero
+exit signals a failed, timed-out or cancelled run. Completion verifies
+that the exercise ran. For a full profile, check each result's
+`investigate` list separately for latency or memory flags.
+
+**Treat concurrent measurements as diagnostics.** A scheduled limit
+greater than one sets `parallelJobs` and records the fixture identity
+in each local report. Two distinct concurrent host reports with matching
+settings can be compared with `pnpm report:soak` even if they overlap.
+Its summary keeps the flags and omits the fixture IDs. A parallel report
+cannot be paired with a standalone run. Use the ordinary standalone commands on an idle
+machine for an acceptance comparison.

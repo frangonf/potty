@@ -12,13 +12,15 @@ import host from '../dist/runtime/packages/sidecar/host.cjs'
 import type { Manager } from '../packages/sidecar/src/types.ts'
 import { stats } from '../packages/sidecar/probes/throughput.mjs'
 import { countResponses, diagnosticBrowser } from './soak-browser.ts'
+import { soakJobs } from './soak-jobs.ts'
 import { browserMemory, memory } from './browser-memory.ts'
 import { createFixture } from './fixture.mjs'
 
 // A duplicate can leave both the expected reply and its successor visible.
 export const lastReply = /(?:^|\n)ACK-(\d+)!\s*$/
 
-export function settings(args: string[]) {
+export function settings(args: string[], jobs?: string) {
+  const parallelJobs = soakJobs(jobs)
   const { values } = parseArgs({
     args,
     options: {
@@ -48,6 +50,7 @@ export function settings(args: string[]) {
   return {
     seconds,
     cycles,
+    ...(parallelJobs === undefined ? {} : { parallelJobs }),
     ...(devtools
       ? { devtools: devtools as 'default' | 'bounded' | 'off' }
       : {}),
@@ -92,7 +95,10 @@ async function sample(cdp: CDPSession, manager: number, workers: number[]) {
 }
 
 async function main() {
-  const { seconds, cycles, devtools } = settings(process.argv.slice(2))
+  const { seconds, cycles, devtools, parallelJobs } = settings(
+    process.argv.slice(2),
+    process.env.POTTY_SOAK_JOBS,
+  )
   const repo = fileURLToPath(new URL('../', import.meta.url))
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
@@ -293,6 +299,8 @@ async function main() {
       const report = {
         revision,
         startedAtMs,
+        parallelJobs,
+        ...((parallelJobs ?? 1) > 1 ? { parallelRunId: runId } : {}),
         ...(devtools ? { devtools, responses } : {}),
         clean: !interrupted && cleanAtStart && unchanged(),
         node: process.version,

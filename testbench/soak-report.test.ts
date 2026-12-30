@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { compareSoaks, summarizeSoak } from './soak-report.ts'
-import { startMeasurement } from './soak.ts'
+import { settings, startMeasurement } from './soak.ts'
 
 function fixture(startedAtMs = 10000000) {
   const phases = [
@@ -165,6 +165,65 @@ function second() {
   return report
 }
 
+test('host soak accepts only an explicit canonical concurrency from 1 to 10', () => {
+  assert.equal(settings([]).parallelJobs, undefined)
+  for (const n of [1, 2, 9, 10])
+    assert.equal(settings([], String(n)).parallelJobs, n)
+  for (const bad of ['', '0', '11', '2.5', '01', '+1', '1e1', '2 ', '\n3'])
+    assert.throws(() => settings([], bad), /POTTY_SOAK_JOBS/)
+})
+
+test('concurrent soaks keep measurements and flags but exclude acceptance', () => {
+  const first = { ...fixture(), parallelJobs: 3, parallelRunId: 'run-aB1234' }
+  const repeat = {
+    ...first,
+    phases: fixture().phases,
+    parallelRunId: 'run-cD5678',
+  }
+  const result = compareSoaks(first, repeat)
+  assert.equal(result.build.parallelJobs, 3)
+  assert.equal(result.build.diagnostic, true)
+  assert.equal(result.flagged, false)
+  assert.equal(result.runs[1]!.outputs[0]!.keys, 1200)
+  assert.match(result.markdown, /diagnostic.*3 jobs/i)
+  assert.match(result.markdown, /Exclude from acceptance/)
+  assert.doesNotMatch(result.markdown, /Both runs met|Within the proposed/)
+  assert.doesNotMatch(JSON.stringify(result), /run-aB1234|run-cD5678/)
+  repeat.phases[2]!.latencyMs.p95 = 75
+  for (const r of [first, repeat])
+    for (const s of r.phases[7]!.samples) s.rssKiB.runner += 17 * 1024
+  const flagged = compareSoaks(first, repeat)
+  assert.equal(flagged.flagged, true)
+  assert.deepEqual(flagged.repeatedGrowth, ['runner'])
+  assert.deepEqual(flagged.runs[1]!.investigate, ['output 1', 'runner'])
+  assert.match(flagged.markdown, /diagnostic.*3 jobs/i)
+  assert.doesNotMatch(flagged.markdown, /before accepting/)
+})
+
+test('only distinct concurrent fixtures at equal concurrency may overlap', () => {
+  const first = { ...fixture(), parallelJobs: 2, parallelRunId: 'run-aB1234' }
+  const repeat = { ...second(), parallelJobs: 2, parallelRunId: 'run-cD5678' }
+  assert.throws(() => compareSoaks(first, structuredClone(first)), /Duplicate/)
+  assert.throws(() =>
+    compareSoaks(first, { ...repeat, parallelRunId: first.parallelRunId }),
+  )
+  assert.throws(() => compareSoaks(first, { ...repeat, parallelJobs: 3 }))
+  assert.throws(() => compareSoaks(first, second()))
+  assert.throws(() => compareSoaks({ ...fixture(), parallelJobs: 1 }, repeat))
+  const single = { ...fixture(), parallelJobs: 1 }
+  assert.throws(() => compareSoaks(single, fixture()), /overlapping/)
+  assert.match(compareSoaks(single, second()).markdown, /Both runs met/)
+  for (const parallelJobs of [0, -1, 1.1, 11, NaN, Infinity, '2', null]) {
+    const invalid = fixture()
+    Object.assign(invalid, { parallelJobs })
+    assert.throws(() => summarizeSoak(invalid))
+  }
+  for (const parallelRunId of [undefined, '', '/private/file', 'run-not-valid'])
+    assert.throws(() => summarizeSoak({ ...first, parallelRunId }))
+  assert.throws(() => summarizeSoak({ ...first, parallelJobs: 1 }))
+  assert.throws(() => summarizeSoak({ ...first, parallelJobs: undefined }))
+})
+
 test('pairing distinguishes repeated component growth from single excursions', () => {
   const first = fixture(),
     repeat = second()
@@ -210,6 +269,15 @@ test('DevTools diagnostics require complete counters and cannot be paired across
   assert.match(result.markdown, /diagnostic.*default/i)
   assert.match(result.markdown, /17[,.]?200/)
   assert.doesNotMatch(result.markdown, /Both runs met/)
+  const pair = { ...a, parallelJobs: 2, parallelRunId: 'run-aB1234' }
+  const concurrent = summarizeSoak(pair)
+  assert.match(concurrent.markdown, /diagnostic.*2 jobs/i)
+  assert.match(concurrent.markdown, /DevTools diagnostic.*default/)
+  assert.equal(concurrent.run.responses?.encodedBytes, 50000000)
+  assert.throws(() => compareSoaks(pair, withProbe('default', second())))
+  assert.throws(() =>
+    compareSoaks(pair, { ...b, parallelJobs: 2, parallelRunId: 'run-cD5678' }),
+  )
   assert.throws(() => summarizeSoak(withProbe('unknown')))
   assert.throws(() => summarizeSoak({ ...a, responses: undefined }))
   for (const field of Object.keys(a.responses)) {
