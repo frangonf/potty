@@ -12,6 +12,7 @@ import {
   memorySample,
   output,
 } from './guest-soak-assert.ts'
+import { watchOutput } from './soak-output.ts'
 
 const initialSize = { cols: 80, rows: 24 }
 
@@ -82,6 +83,7 @@ export async function start() {
     outputSnapshots = 0
   let active = 0,
     drained = 0
+  let watch: ReturnType<typeof watchOutput> | undefined
   let press: Press | undefined
   let failure: Error | undefined
   let wake: (() => void) | undefined
@@ -217,7 +219,10 @@ export async function start() {
     loadView = await open(writer, (frame) => {
       if (frame.cols !== 80 || frame.rows !== 24 || frame.isAltScreen)
         return fail('Guest output grid changed')
-      if (active && output(frame, active)) outputSnapshots++
+      if (active && output(frame, active)) {
+        outputSnapshots++
+        watch?.frame(performance.now())
+      }
     })
     ensure(
       control.id !== loadView.id && control.pid !== loadView.pid,
@@ -278,15 +283,21 @@ export async function start() {
       await wait('colored output', () => outputSnapshots > before)
     },
     async drain(cycle: number) {
-      ensure(active && active === cycle, 'Unexpected guest drain cycle')
+      ensure(
+        active && active === cycle && watch,
+        'Unexpected guest drain cycle',
+      )
+      const progress = watch.finish(performance.now())
+      watch = undefined
+      active = 0
       control.send({ type: 'input', text: 'd' })
       await wait('output drain', () =>
         marker(loadView.frame, initialSize, 'DRAIN-' + cycle + '!'),
       )
       drained = cycle
-      active = 0
+      return progress
     },
-    async check() {
+    async check(startOutput = false) {
       if (active) {
         const before = outputSnapshots
         await wait('sustained output', () => outputSnapshots > before)
@@ -317,6 +328,10 @@ export async function start() {
         active || marker(loadView.frame, initialSize, idle),
         'Unexpected idle guest output',
       )
+      if (startOutput) {
+        ensure(active && !watch, 'Unexpected guest output phase')
+        watch = watchOutput(performance.now())
+      }
       return { keys, resizes, outputSnapshots }
     },
     async memory() {

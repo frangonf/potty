@@ -15,6 +15,7 @@ import { createFixture } from './fixture.mjs'
 import {
   guestProgress,
   guestTrend,
+  validateGuestRun,
   type GuestPhase,
 } from './guest-soak-metrics.ts'
 import { soakJobs } from './soak-jobs.ts'
@@ -168,6 +169,7 @@ async function main() {
           }
         : { interrupted: stage }),
     }
+    if (completed) validateGuestRun(report)
     writeFileSync(
       join(directory, 'reports', file),
       JSON.stringify(report, null, 2) + '\n',
@@ -178,7 +180,7 @@ async function main() {
 
   async function exercise() {
     async function phase(kind: string, cycle: number, duration = seconds) {
-      const before = await check()
+      const before = await check(kind === 'output')
       const previous = resizes
       const latencies: number[] = []
       const startMs = elapsed()
@@ -237,11 +239,13 @@ async function main() {
         guestMemory,
       }
     }
-    async function check() {
+    async function check(startOutput = false) {
       assert.equal(errors, 0, 'Browser errors')
       assert.equal(workers, 1, 'Guest worker changed')
       assert.equal(page.workers().length, 1, 'Lost guest worker')
-      return bounded(page, () => probe.evaluate((p) => p.check()))
+      return bounded(page, () =>
+        probe.evaluate((p, start) => p.check(start), startOutput),
+      )
     }
     async function screens() {
       await bounded(page, () => probe.evaluate((p) => p.screens()))
@@ -271,9 +275,12 @@ async function main() {
     for (let cycle = 1; cycle <= cycles; cycle++) {
       stage = 'output'
       await bounded(page, () => probe.evaluate((p, n) => p.load(n), cycle))
-      phases.push(await phase(stage, cycle))
+      const output = await phase(stage, cycle)
       stage = 'drain'
-      await bounded(page, () => probe.evaluate((p, n) => p.drain(n), cycle))
+      const progress = await bounded(page, () =>
+        probe.evaluate((p, n) => p.drain(n), cycle),
+      )
+      phases.push({ ...output, ...progress })
       stage = 'recovery'
       phases.push(await phase(stage, cycle))
       await screens()

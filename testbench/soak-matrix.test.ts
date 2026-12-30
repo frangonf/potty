@@ -43,67 +43,116 @@ test('matrix limits the number and duration of child soaks before launch', () =>
 })
 
 test('a report must match the requested profile, duration, fixture and job count', () => {
-  const plan = settings([])
+  const plan = settings(['--seconds=2', '--cycles=1'])
   const id = 'run-Xx01aB'
-  const result = { seconds: 60, cycles: 3, parallelJobs: 2, parallelRunId: id }
-  const data = {
+  const metadata = {
+    seconds: 2,
+    cycles: 1,
+    parallelJobs: 2,
+    parallelRunId: id,
+    node: 'v26.15.1',
+    chromium: '161.0',
+    revision: 'a'.repeat(40),
+    platform: 'linux',
+    arch: 'x64',
+    clean: true,
+    startedAtMs: 10000000,
+    elapsedMs: 8000,
+    keys: 16,
+    resizeEvery: 2,
+    resizes: 8,
+  }
+  const sample = {
+    runner: 200000,
+    manager: 93000,
+    browser: 403000,
+    interactiveWorker: 60000,
+    outputWorker: 70000,
+  }
+  const phases = ['warmup', 'control', 'output', 'recovery'].map((kind, i) => ({
+    kind,
+    cycle: Math.floor(i / 2),
+    startMs: 2000 * i,
+    endMs: 2000 * (i + 1),
+    resizes: 2,
+    latencyMs: {
+      count: 4,
+      p50: 20,
+      p95: 25,
+      max: 40,
+      first120p95: 25,
+      last120p95: 25,
+    },
+    outputSnapshots: kind === 'output' ? 60 : 0,
+    ...(kind === 'output' ? { maxOutputGapMs: 333 } : {}),
+    samples: [0, 2000].map((offset) => ({
+      atMs: 2000 * i + offset,
+      rssKiB: sample,
+      load1: 0.1,
+    })),
+  }))
+  const result = { ...metadata, phases }
+  const run = (data: object) =>
+    profileFlags(plan, 'host', id, JSON.stringify({ ...result, ...data }))
+  assert.equal(run({}), undefined)
+  const diagnostics = {
+    ...result,
+    devtools: 'off',
+    responses: { send: 40, next: 20, list: 3, encodedBytes: 20000 },
+  }
+  assert.equal(
+    profileFlags(plan, 'off', id, JSON.stringify(diagnostics)),
+    undefined,
+  )
+  assert.throws(() =>
+    profileFlags(plan, 'bounded', id, JSON.stringify(diagnostics)),
+  )
+  for (const change of [
+    { seconds: 600 },
+    { cycles: 3 },
+    { parallelJobs: 3 },
+    { parallelRunId: 'run-xxxxxx' },
+    { interrupted: 'opening' },
+    { devtools: 'off' },
+    { workload: 'guest' },
+    { keys: 0 },
+    { phases: [] },
+    { phases: phases.slice(1) },
+    { elapsedMs: 1 },
+    { resizes: 7 },
+  ])
+    assert.throws(() => run(change))
+  for (const change of [
+    { latencyMs: {} },
+    { samples: [] },
+    { maxOutputGapMs: undefined },
+    { maxOutputGapMs: 10001 },
+    { outputSnapshots: 0 },
+  ]) {
+    assert.throws(() =>
+      run({
+        phases: phases.map((p) =>
+          p.kind === 'output' ? { ...p, ...change } : p,
+        ),
+      }),
+    )
+  }
+  // Supplying only the worker count and a precomputed summary is insufficient.
+  const guest = {
     ...result,
     workload: 'guest',
     disposed: true,
     workers: 1,
     errors: 0,
+    diagnostic: { investigate: [] },
   }
-  assert.equal(profileFlags(plan, 'guest', id, JSON.stringify(data)), undefined)
-  assert.equal(
-    profileFlags(plan, 'host', id, JSON.stringify(result)),
-    undefined,
-  )
-  assert.equal(
-    profileFlags(
-      plan,
-      'off',
-      id,
-      JSON.stringify({ ...result, devtools: 'off' }),
-    ),
-    undefined,
-  )
-  for (const change of [
-    { seconds: 600 },
-    { cycles: 1 },
-    { parallelJobs: 3 },
-    { parallelRunId: 'run-xxxxxx' },
-    { interrupted: 'opening' },
-    { devtools: 'off' },
-    { disposed: false },
-    { workers: 0 },
-    { errors: 1 },
-    { workload: 'other' },
-  ])
-    assert.throws(() =>
-      profileFlags(plan, 'guest', id, JSON.stringify({ ...data, ...change })),
-    )
-  assert.throws(() => profileFlags(plan, 'host', id, JSON.stringify(data)))
+  assert.throws(() => profileFlags(plan, 'guest', id, JSON.stringify(guest)))
   assert.throws(() =>
     profileFlags(
       plan,
-      'bounded',
-      id,
-      JSON.stringify({ ...result, devtools: 'off' }),
-    ),
-  )
-  assert.throws(() => profileFlags(plan, 'guest', id, JSON.stringify(result)))
-  const long = settings(['--seconds=600'])
-  // A precomputed summary must not substitute for the underlying samples.
-  assert.throws(() =>
-    profileFlags(
-      long,
       'guest',
       id,
-      JSON.stringify({
-        ...data,
-        seconds: 600,
-        diagnostic: { investigate: [] },
-      }),
+      JSON.stringify({ ...guest, phases: undefined }),
     ),
   )
 })

@@ -39,6 +39,13 @@ Latency spans browser keydown through the next animation frame after that
 update. This excludes the driver round trip and does not measure display
 scanout. The test also waits for grid changes on resize.
 
+The host and guest probes both track the largest gap between output
+snapshots, including the start and end of each output phase. Each phase
+must receive at least two snapshots and never go more than ten seconds
+without one. A resumed writer cannot hide a stall. See `maxOutputGapMs`
+on the output phases. Older host reports without this measurement
+remain readable.
+
 ## Reading the result
 
 On success, the command prints the path to `.potty-dev/run-*/reports/soak.json`.
@@ -236,7 +243,9 @@ Read `soak-matrix.json` at the printed path for the ordered results and
 individual report paths. A failed child leaves the rest of the queue
 running. Interrupting the parent cancels outstanding work. A nonzero
 exit signals a failed, timed-out or cancelled run. Completion verifies
-that the exercise ran. For a full profile, check each result's
+the expected phase order, input and resize totals, output continuity
+and memory sample windows. A gap longer than ten seconds between memory
+samples invalidates the run. For a full profile, check each result's
 `investigate` list separately for latency or memory flags.
 
 **Treat concurrent measurements as diagnostics.** A scheduled limit

@@ -13,6 +13,7 @@ import type { Manager } from '../packages/sidecar/src/types.ts'
 import { stats } from '../packages/sidecar/probes/throughput.mjs'
 import { countResponses, diagnosticBrowser } from './soak-browser.ts'
 import { soakJobs } from './soak-jobs.ts'
+import { watchOutput } from './soak-output.ts'
 import { browserMemory, memory } from './browser-memory.ts'
 import { createFixture } from './fixture.mjs'
 
@@ -183,11 +184,11 @@ async function main() {
         }
       }).observe(screen, { childList: true })
     }, lastReply.source)
-    let snapshots = 0,
-      marker = ''
+    let output: ReturnType<typeof watchOutput> | undefined
+    let marker = ''
     const load = await manager.open((event) => {
       if (event.type === 'snapshot') {
-        snapshots++
+        output?.frame(performance.now())
         for (const line of event.snapshot.visibleLines)
           if (/^DRAIN-\d+$/.test(line.text)) marker = line.text
       }
@@ -208,8 +209,8 @@ async function main() {
     let active: (() => unknown) | undefined
     async function phase(kind: string, cycle: number, duration = seconds) {
       const latencies: number[] = []
-      const before = snapshots,
-        previous = resizes
+      const previous = resizes
+      if (kind === 'output') output = watchOutput(performance.now())
       const startMs = elapsed()
       const samples: (Awaited<ReturnType<typeof sample>> & {
         atMs: number
@@ -281,6 +282,8 @@ async function main() {
         ),
         'Interactive session changed',
       )
+      const progress = output?.finish(performance.now())
+      output = undefined
       active = undefined
       return {
         kind,
@@ -288,7 +291,7 @@ async function main() {
         startMs,
         endMs: elapsed(),
         resizes: resizes - previous,
-        outputSnapshots: snapshots - before,
+        ...(progress ?? { outputSnapshots: 0 }),
         latencyMs: summarize(latencies),
         samples,
       }
@@ -332,9 +335,7 @@ async function main() {
           type: 'input',
           text: `while [[ ! -e ${stop} ]]; do printf '\\033[32m%03000d\\033[0m\\n' 1; sleep 0.02; done; printf '\\nDRAIN-%d\\n' ${cycle}\r`,
         })
-        const output = await phase('output', cycle)
-        phases.push(output)
-        assert(output.outputSnapshots > 1, 'Missing sustained output')
+        phases.push(await phase('output', cycle))
         writeFileSync(join(vault, stop), '', { flag: 'wx', mode: 0o600 })
         for (let i = 0; i < 200 && marker !== 'DRAIN-' + cycle; i++)
           await sleep(50)
