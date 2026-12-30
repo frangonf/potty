@@ -55,6 +55,23 @@ the last release it asks the original shell for the exact key count and
 sequence. Run `node testbench/handoff-smoke.ts --duplicate-last-key` after
 the build as a negative control. It should fail with `Unexpected key count`.
 
+Run `pnpm bench:handoff --coverage` for the additional ordinary browser
+controls and a Chromium coverage report. The same check runs during
+`pnpm bench:clients`. It reconnects to a renamed clean shell, checks its
+PID and a shell variable, tests session limits and confirmation dialogs,
+and checks the status of both a successful job and a failed job.
+The PTY confirms the exact bytes after a drag selection, in-memory
+copy and paste and synthetic composition events. Physical input methods
+and the system clipboard still need separate testing.
+
+The report counts non-whitespace UTF-16 positions in the five JavaScript
+modules served by the terminal. It combines V8 block ranges across both
+watching clients and the ordinary browser. Nested blocks override their
+parents on each page. The counters exclude host-side execution, so parts
+of the frame module used only by the server stay uncovered. Keep the
+[Node coverage report](../testing.md) separate. Run without coverage for
+timings.
+
 Timing starts at session selection for the first screen and at
 **Watch only** for a handoff. It ends on the new full screen. This measures
 automated interaction on loopback. Keep the two-device comparison separate.

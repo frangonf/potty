@@ -231,6 +231,11 @@ The command removes the temporary packages and keeps
 `.potty-dev/run-*/reports/linux-package.json`. It never installs the package
 or opens the desktop window.
 
+On GitHub Actions the two checks log the digest reports with their
+revision and environment. The packages and private fixtures stay on the
+temporary runner. Check the recorded revision before comparing results.
+Pull request workflows may build a test merge.
+
 Use a clean checkout and keep diagnostic archives private. The comparison
 checks reproducibility within one environment. Signing, independent
 verification, a clean-machine upgrade and rollback, and redistribution

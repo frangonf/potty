@@ -38,7 +38,7 @@ fi
 if [ "$target" = linux-x64 ]; then
   node testbench/private-archives.ts "$work/bundle" --temporary
 fi
-node testbench/handoff-smoke.ts
+node testbench/handoff-smoke.ts --coverage
 pnpm bench:package "$work/bundle"
 pnpm bench:workspace
 node testbench/sdk-smoke.mjs

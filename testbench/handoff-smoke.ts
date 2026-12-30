@@ -1,4 +1,5 @@
-// Two isolated clients, one clean foreground project. No external transport.
+// Two isolated clients on a clean foreground project. Optional browser
+// coverage also runs the ordinary controls on a second disposable project.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -7,6 +8,8 @@ import { chromium, type Page } from 'playwright-core'
 import runtime from '../dist/runtime/packages/sidecar/host.cjs'
 import { serveWeb } from '../dist/runtime/apps/web/server.mjs'
 import type { Manager } from '../packages/sidecar/src/types.ts'
+import { exerciseControls } from './web-controls.ts'
+import { WebCoverage } from './web-coverage.ts'
 
 const host = runtime as typeof import('../packages/sidecar/src/host.ts').default
 
@@ -133,6 +136,22 @@ async function exercise(base: string, manager: Manager, root: string) {
     frames = 0
   const firstScreens: number[] = [],
     transfers: number[] = []
+  const coverage = process.argv.includes('--coverage')
+    ? new WebCoverage()
+    : null
+  async function client(url: string, width: number) {
+    const page = await browser.newPage({ viewport: { width, height: 780 } })
+    page.setDefaultTimeout(10000)
+    const origin = new URL(url).origin
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin
+        ? route.continue()
+        : route.abort(),
+    )
+    page.on('pageerror', () => errors++)
+    await coverage?.start(page, origin)
+    return { page, origin }
+  }
   async function device(width: number) {
     const peer = host.connectProject(
       host.projectBinding(root, { stateRoot: join(base, 'state') }),
@@ -149,17 +168,9 @@ async function exercise(base: string, manager: Manager, root: string) {
       host: 'fixture',
     })
     close.add(gateway.close)
-    const page = await browser.newPage({ viewport: { width, height: 780 } })
-    page.setDefaultTimeout(10000)
-    const origin = new URL(gateway.url).origin
-    await page.route('**/*', (route) =>
-      new URL(route.request().url()).origin === origin
-        ? route.continue()
-        : route.abort(),
-    )
+    const { page, origin } = await client(gateway.url, width)
     let writes = 0,
       grid: number[] = []
-    page.on('pageerror', () => errors++)
     page.on('request', (req) => {
       const path = new URL(req.url()).pathname
       if (path === '/send') {
@@ -463,6 +474,27 @@ async function exercise(base: string, manager: Manager, root: string) {
     }
     assert.equal(observed.count, expectedKeys.length, 'Unexpected key count')
     assert.equal(observed.keys, expectedKeys, 'Unexpected key sequence')
+    if (coverage) {
+      const project = join(base, 'controls')
+      mkdirSync(project)
+      const owner = host.connectProject(
+        host.projectBinding(project, { stateRoot: join(base, 'state') }),
+        { cleanOnly: true, tasks: true, sessionLimit: 2 },
+      )
+      close.add(() => owner.close())
+      assert(owner.owned && !owner.persistent)
+      const gateway = await serveWeb(owner, {
+        root: project,
+        profile: { mode: 'clean' },
+      })
+      close.add(gateway.close)
+      const { page } = await client(gateway.url, 1130)
+      await page.goto(gateway.url).catch(() => {
+        throw Error('Loopback navigation failed')
+      })
+      await exerciseControls(page, owner)
+      await coverage.report()
+    }
     assert.equal(errors, 0)
     assert.equal(deniedOpens, 2)
     assert.equal(frames, opens)

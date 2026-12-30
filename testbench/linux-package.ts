@@ -157,5 +157,7 @@ if (import.meta.main) {
     JSON.stringify(report, null, 2) + '\n',
     { mode: 0o600, flag: 'wx' },
   )
+  if (process.env.GITHUB_ACTIONS === 'true')
+    console.log(JSON.stringify({ linuxPackage: report }))
   console.log('.potty-dev/' + runId + '/reports/linux-package.json')
 }
