@@ -144,8 +144,10 @@ test('multiline source travels only on stdin and the final VT frame precedes the
     "command printf '\\036" + token + ":1:S\\037'\n(exit 0)\n" + source + '\n',
   )
   assert.equal(f.commands.active, undefined)
-  await assert.rejects(
-    f.commands.run({ ordinal: 2, script: 'true', capture: false }),
+  await settled(
+    assert.rejects(
+      f.commands.run({ ordinal: 2, script: 'true', capture: false }),
+    ),
   )
   f.send('\x1e' + token + ':1:S\x1f')
   await setImmediate()

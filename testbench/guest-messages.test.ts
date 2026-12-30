@@ -670,7 +670,7 @@ test('one shell orders command events without copying opted-in output to subscri
     ordinal: 1,
     capture: true,
   })
-  await assert.rejects(shell.run('other'), /busy/)
+  await settled(assert.rejects(shell.run('other'), /busy/))
   assert.equal(terminal.send(input), false)
   assert.equal(terminal.commandId, undefined)
   now = 120
@@ -702,13 +702,13 @@ test('one shell orders command events without copying opted-in output to subscri
   const call = f.next('command')
   f.emit({ commandStarted: 2 })
   f.reply(call, { ...report, ordinal: 2, exitCode: 130 })
-  const other = await next
+  const other = await settled(next)
   assert.equal(other.id, f.sessionId + ':2')
   assert.equal(other.outcome, 'failed')
   assert.deepEqual(other.output, { kind: 'unavailable', reason: 'disabled' })
   await f.close()
   assert.equal(terminal.send(resize), false)
-  await assert.rejects(shell.run('pwd'), /Command shell closed/)
+  await settled(assert.rejects(shell.run('pwd'), /Command shell closed/))
 })
 
 test('command source and deadline limits accept both endpoints without sending invalid submissions', async (t) => {
@@ -717,7 +717,7 @@ test('command source and deadline limits accept both endpoints without sending i
   const ascii = 'a'.repeat(65536)
   const unicode = '💡'.repeat(16384)
   // @ts-expect-error JS callers can pass other types
-  await assert.rejects(shell.run(42), /UTF-8 bytes/)
+  await settled(assert.rejects(shell.run(42), /UTF-8 bytes/))
   const invalid = ['', ' \t', 'a\0b', '\udfff', ascii + 'b', unicode + 'b']
   for (const script of invalid)
     await settled(assert.rejects(shell.run(script), /UTF-8 bytes/))
@@ -876,7 +876,7 @@ for (const reason of [
       assert.equal(f.stopped, 1)
       f.reply(call, report)
       assert.equal(f.seen.filter((e) => e.type === 'completed').length, 1)
-      await assert.rejects(shell.run('sample'))
+      await settled(assert.rejects(shell.run('sample')))
       assert.deepEqual(f.calls, [])
       assertNoDeadlines(t)
     },
@@ -920,7 +920,7 @@ test('queued starts cannot arrive after disposal and capture requires an own opt
     f.seen.map((e) => e.type),
     ['completed'],
   )
-  assert.equal((await p).outcome, 'unknown')
+  assert.equal((await settled(p)).outcome, 'unknown')
 })
 
 test('only an acknowledged Ctrl+C and exit 130 report an interruption', async (t) => {

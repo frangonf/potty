@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { settled } from './settled.ts'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { PottyPanel as runtimePanel } from '../dist/runtime/packages/react/index.mjs'
@@ -158,7 +159,8 @@ test('a borrowed panel keeps the terminal handle out of its DOM attributes', asy
 test('a delayed handoff revokes input immediately and propagates release failure once', async () => {
   const release = Promise.withResolvers<void>()
   const f = fixture(false, undefined, release.promise)
-  const terminal = await openTerminal(f.direct)
+  // Open must finish before the synthetic detach gate is released.
+  const terminal = await settled(openTerminal(f.direct))
   terminal.subscribe((e) => {
     if (e.type === 'notice') void terminal.detach()
   })
@@ -171,7 +173,7 @@ test('a delayed handoff revokes input immediately and propagates release failure
   assert.equal(terminal.send({ type: 'input', text: 'late' }), false)
   for (let i = 0; i < 9; i++) assert.deepEqual(listen(terminal).events, [])
   release.reject(Error('Uncertain handoff'))
-  await assert.rejects(closing, /Uncertain handoff/)
+  await settled(assert.rejects(closing, /Uncertain handoff/))
   assert.equal(terminal.detach(), closing)
   assert.equal(f.detached(), 1)
   assert.deepEqual(f.sent, [])
@@ -204,7 +206,7 @@ for (const mismatch of [
     }
     const pending = openTerminal(workspace, options)
     options.sessionId = f.sessionId
-    await assert.rejects(pending, /identity/)
+    await settled(assert.rejects(pending, /identity/))
     assert.equal(f.detached(), 1)
   })
 }
