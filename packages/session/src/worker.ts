@@ -21,6 +21,7 @@ import {
 } from '../../protocol/src/files.ts'
 import { WorkFiles, executeRecipe } from './work-files.ts'
 import type { WorkFile } from './guest.ts'
+import { CommandPty } from './command-pty.ts'
 import { ptyProvider } from './pty.ts'
 import { networkPolicy } from './options.ts'
 import type { KernelHandle } from 'unkernel/web'
@@ -124,8 +125,10 @@ async function workGuest(
 }
 
 let work: WorkFiles | undefined
+let commands: CommandPty | undefined
 
 async function boot({
+  commandShell,
   assets,
   distro,
   proxy,
@@ -140,6 +143,20 @@ async function boot({
   tools,
   workFiles,
 }: GuestConfig) {
+  if (
+    commandShell &&
+    (workFiles?.length !== 0 ||
+      sessionLimit !== 1 ||
+      tools.length ||
+      distro ||
+      app ||
+      network ||
+      internet ||
+      netbird ||
+      iroh ||
+      proxy)
+  )
+    throw Error('Expected an offline command shell')
   const support = await checkSupport()
   if (!support.ok) throw Error(support.problems.join(' '))
   const response = await fetch(new URL('ghostty.wasm', assets))
@@ -203,12 +220,19 @@ async function boot({
     await startBridge(vm, (body, signal) =>
       postResponses(network, body, signal),
     )
+  if (commandShell) {
+    commands = new CommandPty(vm, (commandStarted) =>
+      postMessage({ commandStarted }),
+    )
+  }
   const sessions = ptyProvider({
+    filterOutput: commands?.feed.bind(commands),
     project: 'Unkernel Linux',
     sessionLimit,
     initialSize,
     createTerminal,
     spawn: ({ cols, rows, argv }) => {
+      if (commands) return commands.spawn({ cols, rows })
       const [program, ...args] = argv ?? ['/bin/sh', '-i']
       return vm.spawn(program, args, {
         cwd: project ? '/work' : undefined,
@@ -290,6 +314,17 @@ async function handle({ method, key, payload }: GuestRequest) {
     provider = await boot(payload)
     return link?.id
   }
+  if (method === 'command') {
+    if (!commands || !peers.size) throw Error('No command shell')
+    const report = await commands.run(payload)
+    // Flush a coalesced screen before resolving this command. A slow
+    // renderer can still have an earlier frame awaiting acknowledgement.
+    for (const [key, peer] of peers) {
+      if (peer.latest) postMessage({ key, event: peer.latest })
+      peer.latest = null
+    }
+    return report
+  }
   if (method === 'pairIroh') {
     if (!link) throw Error('Iroh unavailable')
     return link.pair(payload)
@@ -365,7 +400,16 @@ async function handle({ method, key, payload }: GuestRequest) {
     if (frame) peer.deliver(frame)
     return
   }
-  if (method === 'send' && peer?.channel?.send(payload)) return
+  if (method === 'commandInput' && commands && peer?.channel) {
+    if (commands.active !== payload.ordinal) return false
+    if (peer.channel.send(payload.event)) return true
+  }
+  if (
+    method === 'send' &&
+    (!commands || payload.type === 'resize' || payload.type === 'scroll') &&
+    peer?.channel?.send(payload)
+  )
+    return
   throw Error('Session no longer writable')
 }
 self.onmessage = async ({ data }: MessageEvent<GuestRequest>) => {

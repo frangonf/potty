@@ -57,6 +57,28 @@ export const replies: {
     if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) invalid()
     return value
   },
+  command(value) {
+    if (!wire.isRecord(value)) invalid()
+    const { ordinal, exitCode, cwd, ambiguous, transcript } = value
+    if (
+      !wire.integer(ordinal) ||
+      ordinal < 1 ||
+      !wire.integer(exitCode) ||
+      exitCode < 0 ||
+      exitCode > 255 ||
+      typeof cwd !== 'string' ||
+      !cwd.startsWith('/') ||
+      cwd.length > 4096 ||
+      /[\x00-\x1f\x7f-\x9f]/.test(cwd) ||
+      !cwd.isWellFormed() ||
+      typeof ambiguous !== 'boolean' ||
+      (ambiguous && transcript !== null)
+    )
+      invalid()
+    wire.validateTranscript(transcript)
+    if (transcript && !transcript.text.isWellFormed()) invalid()
+    return { ordinal, exitCode, cwd, ambiguous, transcript }
+  },
   pairIroh: done,
   serveApp: done,
   resetApp: done,
@@ -80,6 +102,10 @@ export const replies: {
   observeNetbird: done,
   selectNetbirdExit: done,
   send: done,
+  commandInput(value) {
+    if (typeof value !== 'boolean') invalid()
+    return value
+  },
   detach: done,
   open(value) {
     if (typeof value !== 'string' || !value) invalid()

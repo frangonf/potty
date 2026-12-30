@@ -13,6 +13,7 @@ function invalid(): never {
   throw Error('Invalid shell boundary')
 }
 
+type Feed = (bytes: Uint8Array) => void
 const decode = new TextDecoder('utf-8', { fatal: true })
 
 // Shell records are untrusted presentation hints, even with a random prefix.
@@ -25,9 +26,9 @@ export class CommandStream {
   #state: 'idle' | 'submitted' | 'running' = 'idle'
   #ambiguous = false
   #transcript?: TaskTranscript
-  #started: (ordinal: number) => void
+  #started: (ordinal: number, write: Feed) => void
 
-  constructor(token: string, started: (ordinal: number) => void) {
+  constructor(token: string, started: (ordinal: number, write: Feed) => void) {
     this.#prefix = new TextEncoder().encode('\x1e' + token + ':')
     this.#started = started
   }
@@ -44,15 +45,15 @@ export class CommandStream {
       capture && !this.#ambiguous ? new TaskTranscript() : undefined
   }
 
-  #background() {
+  withhold() {
     this.#ambiguous = true
     this.#transcript = undefined
   }
 
-  #record(record: string): ShellReport | undefined {
+  #record(record: string, write: Feed): ShellReport | undefined {
     if (this.#state === 'submitted' && record === this.#ordinal + ':S') {
       this.#state = 'running'
-      this.#started(this.#ordinal)
+      this.#started(this.#ordinal, write)
       return
     }
     const parts =
@@ -62,12 +63,12 @@ export class CommandStream {
     // ash can redisplay the previous prompt on a background job transition.
     const previous = this.#ordinal - Number(this.#state === 'submitted')
     if (this.#state !== 'running' && ordinal === previous) {
-      this.#background()
+      this.withhold()
       return
     }
     const exitCode = Number(parts[2])
     if (ordinal !== this.active || exitCode > 255) invalid()
-    if (parts[3]) this.#background()
+    if (parts[3]) this.withhold()
     const cwd = decode.decode(
       Uint8Array.from(atob(parts[4]!), (c) => c.charCodeAt(0)),
     )
@@ -83,7 +84,7 @@ export class CommandStream {
     return { ordinal, exitCode, cwd, transcript, ambiguous: this.#ambiguous }
   }
 
-  feed(data: Uint8Array, write: (bytes: Uint8Array) => void) {
+  feed(data: Uint8Array, write: Feed) {
     if (this.#pending) {
       const both = new Uint8Array(this.#pending.length + data.length)
       both.set(this.#pending)
@@ -94,7 +95,7 @@ export class CommandStream {
     let report: ShellReport | undefined
     const output = (bytes: Uint8Array) => {
       if (!bytes.length) return
-      if (this.#state !== 'running') this.#background()
+      if (this.#state !== 'running') this.withhold()
       this.#transcript?.push(bytes)
       write(bytes)
     }
@@ -112,7 +113,7 @@ export class CommandStream {
         break
       }
       const record = decode.decode(data.subarray(i + prefix.length, end))
-      report = this.#record(record) ?? report
+      report = this.#record(record, write) ?? report
       i = end
       from = end + 1
     }
