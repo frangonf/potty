@@ -12,13 +12,33 @@ import host from '../dist/runtime/packages/sidecar/host.cjs'
 import type { Manager } from '../packages/sidecar/src/types.ts'
 import { stats } from '../packages/sidecar/probes/throughput.mjs'
 import { countResponses, diagnosticBrowser } from './soak-browser.ts'
-import { soakJobs } from './soak-jobs.ts'
+import { soakJobs, watchCoordinator } from './soak-jobs.ts'
 import { watchOutput } from './soak-output.ts'
 import { browserMemory, memory } from './browser-memory.ts'
 import { createFixture } from './fixture.mjs'
 
 // A duplicate can leave both the expected reply and its successor visible.
 export const lastReply = /(?:^|\n)ACK-(\d+)!\s*$/
+
+// A frame can combine several replies. Stop on the first invalid byte so a
+// queued x cannot replace the failure with the expected final count. The
+// empty delimiter makes Bash report a NUL instead of silently skipping it.
+export const keyReader =
+  'i=0; echo READY-$$; while IFS= read -rsn1 -d "" key; do [[ "$key" == x ]] || { printf \'\\nACK-0!\\n\'; exit 1; }; printf \'\\nACK-%d!\\n\' "$((++i))"; done'
+
+export function phaseOutput(kind: string, now = () => performance.now()) {
+  const watch = kind === 'output' ? watchOutput(now()) : undefined
+  let outputSnapshots = 0
+  return {
+    frame() {
+      if (watch) watch.frame(now())
+      else outputSnapshots++
+    },
+    finish() {
+      return watch?.finish(now()) ?? { outputSnapshots }
+    },
+  }
+}
 
 export function settings(args: string[], jobs?: string) {
   const parallelJobs = soakJobs(jobs)
@@ -100,6 +120,7 @@ async function main() {
     process.argv.slice(2),
     process.env.POTTY_SOAK_JOBS,
   )
+  watchCoordinator(parallelJobs)
   const repo = fileURLToPath(new URL('../', import.meta.url))
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
@@ -119,7 +140,7 @@ async function main() {
     const control = await manager.open(() => {})
     control.send({
       type: 'input',
-      text: 'stty -echo; i=0; echo READY-$$; while IFS= read -rsn1 key; do [[ "$key" == x ]] || { printf \'\\nACK-0!\\n\'; continue; }; printf \'\\nACK-%d!\\n\' "$((++i))"; done\r',
+      text: 'stty -echo; ' + keyReader + '\r',
     })
     await control.detach()
     gateway = await serveWeb(manager, {
@@ -184,11 +205,11 @@ async function main() {
         }
       }).observe(screen, { childList: true })
     }, lastReply.source)
-    let output: ReturnType<typeof watchOutput> | undefined
+    let output: ReturnType<typeof phaseOutput> | undefined
     let marker = ''
     const load = await manager.open((event) => {
       if (event.type === 'snapshot') {
-        output?.frame(performance.now())
+        output?.frame()
         for (const line of event.snapshot.visibleLines)
           if (/^DRAIN-\d+$/.test(line.text)) marker = line.text
       }
@@ -210,7 +231,7 @@ async function main() {
     async function phase(kind: string, cycle: number, duration = seconds) {
       const latencies: number[] = []
       const previous = resizes
-      if (kind === 'output') output = watchOutput(performance.now())
+      output = phaseOutput(kind)
       const startMs = elapsed()
       const samples: (Awaited<ReturnType<typeof sample>> & {
         atMs: number
@@ -282,7 +303,7 @@ async function main() {
         ),
         'Interactive session changed',
       )
-      const progress = output?.finish(performance.now())
+      const progress = output.finish()
       output = undefined
       active = undefined
       return {
@@ -291,7 +312,7 @@ async function main() {
         startMs,
         endMs: elapsed(),
         resizes: resizes - previous,
-        ...(progress ?? { outputSnapshots: 0 }),
+        ...progress,
         latencyMs: summarize(latencies),
         samples,
       }

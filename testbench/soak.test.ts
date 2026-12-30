@@ -1,6 +1,37 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
-import { lastReply, settings, summarize } from './soak.ts'
+import {
+  keyReader,
+  lastReply,
+  phaseOutput,
+  settings,
+  summarize,
+} from './soak.ts'
+
+test('a queued valid key cannot hide a bad byte in the same snapshot', () => {
+  function read(input: string) {
+    const result = spawnSync(
+      '/bin/bash',
+      ['--noprofile', '--norc', '-c', keyReader],
+      {
+        input,
+        encoding: 'utf8',
+        env: { HOME: '/dev/null', PATH: '/usr/bin:/bin', LANG: 'C' },
+        timeout: 2000,
+      },
+    )
+    assert.ifError(result.error)
+    return {
+      status: result.status,
+      replies: result.stdout.match(/^ACK-\d+!$/gm),
+    }
+  }
+  assert.deepEqual(read('xx'), { status: 0, replies: ['ACK-1!', 'ACK-2!'] })
+  for (const bad of ['y', '\n', '\0'])
+    assert.deepEqual(read(bad + 'xx'), { status: 1, replies: ['ACK-0!'] })
+  assert.deepEqual(read('xyxx'), { status: 1, replies: ['ACK-1!', 'ACK-0!'] })
+})
 
 test('only the final screen acknowledgement can confirm a key', () => {
   const prior = 'ACK-9!\n\nACK-10!\n'
@@ -13,6 +44,24 @@ test('only the final screen acknowledgement can confirm a key', () => {
     'ACK-11! other',
   ])
     assert.equal(lastReply.exec(prior + extra), null)
+})
+
+test('every phase counts its own output-session frames and only load tracks gaps', () => {
+  let now = 0
+  for (const kind of ['warmup', 'control', 'recovery']) {
+    const idle = phaseOutput(kind, () => now)
+    idle.frame()
+    now += 15000
+    assert.deepEqual(idle.finish(), { outputSnapshots: 1 })
+  }
+  const load = phaseOutput('output', () => now)
+  now += 10
+  load.frame()
+  now += 25
+  load.frame()
+  assert.deepEqual(load.finish(), { outputSnapshots: 2, maxOutputGapMs: 25 })
+  assert.deepEqual(phaseOutput('recovery').finish(), { outputSnapshots: 0 })
+  assert.throws(() => phaseOutput('output').finish())
 })
 
 test('soak durations and cycle counts are bounded before launch', () => {

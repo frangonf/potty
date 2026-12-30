@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { test } from 'node:test'
 import { childArgs, matrix, settings, profileFlags } from './soak-matrix.ts'
 
@@ -7,6 +9,43 @@ const all = ['--profiles', profiles.join(','), '--runs', '2']
 const host = '.potty-dev/run-ab12CD/reports/soak.json'
 const guest = '.potty-dev/run-ab12CD/reports/guest-soak.json'
 const ok = (path: string) => ({ code: 0, stdout: path + '\n' })
+
+test('a detached soak stops on coordinator loss without holding a finished job open', async () => {
+  for (const active of [false, true]) {
+    const link = new URL('./soak-jobs.ts', import.meta.url)
+    const probe = `
+      import { watchCoordinator } from ${JSON.stringify(link.href)}
+      watchCoordinator(2)
+      if (${active}) {
+        setTimeout(() => process.exit(2), 3000)
+        process.send('ready')
+      }
+    `
+    const child = spawn(
+      process.execPath,
+      ['--input-type=module', '-e', probe],
+      {
+        detached: true,
+        env: {},
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      },
+    )
+    let disconnected = false
+    child.once('message', (message) => {
+      if (message === 'ready') {
+        disconnected = true
+        child.disconnect()
+      }
+    })
+    const timeout = setTimeout(() => child.kill('SIGKILL'), 8000)
+    const [code, signal] = await once(child, 'exit').finally(() =>
+      clearTimeout(timeout),
+    )
+    assert.equal(disconnected, active)
+    assert.equal(code, active ? null : 0)
+    assert.equal(signal, active ? 'SIGTERM' : null)
+  }
+})
 
 test('matrix limits the number and duration of child soaks before launch', () => {
   assert.deepEqual(settings([]), {
@@ -300,6 +339,69 @@ test('one timeout leaves the next child independent and ignores late success', a
     { profile: 'host', run: 1, status: 'timed-out', report: null },
     { profile: 'guest', run: 1, status: 'completed', report: guest },
   ])
+})
+
+test('a timed-out lane retains only its own unique partial report', async () => {
+  const partial = host.replace('soak.json', 'soak-partial.json')
+  for (const shared of [false, true]) {
+    const timeout = new AbortController()
+    const next = shared ? guest : guest.replace('ab12CD', 'cd34EF')
+    const { results } = await matrix(settings(['--jobs=1']), {
+      deadline: () =>
+        timeout.signal.aborted ? new AbortController().signal : timeout.signal,
+      async launch({ profile }) {
+        if (profile === 'guest') return ok(next)
+        timeout.abort()
+        return { code: null, stdout: partial + '\n' }
+      },
+      isReport: () => true,
+    })
+    assert.deepEqual(results, [
+      {
+        profile: 'host',
+        run: 1,
+        status: 'timed-out',
+        report: shared ? null : partial,
+      },
+      {
+        profile: 'guest',
+        run: 1,
+        status: shared ? 'failed' : 'completed',
+        report: shared ? null : next,
+      },
+    ])
+  }
+})
+
+test('cancellation keeps matching partial evidence and rejects stale, private and late success paths', async () => {
+  const controller = new AbortController()
+  const partial = host.replace('soak.json', 'soak-partial.json')
+  const evidence = guest.replace('soak.json', 'soak-partial.json')
+  const { results } = await matrix(settings([...all, '--jobs=5']), {
+    signal: controller.signal,
+    async launch({ profile }) {
+      if (profile === 'off') controller.abort()
+      await Promise.resolve()
+      switch (profile) {
+        case 'host':
+          return ok(host)
+        case 'guest':
+          return { code: 1, stdout: evidence + '\n' }
+        case 'default':
+          return ok(evidence)
+        case 'bounded':
+          return ok(partial + '\nprivate content')
+        case 'off':
+          return ok(partial.replace('ab12CD', 'absent'))
+      }
+    },
+    isReport: (path) => !path.includes('absent'),
+  })
+  assert(results.every((r) => r.status === 'cancelled'))
+  assert.deepEqual(
+    results.filter((r) => r.report),
+    [{ profile: 'guest', run: 1, status: 'cancelled', report: evidence }],
+  )
 })
 
 test('interrupting the matrix stops active children and never launches queued ones', async () => {

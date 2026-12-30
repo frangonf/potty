@@ -20,3 +20,19 @@ export function soakJobs(value: string | undefined): number | undefined {
   if (String(jobs) !== value) throw Error(expected)
   return jobs
 }
+
+// A matrix child has its own Unix process group. If the coordinator is
+// killed without running its signal handler, the private IPC channel still
+// closes. Stop only this job and let Playwright close its browser group.
+export function watchCoordinator(jobs: number | undefined) {
+  if (jobs === undefined) return
+  if (!process.connected || !process.channel || process.pid <= 1)
+    throw Error('Missing soak coordinator')
+  process.once('disconnect', () => {
+    process.kill(-process.pid, 'SIGTERM')
+    setTimeout(() => process.kill(-process.pid, 'SIGTERM'), 4000).unref()
+    setTimeout(() => process.kill(-process.pid, 'SIGKILL'), 8000).unref()
+  })
+  // The coordinator waits for us to exit. The link cannot keep us alive.
+  process.channel.unref()
+}

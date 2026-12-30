@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { validateSoakJobs } from './soak-jobs.ts'
+import { coversOutput } from './soak-output.ts'
 
 const components = [
   'browser',
@@ -142,6 +143,7 @@ export function validateHostRun(r: Report, requireProgress = true) {
   let maxLoad1: number | undefined
   let keys = 0,
     resizes = 0,
+    previous = 0,
     end = 0
   for (const [i, phase] of r.phases.entries()) {
     const { kind, cycle, latencyMs, startMs, endMs, samples } = phase
@@ -177,7 +179,6 @@ export function validateHostRun(r: Report, requireProgress = true) {
       Array.isArray(samples) && samples.length > 0,
       'Missing phase samples',
     )
-    let previous = startMs
     for (const { atMs, rssKiB, load1 } of samples) {
       if (load1 !== undefined) {
         assert(Number.isFinite(load1) && load1 >= 0, 'Invalid load sample')
@@ -186,6 +187,7 @@ export function validateHostRun(r: Report, requireProgress = true) {
       // The runner polls every five seconds. Reject missing windows.
       assert(
         Number.isSafeInteger(atMs) &&
+          atMs >= startMs &&
           atMs >= previous &&
           atMs <= endMs &&
           atMs - previous <= 10000,
@@ -204,10 +206,7 @@ export function validateHostRun(r: Report, requireProgress = true) {
       const gap = phase.maxOutputGapMs
       if (requireProgress || gap !== undefined) {
         assert(
-          typeof gap === 'number' &&
-            Number.isFinite(gap) &&
-            gap >= 0 &&
-            gap <= 10000,
+          coversOutput(phase.outputSnapshots, gap, r.seconds),
           'Missing or stalled output',
         )
       }

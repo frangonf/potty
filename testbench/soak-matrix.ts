@@ -132,20 +132,20 @@ export async function matrix(options: Options, runner: Runner) {
       row.status = 'failed'
       try {
         const { code, stdout } = await runner.launch(row, stop)
-        if (stop.aborted) continue
         const match =
           /^(\.potty-dev\/(run-[a-zA-Z0-9]{6})\/reports\/(guest-)?soak(-partial)?\.json)\n$/.exec(
             stdout,
           )
         if (!match || Boolean(match[3]) !== (row.profile === 'guest')) continue
         const partial = Boolean(match[4])
-        if (code !== 0 && !partial) continue
+        // A lane can finish writing its partial report during SIGTERM cleanup.
+        if (!partial && (stop.aborted || code !== 0)) continue
         const path = match[1]!
         const id = match[2]!
         if (!runner.isReport(path)) continue
         const previous = owners.get(id)
         if (previous) {
-          previous.status = 'failed'
+          if (previous.status === 'completed') previous.status = 'failed'
           previous.report = null
           continue
         }
@@ -176,10 +176,11 @@ async function launch(
     cwd: repo,
     env,
     detached: true,
-    stdio: ['ignore', 'pipe', 'ignore'],
+    stdio: ['ignore', 'pipe', 'ignore', 'ipc'],
   })
   let stdout = ''
   let failed = false
+  assert(child.stdout)
   child.stdout.setEncoding('utf8').on('data', (text: string) => {
     stdout = (stdout + text).slice(0, 128)
   })
