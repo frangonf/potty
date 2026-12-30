@@ -1,34 +1,49 @@
 # Potty roadmap
 
-**Now · `1.0.0-rc.x` convergence.** Potty is a private `1.0.0-rc.x` candidate.
-All previously separate 1.x and 2.0 tracks are collapsed into this single 1.0
-pre-release series. The core promise stays first: a developer can leave a
-running shell, return from another client and trust its state and results.
-Alongside that baseline, the same `1.0.0-rc.x` track validates reproducible
-failure bundles, persistent browser workspaces, human-gated agent review,
-cross-device terminal continuity and portable target runs.
+**Keep `1.0.0-rc.x` private.** The first decision is whether a developer
+can leave a shell, come back from another client and trust its state and
+job results. The [Linux assessment](reports/acceptance/2026-12-30-linux-rc.md) records
+the tested revision and what still blocks each target. All workstreams share
+one release track. Their order sets priorities without promising separate
+versions or compatibility.
 
 ## `1.0.0-rc.x` workstreams
 
-1.0 (`1.0.0-rc.x`) is the only active release track. Earlier version buckets
-(1.1 through 2.0) are now ordered workstreams inside 1.0 without dates or
-compatibility promises. The private prototype already supports
-[offline shell checks and reviewed patches](docs/filter.md),
-[browser file saves and forks](docs/specs/browser-workspaces.md#try-it-locally)
-and [portable sort runs](docs/targets.md). These workstreams still need
-product validation. [CI can reproduce a synthetic failure](docs/case-cli.md)
-and compare its verification result with the browser. The remote sort peer
-is independent of terminal handoff.
+The following changes have separate review stacks based on the same
+revision of `main`. Apply each stack from its base upward.
+[Combined checks](reports/acceptance/2026-12-30-integration.md)
+record the four exact tips, their merged tree and the Linux test results.
+Rebuild the selected candidate after integration. Evidence from a
+feature branch applies only to its tested revision.
 
-The [Ratatui comparison](examples/ratatui/README.md),
-[branch preview](examples/branch/README.md) and [job dashboard](apps/tui/README.md)
-are working prototypes on `main`. Try the Ratatui comparison with a real UI
-change and measure whether a reviewer can find the regression faster than
-with a screenshot. For the branch preview, reduce the ~65 MiB first-visit
-download (14.9 s at 50 Mbit/s against a 5 to 10 s target) before adding more
-fixtures; reset (75 to 96 ms), API p95 latency (23 to 28 ms) and cross-origin
-isolation already pass in Chromium. For the dashboard, check whether a
-developer can recover a job outcome after the manager stops.
+| Priority | What to review                                                                                                                                                                                        | Next decision                                                                                                              |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| P0       | [Terminal and release checks](https://github.com/frangonf/potty/stack/222) cover input under load, read-only reattachment before taking control, portable run receipts and repeatable Linux archives. | Apply the [release criteria](#10-release-decision) to each target. Keep unverified builds private.                         |
+| P0       | [Property, fuzz and mutation tests](https://github.com/frangonf/potty/stack/215) cover terminal streams, ownership, file history, receipts and reproduction.                                          | Replay failures with the recorded seed. Require tests to kill at least 90% of mutations in each selected module.           |
+| P1       | [Offline reproduction and review](https://github.com/frangonf/potty/stack/227) cover CI evidence, independent patch verification, Markdown examples and in-memory checkpoints.                        | Compare the recipient experience with written instructions before widening the supported recipes.                          |
+| P2       | [Browser and terminal experiments](https://github.com/frangonf/potty/stack/234) cover a smaller guest image, interactive comparisons, saved job outcomes, a second backend and local peer sharing.    | Check the latency budgets and measure whether a reviewer benefits. Keep the images local pending notice and source review. |
+
+The [external SDK stack](https://github.com/frangonf/potty/stack/270)
+builds on [#253](https://github.com/frangonf/potty/pull/253). It adds an
+offline command shell, a shared terminal view, a guest asset installer
+and [read-only CLI fixtures](https://github.com/frangonf/potty/pull/263).
+Use the [packed consumer](https://github.com/frangonf/potty/pull/267) to
+check custom and React renderers on one PTY after an upgrade. Keep
+shell-reported status separate from a manager receipt. The first
+external application migration remains a separate decision.
+
+The [guest soak](https://github.com/frangonf/potty/pull/271) checks decoded
+screens inside an offline Unkernel guest. The
+[parallel runner](https://github.com/frangonf/potty/pull/272) can exercise
+both backends and all recording settings together. Use concurrent runs
+to find failures under contention. Keep release measurements separate.
+
+The [bundle preview](docs/filter.md), [save and fork](docs/specs/browser-workspaces.md#try-it-locally)
+and [scripted repair](docs/specs/agent-collaboration.md#try-the-scripted-repair)
+have completed their first experiments in [#147](https://github.com/frangonf/potty/issues/147),
+[#149](https://github.com/frangonf/potty/issues/149) and
+[#150](https://github.com/frangonf/potty/issues/150). Repeat all three checks on the
+selected release build.
 
 Cloudflare is optional. The [static preview](services/preview/README.md),
 [private case exchange](services/cases/README.md) and [filter verifier](services/verifier/README.md)
@@ -50,20 +65,26 @@ These experiments do not gate the core terminal RC decision.
 Start with [#146](https://github.com/frangonf/potty/issues/146). Name the
 target builds and freeze the revision, checksums and
 [measurement budgets](docs/performance.md#proposed-10-budgets) before testing.
-The [December acceptance report](reports/acceptance/2026-12-17-platform-freeze.md)
-records earlier results. Repeat the required checks for the selected build.
+The [acceptance index](reports/acceptance/) separates historical results
+from this run. Repeat the required checks for the selected build.
 
-1. **Measure under load.** Repeat the [soak test](docs/soak.md) on an idle
-   target and isolate any recurring memory growth by component
-   [#72](https://github.com/frangonf/potty/issues/72). Verify CLI and browser
-   handoff, observer restrictions, job results, capture and replay.
+1. **Measure under load.** Both Linux runs received every reply. Browser
+   memory grew by 69 to 71 MiB between recoveries. The
+   [recording controls](reports/acceptance/2026-12-30-linux-rc.md#isolate-browser-recording)
+   and [blank page](reports/acceptance/2026-12-30-linux-rc.md#blank-page-control)
+   implicated DevTools. The unrecorded terminal stayed within budget on
+   this machine. Repeat the [soak test](docs/soak.md) on an idle target
+   before deciding [#72](https://github.com/frangonf/potty/issues/72).
+   Verify CLI and browser handoff, observer restrictions, job results,
+   capture and replay.
 2. **Check the installed clients.** Exercise the production Linux window
    on a real display [#74](https://github.com/frangonf/potty/issues/74)
    and physical input, composition, clipboard and accessibility in the
    approved synthetic vault [#76](https://github.com/frangonf/potty/issues/76).
 3. **Prove recovery and access.** Test persistent sessions and crashes
    only on an approved isolated machine [#75](https://github.com/frangonf/potty/issues/75).
-   Verify an independent SDK consumer and live SSH on an approved host.
+   Retest an independent SDK consumer on the selected build. Check live
+   SSH on an approved host.
    Require policy, exit and cleanup evidence for any build offering NetBird
    [#73](https://github.com/frangonf/potty/issues/73).
 4. **Decide per target.** Verify clean install, upgrade, rollback, removal
@@ -75,31 +96,51 @@ records earlier results. Repeat the required checks for the selected build.
 
 ## `1.0.0-rc.x` validation order
 
-Validate the remaining workstreams in sequence during the `1.0.0-rc.x` series.
-Each workstream enters a shippable RC only after its linked check passes;
-missing evidence narrows that RC instead of blocking already-verified targets.
+Each workflow needs its own demonstration before it can enter the RC.
 
-- **First, a shareable failure.** Validate the existing [bundle preview](docs/specs/reproduction.md#try-the-prototype)
-  [#147](https://github.com/frangonf/potty/issues/147) and the separate
-  decision to run the fixed recipe [#148](https://github.com/frangonf/potty/issues/148).
-  Compare the recipient's time and setup steps with written instructions.
-  Expand beyond the fixture only if the recipient benefits.
-- **Next, protect the original work.** Prove interrupted saves preserve
-  the last complete revision [#149](https://github.com/frangonf/potty/issues/149).
-  Use the fork to check an agent's patch independently
-  [#150](https://github.com/frangonf/potty/issues/150). A forged success
-  message or edited expectation must never pass verification.
-- **Independently, test continuity.** Compare a two-device handoff with
-  today's manual tunnel [#151](https://github.com/frangonf/potty/issues/151).
-  Stop on duplicate input or ambiguous control. This depends on the remote
-  manager staying alive. If a device cannot use SSH or requires repeated
-  manual forwarding, document the problem and
-  [compare Iroh for the same shell](docs/specs/terminal-continuity.md#optional-iroh-comparison).
-  Keep [direct browser connections](docs/research/README.md#can-two-browser-tabs-on-different-devices-connect-directly)
-  independent of terminal continuity.
-- **Finally, test portability.** Try one workload across three targets
-  [#152](https://github.com/frangonf/potty/issues/152). Require equal results,
-  zero launches on incompatible targets and no duplicate run after a lost reply.
+1. **Reproduce one failure.** [Inspect the case](docs/specs/reproduction.md#try-the-prototype)
+   before consenting to a run. [CI and the browser](docs/case-cli.md) can
+   compare results. The synthetic failure reproduced in three fresh guests
+   and the control passed. The [capture checks](https://github.com/frangonf/potty/pull/254)
+   track file reads as well as downloaded bytes. Use the
+   [recipient kit](https://github.com/frangonf/potty/pull/224) to record
+   actual time, steps and questions for both methods. Keep
+   [#148](https://github.com/frangonf/potty/issues/148) open until a
+   second developer completes the study.
+2. **Protect the original.** Keep testing [selected-file history](docs/specs/browser-workspaces.md)
+   through interrupted writes, quota failures, concurrent saves and forks.
+   [Replay two-tab races](https://github.com/frangonf/potty/pull/256)
+   between deletion and a new save on the same revision. Check the
+   [history upgrade](https://github.com/frangonf/potty/pull/258)
+   before replacing an older save.
+   [Review the proposed change offline](https://github.com/frangonf/potty/pull/223).
+   [Recheck the downloaded change](https://github.com/frangonf/potty/pull/241)
+   in two fresh guests, one for the original failure and one for the fix. Use
+   [held-out inputs](https://github.com/frangonf/potty/pull/228) to catch
+   a patch that prints a memorized answer. Reject altered expectations and
+   forged success. Preserve the original and let the user revoke control
+   before any pending action runs.
+3. **Prove continuity separately.** The [loopback exercise](docs/specs/terminal-continuity.md)
+   alternates two isolated browser clients ten times. The
+   [compact observer](docs/session-recovery.md) shows the remote identity
+   and [shell-reported status](docs/commands.md) before control transfers.
+   Wait for a fresh screen before typing. Repeat on two approved
+   devices with the same live shell and individual SSH forwards under
+   [#151](https://github.com/frangonf/potty/issues/151). Record manual steps
+   and time to regain control. Stop on duplicate input or ambiguous control.
+   [Compare Iroh](docs/specs/terminal-continuity.md#optional-iroh-comparison)
+   for that shell only if the SSH baseline exposes a concrete problem.
+   [Browser peer connections](docs/research/README.md#can-two-browser-tabs-on-different-devices-connect-directly)
+   remain an independent experiment.
+4. **Compare one portable run.** [Check the result](docs/targets.md) on a
+   browser, local CLI and synthetic peer. The loopback peer exercises a lost
+   reply, lookup by ID and zero launches on incompatible inputs. A
+   [damaged local history](https://github.com/frangonf/potty/pull/240)
+   blocks launch. Require fresh approval when the workload or destination
+   changes. Deleting or restoring an older database can still lose
+   the record of a run. Use an independently approved SSH target to finish
+   [#152](https://github.com/frangonf/potty/issues/152). Require the same
+   bundle, result and output digest with no automatic retry.
 
 ## Unkernel platform direction
 
@@ -117,8 +158,8 @@ browser guests without changing Potty's product boundary:
   execution removes the ARM64-only cross-compilation constraint for CI branch
   previews, TUI previews and portable targets; `forkDisks` unlocks writable
   disk forks for in-memory checkpoints and preview resets. Before bumping,
-  recheck `unkernel.wasm` download and memory budgets (including the branch
-  preview's ~65 MiB first-visit download) and update the GPL
+  recheck `unkernel.wasm` download and memory budgets (including the profiled
+  Node preview's 32.72 MiB first transfer) and update the GPL
   source pins in [packaging/sources.mjs](packaging/sources.mjs) (Linux 7.4 and
   `busybox-static` `r35`, since `r32` was removed from Alpine's mirror).
 - **Watch upstream prototypes for browser-preview leverage:** kernel-served
@@ -144,16 +185,55 @@ human-gated agent control and explicit-trust peer networking. None of them
 blocks the core `1.0.0-rc.x` terminal decision. Each requires a standalone
 experiment in [research](docs/research/README.md) before entering an RC gate.
 
-| Capability                                    | Built on                                                                                              | What it unlocks                                                                                                                                    | Experiment                                                                                                                       |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| **Ephemeral full-stack branch previews**      | [Branch preview](examples/branch/README.md), Unkernel (dual-ISA `x86_64`/`arm64`, `forkDisks`)        | Hono/React/SQLite prototype on `main`; next: cut ~65 MiB cold download, then add cookies, WebSockets, forks and FastAPI/Postgres                   | [Full-stack branch preview](docs/research/README.md#can-a-ci-artifact-run-as-an-ephemeral-full-stack-branch-preview)             |
-| **Interactive CLI/TUI PR previews and tests** | [Ratatui preview](examples/ratatui/README.md), scenario runner, screen diffs                          | Deterministic Ghostty VT regression checks in CI that publish clickable, side-by-side static failure previews with linked input                    | [Live TUI failure previews](docs/research/README.md#can-interactive-cli-and-tui-checks-emit-live-failure-previews)               |
-| **Live shell branching and time travel**      | [Checkpoint probe](testbench/checkpoint.mjs), `forkDisks`, [OSC 133](docs/commands.md), case reducer  | Fork a live browser shell in ~300 ms for parallel debugging or agent attempts, scrub to earlier commands and reduce interactive failures           | [Command-boundary checkpoints](docs/research/README.md#can-command-boundary-checkpoints-support-time-travel-and-input-reduction) |
-| **Verifiable agent runs with takeover**       | [Agent collaboration](docs/specs/agent-collaboration.md), withheld checks, receipts                   | Let agents test fixes inside forked offline guests while humans keep live takeover and verify patches against withheld checks                      | [Review agent work](docs/research/README.md#which-workflows-are-worth-building)                                                  |
-| **Structured handoff and thin clients**       | [Terminal continuity](docs/specs/terminal-continuity.md), [OSC 133](docs/commands.md), row frames     | Inspect structured command history in read-only mode, transfer control cleanly and attach from low-bandwidth or mobile browsers                    | [Cross-device transport](docs/research/README.md#does-cross-device-access-need-a-new-transport)                                  |
-| **Progressive trust-ladder execution**        | [Distributed execution](docs/specs/distributed-execution.md), digest-pinned manifests                 | Triage an untrusted PR or repro offline in a browser tab, then promote the exact manifest to a local host or remote verifier with matching digests | [Target portability](#100-rcx-validation-order)                                                                                  |
-| **Executable runbooks and docs**              | Embeddable browser SDK, Obsidian adapter, offline guests                                              | Embed reviewed fixtures in Markdown, postmortems or Obsidian notes with an explicit Run action and zero host-shell access                          | [Run a Markdown example](docs/research/README.md#which-workflows-are-worth-building)                                             |
-| **Serverless P2P branch and service sharing** | [Branch preview](examples/branch/README.md), [Iroh guest demo](examples/iroh/README.md), WebRTC study | Share one pinned guest HTTP preview port or terminal view between paired tabs or with a native host without a staging server                       | [Peer-shared branch preview](docs/research/README.md#can-paired-tabs-share-a-branch-preview-without-a-staging-server)            |
+### What the experiments tell us
+
+Start with the [local branch lab](examples/branch/README.md),
+[Ratatui comparison](examples/ratatui/README.md) or
+[job dashboard](apps/tui/README.md) on the relevant revision.
+Record a comparison and a decision before expanding each experiment.
+
+- **Branch startup.** The [Node fixture](https://github.com/frangonf/potty/pull/229)
+  reduced the first transfer from 54.15 MiB to 32.72 MiB with
+  [normalized disk images](https://github.com/frangonf/potty/pull/237).
+  Across three [integration runs](reports/acceptance/2026-12-30-integration.md#experiments)
+  at 50 Mbit/s, Node displayed data in 7.95 to 7.96 seconds.
+  [FastAPI and SQLite](https://github.com/frangonf/potty/pull/232)
+  needed 29.01 MiB and 15.53 to 16.52 seconds. An
+  [offline Python probe](https://github.com/frangonf/potty/pull/244)
+  took 10.94 seconds with the image already in memory, including
+  7.11 seconds importing FastAPI. Recheck imports after a runtime
+  change before adding a database or framework.
+  Keep [cookie sessions](https://github.com/frangonf/potty/pull/247)
+  unsupported. The guest misses browser cookies and ports can share them.
+  Revisit WebSockets and writable disk forks on a compatible published build.
+- **Review a regression.** The [Dispatch comparison](https://github.com/frangonf/potty/pull/230)
+  identifies the first changed cells in a four-step scenario, including
+  an exit-7 job mislabeled as passed. Compare diagnosis time against logs
+  and screenshots using the [review protocol](docs/research/README.md#can-interactive-cli-and-tui-checks-emit-live-failure-previews).
+  The [dashboard](https://github.com/frangonf/potty/pull/231) reads the
+  saved result after clean manager shutdown. In the [Field notes comparison](https://github.com/frangonf/potty/pull/252)
+  a synthetic PR rejected exactly 200 characters. Resetting the base left
+  the candidate's SQLite data intact.
+- **Branch an offline shell.** The [checkpoint probe](https://github.com/frangonf/potty/pull/226)
+  kept three of ten in-memory snapshots, restored independent branches and
+  reduced a failing sequence to two commands and two files. In five
+  [Chromium worker runs](https://github.com/frangonf/potty/pull/249),
+  resumed commands returned results in 34 to 46 ms. Retained bytes stayed
+  below 48 MiB, while renderer RSS reached 512.9 MiB in one sample.
+  Reject stale captures and keep VM memory out of shared cases.
+  Follow the [checkpoint experiment](docs/research/README.md#can-command-boundary-checkpoints-support-time-travel-and-input-reduction).
+- **Share a preview.** The [paired lab](https://github.com/frangonf/potty/pull/233)
+  lets one publisher grant a receiver TCP access to guest port 3000,
+  including writes, over a local Iroh relay. In three integration runs,
+  stopping the publisher interrupted both streams in 27 to 35 ms.
+  Disconnecting the receiver took 53 to 62 ms and
+  [left the publisher running](https://github.com/frangonf/potty/pull/255).
+  Abrupt publisher loss took 7.53 to 7.54 seconds. API p95 reached
+  49 ms against a 50 ms target. Recheck this margin under load before
+  trying other networks. Keep peer sharing independent of terminal control.
+- **Run a document example.** The [Markdown experiment](https://github.com/frangonf/potty/pull/225)
+  previews a literal sort example. Run only on an explicit click. Compare
+  it with copying the steps before considering a native editor adapter.
 
 ## Scope and decisions
 

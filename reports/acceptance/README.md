@@ -4,7 +4,19 @@ Dated acceptance summaries for private Potty release candidates. Preserve
 earlier reports as historical evidence; each run applies only to its tested
 revision and environments.
 
+## Current assessment
+
+- [December 30 Linux x64 candidate](2026-12-30-linux-rc.md) records
+  the frozen build, paired browser measurements, diagnostics and
+  outstanding release decisions. Keep the packages private.
+- [December 30 integration checks](2026-12-30-integration.md) cover
+  the four pending roadmap stacks and a separate test with the external
+  SDK. The combined trees have their own results.
+
 ## Historical reports
+
+- [December 29 Linux x64 candidate](2026-12-29-linux-rc.md) records
+  the interrupted run and investigation into unread input replies.
 
 - [2026-12-17-platform-freeze.md](2026-12-17-platform-freeze.md) — macOS arm64
   platform freeze rehearsal on `#70` (`8b57b5099686236628a680370b815f42c66f86eb`).
