@@ -35,7 +35,8 @@ pnpm exec node build.mjs
 ```
 
 3. Serve `dist/` as the root of your local static site. Use a JSPI-capable
-   browser and serve WASM as `application/wasm`. Rebuild in a fresh output
+   browser and serve WASM as `application/wasm`. The build refuses an
+   existing `dist/` before writing any files there. Choose a fresh output
    directory to keep the JS, worker, WASM and notices together.
 
 The custom renderer demonstrates sparse styled cells, a cursor, the

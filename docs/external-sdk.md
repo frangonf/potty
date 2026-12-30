@@ -144,10 +144,12 @@ it as literal text. Treat command metadata, frames and user input as private.
 | `reason: 'unknown'`          | No reliable completion was observed                                                                              |
 
 The copy covers the PTY interval. It can contain stdout, stderr, echoed
-input and output from other processes. Background jobs, additional open
-PTY holders and bytes between commands are conservative warning signals.
-A writer can still reopen the PTY later or forge a boundary. Avoid capture
-for secrets, untrusted programs or workloads requiring process isolation.
+input and output from other processes. Potty checks background jobs,
+additional holders of the PTY device or controlling terminal and bytes
+between commands. These checks can miss a short-lived writer or a process
+that opens the PTY later. A program can also forge a boundary. Avoid
+capture for secrets, untrusted programs or workloads requiring process
+isolation.
 For interactive screens render the snapshot. Never infer logical command
 output from the visible grid or concatenate screen updates.
 
@@ -181,7 +183,9 @@ Always await its detach before taking control again.
   and a final event if present. A view gets its own copy. At most eight
   views subscribe to a handle, including the shell's lifecycle listener.
   A throwing live listener is removed. Input is revoked before terminal
-  callbacks and the last screen precedes the final event.
+  callbacks and the last screen precedes the final event. A shell can
+  exit while idle. Disable new submissions on terminal exit or error and
+  preserve the last completed result.
 - A snapshot replaces the whole visible grid. Place sparse cells by
   zero-based row and column. Respect width 2, skip width 0 continuations,
   fill gaps, apply colors and styles and mask invisible cells. Do not
@@ -192,7 +196,9 @@ Always await its detach before taking control again.
   coordinates. Potty performs mode-specific encoding. Resize uses columns
   and rows. For command shells send keystrokes only after start. Save
   `terminal.commandId` when beginning any asynchronous input and discard
-  the input if that ID changes. Resize and scroll also work while idle.
+  the input if that ID changes. Require a matching accepted press before
+  sending a repeat or release. Clear held keys on blur and when changing
+  commands or renderers. Resize and scroll also work while idle.
 - `send` returning true means local acceptance. One guest action per
   attachment awaits a worker reply. The ordered queue holds up to 512
   actions or 65,536 UTF-8 JSON bytes including that action. A text action
