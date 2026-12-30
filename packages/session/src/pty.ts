@@ -26,6 +26,7 @@ type Session = {
 export function ptyProvider({
   spawn,
   createTerminal,
+  filterOutput,
   project,
   shutdown,
   initialSize = { cols: 80, rows: 24 },
@@ -274,12 +275,16 @@ export function ptyProvider({
     all.set(id, session)
     const ended = pty.ended
     ended.catch(fail)
+    function feed(data: Uint8Array) {
+      vt.feed(data)
+      write(vt.readReplies())
+      schedule()
+    }
     async function pump() {
       for await (const data of pty.output) {
         if (!all.has(id)) return
-        vt.feed(data)
-        write(vt.readReplies())
-        schedule()
+        if (filterOutput) filterOutput(data, feed, frame)
+        else feed(data)
       }
       const result = await ended
       if (!all.has(id)) return

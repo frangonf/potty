@@ -19,6 +19,12 @@ export type ProviderOptions = {
     argv?: string[]
   }): Promise<GuestPty>
   createTerminal: CreateTerminal
+  /** Optional framing for a dedicated interactive command shell. */
+  filterOutput?(
+    chunk: Uint8Array,
+    write: (data: Uint8Array) => void,
+    frame: () => void,
+  ): void
   project: string
   shutdown?(): Promise<void>
   initialSize?: { cols: number; rows: number }
