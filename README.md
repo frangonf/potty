@@ -66,12 +66,13 @@ in a fresh guest.
 
 ## Prerequisites
 
-Install [Nix](https://nixos.org/download/) and [devenv](https://devenv.sh/getting-started/).
+Install [Nix](https://nixos.org/download/). The install commands below use the
+repository's locked [devenv](https://devenv.sh/getting-started/) CLI.
 Use a browser with WebAssembly JavaScript Promise Integration (JSPI) for the demo.
 
 > [!NOTE]
 > Tested on macOS arm64 with Chromium. The [development environment](docs/development.md#toolchain)
-> requires devenv 2.5.0 and supplies Node.js 26 and [pnpm](https://pnpm.io/) 12.
+> supplies Node.js 26 and [pnpm](https://pnpm.io/) 12.
 
 ## Install
 
@@ -79,6 +80,7 @@ From the repository root, install the locked dependencies and enter the
 development shell.
 
 ```sh
+export PATH="$(nix-build --no-out-link nix/update.nix -A devenv)/bin:$PATH"
 devenv tasks run workspace:install
 devenv shell
 ```

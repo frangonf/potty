@@ -3,6 +3,6 @@ secretspec:
   enable: false
 inputs:
   nixpkgs:
-    url: https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.zst
+    url: https://channels.nixos.org/nixos-unstable-small/nixexprs.tar.zst
   devenv:
     url: github:cachix/devenv/v2.5.0?dir=src/modules

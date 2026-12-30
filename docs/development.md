@@ -7,10 +7,16 @@ For historical evidence, see the [original plugin candidate](1.0-acceptance.md),
 
 ## Toolchain
 
-Use devenv 2.5.0. `devenv.lock` pins nixpkgs and the devenv modules.
-The default `nixpkgs` registry entry still installs 2.4.0. Until it has 2.5.0, run
-`nix profile add github:NixOS/nixpkgs/nixos-unstable-small#devenv`, after removing
-any older devenv from the profile.
+Use devenv 2.5.0. From the repository root, select the CLI for this shell
+with the same command the monthly update workflow uses to build it.
+
+```sh
+export PATH="$(nix-build --no-out-link nix/update.nix -A devenv)/bin:$PATH"
+devenv version
+```
+
+`devenv.lock` pins one `nixos-unstable-small` snapshot for the CLI and
+development tools. The devenv modules have their own matching release tag.
 `nix/toolchain.nix` selects Node 26 (minimum 26.15.1) and pnpm 12 from that input.
 `pnpm-lock.yaml` separately locks JavaScript dependencies.
 The Nix environment also supplies GnuPG for verifying official runtime archives
@@ -92,6 +98,9 @@ Neovim integration is out of scope for this testbench.
 For deliberate dependency changes, enter the shell, change the manifests, run
 `pnpm install`, and review `pnpm-lock.yaml`.
 Use `devenv update` only for an intentional environment update.
+If the locked CLI version changes, update both `require_version` and the
+module tag in `devenv.yaml`. Select the new CLI with the command above,
+run `devenv update devenv`, then repeat the checks with the new lock.
 
 ## Optional tools
 
