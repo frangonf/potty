@@ -85,3 +85,7 @@ PTY provider with the real terminal engine and a synthetic byte stream.
 They cover controller and observer changes, key encoding, output while
 detached, resize, write pressure and exit. `pnpm bench:clients` includes the
 workspace check and the short loopback profile.
+
+Use the [offline guest soak](soak.md#offline-unkernel-guest) to keep typing
+into one guest PTY during sustained output on another. It checks decoded
+primary and alternate screens as well as worker cleanup and memory.

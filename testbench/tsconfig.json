@@ -3,7 +3,11 @@
   "compilerOptions": {
     "allowJs": true,
     "lib": ["ES2024", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@potty/session": ["../packages/session/dist/index.d.mts"],
+      "@potty/session/guest": ["../packages/session/dist/guest.d.mts"]
+    }
   },
   "include": ["*.ts", "../packages/sidecar/probes/*.test.ts"]
 }
