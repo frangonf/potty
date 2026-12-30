@@ -32,6 +32,7 @@ export class CommandPty {
   #resolve?: (value: ShellReport) => void
   #status = 0
   #tty?: { pid: number; pts: number }
+  #owners = new Set<string>()
 
   constructor(
     vm: Pick<Machine, 'exec' | 'spawn'>,
@@ -44,9 +45,26 @@ export class CommandPty {
     })
   }
 
+  async #holders(device: string) {
+    const { exitCode, stdout } = await this.#vm.exec('/bin/fuser', [device], {
+      maxBuffer: 4096,
+    })
+    const ids = stdout.trim().split(/\s+/)
+    if (exitCode !== 0 || !ids.every((id) => /^[1-9]\d*$/.test(id)))
+      throw Error('Cannot identify terminal owners')
+    return ids
+  }
+
   async spawn({ cols, rows }: { cols: number; rows: number }) {
     const setup = await this.#vm.exec('/bin/sh', ['-c', prepare])
     if (setup.exitCode !== 0) throw Error('Could not prepare command shell')
+    // The guest already has an init shell. Remember holders before the
+    // interactive shell exists, so our first script cannot add to this set.
+    try {
+      this.#owners = new Set(await this.#holders('/dev/tty'))
+    } catch {
+      this.#stream.withhold()
+    }
     const pty = await this.#vm.spawn('/bin/sh', ['-c', launch], {
       cols,
       rows,
@@ -54,6 +72,7 @@ export class CommandPty {
       env: { TERM: 'xterm-256color', PS1: '', PS2: '' },
     })
     this.#tty = { pid: pty.pid, pts: pty.pts }
+    this.#owners.add(String(pty.pid))
     return pty
   }
 
@@ -102,16 +121,18 @@ export class CommandPty {
     // Any other holder, or an inconclusive check, invalidates future capture.
     if (!report.ambiguous) {
       try {
-        const holders = await this.#vm.exec(
-          '/bin/fuser',
-          ['/dev/pts/' + this.#tty.pts],
-          { maxBuffer: 4096 },
-        )
-        if (
-          holders.exitCode === 0 &&
-          holders.stdout.trim() === String(this.#tty.pid)
-        )
-          return report
+        // A child can open the controlling terminal through /dev/tty
+        // without retaining the PTY device. Check both names separately.
+        const pts = await this.#holders('/dev/pts/' + this.#tty.pts)
+        if (pts.length === 1 && pts[0] === String(this.#tty.pid)) {
+          const shared = await this.#holders('/dev/tty')
+          // Further PTY chunks can arrive during either probe.
+          if (
+            shared.every((pid) => this.#owners.has(pid)) &&
+            !this.#stream.ambiguous
+          )
+            return report
+        }
       } catch {
         // The foreground command still has a report.
       }

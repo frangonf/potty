@@ -16,6 +16,7 @@ const createTerminal = (await loadWasm()).createTerminal as CreateTerminal
 
 function fake(code = 0, writers = '3 \n') {
   const calls: { args: string[]; input?: string }[] = []
+  const tty = { holders: '19', exit: 0, wait: Promise.resolve() }
   const ended = Promise.withResolvers<Awaited<GuestPty['ended']>>()
   let output!: ReadableStreamDefaultController<Uint8Array>
   const pty: GuestPty = {
@@ -36,6 +37,10 @@ function fake(code = 0, writers = '3 \n') {
   const vm = {
     async exec(program: string, args: string[], options?: { input?: string }) {
       if (program === '/bin/fuser') {
+        if (args.length === 1 && args[0] === '/dev/tty') {
+          await tty.wait
+          return { stdout: tty.holders, exitCode: tty.exit }
+        }
         assert.deepEqual(args, ['/dev/pts/9'])
         if (writers === 'fail') throw Error('unavailable')
         return { stdout: writers, exitCode: writers === 'missing' ? 1 : 0 }
@@ -60,6 +65,7 @@ function fake(code = 0, writers = '3 \n') {
     commands,
     provider,
     calls,
+    tty,
     log,
     send(value: string) {
       output.enqueue(new TextEncoder().encode(value))
@@ -148,6 +154,53 @@ test('a process outside the job table retaining the PTY prevents capture', async
     await f.provider.dispose()
   }
 })
+
+for (const [problem, holders] of Object.entries({
+  init: '3 19',
+  alias: '59 3 19',
+  'alias-failed': '3 19',
+  'alias-empty': '',
+  'alias-invalid': '3? 19',
+  late: '19 3',
+  none: '3 19',
+})) {
+  test(
+    'verify PTY and controlling terminal ownership · ' + problem,
+    async (t) => {
+      const f = fake()
+      t.after(() => f.provider.dispose())
+      if (problem === 'init') f.tty.exit = 1
+      await f.provider.open({}, () => {})
+      f.tty.exit = problem === 'alias-failed' ? 1 : 0
+      f.tty.holders = holders
+      const probe = Promise.withResolvers<void>()
+      f.tty.wait = probe.promise
+      const pending = f.commands.run({
+        ordinal: 1,
+        script: 'echo next',
+        capture: true,
+      })
+      const line = f.calls.at(-1)!.args.at(-1)!
+      const token = /\\036([0-9a-f]{32}):/.exec(line)![1]!
+      const tag = '\x1e' + token + ':1'
+      f.send(tag + ':S\x1fnext\r\n' + tag + ':E:0::L3RtcA==\x1f')
+      await setImmediate()
+      if (problem === 'late') {
+        // Another chunk arrives after the marker, before the ownership reply.
+        f.send('late\r\n')
+        await setImmediate()
+      }
+      probe.resolve()
+      const result = await settled(pending)
+      assert.equal(result.ambiguous, problem !== 'none', problem)
+      assert.deepEqual(
+        result.transcript,
+        problem === 'none' ? { text: 'next\n', truncated: false } : null,
+        problem,
+      )
+    },
+  )
+}
 
 test('a later command starts in standard rendition without revealing earlier hidden cells', async () => {
   for (const escape of [

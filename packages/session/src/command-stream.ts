@@ -33,6 +33,10 @@ export class CommandStream {
     this.#started = started
   }
 
+  get ambiguous() {
+    return this.#ambiguous
+  }
+
   get active() {
     return this.#state === 'running' ? this.#ordinal : undefined
   }
