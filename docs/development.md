@@ -7,7 +7,10 @@ For historical evidence, see the [original plugin candidate](1.0-acceptance.md),
 
 ## Toolchain
 
-Use devenv 2.4.0. `devenv.lock` pins nixpkgs and the devenv modules.
+Use devenv 2.5.0. `devenv.lock` pins nixpkgs and the devenv modules.
+The default `nixpkgs` registry entry still installs 2.4.0. Until it has 2.5.0, run
+`nix profile add github:NixOS/nixpkgs/nixos-unstable-small#devenv`, after removing
+any older devenv from the profile.
 `nix/toolchain.nix` selects Node 26 (minimum 26.15.1) and pnpm 12 from that input.
 `pnpm-lock.yaml` separately locks JavaScript dependencies.
 The Nix environment also supplies GnuPG for verifying official runtime archives

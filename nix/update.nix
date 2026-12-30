@@ -7,9 +7,15 @@ let
     sha256 = source.narHash;
   }) { };
   tools = import ./toolchain.nix { inherit pkgs; };
+  # nixpkgs-unstable has no devenv 2.5.0 yet, which devenv.yaml requires. Only the CLI
+  # comes from here. Use pkgs.devenv again once the locked nixpkgs has 2.5.0.
+  cli = import (builtins.fetchTarball {
+    url = "https://releases.nixos.org/nixos/unstable-small/nixos-27.05pre1154732.c0eafb79b26b/nixexprs.tar.zst";
+    sha256 = "sha256-kElnHRddINBIOIg7/UJb1/sMRddsDLGJvPcj7HQdxR8=";
+  }) { };
 in
 {
-  inherit (pkgs) devenv;
+  inherit (cli) devenv;
   versions = {
     node = tools.node.version;
     pnpm = tools.pnpm.version;
