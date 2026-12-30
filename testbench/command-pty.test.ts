@@ -14,7 +14,8 @@ const ptyProvider =
   runtime as typeof import('../packages/session/src/pty.ts').ptyProvider
 const createTerminal = (await loadWasm()).createTerminal as CreateTerminal
 
-function fake(code = 0, writers = '3 \n') {
+function fake(code = 0, writers = '3 \n', delivery = 0) {
+  const checks: string[][] = []
   const calls: { args: string[]; input?: string }[] = []
   const tty = { holders: '19', exit: 0, wait: Promise.resolve() }
   const ended = Promise.withResolvers<Awaited<GuestPty['ended']>>()
@@ -35,21 +36,44 @@ function fake(code = 0, writers = '3 \n') {
     },
   }
   const vm = {
-    async exec(program: string, args: string[], options?: { input?: string }) {
+    async exec(
+      program: string,
+      args: string[],
+      options?: { input?: string; maxBuffer?: number },
+    ) {
       if (program === '/bin/fuser') {
+        assert.equal(options?.maxBuffer, 4096)
         if (args.length === 1 && args[0] === '/dev/tty') {
           await tty.wait
           return { stdout: tty.holders, exitCode: tty.exit }
         }
+        checks.push(args)
         assert.deepEqual(args, ['/dev/pts/9'])
         if (writers === 'fail') throw Error('unavailable')
-        return { stdout: writers, exitCode: writers === 'missing' ? 1 : 0 }
+        return {
+          stdout: writers === 'missing' ? '3' : writers,
+          exitCode: writers === 'missing' ? 1 : 0,
+        }
       }
       assert.equal(program, '/bin/sh')
+      assert.equal(args[0], '-c')
       calls.push({ args, input: options?.input })
+      if (options) {
+        assert.equal(options.maxBuffer, 4096)
+        return { exitCode: delivery }
+      }
       return { exitCode: code }
     },
-    async spawn() {
+    async spawn(program: string, args: string[], options: unknown) {
+      assert.equal(program, '/bin/sh')
+      assert.equal(args[0], '-c')
+      assert.match(args[1]!, /control.*exec \/bin\/sh -i/)
+      assert.deepEqual(options, {
+        cwd: '/work',
+        cols: 80,
+        rows: 24,
+        env: { TERM: 'xterm-256color', PS1: '', PS2: '' },
+      })
       return { ...pty, pts: 9 }
     },
   } as unknown as Machine
@@ -64,6 +88,7 @@ function fake(code = 0, writers = '3 \n') {
   return {
     commands,
     provider,
+    checks,
     calls,
     tty,
     log,
@@ -102,9 +127,22 @@ test('multiline source travels only on stdin and the final VT frame precedes the
     })
   await setImmediate()
   const call = f.calls.at(-1)!
+  // The guest setup owns a private FIFO pair. Refuse to stage into files,
+  // keep PS1 local and attach only the sourced script's stdin to the TTY.
+  assert.match(f.calls[0]!.args[1]!, /umask 077.*mkfifo control source/)
+  assert.match(call.args[1]!, /test -p control.*test -p source.*cat > source/)
+  assert.equal(call.args[2], 'potty')
+  const header = call.args[3]!
+  assert.match(header, /^PS1='.*export -n PS1/)
+  assert.match(header, /stty -icanon min 0 time 0/)
+  assert.match(header, /\. \/tmp\/potty-shell\/source <\/dev\/tty$/)
   assert.ok(call.input?.endsWith(source + '\n'))
   assert.ok(!JSON.stringify(call.args).includes('user script'))
   const token = /\\036([0-9a-f]{32}):1:E:/.exec(call.args.at(-1)!)![1]!
+  assert.equal(
+    call.input,
+    "command printf '\\036" + token + ":1:S\\037'\n(exit 0)\n" + source + '\n',
+  )
   assert.equal(f.commands.active, undefined)
   await assert.rejects(
     f.commands.run({ ordinal: 2, script: 'true', capture: false }),
@@ -151,6 +189,14 @@ test('a process outside the job table retaining the PTY prevents capture', async
     const report = await settled(pending)
     assert.equal(report.ambiguous, true)
     assert.equal(report.transcript, null)
+    // Keep ambiguity even after a delayed writer disappears. The user
+    // must not see its old output attributed to a different submission.
+    const next = f.commands.run({ ordinal: 2, script: 'true', capture: true })
+    f.send(
+      '\x1e' + token + ':2:S\x1fother\x1e' + token + ':2:E:0::L3RtcA==\x1f',
+    )
+    assert.equal((await settled(next)).transcript, null)
+    assert.equal(f.checks.length, writers === 'jobs' ? 0 : 1)
     await f.provider.dispose()
   }
 })
@@ -244,4 +290,15 @@ test('a later command starts in standard rendition without revealing earlier hid
     assert.equal(cells.map((c) => c.text).join(''), 'ABX')
     await f.provider.dispose()
   }
+})
+
+test('unopened and undelivered shell requests fail without a second submission', async () => {
+  const f = fake(0, '', 1)
+  const request = { ordinal: 1, script: 'echo once', capture: false }
+  await settled(assert.rejects(f.commands.run(request), /not opened/))
+  assert.equal(f.calls.length, 0)
+  await f.provider.open({}, () => {})
+  await settled(assert.rejects(f.commands.run(request), /delivery failed/))
+  assert.equal(f.calls.filter((c) => c.input).length, 1)
+  await f.provider.dispose()
 })

@@ -151,6 +151,52 @@ test('background jobs and out-of-band writers disable attribution for this shell
   }
 })
 
+test('a trailing writer in the same PTY read invalidates capture without hiding its output', () => {
+  const r = reader()
+  r.feed(start() + 'foreground' + end() + 'late writer')
+  assert.equal(r.screen().toString(), 'foregroundlate writer')
+  assert.equal(r.reports[0]?.ambiguous, true)
+  assert.equal(r.reports[0]?.transcript, null)
+})
+
+test('a prompt redraw before the next start leaves the first result intact and the next ambiguous', () => {
+  const r = reader()
+  r.feed(start() + 'first' + end())
+  r.stream.begin(2, true)
+  r.feed(end() + start(2) + 'second' + end(0, '/', '', 2))
+  assert.deepEqual(r.starts, [1, 2])
+  assert.equal(r.reports[0]?.transcript?.text, 'first')
+  assert.equal(r.reports[1]?.ambiguous, true)
+  assert.equal(r.reports[1]?.transcript, null)
+})
+
+test('command ordinals advance into double digits without accepting repeats or gaps', () => {
+  const r = reader()
+  for (let id = 1; id <= 10; id++) {
+    if (id > 1) r.stream.begin(id, true)
+    r.feed(start(id) + end(id, '/tmp', '', id))
+    assert.equal(r.reports[id - 1]?.ordinal, id)
+  }
+  for (const id of [10, 12])
+    assert.throws(() => r.stream.begin(id, true), /Invalid shell boundary/)
+})
+
+test('the decoded directory and unfinished record have separate size limits', () => {
+  const cwd = '/' + 'a'.repeat(4095)
+  const r = reader()
+  r.feed(start() + end(0, cwd))
+  assert.equal(r.reports[0]?.cwd, cwd)
+  assert.throws(
+    () => reader().feed(start() + end(0, cwd + 'b')),
+    /Invalid shell boundary/,
+  )
+
+  const partial = reader()
+  partial.feed(start() + prefix.padEnd(8192, 'x'))
+  assert.equal(partial.reports.length, 0)
+  assert.throws(() => partial.feed('x'), /Invalid shell boundary/)
+})
+
 test('a duplicate, mismatched, malformed or oversized boundary cannot report success', () => {
   for (const data of [
     start(2),
@@ -159,15 +205,20 @@ test('a duplicate, mismatched, malformed or oversized boundary cannot report suc
     start() + end(256),
     start() + end(0, 'relative'),
     start() + end(0, '/tmp/\n'),
+    start() + end(0, '/tmp/\x7f'),
+    start() + end(0, '/tmp/\u009f'),
     start() + end(0, '/tmp', 'bad'),
     start() + end(0, '/', '', 2),
     start() + prefix + '1:E:0::!?\x1f',
-    start() + prefix + '1:E:0::L/8=\x1f',
+    start() + prefix + 'x1:E:0::Lw==\x1f',
+    start() + prefix + '1:E:0::Lw==!\x1f',
     start() + prefix + 'x'.repeat(8193),
   ]) {
     const r = reader()
-    assert.throws(() => r.feed(data))
+    assert.throws(() => r.feed(data), /Invalid shell boundary/)
     assert.equal(r.reports.length, 0)
   }
+  // The directory is valid base64 but contains invalid UTF-8.
+  assert.throws(() => reader().feed(start() + prefix + '1:E:0::L/8=\x1f'))
   assert.throws(() => reader().stream.begin(2, true))
 })
