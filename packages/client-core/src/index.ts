@@ -10,6 +10,8 @@ export type Appearance = {
 export type MountOptions = Appearance & {
   /** Present a recording. Input stays disabled. */
   replay?: boolean
+  /** Check that deferred input still belongs to the foreground command. */
+  commandId?(): string | undefined
 }
 /** The parts of a keyboard event used to build a key request. */
 export type KeyInput = Pick<KeyboardEvent, 'key'> &
