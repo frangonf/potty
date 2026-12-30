@@ -194,6 +194,32 @@ the CLI and web gateway. It excludes the desktop binary. The Debian package
 includes a launcher and desktop entry. The SDK command produces a directory
 of private ES modules.
 
+### Rehearse the private Linux archives
+
+Run `pnpm bench:artifacts` in the Linux x64 development shell with GNU tar,
+a compatible Chromium and the locked dependencies. As in `pnpm bench:clients`,
+the command verifies the pinned official Node archive and uses an offline
+sidecar deployment. Set `POTTY_NODE_ARCHIVE` to an already downloaded archive
+to avoid fetching Node.
+
+The rehearsal builds the CLI/web and browser SDK under both `0022` and
+`0077`. It checks the unarchived executables and every manifest entry,
+normalizes tar metadata and compares archive digests across the two builds.
+It extracts the newly built archives into a fresh private directory and
+checks the exact file set, content and executable modes again.
+
+A clean foreground project passes a variable from a CLI PTY to Chromium.
+The extracted SDK watches the same shell and refuses writes and resizes.
+A captured job returns 9 and its receipt remains readable after an explicit
+stop. The command keeps the two archives and
+`.potty-dev/run-*/reports/artifacts.json` locally. The Linux client suite
+runs the same rehearsal with temporary output.
+
+Use a clean checkout and keep diagnostic archives private. The comparison
+checks reproducibility within one environment. Signing, independent
+verification, a clean-machine upgrade and rollback, and redistribution
+review still require separate evidence.
+
 ## Acceptance
 
 Track the [1.0 release decision](../ROADMAP.md#10-release-decision) and

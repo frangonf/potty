@@ -23,6 +23,13 @@ tar -xzf "$work/node.tar.gz" -C "$work" "$name/bin/node" "$name/LICENSE"
 pnpm --filter @potty/sidecar deploy --prod --offline "$work/bundle"
 mkdir "$work/bundle/runtime"
 cp "$work/$name/bin/node" "$work/$name/LICENSE" "$work/bundle/runtime/"
+if [ "${1:-}" = --artifacts ]; then
+  node testbench/private-archives.ts "$work/bundle"
+  exit 0
+fi
+if [ "$target" = linux-x64 ]; then
+  node testbench/private-archives.ts "$work/bundle" --temporary
+fi
 node testbench/handoff-smoke.ts
 pnpm bench:package "$work/bundle"
 pnpm bench:workspace

@@ -7,6 +7,7 @@
   "description": "An embeddable terminal workspace for host shells and in-browser Linux, with optional NetBird and Iroh networking.",
   "scripts": {
     "case": "node apps/cli/src/case.ts",
+    "bench:artifacts": "pnpm build:runtime && sh testbench/clients.sh --artifacts",
     "bench:platform": "pnpm build:runtime && node testbench/platform-smoke.mjs",
     "bench:desktop": "pnpm build:runtime && sh testbench/desktop-smoke.sh",
     "build:desktop": "sh apps/desktop/build.sh",
