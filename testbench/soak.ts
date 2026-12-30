@@ -11,6 +11,8 @@ import { serveWeb } from '../dist/runtime/apps/web/server.mjs'
 import host from '../dist/runtime/packages/sidecar/host.cjs'
 import type { Manager } from '../packages/sidecar/src/types.ts'
 import { stats } from '../packages/sidecar/probes/throughput.mjs'
+import { countResponses, diagnosticBrowser } from './soak-browser.ts'
+import { browserMemory, memory } from './browser-memory.ts'
 import { createFixture } from './fixture.mjs'
 
 export function settings(args: string[]) {
@@ -19,6 +21,7 @@ export function settings(args: string[]) {
     options: {
       seconds: { type: 'string', default: '60' },
       cycles: { type: 'string', default: '3' },
+      devtools: { type: 'string' },
     },
   })
   const seconds = Number(values.seconds),
@@ -31,7 +34,30 @@ export function settings(args: string[]) {
     Number.isInteger(cycles) && cycles >= 1 && cycles <= 10,
     'Expected 1–10 cycles',
   )
-  return { seconds, cycles }
+  const { devtools } = values
+  assert(
+    devtools === undefined ||
+      devtools === 'default' ||
+      devtools === 'bounded' ||
+      devtools === 'off',
+    'Expected --devtools default, bounded or off',
+  )
+  return {
+    seconds,
+    cycles,
+    ...(devtools
+      ? { devtools: devtools as 'default' | 'bounded' | 'off' }
+      : {}),
+  }
+}
+
+// Wall and elapsed times must share the same origin after fixture setup.
+export function startMeasurement(
+  clock: Pick<Performance, 'timeOrigin' | 'now'> = performance,
+) {
+  const nowMs = () => Math.round(clock.timeOrigin + clock.now())
+  const startedAtMs = nowMs()
+  return { startedAtMs, elapsed: () => nowMs() - startedAtMs }
 }
 
 export function summarize(values: number[]) {
@@ -42,52 +68,28 @@ export function summarize(values: number[]) {
   }
 }
 
-// Request only the numeric fields of the test processes. ps reports RSS in KiB
-// on Linux and macOS. Never include a process ID or command in the report.
-function memory(ids: number[]) {
-  const output = execFileSync(
-    'ps',
-    ['-p', ids.join(','), '-o', 'pid=,ppid=,rss='],
-    {
-      encoding: 'utf8',
-      env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' },
-    },
-  )
-  const rows = new Map<number, { parent: number; rss: number }>()
-  for (const row of output.trim().split('\n')) {
-    const [pid, parent, rss] = row.trim().split(/\s+/).map(Number)
-    assert(pid && parent && rss)
-    rows.set(pid, { parent, rss })
-  }
-  return ids.map((id) => {
-    const row = rows.get(id)
-    assert(row, 'Test process exited')
-    return row
-  })
-}
-
 async function sample(cdp: CDPSession, manager: number, workers: number[]) {
-  const { processInfo } = await cdp.send('SystemInfo.getProcessInfo')
-  const browser = memory(processInfo.map((p) => p.id)).reduce(
-    (sum, p) => sum + p.rss,
-    0,
-  )
+  const chromiumKiB = await browserMemory(cdp)
+  const browser = Object.values(chromiumKiB).reduce((sum, rss) => sum + rss, 0)
   const [broker, ...children] = memory([manager, ...workers])
   assert(
     broker && children.every((row) => row.parent === manager),
     'Unexpected worker parent',
   )
   return {
-    runner: process.memoryUsage.rss() / 1024,
-    browser,
-    manager: broker.rss,
-    interactiveWorker: children[0]!.rss,
-    outputWorker: children[1]!.rss,
+    chromiumKiB,
+    rssKiB: {
+      runner: process.memoryUsage.rss() / 1024,
+      browser,
+      manager: broker.rss,
+      interactiveWorker: children[0]!.rss,
+      outputWorker: children[1]!.rss,
+    },
   }
 }
 
 async function main() {
-  const { seconds, cycles } = settings(process.argv.slice(2))
+  const { seconds, cycles, devtools } = settings(process.argv.slice(2))
   const repo = fileURLToPath(new URL('../', import.meta.url))
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
@@ -95,13 +97,13 @@ async function main() {
   const unchanged = () =>
     !git('status', '--porcelain') && git('rev-parse', 'HEAD') === revision
   const cleanAtStart = unchanged()
-  const startedAtMs = Date.now()
   const { vault, directory, runId } = createFixture(repo)
   const manager: Manager = host.connectProject(
     { root: vault, directory, runId },
     { guarded: true, cleanOnly: true },
   )
   let browser, gateway
+  let diagnostic: Awaited<ReturnType<typeof diagnosticBrowser>> | undefined
   try {
     assert(manager.owned && !manager.persistent && manager.pid)
     const control = await manager.open(() => {})
@@ -115,16 +117,20 @@ async function main() {
       appOrigin: undefined,
       profile: { mode: 'clean' },
     })
-    browser = await chromium.launch({
-      executablePath: process.env.CHROME,
-      env: {
-        HOME: join(directory, 'home'),
-        TMPDIR: join(directory, 'tmp'),
-        PATH: '/usr/bin:/bin',
-        LANG: 'C.UTF-8',
-      },
-      args: ['--no-proxy-server'],
-    })
+    const env = {
+      HOME: join(directory, 'home'),
+      TMPDIR: join(directory, 'tmp'),
+      PATH: '/usr/bin:/bin',
+      LANG: 'C.UTF-8',
+    }
+    if (devtools) diagnostic = await diagnosticBrowser(devtools, directory, env)
+    browser =
+      diagnostic?.browser ??
+      (await chromium.launch({
+        executablePath: process.env.CHROME,
+        env,
+        args: ['--no-proxy-server'],
+      }))
     const cdp = await browser.newBrowserCDPSession()
     const page = await browser.newPage()
     page.setDefaultTimeout(10000)
@@ -174,8 +180,12 @@ async function main() {
     const workers = memory([control.pid, load.pid]).map((row) => row.parent)
     assert.notEqual(workers[0], workers[1])
     const managerPid = manager.pid
-    const started = performance.now()
-    const elapsed = () => Math.round(performance.now() - started)
+    await diagnostic?.begin()
+    const counter = diagnostic ? await countResponses(page) : undefined
+    let responses:
+      | { send: number; next: number; list: number; encodedBytes: number }
+      | undefined
+    const { startedAtMs, elapsed } = startMeasurement()
     const resizeEvery = Math.min(30, seconds)
     let keys = 0,
       resizes = 0
@@ -186,11 +196,10 @@ async function main() {
       const before = snapshots,
         previous = resizes
       const startMs = elapsed()
-      const samples: {
+      const samples: (Awaited<ReturnType<typeof sample>> & {
         atMs: number
         load1: number
-        rssKiB: Awaited<ReturnType<typeof sample>>
-      }[] = []
+      })[] = []
       active = () => ({
         kind,
         cycle,
@@ -202,7 +211,7 @@ async function main() {
         samples.push({
           atMs: elapsed(),
           load1: loadavg()[0]!,
-          rssKiB: await sample(cdp, managerPid, workers),
+          ...(await sample(cdp, managerPid, workers)),
         })
       let next = startMs
       while (elapsed() < startMs + duration * 1000) {
@@ -259,6 +268,7 @@ async function main() {
       const report = {
         revision,
         startedAtMs,
+        ...(devtools ? { devtools, responses } : {}),
         clean: !interrupted && cleanAtStart && unchanged(),
         node: process.version,
         platform: process.platform,
@@ -298,6 +308,16 @@ async function main() {
         assert.equal(marker, 'DRAIN-' + cycle, 'Missing final output marker')
         phases.push(await phase('recovery', cycle))
       }
+      if (counter) {
+        diagnostic!.verify()
+        responses = await counter.evaluate((read) => read())
+        assert(
+          Object.values(responses).every(
+            (n) => Number.isSafeInteger(n) && n > 0,
+          ),
+          'Missing network counters',
+        )
+      }
     } catch (error) {
       // Preserve timing and RSS even if the page stopped responding. Keep
       // exception text, process IDs and the contents of the screen private.
@@ -322,7 +342,11 @@ async function main() {
     }
     save()
   } finally {
-    await Promise.all([browser?.close(), gateway?.close(), manager.close()])
+    await Promise.all([
+      diagnostic ? diagnostic.close() : browser?.close(),
+      gateway?.close(),
+      manager.close(),
+    ])
   }
 }
 

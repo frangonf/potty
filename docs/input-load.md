@@ -41,6 +41,30 @@ seconds per key and closes the page after five minutes. It measures request
 handling. Run the separate [soak](soak.md) for output load, per-key frame
 latency and memory recovery.
 
+## Profile Chromium
+
+When the same browser memory trend appears in two timed runs, compare it
+with a fast run on the same revision.
+
+```sh
+pnpm build:runtime
+node testbench/input-load.ts --profile
+```
+
+The `samples` array in `input-load.json` records process RSS in KiB, heap
+sizes in bytes and document, node and event listener counts. The probe
+samples before typing, every 1,200 keys, after the last key and after
+detach. Each point includes measurements before and after requesting
+garbage collection in the page. It uses no heap snapshots or response
+contents. Use `--smoke --profile` to check the probe with 60 keys.
+
+Compare the renderer, main process, GPU and other processes with the
+[timed soak](soak.md). Look for sustained increases in live heap size,
+backing storage or node counts. RSS also includes native allocations
+and shared pages. A flat heap cannot explain all browser growth. This
+diagnostic changes timing and collection. Keep it separate from the
+acceptance measurements.
+
 ## Guest keyboard and handoff
 
 ```sh

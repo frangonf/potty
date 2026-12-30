@@ -11,13 +11,17 @@ const components = [
   'interactiveWorker',
   'outputWorker',
 ] as const
+const browserGroups = ['main', 'renderer', 'gpu', 'other'] as const
 type Sample = {
+  chromiumKiB?: Record<(typeof browserGroups)[number], number>
   atMs: number
   load1?: number
   rssKiB: Record<(typeof components)[number], number>
 }
 type Report = {
   revision: string
+  devtools?: string
+  responses?: { send: number; next: number; list: number; encodedBytes: number }
   clean?: boolean
   startedAtMs?: number
   resizeEvery: number
@@ -58,6 +62,30 @@ function median(values: number[]) {
 
 export function summarizeSoak(r: Report) {
   assert(!('interrupted' in r), 'Incomplete soak')
+  const { devtools, responses } = r
+  assert(
+    devtools === undefined ||
+      devtools === 'default' ||
+      devtools === 'bounded' ||
+      devtools === 'off',
+    'Invalid browser driver',
+  )
+  assert(
+    (devtools === undefined) === (responses === undefined),
+    'Unexpected diagnostic counters',
+  )
+  if (responses !== undefined) {
+    assert(
+      responses &&
+        [
+          responses.send,
+          responses.next,
+          responses.list,
+          responses.encodedBytes,
+        ].every((n) => Number.isSafeInteger(n) && n > 0),
+      'Invalid recording counts',
+    )
+  }
   assert(
     r.seconds === 600 && r.cycles === 3,
     'Expected --seconds 600 --cycles 3',
@@ -170,38 +198,90 @@ export function summarizeSoak(r: Report) {
   const control = r.phases[1]!.samples
   const recovery = r.phases.filter((p) => p.kind === 'recovery')
   const all = r.phases.flatMap((p) => p.samples)
-  const memory = components.map((name) => {
-    const rss = (s: Sample) => s.rssKiB[name]
+  function trend(name: string, rss: (s: Sample) => number) {
     const medians = recovery.map((p) =>
       median(p.samples.filter((s) => s.atMs >= p.endMs - 60000).map(rss)),
     )
-    const delta = medians[2]! - medians[0]!
-    const limit = Math.max(16 * 1024, medians[0]! / 10)
-    if (delta > limit) investigate.push(name)
     return {
       name,
       idleStartKiB: rss(control[0]!),
       idleEndKiB: rss(control.at(-1)!),
       peakKiB: Math.max(...all.map(rss)),
       recoveryKiB: medians,
-      deltaKiB: delta,
-      limitKiB: limit,
+      deltaKiB: medians[2]! - medians[0]!,
     }
+  }
+  const memory = components.map((name) => {
+    const m = trend(name, (s) => s.rssKiB[name])
+    const limitKiB = Math.max(16 * 1024, m.recoveryKiB[0]! / 10)
+    if (m.deltaKiB > limitKiB) investigate.push(name)
+    return { ...m, limitKiB }
   })
+
+  // Older reports have just the total. If present, each breakdown must
+  // account for exactly that sample. Only the aggregate affects acceptance.
+  const detailed = all.some((s) => s.chromiumKiB !== undefined)
+  if (detailed)
+    for (const { chromiumKiB, rssKiB } of all) {
+      assert(chromiumKiB, 'Missing Chromium memory details')
+      const values = browserGroups.map((group) => chromiumKiB[group])
+      assert(
+        values.every((n) => Number.isSafeInteger(n) && n >= 0) &&
+          values.reduce((a, b) => a + b, 0) === rssKiB.browser,
+        'Invalid Chromium memory details',
+      )
+    }
+  const chromiumDetails = detailed
+    ? browserGroups.map((name) => trend(name, (s) => s.chromiumKiB![name]))
+    : undefined
   const { revision, platform, arch, node, chromium, elapsedMs } = r
-  const build = { revision, platform, arch, node, chromium }
+  const build = {
+    revision,
+    platform,
+    arch,
+    node,
+    chromium,
+    ...(devtools ? { devtools } : {}),
+  }
   const run = {
     elapsedMs,
     keys,
     resizes,
     outputs,
     memory,
+    chromium: chromiumDetails,
+    ...(responses
+      ? {
+          responses: {
+            send: responses.send,
+            next: responses.next,
+            list: responses.list,
+            encodedBytes: responses.encodedBytes,
+          },
+        }
+      : {}),
     maxLoad1,
     investigate,
   }
   const row = (values: (string | number)[]) => '| ' + values.join(' | ') + ' |'
   const markdown = [
     '### Browser soak',
+    ...(responses
+      ? [
+          '',
+          'DevTools diagnostic · ' +
+            devtools +
+            ' recording. Exclude from acceptance.',
+          responses.send +
+            ' input, ' +
+            responses.next +
+            ' poll and ' +
+            responses.list +
+            ' list responses. ' +
+            responses.encodedBytes +
+            ' encoded body bytes across those responses.',
+        ]
+      : []),
     '',
     `Revision \`${r.revision}\` on ${r.platform} ${r.arch}, Node ${r.node}, Chromium ${r.chromium}.`,
     `${keys} acknowledgements and ${resizes} resizes in ${(r.elapsedMs / 1000).toFixed(1)} seconds.`,
@@ -234,6 +314,27 @@ export function summarizeSoak(r: Report) {
         ].map((v) => (v / 1024).toFixed(1)),
       ]),
     ),
+    ...(chromiumDetails
+      ? [
+          '',
+          'Chromium process groups in MiB. Only the total above has a budget.',
+          '',
+          '| Group | Idle start | Idle end | Peak | Recovery 1 | Recovery 2 | Recovery 3 | Change |',
+          '| --- | --- | --- | --- | --- | --- | --- | --- |',
+          ...chromiumDetails.map((m) =>
+            row([
+              m.name,
+              ...[
+                m.idleStartKiB,
+                m.idleEndKiB,
+                m.peakKiB,
+                ...m.recoveryKiB,
+                m.deltaKiB,
+              ].map((v) => (v / 1024).toFixed(1)),
+            ]),
+          ),
+        ]
+      : []),
     ...(maxLoad1 === undefined
       ? []
       : [
@@ -245,7 +346,9 @@ export function summarizeSoak(r: Report) {
     '',
     investigate.length
       ? 'Investigate ' + investigate.join(', ') + '.'
-      : 'Within the proposed soak budgets.',
+      : devtools
+        ? 'No diagnostic threshold exceeded.'
+        : 'Within the proposed soak budgets.',
   ].join('\n')
   return { markdown, investigate, build, run }
 }
@@ -288,7 +391,9 @@ export function compareSoaks(first: Report, repeat: Report) {
         '. Profile before accepting.'
       : flagged
         ? 'Investigate the flagged measurements. A second run cannot clear the first.'
-        : 'Both runs met the proposed soak budgets. Verify host and idle conditions separately.',
+        : a.build.devtools
+          ? 'Diagnostic comparison only. Keep the standard soak result separate.'
+          : 'Both runs met the proposed soak budgets. Verify host and idle conditions separately.',
   ].join('\n\n')
   return { markdown, build: a.build, runs, repeatedGrowth, flagged }
 }

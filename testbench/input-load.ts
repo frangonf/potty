@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core'
 import { serveWeb } from '../dist/runtime/apps/web/server.mjs'
 import host from '../dist/runtime/packages/sidecar/host.cjs'
 import type { Manager } from '../packages/sidecar/src/types.ts'
+import { profileBrowser } from './browser-memory.ts'
 import { createFixture } from './fixture.mjs'
 
 const initial = {
@@ -76,11 +77,12 @@ function monitor(counts: typeof initial) {
 export function workload(args: string[]) {
   const { values } = parseArgs({
     args,
-    options: { smoke: { type: 'boolean' } },
+    options: { smoke: { type: 'boolean' }, profile: { type: 'boolean' } },
   })
   // Two key events per key plus resizes. Require the measured request
   // count too, so batching cannot accidentally weaken the regression.
   return {
+    profile: !!values.profile,
     keys: values.smoke ? 60 : 8520,
     resizeEvery: 30,
     minimumRequests: values.smoke ? 100 : 17000,
@@ -123,6 +125,10 @@ async function main() {
     identityChecks: 0,
     pageErrors: 0,
   }
+  const samples: (Awaited<ReturnType<typeof profileBrowser>> & {
+    keys: number
+    detached: boolean
+  })[] = []
   let counts: typeof initial | null = null
   let stage = 'startup'
   try {
@@ -156,6 +162,20 @@ async function main() {
     })
     const page = await browser.newPage()
     page.setDefaultTimeout(10000)
+    const probe = plan.profile
+      ? {
+          browser: await browser.newBrowserCDPSession(),
+          page: await page.context().newCDPSession(page),
+        }
+      : undefined
+    async function measure(detached = false) {
+      if (probe)
+        samples.push({
+          keys: progress.keys,
+          detached,
+          ...(await profileBrowser(probe.browser, probe.page)),
+        })
+    }
     page.on('pageerror', () => progress.pageErrors++)
     await page.addInitScript(monitor, initial)
     // Close even if a wedged renderer never runs its per-key timer.
@@ -168,6 +188,7 @@ async function main() {
         .filter({ hasText: 'READY-' + control.pid })
         .waitFor({ state: 'attached' })
       await page.locator('textarea').focus()
+      if (probe) await measure()
       while (progress.keys < plan.keys) {
         stage = 'input'
         await page.keyboard.press(pattern[progress.keys % pattern.length]!)
@@ -207,6 +228,11 @@ async function main() {
         )
         progress.identityChecks++
         assert.equal(progress.pageErrors, 0)
+        if (
+          probe &&
+          (progress.keys % 1200 === 0 || progress.keys === plan.keys)
+        )
+          await measure()
       }
       stage = 'drain'
       await page.locator('#detach').click()
@@ -217,6 +243,7 @@ async function main() {
       assert.equal((await manager.list())[0]?.attached, false)
       counts = await page.evaluate(() => window.inputLoad.counts)
       verifyInput(plan, counts)
+      if (probe) await measure(true)
       assert.equal(progress.pageErrors, 0)
       stage = 'complete'
     } finally {
@@ -249,6 +276,7 @@ async function main() {
       stage,
       progress,
       counts,
+      ...(plan.profile ? { samples } : {}),
       elapsedMs: Math.round(performance.now() - started),
     }
     const file = 'input-load.json'

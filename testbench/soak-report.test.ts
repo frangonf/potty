@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { compareSoaks, summarizeSoak } from './soak-report.ts'
+import { startMeasurement } from './soak.ts'
 
 function fixture(startedAtMs = 10000000) {
   const phases = [
@@ -66,6 +67,36 @@ function fixture(startedAtMs = 10000000) {
     private: 'do not copy',
   }
 }
+
+test('Chromium process details explain the total without changing the recovery gate', () => {
+  const report: Parameters<typeof summarizeSoak>[0] = fixture()
+  assert.equal(summarizeSoak(report).run.chromium, undefined)
+  for (const phase of report.phases) {
+    for (const s of phase.samples) {
+      const shift = phase.cycle * 24 * 1024
+      s.chromiumKiB = {
+        main: 80 * 1024 - shift,
+        renderer: 100 * 1024 + shift,
+        gpu: 0,
+        other: 20 * 1024,
+      }
+    }
+  }
+  const { run, markdown } = summarizeSoak(report)
+  assert.deepEqual(run.investigate, [])
+  const renderer = run.chromium!.find((m) => m.name === 'renderer')!
+  assert.deepEqual(renderer.recoveryKiB, [124 * 1024, 148 * 1024, 172 * 1024])
+  assert.equal(renderer.deltaKiB, 48 * 1024)
+  assert.match(markdown, /renderer.*124\.0.*148\.0.*172\.0.*48\.0/)
+  const last = report.phases[7]!.samples.at(-1)!
+  last.chromiumKiB!.gpu++
+  assert.throws(() => summarizeSoak(report), /Chromium/)
+  last.chromiumKiB!.gpu = -1
+  last.chromiumKiB!.main++
+  assert.throws(() => summarizeSoak(report), /Chromium/)
+  delete last.chromiumKiB
+  assert.throws(() => summarizeSoak(report), /Chromium/)
+})
 
 test('recovery medians use the last minute and the larger of 16 MiB or 10%', () => {
   const input = fixture()
@@ -160,6 +191,35 @@ test('pairing distinguishes repeated component growth from single excursions', (
   assert.match(result.markdown, /75\.00/)
 })
 
+test('DevTools diagnostics require complete counters and cannot be paired across drivers', () => {
+  const withProbe = (devtools: string, r = fixture()) =>
+    Object.assign(r, {
+      devtools,
+      responses: {
+        send: 17200,
+        next: 8500,
+        list: 1400,
+        encodedBytes: 50000000,
+      },
+    })
+  const a = withProbe('default')
+  const b = withProbe('bounded', second())
+  assert.throws(() => compareSoaks(a, b))
+  assert.throws(() => compareSoaks(fixture(), b))
+  const result = compareSoaks(a, withProbe('default', second()))
+  assert.match(result.markdown, /diagnostic.*default/i)
+  assert.match(result.markdown, /17[,.]?200/)
+  assert.doesNotMatch(result.markdown, /Both runs met/)
+  assert.throws(() => summarizeSoak(withProbe('unknown')))
+  assert.throws(() => summarizeSoak({ ...a, responses: undefined }))
+  for (const field of Object.keys(a.responses)) {
+    assert.throws(() =>
+      summarizeSoak({ ...a, responses: { ...a.responses, [field]: 0 } }),
+    )
+  }
+  assert.throws(() => summarizeSoak({ ...a, devtools: undefined }))
+})
+
 test('a passing repeat cannot erase a failed first run', () => {
   const first = fixture(),
     repeat = second()
@@ -190,6 +250,21 @@ test('only two distinct, clean, non-overlapping runs on the same build can be pa
     assert.throws(() => compareSoaks(repeat, first))
   }
   assert.throws(() => compareSoaks(first, structuredClone(first)))
+})
+
+test('paired runs exclude setup and reject overlap through the last measured millisecond', () => {
+  const timeOrigin = 10000000
+  let now = 2000.4 // Fixture, gateway and browser setup before measurement.
+  const clock = startMeasurement({ timeOrigin, now: () => now })
+  const first = fixture(clock.startedAtMs)
+  assert.equal(first.startedAtMs, timeOrigin + 2000)
+  // Round the endpoints once. Rounding the interval would lose a millisecond.
+  now += first.elapsedMs - 0.6
+  assert.equal(clock.elapsed(), first.elapsedMs)
+  const repeat = fixture(Math.round(timeOrigin + now) - 1)
+  assert.throws(() => compareSoaks(first, repeat), /overlapping/)
+  repeat.startedAtMs++
+  assert.equal(compareSoaks(first, repeat).flagged, false)
 })
 
 test('a single historical report still works without capture dates or clean flags', () => {
