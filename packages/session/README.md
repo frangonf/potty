@@ -32,10 +32,20 @@ the workspace and takeover controls in trusted app code.
 
 ## Browser Linux
 
-Copy the contents of `node_modules/@potty/session/dist/guest/` into your
-same-origin static directory at `/potty/`. Serve .mjs as JavaScript and
-.wasm as application/wasm. Use a JSPI-capable browser. The guest worker
-loads its own assets, so host-only apps can omit this directory.
+In a Node build script, install the matching worker, both WASM modules
+and their notices together. Choose a new directory under an existing
+parent. The installer refuses an existing path, including a symlink.
+
+```js
+import { copyGuestAssets } from '@potty/session/assets'
+
+await copyGuestAssets('public/potty')
+```
+
+Serve the directory at the same-origin path `/potty/`. Serve .mjs as
+JavaScript and .wasm as application/wasm. Use a JSPI-capable browser.
+Keep the installer out of browser bundles. Host-only apps need just
+`@potty/session` and can omit the guest assets entirely.
 
 ```js
 import { createGuest } from '@potty/session/guest'

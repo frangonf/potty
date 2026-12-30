@@ -38,6 +38,9 @@ import { createHash } from 'node:crypto'
 import { verifyModule } from '../dist/runtime/packages/sidecar/vt.mjs'
 const sidecar = createRequire(join(repo, 'packages/sidecar/package.json'))
 const pkg = join(repo, 'packages/session')
+// Keep the Node installer separate from both browser bundles.
+for (const name of ['assets.mjs', 'assets.d.mts'])
+  cpSync(join(pkg, 'src', name), join(pkg, 'dist', name))
 // Keep optional browser-only types self-contained for packed session consumers.
 cpSync(
   join(repo, 'packages/netbird/types.d.mts'),
