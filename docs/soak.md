@@ -222,6 +222,10 @@ Guest timings have their own baseline and make no release decision.
 
 ## Run the long checks in parallel
 
+The [December 30 parallel run](../reports/acceptance/2026-12-30-guest-soak.md)
+shows how to read the guest memory measurements and compare all five
+profiles. All ten jobs overlapped for just over 70 minutes.
+
 ```sh
 # Short host and guest check, two jobs
 pnpm bench:soaks --seconds 3 --cycles 1
@@ -256,13 +260,12 @@ summary links it. Each child also watches a private connection to the
 coordinator. If the coordinator dies abruptly, the child stops its own
 process group. The coordinator cannot save a summary in that case.
 
-A nonzero exit signals a failed, timed-out or cancelled work item.
-Completion verifies
-the expected phase order, input and resize totals, output continuity
-and memory sample windows. A gap longer than ten seconds between memory
-samples invalidates the run, including across phase transitions.
-For a full profile, check each result's
-`investigate` list separately for latency or memory flags.
+A nonzero exit signals a failed, timed-out or cancelled job. Completion
+verifies the expected phase order, input and resize totals, output
+continuity and memory sample windows. A gap longer than ten seconds
+between memory samples invalidates the run, including across phase
+transitions. For a full profile, check each result's `investigate`
+list separately for latency or memory flags.
 
 **Treat concurrent measurements as diagnostics.** A scheduled limit
 greater than one sets `parallelJobs` and records the fixture identity
