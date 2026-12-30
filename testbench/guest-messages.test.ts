@@ -754,7 +754,10 @@ test('a late acknowledgement cannot send old keys into a new command', async (t)
   const call = f.next('command')
   f.emit({ commandStarted: 1 })
   assert.ok(shell.interrupt())
-  for (let i = 1; i < 512; i++) assert.ok(shell.terminal.send(input))
+  // Fill the action limit and use most of the byte budget at the same
+  // time. Both must be released when the old command ends.
+  const queued = { ...input, text: 'a'.repeat(90) }
+  for (let i = 1; i < 512; i++) assert.ok(shell.terminal.send(queued))
   assert.equal(shell.terminal.send(input), false)
   assert.equal(shell.interrupt(), false)
   const first = f.next('commandInput')
@@ -772,7 +775,10 @@ test('a late acknowledgement cannot send old keys into a new command', async (t)
   await setImmediate()
   assert.deepEqual(f.calls, [])
   assert.equal(notices.filter((x) => x === 'Input queue full').length, 2)
-  assert.ok(notices.some((x) => x.includes('discarded')))
+  assert.deepEqual(
+    notices.filter((x) => x.includes('discarded')),
+    ['Command ended. Queued input discarded.'],
+  )
   assert.ok(shell.terminal.send(input))
   const fresh = f.next('commandInput')
   assert.deepEqual(fresh.payload, { ordinal: 2, event: input })
@@ -1024,6 +1030,10 @@ test('only an acknowledged Ctrl+C and exit 130 report an interruption', async (t
 
 test('a late Ctrl+C discarded by the worker cannot turn an ordinary 130 into an interruption', async (t) => {
   const f = await commandFixture(t)
+  const notices: string[] = []
+  f.shell.terminal.subscribe((e) => {
+    if (e.type === 'notice') notices.push(e.message)
+  })
   const pending = f.shell.run('/bin/sh -c "exit 130"')
   const call = f.next('command')
   f.emit({ commandStarted: 1 })
@@ -1031,6 +1041,7 @@ test('a late Ctrl+C discarded by the worker cannot turn an ordinary 130 into an 
   f.reply(f.next('commandInput'), false)
   f.reply(call, { ...report, exitCode: 130 })
   assert.equal((await settled(pending)).outcome, 'failed')
+  assert.deepEqual(notices, ['Command ended. Input discarded.'])
   await f.close()
 })
 
@@ -1101,6 +1112,28 @@ test('a malformed input acknowledgement ends the shell, without replay', async (
     false,
   )
   assertNoDeadlines(t)
+})
+
+test('ordinary guests reject unsolicited command events without an open shell', async (t) => {
+  const b = bridge(t)
+  const guest = await b.boot()
+  b.emit({ commandStarted: 1 })
+  assert.equal(b.stopped, 1)
+  await settled(assert.rejects(guest.list(), /Invalid worker message/))
+  await b.close(guest)
+})
+
+test('an idle command view can scroll but cannot type', async (t) => {
+  const f = await commandFixture(t)
+  const scroll = { type: 'scroll', delta: -2 } as const
+  assert.ok(f.shell.terminal.send(scroll))
+  assert.equal(f.shell.terminal.send(input), false)
+  const action = f.next('send')
+  assert.deepEqual(action.payload, scroll)
+  f.reply(action)
+  await setImmediate()
+  assert.deepEqual(f.calls, [])
+  await f.close()
 })
 
 test('an unsolicited start cannot activate an idle terminal', async (t) => {
