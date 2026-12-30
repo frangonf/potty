@@ -311,3 +311,11 @@ export {
   type AgentSession,
   type AgentSessionOptions,
 } from './agent.ts'
+
+export {
+  keyEvent,
+  openTerminal,
+  type KeyInput,
+  type TerminalHandle,
+  type TerminalView,
+} from './terminal.ts'

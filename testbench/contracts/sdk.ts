@@ -1,5 +1,12 @@
 // Compile against packed public entry points only. Never executed.
-import { agentSession, hostWorkspace, type Workspace } from '@potty/session'
+import {
+  agentSession,
+  hostWorkspace,
+  keyEvent,
+  openTerminal,
+  type TerminalView,
+  type Workspace,
+} from '@potty/session'
 import {
   createGuest,
   runGuestRecipe,
@@ -48,6 +55,23 @@ for (const workspace of workspaces) {
     capture: true,
   })
   const panel = { workspace, sessionId }
+  const handle = await openTerminal(workspace, { sessionId })
+  const terminal: TerminalView = handle
+  const stop = terminal.subscribe((e) => {
+    if (e.type === 'snapshot') {
+      e.snapshot.cells.at(0)?.width
+      e.snapshot.isAltScreen
+    }
+  })
+  const key = keyEvent({ key: 'a', code: 'KeyA' })
+  if (key) terminal.send(key)
+  // @ts-expect-error A renderer can send input but cannot kill the session.
+  terminal.send({ type: 'kill' })
+  PottyPanel({ terminal })
+  // @ts-expect-error A borrowed view and an owned attachment are exclusive.
+  PottyPanel({ ...panel, terminal })
+  stop()
+  await handle.detach()
   const session = await agentSession(workspace, {
     sessionId,
     receive(event) {

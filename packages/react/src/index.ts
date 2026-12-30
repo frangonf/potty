@@ -1,4 +1,10 @@
-import { createElement, useEffect, useRef, useState } from 'react'
+import {
+  createElement,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import core from '../../client-core/src/terminal.ts'
 import type { HTMLAttributes, ReactElement } from 'react'
 import type {
@@ -8,14 +14,12 @@ import type {
   Listener,
   Overview,
   SessionInfo,
+  TerminalView,
 } from '@potty/session'
-export interface PanelProps extends Omit<
+interface PanelOptions extends Omit<
   HTMLAttributes<HTMLDivElement>,
   'children' | 'dangerouslySetInnerHTML'
 > {
-  workspace: Workspace
-  sessionId: string
-  observe?: boolean
   onEvent?: Listener
   appearance?: {
     fontSize?: number
@@ -23,6 +27,20 @@ export interface PanelProps extends Omit<
     cursor?: 'outline' | 'beam' | 'underline'
     palette?: 'midnight' | 'paper' | 'obsidian'
   }
+}
+
+export interface PanelProps extends PanelOptions {
+  workspace: Workspace
+  sessionId: string
+  observe?: boolean
+  terminal?: never
+}
+
+export interface BorrowedPanelProps extends PanelOptions {
+  terminal: TerminalView
+  workspace?: never
+  sessionId?: never
+  observe?: never
 }
 
 type Sessions = {
@@ -42,26 +60,36 @@ const closing: WeakMap<Workspace, Map<string, Promise<void>>> = new WeakMap()
 export function PottyPanel({
   workspace,
   sessionId,
-  observe = false,
+  observe,
+  terminal,
   onEvent,
   appearance,
   style,
   ...props
-}: PanelProps): ReactElement {
+}: PanelProps | BorrowedPanelProps): ReactElement {
+  if (
+    terminal !== undefined &&
+    (workspace !== undefined ||
+      sessionId !== undefined ||
+      observe !== undefined)
+  )
+    throw Error('A borrowed terminal cannot also select a session')
+  const watching = observe === undefined ? false : observe
   const ref = useRef(null as HTMLDivElement | null)
   const listener = useRef(onEvent)
   const view = useRef(null as ReturnType<typeof core.mountTerminal> | null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     listener.current = onEvent
   }, [onEvent])
-  useEffect(() => {
+  useLayoutEffect(() => {
     let closed = false
 
     let channel: Attachment | undefined
-    const screen = core.mountTerminal(
-      ref.current as HTMLDivElement,
-      (m) => channel?.send(m) ?? false,
-    )
+    const screen = core.mountTerminal(ref.current as HTMLDivElement, (m) => {
+      if (closed) return false
+      if (terminal) return !terminal.readOnly && terminal.send(m)
+      return channel?.send(m) ?? false
+    })
     view.current = screen
     const receive = (m: Event) => {
       if (closed) return
@@ -75,6 +103,28 @@ export function PottyPanel({
         )
       listener.current?.(m)
     }
+    const close = () => {
+      closed = true
+      screen.dispose()
+      view.current = null
+    }
+
+    // The host owns the attachment. A view swap only releases this renderer.
+    if (terminal) {
+      let unsubscribe: (() => void) | undefined
+      try {
+        unsubscribe = terminal.subscribe(receive)
+        screen.resize()
+      } catch (error) {
+        close()
+        unsubscribe?.()
+        throw error
+      }
+      return () => {
+        close()
+        unsubscribe()
+      }
+    }
 
     const releases: Map<string, Promise<void>> = closing.get(workspace) ??
     new Map()
@@ -82,14 +132,15 @@ export function PottyPanel({
     const opening = Promise.resolve(releases.get(sessionId))
       .then(async () => {
         if (closed) return
-        channel = await workspace.open({ sessionId, observe }, receive)
+        channel = await workspace.open(
+          { sessionId, observe: watching },
+          receive,
+        )
         if (!closed) screen.resize()
       })
       .catch((error) => receive({ type: 'error', message: error.message }))
     return () => {
-      closed = true
-      screen.dispose()
-      view.current = null
+      close()
       const release = opening
         .then(() => channel?.detach())
         .catch((error) => console.error('Potty detach failed', error))
@@ -98,11 +149,11 @@ export function PottyPanel({
         })
       releases.set(sessionId, release)
     }
-  }, [workspace, sessionId, observe])
-  useEffect(() => {
+  }, [workspace, sessionId, watching, terminal])
+  useLayoutEffect(() => {
     view.current?.setFont(appearance?.fontFamily || '')
     view.current?.setAppearance(appearance || {})
-  }, [workspace, sessionId, observe, appearance])
+  }, [workspace, sessionId, watching, terminal, appearance])
   return createElement('div', {
     ...props,
     ref,
