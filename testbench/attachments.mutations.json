@@ -1,0 +1,12 @@
+{
+  "group": "frames",
+  "mutate": ["apps/web/src/client.ts", "packages/session/src/guest.ts"],
+  "tests": [
+    "guest-files.test.ts",
+    "guest-messages.test.ts",
+    "guest-shutdown.test.ts",
+    "worker-rpc.test.ts",
+    "web-handoff.test.ts",
+    "web-transport.test.ts"
+  ]
+}

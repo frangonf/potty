@@ -136,19 +136,26 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
   function stop(error: Error) {
     if (failure) return
     failure = error
+    // Error handlers may send input to another viewer or throw. Revoke
+    // every viewer first and deliver the terminal error independently.
+    const viewers = [...listeners.values()]
+    listeners.clear()
     subscriptions.clear()
     worker.terminate()
     for (const p of pending.values()) p.reject(error)
     pending.clear()
-    for (const receive of listeners.values())
-      receive({ type: 'error', message: error.message })
-    listeners.clear()
+    for (const receive of viewers) {
+      try {
+        receive({ type: 'error', message: error.message })
+      } catch {}
+    }
   }
   worker.onerror = (e) =>
     stop(Error(e.message || 'Could not load Potty worker'))
   const invalid = () => stop(Error('Invalid worker message'))
   worker.onmessageerror = invalid
   worker.onmessage = ({ data }: MessageEvent<unknown>) => {
+    if (failure) return
     if (!record(data)) return invalid()
     const { request, value, error, key, event, networkStatus, auth } = data
     if (auth !== undefined) {
@@ -260,6 +267,7 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
     list: () => rpc('list'),
     async open(options, receive) {
       const key = ++next
+      const { observe } = options
       listeners.set(key, receive)
       let id
       try {
@@ -325,7 +333,7 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
         id,
         detach,
         send(event) {
-          if (!listeners.has(key) || options.observe) return false
+          if (!listeners.has(key) || observe) return false
           const copy = { ...event }
           const size = new TextEncoder().encode(JSON.stringify(copy)).length
           if (
