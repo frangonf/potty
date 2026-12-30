@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import * as fc from 'fast-check'
+import { generation } from './generation.ts'
 import { ptyProvider as runtime } from '../dist/runtime/packages/session/pty.mjs'
 import { loadWasm } from '../dist/runtime/packages/sidecar/vt.mjs'
 import type {
@@ -246,8 +247,7 @@ test('guest PTY preserves the controller, geometry and bytes through generated v
       trace,
     ),
     {
-      seed: 0x67707479,
-      numRuns: 48,
+      ...generation(0x67707479, 48),
       examples: [
         [
           [
