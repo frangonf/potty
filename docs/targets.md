@@ -86,10 +86,20 @@ without an ID creates a new attempt.
 Each target reserves IDs in `$XDG_STATE_HOME/potty/targets.sqlite`, falling
 back to `~/.local/state/potty/targets.sqlite`. It stores digests and results
 only, refuses duplicate IDs and stops accepting runs at 4,096 records.
-Removing the database also removes replay protection. The target stages the
-input in a private temporary directory under its state root, limits sort to
-five seconds and 64 KiB of output, then removes the directory. An interrupted
-process can leave private staging files behind.
+The first submission publishes an initialized database using a hard link
+in the private state directory. Concurrent submissions of the same ID
+can start at most one sort. The filesystem must support hard links.
+
+`status` only reads an existing ledger. If the file is empty, the schema
+has changed or SQLite reports damage, investigate the original history
+before proceeding. Potty refuses to initialize an existing file or
+repair it automatically. Deleting the database or restoring an older copy
+can lose replay protection.
+
+The target stages the input in a private temporary directory under its
+state root, limits sort to five seconds and 64 KiB of output, then removes
+the directory. An interrupted process can leave private staging files
+behind.
 
 ## Compare all three results offline
 
@@ -124,6 +134,8 @@ who ran the workload or authenticate the recorded tool fingerprints.
 
 Run `pnpm build:runtime && node --test testbench/targets.test.ts`. These
 checks use a local sort process and a second CLI process as the SSH peer.
+They race first submissions, look up an unfinished reservation from the
+original schema and check that damaged history prevents a second launch.
 `pnpm bench:workspace` also exports a real browser sort and checks the
 same downloaded bundle with the CLI and a separate local peer process.
 It counts workload launches, rejects changed inputs and a missing tool,
