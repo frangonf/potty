@@ -2,7 +2,12 @@ import { isChallenge, isStatus, record } from '../../netbird/src/replies.ts'
 import { isEvent, replies } from './replies.ts'
 import type { GuestCalls, GuestResults } from './types.ts'
 import { forgetIdentity as forget } from '../../netbird/src/identity.ts'
-import { sessions, type Listener, type Workspace } from './index.ts'
+import {
+  sessions,
+  type Action,
+  type Listener,
+  type Workspace,
+} from './index.ts'
 import { guestOptions } from './options.ts'
 import { validatePaths, validateRecipe } from '../../protocol/src/files.ts'
 import type {
@@ -121,7 +126,7 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
 
   const pending: Map<
     number,
-    { resolve(value: unknown): void; reject(error: Error): void }
+    { key?: number; resolve(value: unknown): void; reject(error: Error): void }
   > = new Map()
 
   const listeners: Map<number, Listener> = new Map()
@@ -205,7 +210,7 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
       throw Error('Worker queue full')
     const request = ++next
     const value = await new Promise<unknown>((resolve, reject) => {
-      pending.set(request, { resolve, reject })
+      pending.set(request, { key, resolve, reject })
       try {
         worker.postMessage(
           { method, key, payload, request },
@@ -263,32 +268,81 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
         listeners.delete(key)
         throw e
       }
-      let queued = 0
-      const detach = async () => {
-        if (!listeners.delete(key)) return
-        await rpc('detach', key)
+      // One outstanding input RPC per attachment. Count the in-flight action
+      // in both limits and keep every press, release and resize in order.
+      const queue: { event: Action; size: number }[] = []
+      let bytes = 0
+      let sending: Promise<void> | undefined
+      let release: Promise<void> | undefined
+      function close() {
+        queue.length = 0
+        if (listeners.delete(key)) release = rpc('detach', key)
+        return release
+      }
+      async function drain() {
+        try {
+          while (queue.length && listeners.has(key)) {
+            const { event, size } = queue[0]!
+            await rpc('send', key, event)
+            queue.shift()
+            bytes -= size
+          }
+          if (queue.length) throw Error('Guest input interrupted')
+        } catch (error) {
+          if (listeners.has(key)) {
+            void close()?.catch(() => {})
+            receive({ type: 'error', message: error.message })
+          }
+          throw error
+        } finally {
+          sending = undefined
+          queue.length = 0
+        }
+      }
+      async function detach() {
+        // Bound the entire handoff. On timeout, post detach once and forget
+        // only this viewer's requests. Late replies cannot restart the queue.
+        const timer = setTimeout(() => {
+          const error = Error(
+            sending
+              ? 'Detach timed out. Input delivery is unknown.'
+              : 'Detach timed out.',
+          )
+          void close()?.catch(() => {})
+          for (const [request, job] of pending) {
+            if (job.key !== key) continue
+            pending.delete(request)
+            job.reject(error)
+          }
+        }, 4000)
+        try {
+          await (sending ? sending.finally(close) : close())
+        } finally {
+          clearTimeout(timer)
+        }
       }
       return {
         id,
         detach,
         send(event) {
           if (!listeners.has(key) || options.observe) return false
-          const size = new TextEncoder().encode(JSON.stringify(event)).length
-          if (queued + size > 65536 || pending.size >= 240) {
+          const copy = { ...event }
+          const size = new TextEncoder().encode(JSON.stringify(copy)).length
+          if (
+            bytes + size > 65536 ||
+            queue.length >= 512 ||
+            pending.size >= 240
+          ) {
             receive({ type: 'notice', message: 'Input queue full' })
             return false
           }
-          queued += size
-          rpc('send', key, event)
-            .catch((error) => {
-              if (listeners.has(key)) {
-                receive({ type: 'error', message: error.message })
-                void detach().catch(() => {})
-              }
-            })
-            .finally(() => {
-              queued -= size
-            })
+          bytes += size
+          queue.push({ event: copy, size })
+          if (!sending) {
+            sending = drain()
+            // The listener receives failures. A concurrent detach also rejects.
+            void sending.catch(() => {})
+          }
           return true
         },
       }

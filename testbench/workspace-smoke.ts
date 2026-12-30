@@ -7,6 +7,7 @@ import { serveWeb } from '../dist/runtime/apps/web/server.mjs'
 import host from '../dist/runtime/packages/sidecar/host.cjs'
 import type { Connection, Manager } from '../packages/sidecar/src/types.ts'
 import assert from 'node:assert/strict'
+import { testGuestInput } from './guest-input-smoke.ts'
 import { testBundles } from './bundles-smoke.ts'
 import { testSaves } from './saves-smoke.ts'
 import { testAgentReview } from './agent-review-smoke.ts'
@@ -121,6 +122,7 @@ try {
     await button('Dismiss').click()
     await page.locator('#empty').waitFor()
   }
+  await testGuestInput(browser, appOrigin)
   await page.goto(appOrigin + '/index.html')
   await check('potty$')
   await testBundles(page)
