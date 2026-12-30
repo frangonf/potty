@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "limits": {
+    "running": 8,
+    "history": 32,
+    "jobs": 40,
+    "nameUtf16": 64,
+    "transcriptUtf16": 65536,
+    "responseBytes": 524288
+  },
+  "examples": {
+    "jobs": [
+      {
+        "id": "11111111-1111-4111-8111-111111111111",
+        "name": "check",
+        "started": 1800000000600,
+        "task": true,
+        "pid": 1200,
+        "cols": 80,
+        "rows": 24,
+        "attached": true,
+        "observers": 0,
+        "shell": { "mode": "clean", "executable": "/bin/cat", "source": "task" }
+      },
+      {
+        "id": "22222222-2222-4222-8222-222222222222",
+        "name": "check",
+        "started": 1800000000400,
+        "ended": 1800000000500,
+        "exitCode": 7,
+        "signal": 0,
+        "captured": true
+      },
+      {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "name": "check",
+        "started": 1800000000200,
+        "ended": 1800000000300,
+        "exitCode": 0,
+        "signal": 15
+      },
+      {
+        "id": "44444444-4444-4444-8444-444444444444",
+        "name": "check",
+        "started": 1800000000000,
+        "ended": 1800000000100,
+        "exitCode": 0,
+        "signal": 0,
+        "captured": true
+      }
+    ],
+    "results": [
+      {
+        "id": "22222222-2222-4222-8222-222222222222",
+        "transcript": { "text": "synthetic\t💡\n", "truncated": false }
+      },
+      {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "transcript": null
+      },
+      {
+        "id": "44444444-4444-4444-8444-444444444444",
+        "transcript": { "text": "", "truncated": false }
+      }
+    ],
+    "status": {
+      "running": {
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "sessionId": "11111111-1111-4111-8111-111111111111",
+        "state": "running"
+      },
+      "exited": {
+        "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "sessionId": "22222222-2222-4222-8222-222222222222",
+        "state": "exited",
+        "exitCode": 7
+      },
+      "signaled": {
+        "id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "sessionId": "33333333-3333-4333-8333-333333333333",
+        "state": "signaled",
+        "signal": 15
+      },
+      "unknown": {
+        "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        "sessionId": "55555555-5555-4555-8555-555555555555",
+        "state": "unknown"
+      }
+    }
+  }
+}
