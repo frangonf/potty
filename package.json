@@ -53,6 +53,7 @@
     "bench:netbird-relay": "pnpm build:sdk && node packaging/netbird.mjs --relay && node packaging/workspace.mjs --netbird && node testbench/netbird-relay.mjs",
     "bench:netbird": "pnpm build:sdk && node packaging/netbird.mjs --fixture && node packaging/workspace.mjs --netbird && node testbench/netbird-smoke.ts --workspace",
     "bench:sdk": "pnpm build:sdk && node testbench/sdk-smoke.mjs",
+    "bench:sdk-shell": "pnpm build:sdk && node testbench/sdk-shell.ts",
     "bench:provider:live": "pnpm build:runtime && node testbench/provider-smoke.mjs --live",
     "bench:provider": "pnpm build:workspace && node testbench/provider-smoke.mjs",
     "bench:agent": "pnpm build:runtime && node testbench/agent-smoke.mjs",

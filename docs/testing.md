@@ -23,7 +23,7 @@ writes a fresh report under `.potty-dev/`. Enter `devenv shell` and run
 
 Both contract checks run in `pnpm check`. Run `pnpm typecheck` to compare
 the protocol with the generated session types in `testbench/protocol.contract.ts`.
-Run `pnpm check:sdk` to compile `testbench/contracts/sdk.ts` against all seven
+Run `pnpm check:sdk` to compile `testbench/contracts/sdk.ts` against all
 public entry points in freshly packed tarballs. This uses a temporary consumer
 outside the workspace and needs no browser or enrollment. For rejected calls,
 explain the expected error on the `@ts-expect-error` line. The compiler fails
@@ -33,7 +33,14 @@ On macOS arm64 or Linux x64, set `CHROME` to a compatible Chromium executable
 or run `pnpm exec playwright-core install --only-shell chromium`. Then run
 `pnpm bench:clients`. It exercises the packaged plugin in a simulated host
 with real PTYs, the browser workspace, SDK handoff and offline replay.
-It includes [sustained input checks](input-load.md) in smoke mode,
+The [packed shell example](../examples/sdk-shell) runs in that suite.
+Use `pnpm bench:sdk-shell` to run it separately. It unpacks both private
+tarballs into a temporary project, compiles the consumer, copies its assets
+through the public installer and runs Chromium at 1280 and 360 pixels.
+Only the example and its worker assets can load. This checks an emulated
+mobile viewport and touch input support. Hardware testing is separate.
+
+The client suite also includes [sustained input checks](input-load.md) in smoke mode,
 [handoffs between two browsers](session-recovery.md#automated-coverage) and the Linux
 [private archive rehearsal](platform.md#rehearse-the-private-linux-archives).
 It leaves the installed Obsidian application alone.

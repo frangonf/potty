@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Offline shell · Potty SDK</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        --ink: #e2ece9;
+        --night: #101c25;
+        --pine: #086657;
+        --mono: 14px/19px ui-monospace, monospace;
+        background: #f5f6ef;
+        color: #172f30;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        margin: 0;
+      }
+      main {
+        max-width: 1000px;
+        margin: auto;
+        padding: 4vh 4vw;
+      }
+      header,
+      form,
+      nav {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+      header {
+        justify-content: space-between;
+      }
+      small,
+      h2 {
+        font-size: 12px;
+        font-weight: 650;
+        color: var(--pine);
+        letter-spacing: 0.06em;
+      }
+      h1 {
+        font-size: clamp(24px, 4vw, 36px);
+        margin: 0;
+      }
+      nav small {
+        margin-left: auto;
+      }
+      form {
+        flex-wrap: wrap;
+      }
+      label {
+        width: 100%;
+        font-size: 13px;
+      }
+      label span {
+        color: #485e5c;
+      }
+      button,
+      textarea {
+        font: inherit;
+        border: 1px solid #afbfba;
+        padding: 10px 12px;
+        border-radius: 6px;
+      }
+      form textarea {
+        flex: 1;
+        resize: vertical;
+        min-width: 0;
+        font-family: monospace;
+      }
+      button {
+        background: white;
+        color: inherit;
+        font-size: 14px;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      button[aria-pressed='true'],
+      button.primary {
+        color: white;
+        background: var(--pine);
+        border-color: var(--pine);
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      :focus-visible {
+        outline: 3px solid #db8631;
+        outline-offset: 1px;
+      }
+      #terminal {
+        height: clamp(235px, 44vh, 500px);
+        border-radius: 10px;
+        overflow: hidden;
+        background: var(--night);
+      }
+      .custom {
+        display: flex;
+        flex-direction: column;
+        padding: 12px;
+        gap: 8px;
+        height: 100%;
+        color: var(--ink);
+        font: var(--mono);
+      }
+      .measure {
+        position: absolute;
+        width: 1ch;
+        height: 1lh;
+        visibility: hidden;
+      }
+      [role='grid'] {
+        flex: 1;
+        min-height: 0;
+        position: relative;
+        white-space: pre;
+        overflow: hidden;
+      }
+      [role='row'] {
+        height: 1lh;
+      }
+      [role='gridcell'] {
+        display: inline-block;
+        vertical-align: top;
+      }
+      [role='grid'] i {
+        position: absolute;
+        width: 1ch;
+        height: 1lh;
+        border: 1px solid #73e5b3;
+      }
+      .custom textarea {
+        resize: none;
+        background: #20333f;
+        border-color: #47616b;
+        color: inherit;
+        padding: 6px 10px;
+      }
+      .custom textarea::placeholder {
+        color: #b7c8ce;
+      }
+      section {
+        margin-top: 16px;
+        overflow-wrap: anywhere;
+      }
+      #output {
+        font: var(--mono);
+        max-height: 22vh;
+        overflow: auto;
+        padding: 12px;
+        background: #e5eae2;
+        border-radius: 6px;
+      }
+      [role='alert'],
+      #notice {
+        color: #912b18;
+      }
+      @media (max-width: 480px) {
+        button {
+          padding: 10px 8px;
+        }
+      }
+    </style>
+    <script type="module" src="/app.mjs"></script>
+  </head>
+  <body>
+    <main id="root"></main>
+  </body>
+</html>

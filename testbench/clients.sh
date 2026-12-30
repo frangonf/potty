@@ -42,5 +42,6 @@ node testbench/handoff-smoke.ts --coverage
 pnpm bench:package "$work/bundle"
 pnpm bench:workspace
 node testbench/sdk-smoke.mjs
+node testbench/sdk-shell.ts
 node testbench/replay-smoke.mjs
 node testbench/input-load.ts --smoke
