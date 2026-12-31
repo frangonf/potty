@@ -217,7 +217,7 @@ These were local experiments on a shared machine.
 
 ## External SDK integration
 
-The [SDK stack](https://github.com/frangonf/potty/stack/270) depends on [#253](https://github.com/frangonf/potty/pull/253).
+The [SDK stack](https://github.com/frangonf/potty/stack/277) depends on [#253](https://github.com/frangonf/potty/pull/253).
 The [tip tested here](https://github.com/frangonf/potty/pull/269) was
 [`e487e0665372633a3e0dee05e647c4d8a9f08336`](https://github.com/frangonf/potty/commit/e487e0665372633a3e0dee05e647c4d8a9f08336).
 Substituting this commit for #253 in the four-way check produced the

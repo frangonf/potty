@@ -21,6 +21,13 @@ revision and environments.
 - [2026-12-17-platform-freeze.md](2026-12-17-platform-freeze.md) — macOS arm64
   platform freeze rehearsal on `#70` (`8b57b5099686236628a680370b815f42c66f86eb`).
 
+## Performance diagnostics
+
+- [December 30 guest and host soaks](2026-12-30-guest-soak.md) compare
+  ten overlapping jobs, including two offline Unkernel guests. Use the
+  shared-machine results to investigate memory and latency. Standalone
+  runs on an idle target are still required for acceptance.
+
 ## Recording a new `1.0.0-rc.x` decision
 
 Copy the sanitized template below to `YYYY-MM-DD-<scope>.md`, fill in every
