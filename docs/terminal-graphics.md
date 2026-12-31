@@ -164,7 +164,36 @@ node testbench/graphics-compatibility.ts --tg /path/to/tg \
 | tmux with passthrough                                   | Images, clicks, key presses and resize worked. The tested path exposed cell coordinates and legacy keys, so a key release was missing. With passthrough disabled the probe did not reach the outer terminal. |
 | zmx                                                     | The same apps worked after client attachment. Launching `tg show` during attachment lost startup queries in five of six trials. Wait for the prompt first.                                                   |
 
-These observations use real programs over local PTYs in isolated
-namespaces. A network-disabled inline run exercises the transport available
-over SSH. It cannot certify latency, pooling, reconnect behavior or physical
+## Synthetic SSH transport
+
+Use the optional [Go fixture](../testbench/ssh-fixture/) to place an
+authenticated SSH channel between Potty and the same test app. It creates
+an anonymous Unix socket pair, fresh in-memory identities and a second PTY.
+There is no listening socket, SSH configuration, shell startup or account
+login. A PTY request carries rows, columns and measured pixel dimensions.
+A resize crosses the channel as a window change. All media stays inline.
+The harness mounts the fixture executable inside the same offline namespace
+as the trusted app. Do not mount either private image directory for SSH.
+
+Build with the development shell's Go toolchain. Initial module setup needs
+the dependencies pinned in `go.sum`. Once cached, the build also works
+with `GOPROXY=off`. Supply the same local builds as above and in the
+[PixelGUI guide](pixel-compatibility.md).
+
+```sh
+fixture="$PWD/dist/test-ssh"
+CGO_ENABLED=0 go -C testbench/ssh-fixture build -buildvcs=false \
+  -mod=readonly -o "$fixture" .
+node testbench/graphics-compatibility.ts --tg /path/to/tg \
+  --runtime /path/to/runtime --bench --ssh-fixture "$fixture"
+node testbench/pixel-compatibility.ts --build /path/to/terminal-browser \
+  --ssh-fixture "$fixture"
+```
+
+With this option the local test matrix is replaced by the SSH cases.
+Expect `ssh: true`, three inline benchmark runs and five ordered color
+checks for each PixelGUI program. The sample passed all the `tg` commands
+and all three interactive apps. This checks SSH channel framing, PTY
+semantics, replies and resize propagation. It cannot certify WAN latency,
+reconnect behavior, interoperability with every SSH server or physical
 devices. No installed Obsidian, desktop profile or live SSH account is used.

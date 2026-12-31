@@ -13,6 +13,7 @@ import { createRequire } from 'node:module'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
+import { sshFixture } from './graphics-ssh.ts'
 import { GraphicsStream } from '../dist/runtime/packages/sidecar/graphics-stream.mjs'
 import { loadWasm } from '../dist/runtime/packages/sidecar/vt.mjs'
 import wire from '../dist/runtime/packages/protocol/wire.cjs'
@@ -23,8 +24,11 @@ type Sink = ConstructorParameters<
   typeof import('../packages/sidecar/src/graphics-stream.ts').GraphicsStream
 >[0]
 const {
-  values: { build },
-} = parseArgs({ options: { build: { type: 'string' } } })
+  values: { build, 'ssh-fixture': fixture },
+} = parseArgs({
+  options: { build: { type: 'string' }, 'ssh-fixture': { type: 'string' } },
+})
+const ssh = sshFixture(fixture)
 if (process.platform !== 'linux' || !build || !isAbsolute(build))
   throw Error('On Linux use --build /absolute/path/to/terminal-browser')
 const root = realpathSync(build)
@@ -128,6 +132,7 @@ type Transport = 'inline' | 'shm' | 'file'
 type Exchange = { files: string; sharedMemory: string }
 
 function sandbox(name: string, mode: Transport, exchange?: Exchange) {
+  if (ssh && exchange) throw Error('Private mounts require a local terminal')
   const tmp = '/tmp/potty-images'
   const env = {
     PATH: '/opt:/usr/bin:/bin',
@@ -164,8 +169,10 @@ function sandbox(name: string, mode: Transport, exchange?: Exchange) {
   for (const [k, v] of Object.entries(env)) args.push('--setenv', k, v)
   // Pixel writes temporary files with the child's creation mask.
   args.push(
+    ...(ssh?.mount ?? []),
     '--chdir',
     '/tmp',
+    ...(ssh?.command ?? []),
     '/opt/node',
     '--import=data:text/javascript,process.umask(0o077)',
   )
@@ -329,7 +336,14 @@ async function exercise(
       'k',
     )
     assert.equal(vt.encodeKey('KeyK', 0, 'k', 'release').length, 0)
-    console.log({ app: name, mode, checks: step, bytes, restored: true })
+    console.log({
+      app: name,
+      mode,
+      ssh: !!ssh,
+      checks: step,
+      bytes,
+      restored: true,
+    })
   } finally {
     process.off('SIGINT', stop)
     process.off('SIGTERM', stop)
@@ -349,8 +363,9 @@ try {
   )
   writeFileSync(join(cwd, 'group'), `pixel:x:${gid}:\n`)
   writeFileSync(join(cwd, 'input.html'), page)
+  const modes: Transport[] = ssh ? ['inline'] : ['inline', 'shm', 'file']
   for (const name of ['hello', 'composed', 'terminal-browser']) {
-    for (const mode of ['inline', 'shm', 'file'] as const) {
+    for (const mode of modes) {
       const options = { ...initial, scrollbackLimit: 50 }
       const exchange =
         mode === 'inline' ? undefined : engine.createIsolatedTerminal(options)

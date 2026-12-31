@@ -35,9 +35,14 @@ pnpm build:runtime
 node testbench/pixel-compatibility.ts --build /absolute/path/to/terminal-browser
 ```
 
+For a second run through the local
+[SSH socket pair](terminal-graphics.md#synthetic-ssh-transport), add
+`--ssh-fixture /absolute/path/to/test-ssh`. This selects only the three
+inline cases. The file and shared-memory mounts stay outside the sandbox.
+
 ## Read the result
 
-Expect nine passing summaries, one per app and transport. The ordinary VT
+Without the SSH option, expect nine passing summaries, one per app and transport. The ordinary VT
 negotiates inline data. A second VT negotiates private shared memory.
 A third requests file transport, exercising both reusable and temporary
 files. The harness checks the actual image commands separately from probes.

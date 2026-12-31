@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { sshFixture } from './graphics-ssh.ts'
 import { loadWasm } from '../dist/runtime/packages/sidecar/vt.mjs'
 import wire from '../dist/runtime/packages/protocol/wire.cjs'
 import type { Snapshot } from '../packages/protocol/src/index.ts'
@@ -21,6 +22,7 @@ const { values } = parseArgs({
     tg: { type: 'string' },
     runtime: { type: 'string' },
     bench: { type: 'boolean' },
+    'ssh-fixture': { type: 'string' },
   },
 })
 function source(path: string | undefined) {
@@ -30,6 +32,7 @@ function source(path: string | undefined) {
     )
   return realpathSync(path)
 }
+const ssh = sshFixture(values['ssh-fixture'])
 const tg = source(values.tg),
   runtime = source(values.runtime)
 assert.ok(
@@ -50,6 +53,7 @@ function sandbox(
   cwd: string,
   exchange?: { sharedMemory: string; files: string },
 ) {
+  if (ssh && exchange) throw Error('Private mounts require a local terminal')
   const mounts = [
     '/usr',
     '/bin',
@@ -113,6 +117,8 @@ function sandbox(
     '--setenv',
     'TGK_LADYBIRD_HOST',
     '/opt/runtime/libexec/tgk-ladybird-host',
+    ...(ssh?.mount ?? []),
+    ...(ssh?.command ?? []),
     '/opt/bin/tg',
   ]
 }
@@ -206,7 +212,15 @@ async function run(local: boolean, args: string[]) {
       clearTimeout(timeout)
     }
     const final = inspect()
-    const summary = { local, command, virtual, bytes, replies, frames }
+    const summary = {
+      local,
+      ssh: !!ssh,
+      command,
+      virtual,
+      bytes,
+      replies,
+      frames,
+    }
     assert.ok(replies > 0)
     if (command === 'doctor' || command === 'bench') {
       const report = JSON.parse(tail.slice(tail.lastIndexOf('{\r\n  "tg":')))
@@ -268,7 +282,7 @@ async function run(local: boolean, args: string[]) {
 }
 
 await Promise.all(
-  [true, false].map(async (local) => {
+  (ssh ? [false] : [true, false]).map(async (local) => {
     await run(local, ['doctor', '--json'])
     await run(local, ['show', '--cols=8', '--rows=4'])
     await run(local, ['show', '--placeholder', '--cols=8', '--rows=4'])
