@@ -49,7 +49,7 @@ type Options = {
 
 type Slot = PaneLayout['panes'][number] & {
   command: string
-  tty: string | null
+  readonly tty: string | null
   channel: Connection
 }
 const reverse = {
@@ -382,13 +382,20 @@ export async function openPanes(
         await channel.detach()
         throw new PaneRefusal('Pane closed')
       }
+      let tty = terminal(channel.pid)
       slots.set(id, {
         id,
         name,
         snapshot,
         channel,
         command: basename(command[0]!),
-        tty: terminal(channel.pid),
+        get tty() {
+          // A Linux child can still have the worker's pipe on fd 0 at ready.
+          // Retry a miss on demand, then keep the first verified terminal.
+          if (tty === null && process.platform === 'linux')
+            tty = terminal(channel.pid)
+          return tty
+        },
       })
       void channel.closed.then(release)
       focused = id

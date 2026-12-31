@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { createRequire } from 'node:module'
+import { createRequire, syncBuiltinESMExports } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import {
+import fs, {
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -72,7 +72,7 @@ function fixture(t: TestContext) {
   )
   const socket = (name: string) =>
     readFileSync(join(root, name + '.socket'), 'utf8')
-  return { root, folder, browser, agent, socket }
+  return { root, folder, browser, agent, socket, script }
 }
 
 test('pane scripting has a dedicated local CLI and cannot opt in via another command', (t) => {
@@ -244,6 +244,58 @@ test(
     const remove = output.lastIndexOf('a=d,d=I,i=' + id + ',q=2')
     assert.ok(remove > output.lastIndexOf('a=T,'))
     assert.ok(remove < output.lastIndexOf('\x1b[?1049l'))
+  },
+)
+
+test(
+  'a late Linux PTY is discovered from the child, never the incoming split request',
+  { skip: process.platform !== 'linux' },
+  async (t) => {
+    const { root, browser, socket, script } = fixture(t)
+    const agent = script('late', 'tty >actual.tty\nread -r end\n')
+    // Reproduce the worker reporting a PID before the child has attached fd 0.
+    const lookup = fs.readlinkSync
+    let attached = false
+    const stub = t.mock.method(fs, 'readlinkSync', ((path, ...args) => {
+      if (!attached && /^\/proc\/\d+\/fd\/0$/.test(String(path)))
+        return 'pipe:[123]'
+      return Reflect.apply(lookup, fs, [path, ...args])
+    }) as typeof fs.readlinkSync)
+    syncBuiltinESMExports()
+    t.after(() => {
+      stub.mock.restore()
+      syncBuiltinESMExports()
+    })
+    const workspace = await openPanes(
+      { root, browser, agent: [agent] },
+      () => {},
+    )
+    t.after(() => workspace.close())
+    const ttyFile = join(root, 'actual.tty')
+    await until(
+      () => existsSync(ttyFile) && readFileSync(ttyFile, 'utf8').length > 0,
+    )
+    const tty = readFileSync(ttyFile, 'utf8').trim()
+    assert.match(tty, /^\/dev\/pts\/\d+$/)
+    const rpc = (method: string, params: object) =>
+      call(socket('late'), request(method, params, root))
+    const { pane: from } = await rpc('getCurrentPane', { tty: null, cwd: root })
+    const split = (tty: string) => ({
+      from,
+      direction: 'right',
+      size: null,
+      tty,
+      command: [browser, 'open', '--split-dir=right', '--parent-tty=' + tty],
+    })
+    assert.equal((await rpc('listPanes', { tty })).panes[0].tty, null)
+    await assert.rejects(rpc('split', split(tty)), /approved/)
+    assert.equal(existsSync(join(root, 'launched')), false)
+    attached = true
+    assert.equal((await rpc('listPanes', { tty: null })).panes[0].tty, tty)
+    attached = false
+    await assert.rejects(rpc('split', split(tty + '0')), /approved/)
+    await rpc('split', split(tty))
+    assert.equal((await rpc('listPanes', { tty: null })).panes[0].tty, tty)
   },
 )
 
