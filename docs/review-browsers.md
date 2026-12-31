@@ -115,6 +115,9 @@ Explicit strings, byte buffers, typed arrays and Blobs up to 8 MiB work
 across the tested engines. When using JSON, set its content type explicitly
 if the server requires it.
 
+In every browser, an HTML form that navigates with POST receives HTTP 501
+and never reaches the guest. Submit the data with same-origin `fetch`.
+
 ### Browsers without Request.body
 
 In Firefox 159 a native request exposes no readable body stream. Reading
@@ -134,8 +137,8 @@ copies and trusted same-origin windows. The dedicated guest worker also
 adapts the pinned Unkernel request constructor for guest loopback only.
 
 On these browsers the fallback rejects writes made with opaque Request
-objects, FormData, URLSearchParams, streams and no-cors mode. XHR writes and
-form POSTs receive HTTP 501. Automatic redirects on writes are disabled.
+objects, FormData, URLSearchParams, streams and no-cors mode. XHR writes
+receive HTTP 501. Automatic redirects on writes are disabled.
 Pass the body explicitly to `fetch(url, init)` or create a fresh SDK
 `serviceRequest` instead of cloning or wrapping it. Browsers exposing a
 native request stream keep their standard fetch and XHR behavior.
