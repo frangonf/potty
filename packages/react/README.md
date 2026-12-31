@@ -29,6 +29,14 @@ read-only views. The component uses a canvas and an accessible text surface.
 Pass `onEvent` to receive lifecycle events and snapshots. Avoid putting
 every frame in React state. Terminal content may contain secrets.
 
+## Display an application
+
+Use [`PottyPreview`](../../docs/react-preview.md) from
+`@potty/react/preview` for an isolated HTTP view. It borrows a request
+provider, which can be a running [review environment](../../docs/review-sdk.md).
+Removing the component releases its view. The parent still owns the
+provider. Try the [standalone example](../../examples/sdk-react-preview).
+
 ## Switch views on one attachment
 
 In the action that opens a session, call

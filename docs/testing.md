@@ -65,6 +65,20 @@ setup above for the terminal checks. No cloud account is required.
 - **Iroh.** Use the [WASM toolchain](../examples/iroh/README.md) and run
   `pnpm bench:iroh`. Three isolated browser guests check authorized file
   transfer, denied access and teardown against a real loopback relay.
+- **Runnable PRs.** The [review workflow](../.github/workflows/reviews.yml)
+  runs on standalone PRs and stack tips. Run each lane in a separate
+  checkout or run them in sequence on Linux x64. With the locked tools,
+  dependencies and Chromium installed, use `sh testbench/reviews.sh browser`
+  for a published fixture, app, shell edits, independent forks, cancellation,
+  responsive layouts and three-service compatibility. Replace `browser` with
+  `sdk` for packed consumers, real Vite, service workers and composition,
+  `network` for loopback pairing and authenticated synthetic HTTPS, or
+  `graphics` for the experimental SDL and Qt guest. Run `probe` separately
+  on a sandbox-capable Chromium host for CLI artifacts and an offline
+  startup report. The Iroh job exercises live sharing on a local relay.
+  These tests never join a real private network or upload a review to a
+  public service. See the
+  [review workspace](../apps/review/) for interactive instructions.
 - **Branch preview.** Build the [guest base image](../examples/branch/README.md)
   and run `pnpm bench:branch`. A Potty tab and a preview tab on two origins
   check HTTP through the guest, three data resets, storage and network
@@ -95,6 +109,36 @@ In local testing with Wrangler 4.177.0, the static app and simulated R2
 worked. The Worker timed out before the verifier container started.
 The image and file shim ran separately through a local Docker adapter.
 The full Worker-to-container path and live deployment remain unverified.
+
+## Runnable reviews
+
+Use Linux x64, the locked toolchain, test browsers and the
+[synthetic fixtures](specs/reviews.md#delivery-status). Each command
+builds the SDK. Run one at a time in each checkout. They share generated
+assets, and the browser suite replaces the marked demo build.
+
+```sh
+sh testbench/reviews.sh sdk
+sh testbench/reviews.sh browser
+sh testbench/reviews.sh network
+sh testbench/reviews.sh engines
+sh testbench/reviews.sh graphics
+sh testbench/reviews.sh probe
+```
+
+The SDK suite installs packed consumers, including a plain editor and
+React. The browser suite tests the workspace and workload examples.
+Network tests use synthetic peers, certificates and loopback listeners.
+The engines suite checks Chromium, Firefox and WPE WebKit for Linux.
+Graphics builds independent guest images. The [startup probe](review-probe.md)
+requires Chromium's process sandbox. Keep that check on a compatible
+runner.
+
+See [Iroh](review-peer.md) and [the NetBird relay](review-netbird-relay.md)
+for additional builds. Use [the performance harness](review-performance.md)
+on an otherwise quiet host. [Generated review tests](review-properties.md)
+run independently of browser acceptance. Record image hashes, tool
+versions and the revision when comparing results.
 
 ## Writing tests
 
@@ -170,7 +214,7 @@ Run `pnpm test:mutation` at the repository root for the wire protocol.
 Choose another group with `POTTY_MUTATION_TARGET`.
 
 ```sh
-for target in wire frames pty output transcript bundles reduction review; do
+for target in wire frames pty output transcript bundles reduction review environment; do
   POTTY_MUTATION_TARGET="$target" pnpm test:mutation || exit 1
 done
 ```
@@ -185,6 +229,9 @@ done
 | `bundles`    | Canonical bundles, work files and patch validation           |
 | `reduction`  | Paired row reduction, repeatability and patch evidence       |
 | `review`     | Sparse screen rows, styling, cursor, mode and grid changes   |
+
+The `review` group also exercises paired previews and bounded guest assets.
+The `environment` group covers [portable artifacts and service authorizations](review-properties.md).
 
 A feature can extend a group by including a `testbench/*.mutations.json`
 file with `group` (one name above), `mutate` (source paths) and `tests`

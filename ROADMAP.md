@@ -7,6 +7,25 @@ the tested revision and what still blocks each target. All workstreams share
 one release track. Their order sets priorities without promising separate
 versions or compatibility.
 
+## Runnable reviews
+
+The [delivery plan and acceptance evidence](docs/specs/reviews.md)
+track an independent product built on the private session SDK. Keep
+the [embedding contracts](docs/review-sdk.md) usable without the
+product. These milestones supplement the terminal release checks below.
+
+- **P0.** [Run the PR workflow locally](docs/review-ci.md#try-the-complete-delivery-path-locally).
+  Verify the published revision, start a disposable Linux guest, open an
+  isolated application and inspect its services and terminal.
+- **P1.** [Edit, compare, save and fork](apps/review/README.md).
+  Measure startup on each target, keep live memory private and test
+  explicit [local pairing](docs/review-connect.md).
+- **P2.** Verify [service composition](docs/review-composition.md),
+  [private access](docs/review-gateway.md) and [peer sharing](docs/review-peer.md)
+  against synthetic services. Keep the [framebuffer, SDL, Qt and GTK
+  demos](examples/graphics) optional. Production access and image
+  distribution need separate review.
+
 ## `1.0.0-rc.x` workstreams
 
 The following changes have separate review stacks based on the same

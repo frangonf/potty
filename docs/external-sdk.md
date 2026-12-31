@@ -5,6 +5,11 @@ and terminal emulator. The host app owns the command composer, presentation,
 history, search and selection. [Try the small browser app](../examples/sdk-shell)
 or run `pnpm bench:sdk-shell` in a Potty checkout.
 
+To run an application alongside its terminal, see [Embed a runnable
+review](review-sdk.md). It covers standalone and React views, lifecycle
+ownership and the Node builder. Terminal-only clients can keep using
+the entry points below.
+
 ## Choose a surface
 
 | Need                                                    | Entry point                                               | Owner                                                |

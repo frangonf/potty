@@ -1,0 +1,57 @@
+name: Runnable reviews
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  acceptance:
+    # A stack's tip exercises the combined checkout. Always run standalone
+    # PRs and manual checks, including events without stack metadata.
+    if: >-
+      github.event.pull_request.stack == null ||
+      github.event.pull_request.stack.position == github.event.pull_request.stack.size
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Runnable PR and workspace, lane: browser }
+          - { name: Packed review SDK and Vite, lane: sdk }
+          - { name: Review connections on loopback, lane: network }
+          - { name: Linux framebuffer SDL Qt and GTK, lane: graphics }
+          - { name: Review app and SDK in three engines, lane: engines }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read # test the synthetic fixtures in the checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - name: Provision pinned tools
+        run: |
+          nix-build --out-link "$RUNNER_TEMP/tools" nix/ci.nix
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+      - name: Install dependencies and Chromium
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright-core install --only-shell chromium
+      # The browser job uses the original FastAPI layer. Exercise the
+      # reproducible alternate in the offline SDK launch and reset tests.
+      - name: Rebuild the alternate Python disk
+        if: matrix.lane == 'sdk'
+        run: |
+          nix-build --out-link "$RUNNER_TEMP/fastapi" nix/review-python.nix
+          nix-build --no-out-link --check nix/review-python.nix
+          echo "POTTY_FASTAPI_BASE=$RUNNER_TEMP/fastapi" >> "$GITHUB_ENV"
+      - name: Exercise local fixtures
+        env:
+          LANE: ${{ matrix.lane }}
+        run: sh testbench/reviews.sh "$LANE"

@@ -12,6 +12,14 @@ on:
       - packages/netbird/**
       - packages/unkernel-netbird/**
       - packages/session/src/**
+      - packages/network/src/review-gateway.ts
+      - services/review-gateway/**
+      - apps/review/src/**
+      - packaging/review-*.mjs
+      - nix/branch.nix
+      - nix/review-web.nix
+      - testbench/review-netbird-relay*.ts
+      - testbench/review-https.ts
       - apps/workspace/src/**
       - packaging/go-notices.mjs
       - packaging/libraries.mjs
@@ -49,3 +57,12 @@ jobs:
           pnpm exec playwright-core install --only-shell chromium
       - name: Exercise two WASM peers on the loopback relay
         run: pnpm bench:netbird-relay
+      - name: Reach an approved peer from a private Linux review
+        if: >-
+          github.event.pull_request.stack == null ||
+          github.event.pull_request.stack.position == github.event.pull_request.stack.size
+        run: |
+          nix-build --out-link "$RUNNER_TEMP/branch-base" nix/branch.nix
+          web=$(nix-build --no-out-link nix/review-web.nix)
+          PATH="$web/bin:$PATH" POTTY_BRANCH_BASE="$RUNNER_TEMP/branch-base" \
+            node testbench/review-netbird-relay.ts

@@ -14,6 +14,11 @@ run shells on the host. [Unkernel](https://github.com/pithings/unkernel)
 runs Linux inside a browser tab. Both use libghostty-vt through
 [ghostty-vt-js](https://github.com/gkoreli/ghostty-vt-js) for terminal emulation.
 
+The [review workspace](apps/review/README.md) runs a prepared pull request
+in a disposable browser guest. Open the app and its terminal side by side,
+edit a component with live reload or compare the base in another guest.
+You can [embed the same runtime and views](docs/review-sdk.md) in your own app.
+
 Web apps can also use [`@potty/netbird`](packages/netbird/README.md) on its own
 to open TCP and UDP sockets on a NetBird network. [`@potty/unkernel-netbird`](packages/unkernel-netbird/README.md)
 gives a Linux guest access to the same network.
@@ -35,6 +40,7 @@ are independent, opt-in experiments.
 - [Prerequisites](#prerequisites)
 - [Install](#install)
 - [Quickstart](#quickstart)
+- [Review a pull request](#review-a-pull-request)
 - [Usage](#usage)
 - [Security](#security)
 - [Contributing](#contributing)
@@ -136,6 +142,31 @@ Try these workflows in the default guest.
 
 Saves belong to this site and browser profile. Downloads include all selected
 bytes. Use non-sensitive test data and keep backups outside browser storage.
+
+## Review a pull request
+
+In the development shell on Linux x64, run the synthetic example.
+
+```sh
+pnpm demo:review
+```
+
+Open the printed URL in a [compatible browser](docs/review-browsers.md).
+Choose **Start review**. In Field notes, try saving a 200-character note,
+then choose **Compare base** and try it again. In the candidate's **Files**,
+change the limit in `limit.mjs` to 200. Save, restart `api` from **Ports**
+and retry. **Changes** lets you export a patch or a new runnable file.
+
+- [Use the workspace](apps/review/README.md), [create a local review](docs/review-cli.md)
+  or [open a file offline](docs/review-offline.md).
+- [Set up the two GitHub workflows](docs/review-ci.md) for an opted-in
+  repository. Operators must clear the runtime and project files for
+  distribution. Opening a review link asks for consent to execute it.
+- [Embed the SDK](docs/review-sdk.md) without the workspace or try
+  [graphical Linux](examples/graphics/README.md) in a separate lab.
+
+See [tested scenarios and remaining limits](docs/specs/reviews.md#delivery-status).
+Keep credentials, personal files and real databases out of these examples.
 
 ## Usage
 

@@ -69,6 +69,8 @@
     "demo:review:services": "pnpm prepare:review-services && pnpm build:review --demo --vite --fastapi --services && node packaging/review-server.mjs",
     "bench:review-services": "pnpm prepare:review-services && pnpm build:review --demo --services && tsc -p examples/review-compat && node testbench/review-compat.ts && node testbench/review-smoke.ts --basic --services",
     "demo:review:share": "pnpm build:iroh --lab && node packaging/review-site.mjs --demo --vite --fastapi --peer && node packaging/review-server.mjs",
+    "bench:review-browsers": "sh testbench/reviews.sh engines",
+    "bench:review-probe": "sh testbench/reviews.sh probe",
     "bench:review-prepare": "pnpm build:review --demo --vite --fastapi && POTTY_REVIEW_VM_TEST=1 node --test testbench/review-prepare.test.ts && node testbench/review-sdk.ts --prepared --pack && node testbench/review-smoke.ts --standby",
     "bench:review-startup": "pnpm build:review --demo --vite --fastapi && node testbench/review-startup.ts",
     "bench:review-series": "pnpm build:review --demo --vite --layers && node testbench/review-series.ts",
