@@ -30,6 +30,12 @@ Use [agent sessions](../../docs/agent-sessions.md) to grant revocable input
 on one existing shell. The host app must approve every proposal. Keep
 the workspace and takeover controls in trusted app code.
 
+For a custom renderer, `openTerminal(workspace, options)` returns one
+attachment with decoded snapshots. A parent can share it with a borrowed
+[`PottyPanel`](../react/README.md#switch-views-on-one-attachment).
+See the [external SDK guide](../../docs/external-sdk.md) for input,
+ownership and migration details.
+
 ## Browser Linux
 
 In a Node build script, install the matching worker, both WASM modules
@@ -52,6 +58,13 @@ import { createGuest } from '@potty/session/guest'
 const workspace = await createGuest({ assets: '/potty/' })
 const id = await workspace.start({ name: 'Sandbox' })
 ```
+
+For an experimental persistent command shell, call `createCommandShell()`
+from `@potty/session/guest` instead. It owns one offline guest, supplies
+a borrowed `terminal` and accepts one foreground submission at a time.
+[Shell reports](../../docs/external-sdk.md#submit-commands) are untrusted.
+See [capture limits](../../docs/external-sdk.md#decide-whether-to-capture)
+before requesting output.
 
 For a full-screen application, pass `initialSize: { cols: 100, rows: 30 }`
 to `createGuest` before the first draw. New PTYs default to 80×24 and

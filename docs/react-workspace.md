@@ -67,9 +67,14 @@ archives together. The asset copy is needed only for a browser guest.
 
 ```sh
 pnpm add /path/to/potty-session-1.0.0-rc.1.tgz /path/to/potty-react-1.0.0-rc.1.tgz
-mkdir -p public/potty
-cp -R node_modules/@potty/session/dist/guest/. public/potty/
+mkdir -p public
+node --input-type=module -e "import { copyGuestAssets } from '@potty/session/assets'; await copyGuestAssets('public/potty')"
 ```
+
+Choose a fresh destination for each build. The Node installer refuses
+to overwrite a directory. Host-only builds can skip it. See the
+[external SDK guide](external-sdk.md) for a persistent command shell,
+a custom renderer and a panel sharing one controller.
 
 ```tsx
 import { PottyPanel } from '@potty/react'

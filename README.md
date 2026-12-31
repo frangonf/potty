@@ -146,6 +146,8 @@ bytes. Use non-sensitive test data and keep backups outside browser storage.
   [Build the SDK packages locally](docs/react-workspace.md#build-and-install-the-sdk-packages).
   The package manifests disable
   [npm publishing](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#private).
+- [Build a custom terminal](docs/external-sdk.md) or try the
+  [offline command shell](examples/sdk-shell) with two renderers.
 - [Pair two browser guests over Iroh](examples/iroh/README.md) to try a
   file transfer through a local relay. Each guest authorizes one peer.
 - [Preview a CI build](examples/branch/README.md) with its server and
