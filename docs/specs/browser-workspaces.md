@@ -33,6 +33,11 @@ older revisions until those expire. **Delete** on the latest revision
 removes the entire history for that name. A fork starts at revision 1
 with only the selected files.
 
+If a revision fails its file checks, you can still open other valid
+revisions in that history. If the record format and history disagree,
+Potty refuses to restore or overwrite the record. Save under a new name
+to keep working. Explicit deletion still removes the entire record.
+
 Review compares the selection with the last save. Browse a saved revision
 to compare it with its predecessor. Expand added, changed or removed paths
 to see short UTF-8 text with escaped line breaks. Binary files, text with

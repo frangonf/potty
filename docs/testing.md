@@ -121,8 +121,10 @@ POTTY_TEST_SCALE=10 POTTY_TEST_SEED=27562758 pnpm test:fuzz:workspace
   SQLite databases. With [Chromium installed](#run-the-automated-checks), run
   `pnpm test:fuzz:workspace` for two tabs sharing an isolated IndexedDB
   database. Check concurrent saves, save versus delete, stale writes,
-  aborted commits, forks and edits during a save. Both tabs use locally
-  supplied modules. No guest or gateway starts. The full
+  aborted commits, forks and edits during a save. Fixed fixtures also check
+  upgrading an older save, reading around a damaged revision and refusing
+  writes to an inconsistent history. Both tabs use locally supplied modules.
+  No guest or gateway starts. The full
   `pnpm bench:workspace` also exercises this model.
 - **Offline cases.** Check canonical bytes, file limits, proposal scope and
   comparison results. Check that reduction keeps the original failing row and
