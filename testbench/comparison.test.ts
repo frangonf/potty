@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { firstMismatch } from '../packages/protocol/src/comparison.ts'
+import { firstMismatch } from '../dist/runtime/packages/protocol/comparison.mjs'
 
 test('the first mismatch locates the actual differing line and distinguishes absent bytes, empty lines and a missing final LF', () => {
   const compare = (a: string, b: string) =>
