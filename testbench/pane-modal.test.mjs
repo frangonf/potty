@@ -22,7 +22,7 @@ import { request, call } from './pane-fixture.ts'
 
 const require = createRequire(import.meta.url)
 
-function harness(t) {
+function harness(t, packaged = false) {
   const base = realpathSync(mkdtempSync('/tmp/pt-canvas-'))
   t.after(() => rmSync(base, { recursive: true, force: true }))
   const plugin = join(base, 'plugin')
@@ -118,7 +118,8 @@ function harness(t) {
       },
     },
   }
-  require(join(plugin, 'workspace.cjs')).install(
+  const source = packaged ? plugin : join(runtime, 'apps/obsidian')
+  require(join(source, 'workspace.cjs')).install(
     owner,
     {
       Modal,
@@ -215,15 +216,50 @@ test('closing a starting pane cannot leave a hidden agent or grant', async (t) =
   assert.equal(h.owner.paneModal, undefined)
 })
 
-test('the packaged pane dialog draws real split PTYs through the shared canvas and revokes both on close', async (t) => {
-  const h = harness(t)
-  async function until(check) {
+function observer(h) {
+  return async function until(check) {
     for (let i = 0; i < 200; i++) {
       if (check()) return
       await delay(15)
     }
     assert.fail('Expected a synthetic pane update. ' + h.messages.join(', '))
   }
+}
+
+test('the dialog grants agent input for one opening and revokes its socket on close', async (t) => {
+  const h = harness(t)
+  const until = observer(h)
+  const { field, start, close } = await h.form()
+  field('Trust local programs').checked = true
+  field('Allow agent input').checked = true
+  const args = field('Agent arguments')
+  const original = args.value
+  for (const invalid of ['[', '[]', '["relative"]', '[null]']) {
+    args.value = invalid
+    await start.onclick({ isTrusted: true })
+    assert.equal(start.disabled, false)
+    assert.equal(existsSync(h.socket), false)
+  }
+  args.value = original
+  await start.onclick({ isTrusted: true })
+  const displayed = (text) =>
+    h.all('pre').some((p) => p.textContent.includes(text))
+  await until(() => displayed('AGENT'))
+  const path = readFileSync(h.socket, 'utf8')
+  const rpc = (method, params) => call(path, request(method, params, h.root))
+  const { pane } = await rpc('getCurrentPane', { tty: null, cwd: h.root })
+  await rpc('sendText', { pane: pane.id, text: 'GRANTED' })
+  await until(() => displayed('GRANTED'))
+  close()
+  await until(() => !existsSync(dirname(path)))
+  await assert.rejects(rpc('sendText', { pane: pane.id, text: 'STALE' }))
+  const next = await h.form()
+  assert.equal(!!next.field('Allow agent input').checked, false)
+})
+
+test('the packaged pane dialog draws real split PTYs through the shared canvas and revokes both on close', async (t) => {
+  const h = harness(t, true)
+  const until = observer(h)
   const { field, start, close } = await h.form()
   field('Trust local programs').checked = true
   await start.onclick({ isTrusted: true })

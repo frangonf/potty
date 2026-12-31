@@ -24,6 +24,12 @@ const cli = fileURLToPath(
   new URL('../dist/runtime/apps/cli/potty.mjs', import.meta.url),
 )
 
+// Include the test-owned CLI child in Node's coverage report. Keep the rest
+// of the caller's environment out of these synthetic terminals.
+const coverage = process.env.NODE_V8_COVERAGE
+  ? { NODE_V8_COVERAGE: process.env.NODE_V8_COVERAGE }
+  : {}
+
 async function until(test: () => boolean) {
   for (let i = 0; i < 200; i++) {
     if (test()) return
@@ -74,7 +80,7 @@ test('pane scripting has a dedicated local CLI and cannot opt in via another com
   function run(...args: string[]) {
     return spawnSync(process.execPath, [cli, ...args], {
       cwd: root,
-      env: { HOME: root, PATH: '/usr/bin:/bin' },
+      env: { ...coverage, HOME: root, PATH: '/usr/bin:/bin' },
       encoding: 'utf8',
       timeout: 3000,
     })
@@ -113,6 +119,7 @@ test(
         cols: 108,
         rows: 30,
         env: {
+          ...coverage,
           HOME: root,
           TMPDIR: root,
           PATH: '/usr/bin:/bin',
@@ -165,7 +172,11 @@ test(
     await until(() => visible('Active: Shell'))
     shell.write('printf "SWITCH%s\\n" ED\r')
     await until(() => visible('SWITCHED'))
-    shell.write('\x1ctarget\r')
+    output = ''
+    shell.write('\x1ctar')
+    await until(() => visible('Active: Browser') && visible('tar'))
+    shell.resize(64, 18)
+    shell.write('\x1b[200~get\x1b[201~\r')
     await until(() => existsSync(join(root, 'browser-input')))
     assert.equal(readFileSync(join(root, 'browser-input'), 'utf8'), 'target')
     shell.write('\x1d')
@@ -200,6 +211,7 @@ test(
         cols: 68,
         rows: 18,
         env: {
+          ...coverage,
           HOME: root,
           TMPDIR: root,
           PATH: '/usr/bin:/bin',
