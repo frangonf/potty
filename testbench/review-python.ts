@@ -3,13 +3,7 @@
 // See docs/review-python.md for the two Nix inputs and timing boundaries.
 import assert from 'node:assert/strict'
 import { hash } from 'node:crypto'
-import {
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs'
+import { lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { BaseDisk, createKernel } from 'unkernel'
@@ -24,6 +18,7 @@ import {
   IMAGE_BLOCK,
   IMAGE_REQUEST,
 } from '../packages/session/src/app-limits.ts'
+import { outputDirectory } from './fixture.mjs'
 
 const { values } = parseArgs({
   options: {
@@ -43,7 +38,7 @@ const pinned = JSON.parse(
 const optimized = JSON.parse(
   readFileSync('packaging/review-python-profile.json', 'utf8'),
 )
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 assert(lstatSync('.potty-dev').isDirectory())
 const work = mkdtempSync(resolve('.potty-dev', 'review-python-'))
 const artifact = await (async () => {

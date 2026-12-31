@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
@@ -14,7 +15,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { createFixture } from './fixture.mjs'
+import { promisify } from 'node:util'
+import { createFixture, outputDirectory } from './fixture.mjs'
 
 function workspace(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'potty-bench-test-')))
@@ -96,4 +98,21 @@ test('a second preparation neither reuses nor resets the first vault', (t) => {
     readFileSync(join(second.vault, 'Welcome.md'), 'utf8'),
     /Synthetic Potty test vault/,
   )
+})
+
+test('tools that claim the output folder first leave it usable for fixtures', async (t) => {
+  const root = workspace(t)
+  // Separate processes race for a new checkout, as parallel test files do.
+  const claim =
+    'import(' +
+    JSON.stringify(new URL('./fixture.mjs', import.meta.url)) +
+    ').then((m) => m.outputDirectory(process.argv[1]))'
+  await Promise.all(
+    Array.from({ length: 6 }, () =>
+      promisify(execFile)(process.execPath, ['-e', claim, root]),
+    ),
+  )
+  assert.deepEqual(readdirSync(root), ['.potty-dev'])
+  assert.equal(outputDirectory(root), join(root, '.potty-dev'))
+  assert.ok(createFixture(root).directory.startsWith(join(root, '.potty-dev')))
 })
