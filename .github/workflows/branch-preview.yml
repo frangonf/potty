@@ -20,6 +20,7 @@ on:
       - apps/workspace/src/branch*
       - packaging/branch*
       - packaging/libraries.mjs
+      - testbench/branch-comparison*.ts
       - testbench/branch-imports.ts
       - testbench/branch-smoke.ts
       - testbench/branch-startup.ts
@@ -54,6 +55,8 @@ jobs:
           pnpm exec playwright-core install --only-shell chromium
       - name: Exercise the preview, resets and isolation on loopback
         run: pnpm bench:branch
+      - name: Compare the fixed base and candidate in separate offline guests
+        run: node testbench/branch-comparison.ts
       - name: Measure a fresh start at 50 Mbit/s
         run: node testbench/branch-startup.ts --require-profile
       - name: Exercise the same preview with FastAPI and record its cold start

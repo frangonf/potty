@@ -13,6 +13,11 @@ export async function buildNotes(backend) {
   const fastapi = backend === 'fastapi'
   const out = fastapi ? 'dist/branch-fastapi-app' : 'dist/branch-app'
   rmSync(out, { recursive: true, force: true })
+  return writeNotes(out, fastapi)
+}
+
+// The comparison fixture supplies its own fresh temporary directory.
+export async function writeNotes(out, fastapi = false) {
   mkdirSync(out + '/server', { recursive: true })
   cpSync(
     root + (fastapi ? '/app-fastapi.json' : '/app.json'),
