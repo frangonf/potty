@@ -150,6 +150,7 @@ export function makeAdapter(
   module: WebAssembly.Module,
   // Node's PTY binding requires Buffer for binary writes.
   Bytes: { from(data: ArrayLike<number>): Uint8Array } = Uint8Array,
+  imageSource?: import('./kitty.ts').ImageSource,
 ): CreateTerminal {
   const engine = new Engine(module)
   let epoch = 0
@@ -203,7 +204,7 @@ export function makeAdapter(
         queue(hidden)
       else queue(reply)
     })
-    const pictures = new TerminalGraphics(term, queue)
+    const pictures = new TerminalGraphics(term, queue, imageSource)
     return {
       held: () => pictures.held(),
       hasImages: () => pictures.active,

@@ -9,6 +9,7 @@ export const coreFiles = [
   'packages/sidecar/graphics.mjs',
   'packages/sidecar/kitty.mjs',
   'packages/sidecar/image-frame.mjs',
+  'packages/sidecar/image-exchange.mjs',
   'packages/sidecar/session.mjs',
   'packages/sidecar/worker.mjs',
   'packages/sidecar/transcript.mjs',

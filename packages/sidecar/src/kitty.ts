@@ -1,4 +1,4 @@
-import { MAX_TRANSFER_BYTES } from './pixels.ts'
+import { dimensions, MAX_TRANSFER_BYTES } from './pixels.ts'
 
 // Fixed replies only. Never echo a path, arbitrary header, payload or decoder
 // exception into a shell that may already be reading the next command.
@@ -208,7 +208,13 @@ export class KittyReceiver {
           if (!['s', 't', 'f'].includes(p.t) || !this.#source)
             throw new GraphicsError('EACCES')
           if (next.m || continuation || bytes.length > 4096) throw invalid()
-          bytes = this.#source(p.t, bytes, p.O, p.S)
+          // A pooled POSIX object can exceed the current surface. Infer only
+          // an uncompressed raw image whose payload length is unambiguous.
+          const size =
+            p.t === 's' && !keys.has('S') && !p.o && (p.f === 24 || p.f === 32)
+              ? dimensions(p.s, p.v) * (p.f / 8)
+              : p.S
+          bytes = this.#source(p.t, bytes, p.O, size)
         } else if (continuation || next.m) {
           const upload = transfer ?? new Transfer(p)
           bytes = upload.add(bytes)

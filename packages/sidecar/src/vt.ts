@@ -1,7 +1,8 @@
+import { openImageExchange } from './image-exchange.ts'
 import { makeAdapter, version } from './engine.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import type { CreateTerminal } from './types.ts'
+import type { CreateTerminal, Terminal, TerminalOptions } from './types.ts'
 
 // The wrapper bundles this official module. A supplied file must be the same one.
 export { version }
@@ -15,7 +16,15 @@ export function verifyModule(bytes: Uint8Array) {
 
 export async function loadWasm(
   file?: string | URL,
-): Promise<{ version: string; createTerminal: CreateTerminal }> {
+): Promise<{
+  version: string
+  createTerminal: CreateTerminal
+  createIsolatedTerminal(options: TerminalOptions): {
+    terminal: Terminal
+    files: string
+    sharedMemory: string
+  }
+}> {
   const bytes = readFileSync(
     file || new URL(import.meta.resolve('@gkoreli/ghostty-vt-js/wasm')),
   )
@@ -24,5 +33,31 @@ export async function loadWasm(
   return {
     version,
     createTerminal: makeAdapter(module, Buffer),
+    createIsolatedTerminal(options) {
+      const exchange = openImageExchange()
+      try {
+        const vt = makeAdapter(module, Buffer, exchange.receive)(options)
+        let disposed = false
+        return {
+          files: exchange.files,
+          sharedMemory: exchange.sharedMemory,
+          terminal: {
+            ...vt,
+            dispose() {
+              if (disposed) return
+              disposed = true
+              try {
+                vt.dispose()
+              } finally {
+                exchange.dispose()
+              }
+            },
+          },
+        }
+      } catch (error) {
+        exchange.dispose()
+        throw error
+      }
+    },
   }
 }
