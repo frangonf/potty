@@ -1,13 +1,7 @@
 // The demo, home, downloads, screenshots and browser profile are test-owned.
 // Measurements use the actual app, its overlays and isolated guest displays.
 import assert from 'node:assert/strict'
-import {
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs'
+import { lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   chromium,
@@ -17,8 +11,9 @@ import {
 } from 'playwright-core'
 import { buildReviewSite } from '../packaging/review-site.mjs'
 import { serveReview } from '../packaging/review-server.mjs'
+import { outputDirectory } from './fixture.mjs'
 
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 assert(lstatSync('.potty-dev').isDirectory())
 const work = mkdtempSync(resolve('.potty-dev/review-mobile-'))
 const home = mkdtempSync(join(work, 'test-'))

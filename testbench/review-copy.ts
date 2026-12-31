@@ -9,6 +9,7 @@ import { chromium } from 'playwright-core'
 import { serveReview } from '../packaging/review-server.mjs'
 import { parseReview } from '../packages/protocol/src/review.ts'
 import { assertDisplays } from './preview-cleanup-state.ts'
+import { outputDirectory } from './fixture.mjs'
 
 const root = 'dist/review'
 assert.equal(readFileSync(root + '/.demo', 'utf8'), 'potty-review-demo-v1\n')
@@ -36,6 +37,7 @@ const click = (name: string) => button(name).click()
 const main = page.getByTestId('primary')
 const app = main.frameLocator('iframe').frameLocator('iframe')
 const capture = async (name: string) => {
+  outputDirectory()
   mkdirSync('.potty-dev/review', { recursive: true })
   await page.screenshot({ path: '.potty-dev/review/' + name + '.png' })
 }

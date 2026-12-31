@@ -1,13 +1,14 @@
 // Real GPU-independent canvas, guest PTY and preview via published SDK
 // entries. The generated site and Chromium home belong to this run only.
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, rmSync, lstatSync } from 'node:fs'
+import { mkdtempSync, rmSync, lstatSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { chromium, type Browser } from 'playwright-core'
 import { buildReviewSite } from '../packaging/review-site.mjs'
 import { serveReview } from '../packaging/review-server.mjs'
+import { outputDirectory } from './fixture.mjs'
 
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 assert.ok(lstatSync('.potty-dev').isDirectory())
 const work = mkdtempSync(resolve('.potty-dev', 'review-terminal-'))
 const previous = process.env.TMPDIR

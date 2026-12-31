@@ -1,12 +1,13 @@
 // Browser checks for the same notebook in the compiled review and Vite.
 // Run --fixture for just the deterministic empty and failed API responses.
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
 import { writeNotes } from '../examples/branch/build.mjs'
 import { serveReview } from '../packaging/review-server.mjs'
+import { outputDirectory } from './fixture.mjs'
 
 const { values } = parseArgs({
   options: {
@@ -14,7 +15,7 @@ const { values } = parseArgs({
     fixture: { type: 'boolean' },
   },
 })
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 const reports = mkdtempSync('.potty-dev/field-notes-')
 const home = mkdtempSync(resolve(reports, 'test-'))
 const browser = await chromium.launch({

@@ -1,16 +1,11 @@
 // Real React controls and downloads with a synthetic in-memory guest.
 import assert from 'node:assert/strict'
-import {
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs'
+import { lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { buildSync } from 'esbuild'
 import { chromium, type Browser } from 'playwright-core'
 import { filePatch } from '../packages/session/src/review-files.ts'
+import { outputDirectory } from './fixture.mjs'
 
 const client = buildSync({
   stdin: {
@@ -50,7 +45,7 @@ const client = buildSync({
   write: false,
 }).outputFiles[0]!.text
 
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 assert.ok(lstatSync('.potty-dev').isDirectory())
 const root = mkdtempSync(resolve('.potty-dev', 'review-edits-'))
 let browser: Browser | undefined

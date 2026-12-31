@@ -26,6 +26,7 @@ import { packReview } from '../packaging/review.mjs'
 import { imageRoot } from '../packaging/review-images.mjs'
 import { buildDiskPlan } from '../packaging/review-disk.mjs'
 import { serveReview } from '../packaging/review-server.mjs'
+import { outputDirectory } from './fixture.mjs'
 
 const workspace = process.argv.includes('--workspace')
 const viteRoot = process.env.POTTY_NATIVE_VITE
@@ -252,6 +253,7 @@ try {
     await pair(grant.code)
     assert.ok(await approve.isDisabled())
     await permission.check()
+    outputDirectory()
     mkdirSync('.potty-dev/review', { recursive: true })
     await owner.screenshot({ path: '.potty-dev/review/socket-consent.png' })
     await approve.click()
