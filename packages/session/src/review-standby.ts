@@ -21,13 +21,19 @@ function preload(kind: keyof typeof paths) {
     'process.execArgv.length = 0',
   ].join('\n')
 }
+// Run in the real __main__ module without the preload names. As in an
+// ordinary launch, __file__ is absolute and sys.argv[0] stays as written.
 const python = [
-  'import fastapi, sqlite3, uvicorn, sys, runpy',
-  "with open('/tmp/potty-ready', 'w') as f: f.write('ok')",
-  "with open('/tmp/potty-activate') as f:",
-  "    if f.read() != 'start': raise RuntimeError('No activation')",
-  'sys.argv = sys.argv[1:]',
-  "runpy.run_path(sys.argv[0], run_name='__main__')",
+  'def potty_start():',
+  '    import fastapi, sqlite3, uvicorn, sys, os',
+  "    with open('/tmp/potty-ready', 'w') as f: f.write('ok')",
+  "    with open('/tmp/potty-activate') as f:",
+  "        if f.read() != 'start': raise RuntimeError('No activation')",
+  '    sys.argv = sys.argv[1:]',
+  "    globals()['__file__'] = os.path.abspath(sys.argv[0])",
+  "    del globals()['potty_start']",
+  "    with open(__file__, 'rb') as f: return compile(f.read(), __file__, 'exec')",
+  'exec(potty_start())',
 ].join('\n')
 export type Standby = { service: string; pid: number; vitePid?: number }
 
@@ -102,7 +108,8 @@ export async function finishStandby(
       '-ec',
       action === 'discard-vite'
         ? 'rm -f "$1-preload.mjs" "$1-ready" "$1-activate"'
-        : 'rm "$1-preload.mjs" "$1-ready"; printf start > "$1-activate"; rm "$1-activate"',
+        : // Node worker threads inherit --import. Leave them an empty module.
+          ': > "$1-preload.mjs"; rm "$1-ready"; printf start > "$1-activate"; rm "$1-activate"',
       'activate',
       action === 'start-main' ? paths.main : paths.vite,
     ],

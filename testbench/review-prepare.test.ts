@@ -564,14 +564,19 @@ if (process.env.POTTY_REVIEW_VM_TEST === '1')
        import fs from 'node:fs'
        import http from 'node:http'
        import {DatabaseSync} from 'node:sqlite'
+       import {Worker} from 'node:worker_threads'
        if (!import.meta.main || process.execArgv.length || process.argv[1]!=='/tmp/potty-app/server.mjs') process.exit(1)
        fs.writeFileSync('/tmp/already-ran','yes')
        const db=new DatabaseSync(':memory:')
+       // Worker threads inherit the launch flags of the prepared process.
+       await new Promise((resolve,reject)=>new Worker(new URL('data:text/javascript,import{parentPort}from"node:worker_threads";parentPort.postMessage(1)')).once('message',resolve).once('error',reject))
        http.createServer((req,res)=>res.end(db.prepare('select 99 as value').get().value.toString())).listen(+process.env.PORT,'127.0.0.1')
       `
               : `import os,sys,fastapi,uvicorn
-if __name__ != '__main__' or sys.argv != ['notes.py']:
+if __name__ != '__main__' or sys.argv != ['notes.py'] or __file__ != '/tmp/potty-app/notes.py':
     raise RuntimeError('wrong entry')
+if sys.modules['__main__'].__dict__ is not globals() or 'sqlite3' in globals():
+    raise RuntimeError('wrong module')
 open('/tmp/already-ran','w').write('yes')
 api=fastapi.FastAPI()
 @api.get('/api/test')
@@ -608,7 +613,7 @@ uvicorn.run(api,host='127.0.0.1',port=int(os.environ['PORT']))`
           assert.equal(s.pids.get('api'), ready.pid)
           const done = await vm.exec('/bin/sh', [
             '-ec',
-            'test -f /tmp/already-ran; test ! -e /tmp/potty-preload.mjs; test ! -e /tmp/potty-ready',
+            'test -f /tmp/already-ran; test ! -s /tmp/potty-preload.mjs; test ! -e /tmp/potty-ready; test ! -e /tmp/potty-activate',
           ])
           assert.equal(done.exitCode, 0)
           const snap = await vm.snapshot()
