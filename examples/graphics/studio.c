@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 static int fb = -1, width, height, pitch;
+static size_t mapped;
 static uint32_t *pixels;
 static SDL_Surface *surface;
 static bool scope, held, paused;
@@ -29,7 +30,7 @@ static void display(void) {
   // kwfb takes the new mode on first open. Keep the document in guest RAM.
   if (fb >= 0) {
     if (surface) SDL_DestroySurface(surface);
-    if (munmap(pixels, pitch * height) || close(fb)) fail("close display");
+    if (munmap(pixels, mapped) || close(fb)) fail("close display");
   }
   fb = open("/dev/fb0", O_RDWR);
   struct fb_fix_screeninfo fixed;
@@ -37,18 +38,20 @@ static void display(void) {
   if (fb < 0 || ioctl(fb, FBIOGET_FSCREENINFO, &fixed) ||
       ioctl(fb, FBIOGET_VSCREENINFO, &mode))
     fail("open framebuffer");
+  // Bound the device's dimensions before using them as a mapping size.
   if (mode.bits_per_pixel != 32 || mode.red.offset != 16 ||
       mode.green.offset != 8 || mode.blue.offset != 0 ||
       mode.xres < 320 || mode.yres < 180 || mode.xres > 800 || mode.yres > 450 ||
       fixed.line_length < mode.xres * 4 || fixed.line_length > 4096 ||
-      fixed.smem_len < fixed.line_length * mode.yres) {
+      fixed.smem_len < (size_t)fixed.line_length * mode.yres) {
     fputs("Unexpected framebuffer mode\n", stderr);
     exit(1);
   }
   width = mode.xres;
   height = mode.yres;
   pitch = fixed.line_length;
-  pixels = mmap(NULL, pitch * height, PROT_READ | PROT_WRITE, MAP_SHARED, fb, 0);
+  mapped = (size_t)fixed.line_length * mode.yres;
+  pixels = mmap(NULL, mapped, PROT_READ | PROT_WRITE, MAP_SHARED, fb, 0);
   if (pixels == MAP_FAILED) fail("map framebuffer");
   if (!scope) {
     surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_XRGB8888, pixels, pitch);
