@@ -31,6 +31,7 @@ import { writeNotes } from '../examples/branch/build.mjs'
 import { prepareReview, readPrivate } from '../services/reviews/store.ts'
 import { reviewServer } from '../services/reviews/server.ts'
 import { createReviewGateway } from '../services/review-gateway/server.ts'
+import { outputDirectory } from './fixture.mjs'
 
 const host = 'reviews.test'
 const origin = 'https://' + host
@@ -50,7 +51,7 @@ function redacted(text: string) {
     'Unexpected test credential',
   )
 }
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 const home = mkdtempSync(
   join(realpathSync('.potty-dev'), 'review-nginx-private-'),
 )

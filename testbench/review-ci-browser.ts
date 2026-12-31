@@ -1,11 +1,12 @@
 // Activate exactly the links emitted by the composite action against the
 // installed product and authenticated fixture store. No hosted account.
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { chromium, type Browser } from 'playwright-core'
 import { provision } from './review-https.ts'
 import { assertDisplays } from './preview-cleanup-state.ts'
+import { outputDirectory } from './fixture.mjs'
 
 export async function openPublishedFixture(
   id: string,
@@ -13,7 +14,7 @@ export async function openPublishedFixture(
   artifact: Uint8Array,
   comment: string,
 ) {
-  mkdirSync('.potty-dev', { recursive: true })
+  outputDirectory()
   const root = mkdtempSync(resolve('.potty-dev/review-ci-'))
   let browser: Browser | undefined
   let lab: Awaited<ReturnType<typeof provision>> | undefined

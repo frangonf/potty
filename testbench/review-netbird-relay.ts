@@ -1,15 +1,16 @@
 // A real private review, separate origin and separate trusted WASM peer.
 // The project, guest, review page and display have no overlay client.
 import assert from 'node:assert/strict'
-import { lstatSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { lstatSync, mkdtempSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { chromium, type Browser } from 'playwright-core'
 import { createReviewGateway } from '../services/review-gateway/server.ts'
 import { provision } from './review-https.ts'
 import { startRelay } from './review-netbird-relay-broker.ts'
+import { outputDirectory } from './fixture.mjs'
 
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 assert(lstatSync('.potty-dev').isDirectory())
 const home = mkdtempSync(resolve('.potty-dev', 'review-netbird-'))
 let lab: Awaited<ReturnType<typeof provision>> | undefined
