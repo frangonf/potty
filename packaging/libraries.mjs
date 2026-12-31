@@ -103,10 +103,25 @@ await build({
   },
 })
 
+await build({
+  entryPoints: [join(runtime, 'packages/session/environment.mjs')],
+  outfile: join(pkg, 'dist/environment.mjs'),
+  bundle: true,
+  format: 'esm',
+  external: ['./guest.mjs', './index.mjs'],
+})
+
 cpSync(
   join(runtime, 'packages/session/capabilities.mjs'),
   join(pkg, 'dist/capabilities.mjs'),
 )
+await build({
+  entryPoints: [join(runtime, 'packages/session/review-egress.mjs')],
+  outfile: join(pkg, 'dist/review-egress.mjs'),
+  platform: 'browser',
+  bundle: true,
+  format: 'esm',
+})
 await build({
   entryPoints: [join(runtime, 'packages/session/preview.mjs')],
   outfile: join(pkg, 'dist/preview.mjs'),
@@ -136,7 +151,16 @@ for (const name of ['unkernel-LICENSE-MIT', 'unkernel-THIRD-PARTY.md'])
 // Keep the browser and Node gateway entry points separate. Copy only their
 // runtime dependencies, leaving the optional NetBird WASM assets in place.
 for (const [name, modules] of Object.entries({
-  network: ['index', 'fetch', 'server', 'usage', 'codex', 'openai'],
+  network: [
+    'index',
+    'fetch',
+    'server',
+    'usage',
+    'codex',
+    'openai',
+    'connect-wire',
+    'review-gateway',
+  ],
   netbird: [
     'index',
     'options',

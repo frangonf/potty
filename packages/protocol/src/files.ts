@@ -52,6 +52,17 @@ export function validatePaths(paths: unknown): asserts paths is string[] {
   }
 }
 
+// A file can come directly from another same-origin editor window. Read
+// the intrinsic typed-array brand across realms, ignoring a user-provided
+// Symbol.toStringTag or a Uint8Array prototype without a real backing view.
+const arrayKind = Object.getOwnPropertyDescriptor(
+  Object.getPrototypeOf(Uint8Array.prototype),
+  Symbol.toStringTag,
+)!.get!
+export function isByteArray(value: unknown): boolean {
+  return arrayKind.call(value) === 'Uint8Array'
+}
+
 export function validateFiles(files: unknown): asserts files is WorkFile[] {
   if (!Array.isArray(files) || files.length > 32)
     throw Error('Select at most 32 files.')
@@ -63,7 +74,7 @@ export function validateFiles(files: unknown): asserts files is WorkFile[] {
       Object.keys(file).length !== 2 ||
       !Object.hasOwn(file, 'path') ||
       !Object.hasOwn(file, 'bytes') ||
-      !(file.bytes instanceof Uint8Array)
+      !isByteArray(file.bytes)
     )
       throw Error('Invalid project file.')
     size += file.bytes.byteLength

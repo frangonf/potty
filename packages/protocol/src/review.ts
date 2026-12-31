@@ -1,7 +1,12 @@
 // Portable CI output. No storage URLs, host commands, secrets or permissions.
 // The unsigned inventory describes the bytes. Its digest comes from the
 // trusted publisher, independently of the untrusted build.
-import { validateFiles, validatePaths, type WorkFile } from './files.ts'
+import {
+  isByteArray,
+  validateFiles,
+  validatePaths,
+  type WorkFile,
+} from './files.ts'
 
 export const MAX_REVIEW_BYTES = 64 * 1024 * 1024
 export const MAX_REVIEW_FILES = 4096
@@ -368,7 +373,7 @@ export function parseReview(bytes: Uint8Array): {
   files: WorkFile[]
 } {
   if (
-    !(bytes instanceof Uint8Array) ||
+    !isByteArray(bytes) ||
     bytes.length < prefix ||
     bytes.length > MAX_REVIEW_BYTES ||
     !magic.every((byte, i) => bytes[i] === byte)

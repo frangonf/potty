@@ -30,9 +30,17 @@
       "browser": null,
       "import": "./src/build.mjs"
     },
+    "./environment": {
+      "types": "./dist/environment.d.mts",
+      "import": "./src/environment.ts"
+    },
     "./preview": {
       "types": "./dist/preview.d.mts",
       "import": "./src/preview.ts"
+    },
+    "./egress": {
+      "types": "./dist/review-egress.d.mts",
+      "import": "./src/review-egress.ts"
     },
     "./capabilities": {
       "types": "./dist/capabilities.d.mts",
@@ -62,9 +70,17 @@
         "browser": null,
         "import": "./dist/build.mjs"
       },
+      "./environment": {
+        "types": "./dist/environment.d.mts",
+        "import": "./dist/environment.mjs"
+      },
       "./preview": {
         "types": "./dist/preview.d.mts",
         "import": "./dist/preview.mjs"
+      },
+      "./egress": {
+        "types": "./dist/review-egress.d.mts",
+        "import": "./dist/review-egress.mjs"
       },
       "./capabilities": {
         "types": "./dist/capabilities.d.mts",
