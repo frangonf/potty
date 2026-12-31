@@ -76,6 +76,12 @@ setup above for the terminal checks. No cloud account is required.
   [verifier tests](../services/verifier/README.md#local-checks). A hardcoded
   reply and an `awk` repair both pass the public case. Only the repair
   should pass the withheld input. These runs use offline Linux guests.
+  To check all 120 combinations of exit codes and output mismatches
+  without launching a guest, run `pnpm build:runtime` followed by
+  `node --test testbench/withheld.test.ts`. The
+  [mutation group configuration](https://github.com/frangonf/potty/pull/246)
+  adds these cases to `POTTY_MUTATION_TARGET=reduction pnpm test:mutation`
+  once both stacks are integrated.
 - **Packaging.** Check [static assets](../services/preview/README.md#check-packaging)
   and Worker configurations separately. The verifier dry run also builds
   a Docker image. A dry run does not exercise a deployed service.
