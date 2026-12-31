@@ -145,6 +145,35 @@ try {
       ],
       { cwd: root, stdio: 'inherit' },
     )
+  // The graphics entry runs only in a worker. Its declarations must not need
+  // DOM or Node types, which the contracts above always have available.
+  const worker = join(root, 'worker.mts')
+  writeFileSync(
+    worker,
+    `
+ import {openFramebuffer, type Framebuffer} from '@potty/session/experimental/graphics'
+ // @ts-expect-error A page global would hide a DOM dependency in the entry.
+ void document
+ export const open=(signal:AbortSignal):Promise<Framebuffer>=>openFramebuffer({
+   size:{width:640,height:360},argv:['/usr/bin/app'],signal,
+ })
+ `,
+  )
+  execFileSync(
+    join(repo, 'node_modules/.bin/tsc'),
+    [
+      '--strict',
+      '--noEmit',
+      '--module',
+      'nodenext',
+      '--target',
+      'es2024',
+      '--lib',
+      'es2024,webworker',
+      worker,
+    ],
+    { cwd: root, stdio: 'inherit' },
+  )
   console.log('Packed SDK type contracts passed')
   if (!process.argv.includes('--types-only')) {
     buildSync({
