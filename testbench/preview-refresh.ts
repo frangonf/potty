@@ -15,6 +15,7 @@ import { chromium, type Browser } from 'playwright-core'
 import { serveReview } from '../packaging/review-server.mjs'
 import { copyPreviewAssets } from '../packages/session/src/assets.mjs'
 import type { mountPreview } from '../packages/session/src/preview.ts'
+import { outputDirectory } from './fixture.mjs'
 
 declare global {
   interface Window {
@@ -27,7 +28,7 @@ declare global {
     }
   }
 }
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 assert.ok(lstatSync('.potty-dev').isDirectory())
 const root = mkdtempSync(resolve('.potty-dev', 'preview-refresh-'))
 const host = join(root, 'host')
