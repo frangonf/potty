@@ -9,7 +9,8 @@ type Sink = {
   plain(): void
 }
 
-type State = 'text' | 'escape' | 'apc' | 'graphics' | 'end' | 'csi' | 'opaque'
+type State =
+  'text' | 'escape' | 'g0' | 'apc' | 'graphics' | 'end' | 'csi' | 'opaque'
 const ESC = 27,
   ST = 92,
   BEL = 7
@@ -76,6 +77,13 @@ export class GraphicsStream {
         this.#state = this.#state === 'graphics' ? 'end' : 'escape'
         continue
       }
+      if (this.#state === 'g0') {
+        // tmux can restore ASCII (ESC ( B) or DEC line drawing (ESC ( 0)
+        // between chunks. The selector belongs to the escape, even across reads.
+        if (c !== 66 && c !== 48) this.#sink.plain()
+        this.#state = 'text'
+        continue
+      }
       if (this.#state === 'graphics') {
         if (this.#used < this.#bytes.length) this.#bytes[this.#used++] = c
         else this.#overflow = true
@@ -116,6 +124,7 @@ export class GraphicsStream {
         this.#escaped = false
         this.#state = 'opaque'
       } else if (c === 95) this.#state = 'apc'
+      else if (c === 40) this.#state = 'g0'
       else if (c === 91) {
         this.#state = 'csi'
         this.#control = ''
