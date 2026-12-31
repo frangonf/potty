@@ -7,30 +7,43 @@ import { cpSync, mkdirSync, rmSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 
 const root = 'examples/branch'
-const out = 'dist/branch-app'
-rmSync(out, { recursive: true, force: true })
-mkdirSync(out + '/server', { recursive: true })
-cpSync(root + '/app.json', out + '/app.json')
-cpSync(root + '/index.html', out + '/dist/index.html')
-await build({
-  entryPoints: [root + '/src/app.tsx', root + '/src/app.css'],
-  bundle: true,
-  minify: true,
-  format: 'esm',
-  define: { 'process.env.NODE_ENV': '"production"' },
-  outdir: out + '/dist',
-})
-await build({
-  entryPoints: [root + '/src/server.ts'],
-  bundle: true,
-  minify: true,
-  platform: 'node',
-  format: 'esm',
-  outfile: out + '/server/server.mjs',
-})
-const db = new DatabaseSync(out + '/server/seed.db')
-db.exec('CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT NOT NULL)')
-const add = db.prepare('INSERT INTO notes (text) VALUES (?)')
-for (const text of ['Check the north fence', 'Refill the feeder', 'Call Ana'])
-  add.run(text)
-db.close()
+export async function buildNotes(backend) {
+  if (!['node', 'fastapi'].includes(backend))
+    throw Error('Unsupported Field notes backend.')
+  const fastapi = backend === 'fastapi'
+  const out = fastapi ? 'dist/branch-fastapi-app' : 'dist/branch-app'
+  rmSync(out, { recursive: true, force: true })
+  mkdirSync(out + '/server', { recursive: true })
+  cpSync(
+    root + (fastapi ? '/app-fastapi.json' : '/app.json'),
+    out + '/app.json',
+  )
+  cpSync(root + '/index.html', out + '/dist/index.html')
+  await build({
+    entryPoints: [root + '/src/app.tsx', root + '/src/app.css'],
+    bundle: true,
+    minify: true,
+    format: 'esm',
+    define: { 'process.env.NODE_ENV': '"production"' },
+    outdir: out + '/dist',
+  })
+  if (fastapi) cpSync(root + '/src/notes.py', out + '/server/notes.py')
+  else
+    await build({
+      entryPoints: [root + '/src/server.ts'],
+      bundle: true,
+      minify: true,
+      platform: 'node',
+      format: 'esm',
+      outfile: out + '/server/server.mjs',
+    })
+  const db = new DatabaseSync(out + '/server/seed.db')
+  db.exec('CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT NOT NULL)')
+  const add = db.prepare('INSERT INTO notes (text) VALUES (?)')
+  for (const text of ['Check the north fence', 'Refill the feeder', 'Call Ana'])
+    add.run(text)
+  db.close()
+  return out
+}
+
+if (import.meta.main) await buildNotes('node')

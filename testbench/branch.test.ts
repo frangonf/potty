@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -500,11 +501,42 @@ test('the app disk reuses prefetched bytes and rejects a changed image on demand
   await assert.rejects(async () => disk.read(32768, [slice]), /image changed/)
 })
 
-test('the Node startup profile applies only to its exact image and runtime', async () => {
-  const { nodePrefetch } = await import('../packaging/branch-profile.mjs')
-  const profile = { sha256: 'a'.repeat(64), bytes: 1024, ranges: [[0, 512]] }
+test('Node and FastAPI startup hints bind the exact image and runtime', async () => {
+  const { imagePrefetch } = await import('../packaging/branch-profile.mjs')
   const node = '/usr/local/bin/node'
-  assert.equal(nodePrefetch(node, profile.sha256, profile), profile)
-  assert.equal(nodePrefetch('/bin/sh', profile.sha256, profile), undefined)
-  assert.equal(nodePrefetch(node, 'a'.repeat(63) + 'b', profile), undefined)
+  const python = '/usr/local/bin/python3'
+  const profile = (name: string) =>
+    JSON.parse(
+      readFileSync(new URL('../packaging/' + name, import.meta.url), 'utf8'),
+    )
+  const nodeProfile = profile('branch-profile.json')
+  const pythonProfile = profile('branch-fastapi-profile.json')
+  const select = (program: string, sha256: string) =>
+    imagePrefetch(program, sha256, nodeProfile, pythonProfile)
+  for (const [command, hints] of [
+    [node, nodeProfile],
+    [python, pythonProfile],
+  ] as const) {
+    const { sha256 } = hints
+    assert.equal(select(command, sha256), hints)
+    const changed = sha256.slice(0, 63) + (sha256.endsWith('0') ? '1' : '0')
+    assert.equal(select(command, changed), undefined)
+    const guest = guestOptions(
+      {
+        distro: '/base.' + sha256.slice(0, 16) + '.erofs',
+        app: {
+          url: '/app.tar.gz',
+          argv: [command],
+          port: 3000,
+          sha256: 'ab'.repeat(32),
+          prefetch: hints,
+        },
+      },
+      'https://potty.test',
+    )
+    assert.deepEqual(guest.app?.prefetch, hints)
+  }
+  assert.equal(select('/bin/sh', nodeProfile.sha256), undefined)
+  assert.equal(select(node, pythonProfile.sha256), undefined)
+  assert.equal(select(python, nodeProfile.sha256), undefined)
 })

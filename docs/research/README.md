@@ -170,9 +170,23 @@ image (`nix/branch.nix`).
   of Node startup reads reduced it again to **32.71 MiB**. All six
   [fresh Chromium runs](../../examples/branch/README.md#guest-image-comparison)
   showed data in **7.95 to 7.96 s** on a shared Linux host at a simulated
-  50 Mbit/s. This fixture met the 10 s target.
+  50 Mbit/s. A separate run during other local builds took 13.66 s
+  for the same transfer. Run the benchmark alone when evaluating latency.
 
-### Open TODOs before expanding fixtures
+### Second fixture with FastAPI, React and SQLite
+
+The [Python fixture](../../examples/branch/fastapi.md) uses the same
+compiled React page and seed database. FastAPI and Uvicorn run on guest
+loopback. Nix supplies their pinned ARM64 packages. The static hosts serve
+neither the API nor the package inventories. The Node and Python disk read
+profiles are tied to the exact image digest.
+
+Three shaped Chromium starts transferred 27.41 MiB and showed data in
+16.56 to 19.79 s. All three missed the 10 s target. Six in-memory resets
+took 102 to 143 ms and the two loopback API p95s were 27.7 and 32.8 ms.
+Keep this fixture private and measure import time before expanding it.
+
+### Open experiments
 
 1. **Repeat the cold-start check after updates.** Rebuild the startup
    profile for a new image. Recheck how the next published Unkernel's
@@ -194,11 +208,9 @@ image (`nix/branch.nix`).
      `x86_64` CI artifact execution once dual-ISA Unkernel (`#100`) is
      published (plus `/dev/kwprog` `#470` or host-accelerated JS `#233` if
      emulated server latency limits heavier apps).
-3. **Second fixture (FastAPI + built React/Vite + SQLite or Postgres):**
-   Measure the new fixture against the same cold-start target. Pre-install compiled
-   Python wheels in a cached base image, mount only application files and seed
-   data, and compare embedded PGlite against a minimal tuned `postgres` daemon
-   (`fsync=off`, small shared buffers).
+3. **Database choice.** Keep SQLite for these fixtures. If a reviewed
+   workload needs Postgres, compare PGlite and a minimal guest daemon on
+   the same cold-start, memory and reset budgets.
 
 ## Can interactive CLI and TUI checks emit live failure previews?
 

@@ -1,0 +1,5 @@
+{
+  "argv": ["/usr/local/bin/python3", "notes.py"],
+  "port": 3000,
+  "backend": ["/api"]
+}
