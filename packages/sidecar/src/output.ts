@@ -7,6 +7,8 @@ const { MAX_FRAME_BYTES, MAX_REQUEST_BYTES, bytes } = wire
 
 export function createOutput(stream: Socket) {
   let blocked = false
+  let uploadBytes = 0
+  const pictures = wire.imageWriter()
 
   let pending: object | null = null
 
@@ -14,17 +16,21 @@ export function createOutput(stream: Socket) {
 
   function send(message: object) {
     if (stream.destroyed || stream.writableEnded) return false
-    const frame = JSON.stringify(message) + '\n'
-    const size = bytes(frame)
+    const { prefix, body } = pictures.encode(message)
+    const size = bytes(body)
     if (
       size > MAX_FRAME_BYTES ||
-      stream.writableLength + size > MAX_FRAME_BYTES + MAX_REQUEST_BYTES
+      stream.writableLength + size >
+        MAX_FRAME_BYTES + MAX_REQUEST_BYTES + uploadBytes
     ) {
       stream.destroy()
       pending = null
       return false
     }
-    blocked = !stream.write(frame) || blocked
+    // Count only uploaded bytes in the separate allowance. Unrelated control
+    // messages cannot borrow spare capacity from the image budget.
+    if (prefix) uploadBytes = prefix.length
+    blocked = !stream.write(prefix + body) || blocked
     return true
   }
 
@@ -47,12 +53,14 @@ export function createOutput(stream: Socket) {
     }
   }
   function clear() {
+    pictures.clear()
     pending = null
     completion?.resolve()
     completion = null
   }
   stream.on('drain', () => {
     blocked = false
+    uploadBytes = 0
     flush()
   })
   stream.on('close', clear)

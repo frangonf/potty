@@ -346,6 +346,7 @@ export async function startManager(
         resolve()
       }),
     )
+    const pictures = wire.imageReader()
     const reader = lineReader(MAX_WORKER_FRAME_BYTES, (message) => {
       if (!wire.isRecord(message)) throw Error('Invalid worker message')
       if (
@@ -371,7 +372,10 @@ export async function startManager(
             sessionId: s.id,
             message: message.message,
           })
+      } else if (message.type === 'pixels' && s.pid) {
+        pictures.add(message.tile)
       } else if (message.type === 'snapshot' && s.pid) {
+        pictures.restore(message.snapshot)
         wire.validateSnapshot(message.snapshot)
         s.latest = message.snapshot
         s.sequence++

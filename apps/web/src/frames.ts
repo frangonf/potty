@@ -1,3 +1,7 @@
+import {
+  imageDelta,
+  restoreImages,
+} from '../../../packages/protocol/src/images.ts'
 import type { Event, Snapshot } from '../../../packages/session/src/index.ts'
 
 export type Frame = Extract<Event, { type: 'snapshot' }>
@@ -57,7 +61,8 @@ export function encodeFrame(
   const next = current.snapshot
   if (
     !previous ||
-    next.cells.length < 64 ||
+    (next.cells.length < 64 &&
+      !(next.graphics && previous.snapshot.graphics)) ||
     !compatible(previous, current) ||
     !complete(previous.snapshot) ||
     !complete(next)
@@ -67,21 +72,24 @@ export function encodeFrame(
   const changed = new Set<number>()
   for (const { row, text } of next.visibleLines)
     if (prior.visibleLines[row]!.text !== text) changed.add(row)
-  if (changed.size > next.rows / 2) return current
+  if (changed.size > next.rows / 2 && !next.graphics) return current
   const before = byRow(prior),
     after = byRow(next)
   if (!before || !after) return current
   for (let i = 0; i < next.rows; i++)
     if (!changed.has(i) && !equalCells(before[i]!, after[i]!)) changed.add(i)
-  if (changed.size > next.rows / 2) return current
+  if (changed.size > next.rows / 2 && !next.graphics) return current
   const cells = next.cells.filter((c) => changed.has(c.row))
-  if (cells.length > next.cells.length / 2) return current
+  if (cells.length > next.cells.length / 2 && !next.graphics) return current
   return {
     ...current,
     type: 'rows',
     base: previous.sequence,
     snapshot: {
       ...next,
+      ...(next.graphics && {
+        graphics: imageDelta(next.graphics, prior.graphics),
+      }),
       visibleLines: next.visibleLines.filter((line) => changed.has(line.row)),
       cells,
     },
@@ -120,7 +128,14 @@ export function decodeFrame(previous: Frame, patch: Patch): Frame {
     type: 'snapshot',
     sessionId: patch.sessionId,
     sequence: patch.sequence,
-    snapshot: { ...update, visibleLines, cells },
+    snapshot: {
+      ...update,
+      visibleLines,
+      cells,
+      ...(update.graphics && {
+        graphics: restoreImages(update.graphics, prior.graphics),
+      }),
+    },
   }
 }
 
@@ -131,6 +146,7 @@ export function deliver(frame: Frame): Frame {
     ...frame,
     snapshot: {
       ...snapshot,
+      ...(snapshot.graphics && { graphics: restoreImages(snapshot.graphics) }),
       visibleLines: snapshot.visibleLines.map((line) => ({ ...line })),
       cells: snapshot.cells.map((cell) => ({ ...cell })),
       ...(snapshot.commands && {

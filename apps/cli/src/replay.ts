@@ -22,7 +22,8 @@ type Frame = { ms: number; snapshot: Snapshot }
 const limit = 32 * 1024 * 1024
 
 function visible(snapshot: Snapshot): Snapshot {
-  const { cols, rows } = snapshot
+  // Text-only recordings must not persist graphics, including offscreen pixels.
+  const { cols, rows, graphics: _graphics, ...text } = snapshot
 
   const lines: string[][] = Array.from({ length: rows }, () =>
     Array(cols).fill(' '),
@@ -35,7 +36,9 @@ function visible(snapshot: Snapshot): Snapshot {
     if (c.width === 2) line[c.col + 1] = ''
   }
   return {
-    ...snapshot,
+    ...text,
+    cols,
+    rows,
     cells,
     visibleLines: lines.map((l, row) => ({ row, text: l.join('').trimEnd() })),
   }

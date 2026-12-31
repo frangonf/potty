@@ -1,4 +1,4 @@
-import { transformSync } from 'esbuild'
+import { buildSync, transformSync } from 'esbuild'
 import {
   globSync,
   readFileSync,
@@ -76,6 +76,31 @@ function link(file, code) {
 
 export function emit(file, source) {
   const cjs = outputPath(file).endsWith('.cjs')
+  // These modules are also embedded directly in the browser SDK, web client
+  // and offline replay. Keep their internal helpers in the standalone file.
+  if (
+    [
+      'packages/protocol/src/wire.ts',
+      'apps/web/src/frames.ts',
+      'packages/client-core/src/terminal.ts',
+    ].includes(file)
+  ) {
+    return buildSync({
+      stdin: {
+        contents: source,
+        sourcefile: file,
+        resolveDir: join(repo, dirname(file)),
+        loader: 'ts',
+      },
+      bundle: true,
+      write: false,
+      platform: 'browser',
+      format: cjs ? 'cjs' : 'esm',
+      target: 'es2022',
+      charset: 'utf8',
+      footer: cjs ? { js: 'module.exports = module.exports.default;' } : {},
+    }).outputFiles[0].text
+  }
   const { code } = transformSync(source, {
     sourcefile: file,
     loader: 'ts',

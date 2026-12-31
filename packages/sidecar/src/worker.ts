@@ -69,8 +69,10 @@ export function runSession(createTerminal: CreateTerminal) {
   let buffer = ''
   const handshakeTimer = setTimeout(() => fail('Handshake timeout'), 5000)
 
+  const pictures = wire.imageWriter()
   const send = (message: object) => {
-    blocked = !process.stdout.write(JSON.stringify(message) + '\n')
+    const { prefix, body } = pictures.encode(message)
+    blocked = !process.stdout.write(prefix + body)
   }
   function finish(code = process.exitCode || 0) {
     clearTimeout(handshakeTimer)

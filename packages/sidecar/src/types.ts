@@ -20,6 +20,8 @@ export type PixelSize = { width: number; height: number }
 /** One live VT. The Node worker and the browser guest share this contract. */
 export type Terminal = {
   feed(data: Uint8Array): void
+  held?(): boolean
+  nextFrame?(): number | undefined
   resize(cols: number, rows: number, cellPixels?: PixelSize): void
   /** Apply controller measurements. Resize the PTY only if its dimensions changed. */
   configure(

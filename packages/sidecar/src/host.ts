@@ -498,6 +498,7 @@ function connectProject(
         return connectionClosed
       },
     }
+    const pictures = wire.imageReader()
     const messages = lineReader(MAX_FRAME_BYTES, (m) => {
       if (!wire.isRecord(m) || typeof m.type !== 'string')
         throw Error('Invalid sidecar message')
@@ -609,7 +610,8 @@ function connectProject(
         resolveOpen(connection)
       } else if (attached && m.sessionId === id) {
         const sessionId = id
-        if (m.type === 'snapshot') {
+        if (m.type === 'pixels') pictures.add(m.tile)
+        else if (m.type === 'snapshot') {
           if (
             !wire.integer(m.sequence) ||
             !Number.isSafeInteger(m.sequence) ||
@@ -617,6 +619,7 @@ function connectProject(
           )
             throw Error('Invalid snapshot sequence')
           sequence = m.sequence
+          pictures.restore(m.snapshot)
           wire.validateSnapshot(m.snapshot)
           onMessage({
             type: 'snapshot',
