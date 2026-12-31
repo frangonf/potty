@@ -274,12 +274,12 @@ kernel and page assets.
 
 The [Nix build](../../nix/graphics.nix) uses the repository's locked
 nixpkgs source. It compiles unmodified SDL3 3.4.22 (Zlib) as a static
-library with Zig 0.17.1 and links musl (MIT and included component notices).
-CMake and Ninja run only at build time. The bundle includes the existing
+library with Zig 0.17.1 and links musl (MIT and included component notices)
+and Zig's compiler runtime (MIT). CMake and Ninja run only at build time. The bundle includes the existing
 pinned Unkernel kernel and base initramfs, the Unkernel browser runtime and
 the existing SHA-256 helper from `@noble/hashes`.
 
-`dist/graphics/notices` contains the SDL license, musl COPYRIGHT,
+`dist/graphics/notices` contains the SDL license, musl COPYRIGHT, Zig license,
 Unkernel and hash library notices, the project license and source
 instructions. Keep the build private pending review of the linked runtime,
 third-party notices and [matching kernel and BusyBox sources](../../THIRD_PARTY.md).
