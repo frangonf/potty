@@ -222,8 +222,9 @@ try {
       ),
       writes ? 'interactive' : 'observe',
     )
+    // More than the four active calls. The receiver queues the others.
     const results = await Promise.all(
-      Array.from({ length: 4 }, () => get(viewer.page)),
+      Array.from({ length: 8 }, () => get(viewer.page)),
     )
     for (const result of results) assert.deepEqual(result, [200, false, 'ok'])
     if (writes) assert.deepEqual(await post(viewer.page), [201, 180000, true])
@@ -232,7 +233,7 @@ try {
       await sourcePeer.page.evaluate(
         () => (window as unknown as State).seen.length,
       ),
-      writes ? 5 : 4,
+      writes ? 9 : 8,
     )
     const [closer, otherSide] =
       maximum === 'observe' ? [viewer, sourcePeer] : [sourcePeer, viewer]
