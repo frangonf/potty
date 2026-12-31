@@ -52,6 +52,10 @@ Do not place private links, terminal output or input in the handoff URL.
 
 ## SSH and CLI readers
 
+See the [reader contract](../cli-contract.md) and its
+[shared JSON fixture](../contracts/cli-v1.json) for response limits,
+complete examples and compatibility checks.
+
 Run `potty jobs --json --project /absolute/path` to discover current IDs.
 Only request output after the user selects a captured job. Use
 `potty result ID --json --project /absolute/path` on a separate SSH exec
