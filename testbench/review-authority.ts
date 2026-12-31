@@ -222,7 +222,19 @@ try {
   await settled(1)
   await click('Files')
   const editor = main.getByRole('textbox', { name: 'File contents' })
-  assert.equal(await editor.inputValue(), 'approved-value')
+  // The gateway settles before Linux writes the reply. Reload until then.
+  async function saved(expected: string) {
+    for (let i = 0; i < 60; i++) {
+      await main
+        .getByText('Working…', { exact: true })
+        .waitFor({ state: 'hidden' })
+      if ((await editor.inputValue()).trim() === expected) return
+      await delay(250)
+      await click('Reload file')
+    }
+    assert.equal((await editor.inputValue()).trim(), expected)
+  }
+  await saved('approved-value')
   await click('Connect')
   await page
     .getByText('http://weather.egress.invalid/public', { exact: true })
@@ -234,15 +246,7 @@ try {
   await click('Terminal')
   await shell(command + ' >limit.mjs || echo denied >limit.mjs')
   await click('Files')
-  for (let i = 0; i < 60; i++) {
-    await main
-      .getByText('Working…', { exact: true })
-      .waitFor({ state: 'hidden' })
-    if ((await editor.inputValue()).trim() === 'denied') break
-    await delay(250)
-    await click('Reload file')
-  }
-  assert.equal((await editor.inputValue()).trim(), 'denied')
+  await saved('denied')
   await approve()
   await click('Reset')
   await click('Reset environment')

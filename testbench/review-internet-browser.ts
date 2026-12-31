@@ -164,7 +164,19 @@ try {
   ])
   await button('Files').click()
   const file = primary.getByRole('textbox', { name: 'File contents' })
-  assert.equal(await file.inputValue(), 'synthetic read')
+  // The gateway settles before Linux writes the reply. Reload until then.
+  async function saved(expected: string) {
+    for (let i = 0; i < 80; i++) {
+      await primary
+        .getByText('Working…', { exact: true })
+        .waitFor({ state: 'hidden' })
+      if ((await file.inputValue()).trim() === expected) return
+      await delay(150)
+      await button('Reload file').click()
+    }
+    assert.equal((await file.inputValue()).trim(), expected)
+  }
+  await saved('synthetic read')
   await button('Public HTTPS on').click()
   await page
     .getByText('assets.synthetic-samples.org', { exact: true })
@@ -182,15 +194,7 @@ try {
   await button('Terminal').click()
   await shell(read + ' >limit.mjs || echo offline >limit.mjs')
   await button('Files').click()
-  for (let i = 0; i < 80; i++) {
-    await primary
-      .getByText('Working…', { exact: true })
-      .waitFor({ state: 'hidden' })
-    if ((await file.inputValue()).trim() === 'offline') break
-    await delay(150)
-    await button('Reload file').click()
-  }
-  assert.equal((await file.inputValue()).trim(), 'offline')
+  await saved('offline')
   assert.equal(calls.length, 1)
   assert.equal(lookups.length, 2)
   await button('Stop').click()
