@@ -141,3 +141,83 @@ test('the ordinary and paired workers accept only the selected guest bytes witho
   await assert.rejects(verifiedBytes(url, expected), /fetch failed/)
   assert.equal(request.mock.callCount(), 5)
 })
+test('bounded guest assets enforce size independently of headers and grow only for received data', async (t) => {
+  const url = site + '/framebuffer'
+  const first = Uint8Array.of(42)
+  let response = new Response(first)
+  const request = t.mock.method(globalThis, 'fetch', async () => response)
+  const expected = hash('sha256', first)
+  const max = 64 * 1024 * 1024
+  for (const limit of [0, -1, 1.5, NaN, Infinity, max + 1]) {
+    await assert.rejects(
+      verifiedBytes(url, expected, { limit }),
+      /Invalid guest asset limit/,
+    )
+    assert.equal(response.bodyUsed, false)
+  }
+  response = new Response(null)
+  await assert.rejects(
+    verifiedBytes(url, expected, { limit: 1 }),
+    /Invalid guest asset limit/,
+  )
+  for (const limit of [1, max]) {
+    response = new Response(first)
+    const result = await verifiedBytes(url, expected, { limit })
+    assert.deepEqual(result, first)
+    assert.ok(result.buffer.byteLength <= Math.min(limit, 65536))
+  }
+  const bytes = new Uint8Array(180000)
+  bytes.set(first)
+  bytes.fill(99, 1000, 65536)
+  bytes.fill(255, 65536)
+  response = new Response(
+    new ReadableStream({
+      start(c) {
+        c.enqueue(bytes.slice(0, 65536))
+        c.enqueue(bytes.slice(65536))
+        c.close()
+      },
+    }),
+  )
+  const owner = new AbortController()
+  const options = { limit: bytes.length, signal: owner.signal }
+  const large = await verifiedBytes(url, hash('sha256', bytes), options)
+  assert.deepEqual(large, bytes)
+  assert.equal(large.buffer.byteLength, bytes.length)
+  assert.deepEqual(request.mock.calls.at(-1)?.arguments, [
+    url,
+    {
+      mode: 'same-origin',
+      credentials: 'omit',
+      redirect: 'error',
+      signal: owner.signal,
+    },
+  ])
+  let cancelled = false
+  response = new Response(
+    new ReadableStream({
+      start(c) {
+        c.enqueue(bytes)
+        c.enqueue(first)
+      },
+      cancel() {
+        cancelled = true
+      },
+    }),
+    { headers: { 'Content-Length': '1' } },
+  )
+  await assert.rejects(
+    verifiedBytes(url, expected, options),
+    /Guest asset exceeds size limit/,
+  )
+  assert.ok(cancelled)
+  response = new Response(first)
+  const pending = verifiedBytes(url, expected, options)
+  owner.abort()
+  await assert.rejects(pending, { name: 'AbortError' })
+  const count = request.mock.callCount()
+  await assert.rejects(verifiedBytes(url, expected, options), {
+    name: 'AbortError',
+  })
+  assert.equal(request.mock.callCount(), count)
+})

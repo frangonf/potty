@@ -82,6 +82,46 @@ export const replies: {
   pairIroh: done,
   serveApp: done,
   resetApp: done,
+  reviewReset: done,
+  reviewRestart(value) {
+    if (value === 'unavailable') return 'unavailable' as const
+    done(value)
+  },
+  reviewEgress: done,
+  reviewServe: done,
+  reviewServePort: done,
+  reviewReleasePort: done,
+  reviewUnavailable(value) {
+    if (
+      !Array.isArray(value) ||
+      value.length > 8 ||
+      new Set(value).size !== value.length ||
+      [...value].some(
+        (name) =>
+          typeof name !== 'string' ||
+          !/^[a-z][a-z0-9-]{0,31}$/.test(name) ||
+          Object.hasOwn(Object.prototype, name),
+      )
+    )
+      invalid()
+    return value
+  },
+  reviewListPorts(value) {
+    if (!Array.isArray(value) || value.length > 128) invalid()
+    let last = 1023
+    for (const port of value) {
+      if (!Number.isInteger(port) || port <= last || port > 65535) invalid()
+      last = port
+    }
+    return value
+  },
+  reviewSocket: done,
+  reviewSocketClose: done,
+  reviewWrite: done,
+  reviewFiles(value) {
+    validateFiles(value)
+    return value
+  },
   readWorkFiles(value) {
     validateFiles(value)
     return value

@@ -91,10 +91,15 @@ await build({
 await build({
   entryPoints: [join(runtime, 'packages/session/worker.mjs')],
   outfile: join(assets, 'worker.mjs'),
+  // Only this worker runs the pinned fetchOver implementation. It checks
+  // Request.body before reading even a known-size ArrayBuffer.
+  inject: [join(runtime, 'packages/session/preview-upload-request.mjs')],
   format: 'esm',
   bundle: true,
   define: {
     VT_HASH: JSON.stringify(createHash('sha256').update(wasm).digest('hex')),
+    VT_BYTES: String(wasm.byteLength),
+    KERNEL_BYTES: String(readFileSync(join(assets, 'unkernel.wasm')).length),
   },
 })
 

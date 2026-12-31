@@ -3,6 +3,7 @@ import type { KernelHandle, Pty } from 'unkernel/web'
 import type { CreateTerminal } from '../../sidecar/src/types.ts'
 import type { NetbirdStatus } from '../dist/netbird.mjs'
 import type { Action, OpenOptions, Overview, Event, Listener } from './index.ts'
+import type { ReviewEgressEndpoint, PortRequest } from './review-types.ts'
 import type { guestOptions } from './options.ts'
 import type { GuestRecipeResult, WorkFile } from './guest.ts'
 import type { Submission } from './command-pty.ts'
@@ -56,6 +57,29 @@ type GuestOperations = {
   pairIroh(key: number, id: string): void
   serveApp(key: number, port: MessagePort): void
   resetApp(): void
+  reviewEgress(key: number, endpoint: ReviewEgressEndpoint): void
+  reviewListPorts(): number[]
+  reviewUnavailable(): string[]
+  reviewServePort(key: number, request: PortRequest): void
+  reviewReleasePort(key: number): void
+  reviewServe(
+    key: number,
+    endpoint: { service: string; channel: MessagePort },
+  ): void
+  reviewSocket(
+    key: number,
+    socket: {
+      service: string
+      path: string
+      protocols: string[]
+      channel: MessagePort
+    },
+  ): void
+  reviewSocketClose(key: number): void
+  reviewReset(): void
+  reviewRestart(key: number, name: string): void | 'unavailable'
+  reviewWrite(key: number, file: WorkFile): void
+  reviewFiles(): WorkFile[]
   open(key: number, options: OpenOptions): string
   detach(key: number): void
   send(key: number, event: Action): void

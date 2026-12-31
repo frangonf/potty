@@ -5,6 +5,9 @@ import { enrollmentOptions, allowedPorts } from '../../netbird/src/options.ts'
 import { IMAGE_BLOCK, IMAGE_REQUEST } from './app-limits.ts'
 import type { NetPolicy } from 'unkernel/web'
 
+import { parseReview } from '../../protocol/src/review.ts'
+import { hex, validateDisk } from './review-disk.ts'
+import type { ReviewInput } from './review-types.ts'
 import type { GuestOptions } from './guest.ts'
 
 export function guestOptions(
@@ -19,6 +22,7 @@ export function guestOptions(
     app,
     tools = [],
     workFiles,
+    review,
     memoryMiB = 384,
     initialSize = { cols: 80, rows: 24 },
     sessionLimit = wire.DEFAULT_SESSION_LIMIT,
@@ -28,6 +32,19 @@ export function guestOptions(
   wire.validateSessionLimit(sessionLimit)
   if (!wire.dimensions(initialSize))
     throw Error('Invalid initial guest dimensions')
+  if (
+    review !== undefined &&
+    (workFiles !== undefined ||
+      distro !== undefined ||
+      tools.length ||
+      proxy ||
+      network ||
+      internet ||
+      netbird ||
+      iroh ||
+      app)
+  )
+    throw Error('A review requires a dedicated offline guest')
   if (workFiles !== undefined) {
     if (
       distro !== undefined ||
@@ -130,6 +147,10 @@ export function guestOptions(
   if (!root.endsWith('/')) throw Error('Asset directory needs a trailing slash')
   return {
     assets: root,
+    review:
+      review === undefined
+        ? undefined
+        : reviewOptions(review, local, memoryMiB),
     workFiles,
     tools: binaries,
     distro: image,
@@ -142,6 +163,46 @@ export function guestOptions(
     memoryMiB,
     initialSize: { cols: initialSize.cols, rows: initialSize.rows },
     sessionLimit,
+  }
+}
+
+function reviewOptions(
+  input: ReviewInput,
+  local: (url: string) => string,
+  memoryMiB: number,
+): ReviewInput {
+  if (
+    !input ||
+    !hex(input.sha256) ||
+    !(input.bytes instanceof Uint8Array) ||
+    !['review', 'development'].includes(input.mode) ||
+    (input.startup !== undefined &&
+      !['strict', 'inspect'].includes(input.startup)) ||
+    (input.egress !== undefined && typeof input.egress !== 'boolean') ||
+    (input.cache !== undefined && typeof input.cache !== 'boolean')
+  )
+    throw Error('Invalid review options')
+  const { manifest } = parseReview(input.bytes)
+  if (manifest.memoryMiB !== memoryMiB)
+    throw Error('Approve the requested review memory budget')
+  if (input.mode === 'development' && !manifest.development)
+    throw Error('No development service')
+  const changes = input.changes ?? []
+  validateFiles(changes)
+  if (changes.some((f) => !manifest.editable.includes(f.path)))
+    throw Error('Unselected review change')
+  return {
+    bytes: new Uint8Array(input.bytes),
+    sha256: input.sha256,
+    disk: validateDisk(input.disk, local),
+    mode: input.mode,
+    cache: input.cache,
+    startup: input.startup,
+    egress: input.egress,
+    changes: changes.map(({ path, bytes }) => ({
+      path,
+      bytes: new Uint8Array(bytes),
+    })),
   }
 }
 

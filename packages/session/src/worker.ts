@@ -14,6 +14,9 @@ import { internetBackend } from './internet.ts'
 import { startBridge } from './bridge.ts'
 import { createAppServer, startApp } from './app.ts'
 import { openAppImage } from './app-image.ts'
+import { prepareReview, reviewMachine } from './review-host.ts'
+import type { ReviewGuest, ReviewStep, RuntimePlan } from './review-types.ts'
+import { installedWasm } from './review-cache.ts'
 import { postResponses } from '../../network/src/fetch.ts'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { makeAdapter } from '../../sidecar/src/engine.ts'
@@ -115,8 +118,40 @@ async function workGuest(
 let work: WorkFiles | undefined
 let commands: CommandPty | undefined
 
+function progress(reviewStep: ReviewStep) {
+  const key = 'potty:review:' + reviewStep
+  performance.clearMarks(key)
+  performance.mark(key)
+  postMessage({ reviewStep })
+}
+async function terminalForReview(assets: string, cache?: boolean) {
+  const bytes = await installedWasm({
+    url: new URL('ghostty.wasm', assets).href,
+    expected: VT_HASH,
+    size: VT_BYTES,
+    cache,
+  })
+  return makeAdapter(await WebAssembly.compile(bytes))
+}
+type Standby = {
+  machine: Awaited<ReturnType<typeof prepareReview>>
+  terminal: Awaited<ReturnType<typeof terminalForReview>>
+}
+let standby: Standby | undefined
+async function prepare(plan: RuntimePlan) {
+  const support = await checkSupport()
+  if (!support.ok) throw Error('Unsupported runtime')
+  progress('assets')
+  const [machine, terminal] = await Promise.all([
+    prepareReview(plan, progress),
+    terminalForReview(plan.assets, plan.cache),
+  ])
+  return { machine, terminal }
+}
+
 async function boot({
   commandShell,
+  review,
   assets,
   distro,
   proxy,
@@ -137,6 +172,7 @@ async function boot({
       sessionLimit !== 1 ||
       tools.length ||
       distro ||
+      review ||
       app ||
       network ||
       internet ||
@@ -147,6 +183,37 @@ async function boot({
     throw Error('Expected an offline command shell')
   const support = await checkSupport()
   if (!support.ok) throw Error(support.problems.join(' '))
+  if (review) {
+    const prepared = standby
+    standby = undefined
+    if (!prepared) progress('assets')
+    const pending = reviewMachine(
+      review,
+      assets,
+      () => guest().closeSessions(),
+      progress,
+      prepared?.machine,
+    )
+    const terminal =
+      prepared?.terminal ?? terminalForReview(assets, review.cache)
+    const [machine, createTerminal] = await Promise.all([
+      pending,
+      terminal,
+    ]).catch((error) => {
+      void pending.then((owner) => owner.shutdown()).catch(() => {})
+      throw error
+    })
+    reviewGuest = machine.review
+    progress('attach')
+    return ptyProvider({
+      spawn: machine.spawn,
+      shutdown: machine.shutdown,
+      createTerminal,
+      initialSize,
+      sessionLimit,
+      project: 'Review guest',
+    })
+  }
   const response = await fetch(new URL('ghostty.wasm', assets))
   if (!response.ok) throw Error('Missing Ghostty WASM')
   const bytes = await response.arrayBuffer()
@@ -272,6 +339,8 @@ async function boot({
   return sessions
 }
 
+let reviewGuest: ReviewGuest | undefined
+const sockets = new Map<number, AbortController>()
 let preview:
   { serve(port: MessagePort): void; reset(): Promise<void> } | undefined
 let provider: ReturnType<typeof ptyProvider> | undefined
@@ -326,6 +395,72 @@ async function handle({ method, key, payload }: GuestRequest) {
   if (method === 'pairIroh') {
     if (!link) throw Error('Iroh unavailable')
     return link.pair(payload)
+  }
+  if (
+    method === 'reviewUnavailable' ||
+    method === 'reviewListPorts' ||
+    method === 'reviewServePort' ||
+    method === 'reviewReleasePort' ||
+    method === 'reviewEgress' ||
+    method === 'reviewServe' ||
+    method === 'reviewSocket' ||
+    method === 'reviewSocketClose' ||
+    method === 'reviewReset' ||
+    method === 'reviewRestart' ||
+    method === 'reviewWrite' ||
+    method === 'reviewFiles'
+  ) {
+    if (!reviewGuest) throw Error('No review running')
+    switch (method) {
+      case 'reviewUnavailable':
+        return reviewGuest.unavailableServices()
+      case 'reviewListPorts':
+        return reviewGuest.listPorts()
+      case 'reviewServePort':
+        return reviewGuest.servePort(key, payload)
+      case 'reviewReleasePort':
+        return reviewGuest.releasePort(key)
+      case 'reviewSocketClose':
+        sockets.get(key)?.abort()
+        return
+      case 'reviewSocket': {
+        const { service, path, protocols, channel } = payload
+        if (sockets.size >= 16 || sockets.has(key)) {
+          channel.postMessage({ type: 'error' })
+          channel.close()
+          return
+        }
+        const lifetime = new AbortController()
+        sockets.set(key, lifetime)
+        try {
+          await reviewGuest.webSocket(
+            service,
+            path,
+            protocols,
+            channel,
+            lifetime.signal,
+          )
+        } catch {
+          channel.postMessage({ type: 'error' })
+          channel.close()
+        } finally {
+          sockets.delete(key)
+        }
+        return
+      }
+      case 'reviewEgress':
+        return reviewGuest.attachEgress(payload)
+      case 'reviewServe':
+        return reviewGuest.serve(payload.service, payload.channel)
+      case 'reviewReset':
+        return reviewGuest.reset()
+      case 'reviewRestart':
+        return reviewGuest.restart(payload)
+      case 'reviewWrite':
+        return reviewGuest.write(payload.path, payload.bytes)
+      case 'reviewFiles':
+        return reviewGuest.files()
+    }
   }
   if (method === 'serveApp' || method === 'resetApp') {
     if (!preview) throw Error('No app bundle')
@@ -426,8 +561,37 @@ async function handle({ method, key, payload }: GuestRequest) {
     return
   throw Error('Session no longer writable')
 }
-self.onmessage = async ({ data }: MessageEvent<GuestRequest>) => {
+let first = true
+let preparing = false
+self.onmessage = async ({
+  data,
+}: MessageEvent<
+  GuestRequest | { method: 'prepareRuntime'; payload: RuntimePlan }
+>) => {
+  const initial = first
+  first = false
+  if (data.method === 'prepareRuntime') {
+    if (!initial) {
+      postMessage({ prepared: false })
+      return
+    }
+    preparing = true
+    try {
+      standby = await prepare(data.payload)
+      postMessage({ prepared: true })
+    } catch {
+      postMessage({ prepared: false })
+    } finally {
+      preparing = false
+    }
+    return
+  }
   try {
+    if (
+      preparing ||
+      (standby && (data.method !== 'boot' || !data.payload.review))
+    )
+      throw Error('Runtime awaiting activation')
     const value = await handle(data)
     if (data.request) postMessage({ request: data.request, value })
   } catch (e) {
