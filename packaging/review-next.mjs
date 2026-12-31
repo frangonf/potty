@@ -1,6 +1,7 @@
 // Test-owned Pages Router SSR fixture. No user source directories or build commands.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { hash } from 'node:crypto'
 import {
   copyFileSync,
   cpSync,
@@ -13,6 +14,10 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import { pathToFileURL } from 'node:url'
+import { trustedImage } from './review-images.mjs'
+import { publishReview } from '../services/reviews/store.ts'
 
 const repo = resolve(import.meta.dirname, '..')
 const source = join(repo, 'examples/review-next')
@@ -189,4 +194,58 @@ export function writeNext(root) {
     rmSync(work, { force: true, recursive: true })
   }
   return project
+}
+
+export async function buildNext(root, { site = false } = {}) {
+  const project = writeNext(root)
+  const sdk = join(repo, 'packages/session')
+  const entry = json(join(sdk, 'package.json')).publishConfig.exports['./build']
+    .import
+  const { packReview, inspectReview } = await import(
+    pathToFileURL(join(sdk, entry)).href
+  )
+  const bytes = packReview(project)
+  const sha256 = hash('sha256', bytes)
+  const files = readdirSync(project, {
+    recursive: true,
+    withFileTypes: true,
+  }).filter((e) => e.isFile() && e.parentPath !== project).length
+  writeFileSync(join(root, 'next.bin'), bytes)
+  let id = ''
+  if (site) {
+    // Use the ordinary packaged workspace and its public SDK exports.
+    const directory = join(root, 'site')
+    const { profile } = trustedImage('node')
+    const { buildReviewSite } = await import('./review-site.mjs')
+    await buildReviewSite(directory, {
+      host: 'https://owner.invalid',
+      preview: 'https://{slot}.preview.invalid',
+    })
+    const host = join(directory, 'host')
+    assert.equal(json(join(host, 'config.json')).node.sha256, profile.sha256)
+    id = publishReview(join(host, 'reviews'), bytes, {
+      repository: 'examples/night-shift',
+      pr: 262,
+      sha: sha256.slice(0, 40),
+      visibility: 'public',
+      expiresAt: Date.now() + 86400000,
+    }).id
+  }
+  return { ...inspectReview(bytes), bytes: bytes.length, sha256, files, id }
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({
+    options: { out: { type: 'string' }, serve: { type: 'boolean' } },
+  })
+  if (!values.out) throw Error('Use --out NEW_DIRECTORY [--serve]')
+  const root = resolve(values.out)
+  const result = await buildNext(root, { site: values.serve })
+  console.log(result)
+  if (values.serve) {
+    const { serveReview } = await import('./review-server.mjs')
+    const server = await serveReview(join(root, 'site'))
+    console.log('Night shift', server.origin + '/?review=' + result.id)
+    process.once('SIGINT', () => void server.close())
+  }
 }
