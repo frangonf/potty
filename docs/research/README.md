@@ -227,16 +227,16 @@ Combine the [checkpoint probe](../../testbench/checkpoint.mjs),
 [case reduction](../../packages/session/src/reduce.ts) in a disconnected
 synthetic guest.
 
-Take an automatic in-memory checkpoint at each completed command boundary
-for a fixed sequence of ten shell commands. Once Potty upgrades to an
-Unkernel release with `snapshot({ forkDisks })`, test writable copy-on-write
-disk overlays alongside `MemoryFs` mounts. Verify that the user can fork
-from an earlier command with consistent filesystem and terminal state, and
-that a failing multi-step interactive session can be reduced to a smaller
-sequence of inputs and files that reproduces the same failure. Measure
-memory growth per checkpoint, save/restore latency and eviction limits.
-Keep checkpoints strictly in memory and exclude them from shareable
-bundles unless explicitly sanitized.
+The [offline command probe](command-checkpoints.md) checkpoints ten
+commands, restores two independent branches from command eight and
+reduces the failure to two commands and two guest files. It retains up
+to three snapshots in memory. See the probe notes for the measurements
+and limits. Keep checkpoints out of shared bundles.
+
+Measure browser memory and test background output before extending this
+to other shells. Once Potty upgrades to an Unkernel release with
+`snapshot({ forkDisks })`, test writable copy-on-write disk overlays
+alongside `MemoryFs` mounts.
 
 ## Can paired tabs share a branch preview without a staging server?
 

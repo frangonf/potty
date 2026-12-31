@@ -43,6 +43,10 @@ pnpm bench:package "$work/bundle"
 pnpm bench:workspace
 pnpm exec tsc --project examples/markdown/tsconfig.json
 node testbench/markdown-smoke.ts
+if [ "$target" = linux-x64 ]; then
+  node testbench/command-checkpoints.ts > "$work/checkpoints.json"
+  echo "Offline command checkpoints, independent restores and failure reduction passed"
+fi
 node testbench/sdk-smoke.mjs
 node testbench/sdk-shell.ts
 node testbench/replay-smoke.mjs
