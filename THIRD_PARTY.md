@@ -160,6 +160,12 @@ GNU libc, GCC runtime libraries, Readline, GDBM and OpenSSL.
 `pnpm package:sources` does not cover this closure. Keep the image private
 until notices and matching source have been reviewed for every added path.
 
+The [review source collector](docs/review-sources.md) inventories both Nix
+closures against the pinned images and gathers a supplemental kit of source
+and license inputs. It complements `pnpm package:sources`. Review the
+upstream notices, including the zipp license's placeholder copyright
+holder, and check a rebuild in isolation before distributing either image.
+
 The [alternate Node disk](docs/review-node.md) repacks the same ARM64
 Node closure with different EROFS compression settings and a new startup
 profile. It adds no guest packages. Retain the original source kit, both
@@ -170,6 +176,9 @@ The private [alternate FastAPI build](docs/review-python.md) recompiles
 existing CPython caches and omits the optimized cache variants. It includes
 the same package closure as the FastAPI image. Keep the transformation
 script in [the Nix recipe](nix/review-python.nix) with that image's sources.
+See the [derived runtime source kits](docs/review-derived-sources.md) for
+the developer image and alternate Node and FastAPI disks. Keep them private pending
+review, including the bundled native and compiler runtime components.
 
 ## Optional development image
 
