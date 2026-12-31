@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@potty/session/experimental/graphics": [
+        "../../packages/session/dist/framebuffer.d.mts"
+      ]
+    },
+    "lib": ["ES2024", "ESNext.Disposable", "DOM", "DOM.Iterable"]
+  },
+  "include": ["*.ts"]
+}

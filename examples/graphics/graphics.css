@@ -1,0 +1,241 @@
+:root {
+  color-scheme: light;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  color: #162c32;
+  background: #f6f5f0;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+p {
+  margin: 0;
+}
+main {
+  max-width: 59rem;
+  margin: auto;
+  padding: 1.75rem 1.25rem;
+}
+header,
+footer,
+.brand,
+.controls,
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+header,
+footer {
+  justify-content: space-between;
+  font:
+    0.85rem ui-monospace,
+    monospace;
+  color: #475f65;
+}
+header {
+  border-bottom: 1px solid #c9d2cf;
+  padding-bottom: 1rem;
+}
+.brand {
+  font: bold 1.2rem system-ui;
+  letter-spacing: -0.04em;
+  color: #162c32;
+}
+.brand b {
+  padding: 0.18rem 0.35rem;
+  border-radius: 0.32rem;
+  background: #17323a;
+  color: #71e4c9;
+  font: bold 1.15rem monospace;
+}
+h1 {
+  font-size: clamp(2rem, 4vw, 2.7rem);
+  margin-top: 1.3rem;
+  letter-spacing: -0.05em;
+}
+p {
+  color: #465f65;
+}
+.controls {
+  align-items: end;
+  margin: 1.45rem 0 1rem;
+}
+label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  flex: auto;
+}
+button,
+select {
+  font: 500 0.94rem system-ui;
+  cursor: pointer;
+  background: white;
+  color: inherit;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid #aebebb;
+  border-radius: 0.5rem;
+  min-height: 2.6rem;
+}
+button:hover:enabled {
+  filter: brightness(0.92);
+}
+button:disabled,
+select:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+#start {
+  background: #0e6556;
+  border-color: #0e6556;
+  color: white;
+  min-width: 6.5rem;
+}
+#stop {
+  min-width: 5rem;
+}
+:focus-visible {
+  outline: 3px solid #409dff;
+  outline-offset: 3px;
+}
+#stage {
+  background: #14252e;
+  color: #eef8fc;
+  overflow: hidden;
+  border-radius: 0.85rem;
+}
+.bar {
+  padding: 0.65rem 0.85rem;
+}
+.bar button {
+  font-size: 0.85rem;
+  background: #213840;
+  border-color: #476068;
+  color: #f0f9f8;
+}
+#status {
+  font:
+    0.85rem ui-monospace,
+    monospace;
+  margin-right: auto;
+}
+#status::before {
+  content: '';
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  background: #8da2b0;
+  border-radius: 50%;
+  margin-right: 0.5rem;
+}
+#stage:has(canvas:not([hidden])) #status::before {
+  background: #41dbbb;
+}
+.display {
+  background: #101a22;
+  aspect-ratio: 16/9;
+  display: grid;
+  place-items: center;
+}
+#intro:not([hidden]) {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  color: #c3d6d7;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  cursor: crosshair;
+  image-rendering: pixelated;
+}
+canvas:focus-visible {
+  outline-offset: -3px;
+}
+canvas.calculator {
+  cursor: pointer;
+  image-rendering: auto;
+}
+canvas.editor {
+  cursor: default;
+  image-rendering: auto;
+}
+#result {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+[hidden] {
+  display: none !important;
+}
+#hint {
+  color: #d9e8e9;
+  font-size: 0.9rem;
+  padding: 0.85rem 1rem;
+}
+footer {
+  padding: 0.9rem 0;
+}
+#stage:fullscreen,
+body.detached {
+  display: grid;
+  place-items: center;
+  background: #101a22;
+  min-height: 100vh;
+}
+#stage:fullscreen,
+.detached #stage {
+  border-radius: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+}
+#stage:fullscreen .display,
+.detached .display {
+  width: min(100%, calc((100dvh - 10rem) * 16 / 9));
+  margin: auto;
+}
+@media (max-width: 540px) {
+  main {
+    padding: 1rem 0.75rem;
+  }
+  header,
+  footer {
+    font-size: 0.72rem;
+  }
+  .bar {
+    padding: 0.5rem;
+  }
+  #status {
+    flex-basis: 100%;
+  }
+  #intro {
+    font-size: 0.85rem;
+  }
+  #stage:fullscreen .display,
+  .detached .display {
+    width: min(100%, calc((100dvh - 14rem) * 16 / 9));
+  }
+}
+@media (max-height: 420px) {
+  #stage:fullscreen #hint,
+  .detached #hint {
+    display: none;
+  }
+  #stage:fullscreen .display,
+  .detached .display {
+    width: min(100%, calc((100dvh - 5.5rem) * 16 / 9));
+  }
+}
