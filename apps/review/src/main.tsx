@@ -66,6 +66,9 @@ function Busy({ label, stage, cancel }: Operation) {
       ref={progress}
       aria-label={label}
       className="progress"
+      // Repeated Escape presses override a prevented cancel event. Keep an
+      // operation that cannot stop visible until it settles.
+      closedby={cancel ? 'closerequest' : 'none'}
       onCancel={(event) => {
         event.preventDefault()
         cancel?.()
