@@ -162,8 +162,9 @@ and display. Its TLS and authentication fixtures remain local.
    For automatic private publication, set the repository variable
    `POTTY_AUTO_PUBLISH` to `true`. The example polls every 15 minutes,
    considers the newest 20 completed PR builds created in the previous
-   hour and skips delivered attempts. Use the manual run for older or
-   missed builds. [GitHub schedules can be delayed](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+   hour and skips delivered attempts. A fork build awaiting approval is
+   left alone. Approval starts a new attempt but keeps the creation time.
+   Use the manual run for older or missed builds. [GitHub schedules can be delayed](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
    Keep one publisher at a time per repository.
 
 An operator using a separately approved `workflow_run` trigger can feed
