@@ -108,7 +108,7 @@ and gateway token on the host. The web gateway stays on loopback.
 
 Carry framed session messages directly over an authenticated bidirectional
 Iroh stream per attachment. Native and browser clients use the same
-bounded, newline-delimited JSON framing as the [v6 sidecar protocol](../../packages/protocol/src/wire.ts).
+bounded, newline-delimited JSON framing as the [sidecar protocol at `wire.VERSION`](../../packages/protocol/src/wire.ts).
 The host accepts only the operations allowed by the grant. Keep HTTP
 forwarding and unrestricted sidecar requests out of this protocol.
 

@@ -161,7 +161,7 @@ only. Use `--app-origin` to allow one additional trusted HTTPS or localhost
 origin. Both origins still require the private token.
 
 Obsidian uses a separate `vaults` namespace. `potty --obsidian --project DIR list`
-targets an already running v6 manager for the standard `.obsidian/plugins/potty`
+targets an already running manager with the same [`wire.VERSION`](../packages/protocol/src/wire.ts) for the standard `.obsidian/plugins/potty`
 path. This mode cannot launch the plugin manager or run standalone tasks.
 Use plugin **1.0.0-rc.2** with this stack. The [older plugin archive](1.0-acceptance.md)
 uses protocol v5. Keep each build intact. Follow [testing safety](testing-safety.md)
