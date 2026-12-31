@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { hash } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -23,6 +23,7 @@ import type {
   ServicePeer,
   openServicePeer,
 } from '../packages/session/src/peer-service.ts'
+import { outputDirectory } from './fixture.mjs'
 
 const command = resolve(
   process.env.CARGO_TARGET_DIR ?? 'examples/iroh/target',
@@ -70,7 +71,7 @@ for (const name of [
     ),
   )
 
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 const lab = mkdtempSync(resolve('.potty-dev/review-native-'))
 const env = { HOME: lab, TMPDIR: lab, PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' }
 const cleanup: (() => Promise<void>)[] = []
