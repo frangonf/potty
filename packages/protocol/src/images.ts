@@ -2,7 +2,10 @@ import type { Graphics, ImageTile, Snapshot } from './index.ts'
 
 const SIDE = 128
 const MAX_BYTES = 16 * 1024 * 1024
-const MAX_TILES = 2048
+// A 1×4096 image still needs 32 tiles. Rounding both axes adds at
+// most (width+height)/128 + 1 <= 41 tiles per image on top of the
+// 256 full tiles allowed by the decoded budget.
+const MAX_TILES = 3072
 // Base64 plus padding and field names, separate from the text frame limit.
 export const MAX_UPLOAD = 24 * 1024 * 1024
 const known = new WeakSet<ImageTile>()
@@ -67,7 +70,7 @@ export function imageDelta(
 
 export function restoreImages(
   input: unknown,
-  base?: Graphics,
+  base?: Graphics | Map<number, ImageTile>,
   incoming?: Map<number, ImageTile>,
 ): Graphics {
   const g = input as Graphics
@@ -80,7 +83,7 @@ export function restoreImages(
     !uint(g.placements.length, 2048)
   )
     invalid()
-  const prior = byKey(base)
+  const prior = base instanceof Map ? base : byKey(base)
   const ids = new Map<number, { width: number; height: number }>()
   let bytes = 0
   const keys = new Set<number>()
@@ -110,8 +113,14 @@ export function restoreImages(
       if (!entry || keys.has(entry.key)) invalid()
       const key = entry.key
       keys.add(key)
-      const tile =
-        entry.rgba === '' ? (prior.get(key) ?? incoming?.get(key)) : entry
+      const cached = prior.get(key)
+      const uploaded = incoming?.get(key)
+      if (
+        entry.rgba !== '' &&
+        (uploaded || (cached && cached.rgba !== entry.rgba))
+      )
+        invalid()
+      const tile = entry.rgba === '' ? (cached ?? uploaded) : entry
       if (!tile) invalid()
       checkTile(tile)
       const w = Math.min(SIDE, width - (index % columns) * SIDE)
@@ -204,7 +213,9 @@ export function imageWriter() {
 }
 
 export function imageReader() {
-  let base: Graphics | undefined
+  // Retain only immutable, validated tiles. Listeners can change the
+  // arrays and geometry on their copy of every delivered snapshot.
+  let base = new Map<number, ImageTile>()
   let size = 0
   const pending = new Map<number, ImageTile>()
   return {
@@ -215,6 +226,7 @@ export function imageReader() {
       if (
         size > MAX_UPLOAD ||
         pending.size >= MAX_TILES ||
+        base.has(tile.key) ||
         pending.has(tile.key)
       )
         invalid()
@@ -224,18 +236,11 @@ export function imageReader() {
       const screen = snapshot as Snapshot
       if (screen?.graphics !== undefined) {
         const graphics = restoreImages(screen.graphics, base, pending)
-        // The listener may edit the arrays it receives. Cache our own list.
-        base = {
-          ...graphics,
-          images: graphics.images.map((image) => ({
-            ...image,
-            tiles: image.tiles.slice(),
-          })),
-        }
+        base = byKey(graphics)
         screen.graphics = graphics
       } else {
         if (pending.size) invalid()
-        base = undefined
+        base.clear()
       }
       pending.clear()
       size = 0

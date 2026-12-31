@@ -22,6 +22,9 @@ on:
       - packages/sidecar/src/engine.ts
       - packages/sidecar/src/vt.ts
       - packages/protocol/src/wire.ts
+      - packages/protocol/src/images.ts
+      - packages/sidecar/src/graphics-stream.ts
+      - testbench/graphics-*.test.ts
       - packages/protocol/src/screen-diff.ts
       - packages/session/src/withheld.ts
       - packages/session/src/verified-bytes.ts

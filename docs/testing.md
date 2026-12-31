@@ -170,16 +170,16 @@ for target in wire frames pty output transcript bundles reduction review; do
 done
 ```
 
-| Group        | Code exercised                                             |
-| ------------ | ---------------------------------------------------------- |
-| `wire`       | Request, snapshot and framing validation                   |
-| `frames`     | Web row updates and consumer isolation                     |
-| `pty`        | Guest viewer control, input, launch, exit and history      |
-| `output`     | Sidecar byte limits, backpressure and final writes         |
-| `transcript` | Streaming UTF-8, linear text and retained tails            |
-| `bundles`    | Canonical bundles, work files and patch validation         |
-| `reduction`  | Paired row reduction, repeatability and patch evidence     |
-| `review`     | Sparse screen rows, styling, cursor, mode and grid changes |
+| Group        | Code exercised                                               |
+| ------------ | ------------------------------------------------------------ |
+| `wire`       | Request, snapshot and framing validation                     |
+| `frames`     | Web row updates and consumer isolation                       |
+| `pty`        | Guest viewer control, input, launch, exit and history        |
+| `output`     | Sidecar byte limits, backpressure, graphics and final writes |
+| `transcript` | Streaming UTF-8, linear text and retained tails              |
+| `bundles`    | Canonical bundles, work files and patch validation           |
+| `reduction`  | Paired row reduction, repeatability and patch evidence       |
+| `review`     | Sparse screen rows, styling, cursor, mode and grid changes   |
 
 A feature can extend a group by including a `testbench/*.mutations.json`
 file with `group` (one name above), `mutate` (source paths) and `tests`

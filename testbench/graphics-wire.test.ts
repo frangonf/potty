@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { settled } from './settled.ts'
+import { EventEmitter } from 'node:events'
 import { Writable } from 'node:stream'
 import { setImmediate } from 'node:timers/promises'
 import wire from '../dist/runtime/packages/protocol/wire.cjs'
@@ -169,7 +171,7 @@ test('backpressure coalesces snapshots before computing asset deltas, including 
   drain.shift()!()
   await setImmediate()
   drain.shift()!()
-  await done
+  await settled(done)
   assert.equal(writes.length, 3)
   assert.ok(writes[1]!.includes(blue))
   assert.ok(!writes[1]!.includes(red))
@@ -177,4 +179,179 @@ test('backpressure coalesces snapshots before computing asset deltas, including 
   assert.match(writes[2]!, /exit/)
   drain.shift()!()
   stream.destroy()
+})
+
+test('a queued upload grants only its own byte count until drain and clear invalidates its base', () => {
+  let destroyed = false
+  const lines: string[] = []
+  const socket = Object.assign(new EventEmitter(), {
+    writableLength: 0,
+    write(value: string) {
+      lines.push(value)
+      return false
+    },
+    destroy() {
+      destroyed = true
+    },
+  })
+  const stream = createOutput(socket)
+  stream.snapshot(frame(1))
+  const upload = lines[0]!.indexOf('\n') + 1
+  assert.ok(upload > 0)
+  const notice = { type: 'notice', message: 'a' }
+  socket.writableLength =
+    wire.MAX_FRAME_BYTES +
+    wire.MAX_REQUEST_BYTES -
+    Buffer.byteLength(JSON.stringify(notice) + '\n') +
+    upload
+  assert.ok(stream.send(notice))
+  assert.ok(stream.send(notice))
+  assert.equal(destroyed, false)
+  stream.clear()
+  socket.writableLength = 0
+  stream.snapshot(frame(2))
+  socket.emit('drain')
+  assert.ok(lines.at(-1)!.includes(red))
+  socket.emit('drain')
+  socket.writableLength = wire.MAX_FRAME_BYTES + wire.MAX_REQUEST_BYTES
+  assert.equal(stream.send(notice), false)
+  assert.ok(destroyed)
+})
+
+test('asset collection is separate per reader, rejects foreign keys and resists listener mutation', () => {
+  const bad = /Invalid terminal graphics/
+  const image = scene.images[0]!,
+    place = scene.placements[0]!
+  const tile = image.tiles[0]!
+  const delta = imageDelta(scene, scene)
+  const keys = [
+    null,
+    [],
+    Object.assign([], { ...tile }),
+    { ...tile, extra: true },
+    { ...tile, key: 1.5 },
+    { ...tile, rgba: [red] },
+    { ...tile, rgba: 'AAD//w=!' },
+    { ...tile, rgba: '!AD//w==' },
+    { ...tile, rgba: 'AAAA====' },
+    { ...tile, rgba: 'AAAA'.repeat(21847) },
+  ]
+  for (const key of keys) assert.throws(() => wire.imageReader().add(key), bad)
+  const read = wire.imageReader()
+  read.add({ ...tile, key: 8 })
+  assert.throws(() => read.restore({ graphics: scene }), bad)
+  const reader = wire.imageReader(),
+    one = structuredClone(scene)
+  reader.restore({ graphics: one })
+  one.images[0]!.tiles.length = 0
+  const second = { graphics: structuredClone(delta) }
+  reader.restore(second)
+  assert.deepEqual(second.graphics, scene)
+  assert.throws(
+    () =>
+      reader.restore({
+        graphics: imageDelta({
+          ...scene,
+          images: [{ ...image, tiles: [{ ...tile, key: 6, rgba: '' }] }],
+        }),
+      }),
+    bad,
+  )
+  const writer = wire.imageWriter()
+  assert.throws(
+    () =>
+      writer.encode(frame(1, { ...scene, placements: [{ ...place, z: 1.5 }] })),
+    bad,
+  )
+  assert.ok(writer.encode(frame(2)).prefix)
+  assert.equal(writer.encode({ type: 'notice' }).prefix, '')
+  assert.equal(writer.encode(frame(3)).prefix, '')
+  assert.equal(writer.encode({ type: 'snapshot', snapshot: {} }).prefix, '')
+  assert.ok(writer.encode(frame(5)).prefix)
+  assert.deepEqual(imageDelta(scene), scene)
+  const blueScene = structuredClone(scene)
+  blueScene.images[0]!.tiles = [{ key: 8, rgba: blue }]
+  assert.deepEqual(imageDelta(blueScene, scene), blueScene)
+})
+
+test('image and placement limits are inclusive and nonfinite or dangling geometry fails before painting', () => {
+  const bad = /Invalid terminal graphics/
+  const image = scene.images[0]!,
+    place = scene.placements[0]!
+  const extra = {
+    ...image,
+    id: 3,
+    tiles: [{ key: Number.MAX_SAFE_INTEGER, rgba: blue }],
+  }
+  assert.doesNotThrow(() => restoreImages({ ...scene, images: [image, extra] }))
+  for (const fields of [
+    { id: 2 },
+    { id: 0 },
+    { id: 4294967296 },
+    { id: 4.5 },
+    { width: 0 },
+    { height: -1 },
+    { tiles: image.tiles },
+  ]) {
+    assert.throws(
+      () =>
+        restoreImages({ ...scene, images: [image, { ...extra, ...fields }] }),
+      bad,
+    )
+  }
+  for (const fields of [
+    { sx: -1 },
+    { sy: -0.5 },
+    { sw: 0 },
+    { sh: 0 },
+    { width: 0 },
+    { height: 0 },
+    { z: -2147483649 },
+    { z: 2 ** 31 },
+    { z: 0.1 },
+    { sx: 1e-4 },
+    { sy: 0.001 },
+    { x: -65537 },
+    { y: Infinity },
+    { width: 65537 },
+    { height: Infinity },
+  ]) {
+    assert.throws(
+      () => restoreImages({ ...scene, placements: [{ ...place, ...fields }] }),
+      bad,
+    )
+  }
+  for (const z of [-2147483648, 2147483647]) {
+    const edge = {
+      ...place,
+      sx: 0,
+      sw: 1 + 1e-6,
+      sy: 0,
+      sh: 1 + 1e-6,
+      width: 65536,
+      height: 65536,
+      x: -65536,
+      y: 65536,
+      z,
+    }
+    assert.doesNotThrow(() =>
+      restoreImages({ ...scene, placements: Array(2048).fill(edge) }),
+    )
+  }
+  for (const value of [null, undefined]) {
+    assert.throws(() => restoreImages({ ...scene, images: [value] }), bad)
+    assert.throws(() => restoreImages({ ...scene, placements: [value] }), bad)
+    assert.throws(
+      () => restoreImages({ ...scene, images: [{ ...image, tiles: [value] }] }),
+      bad,
+    )
+  }
+  assert.throws(
+    () =>
+      restoreImages({
+        ...scene,
+        images: [{ ...image, tiles: [{ key: 1, rgba: 'AAAAAAA=' }] }],
+      }),
+    bad,
+  )
 })
