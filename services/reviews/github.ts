@@ -281,6 +281,9 @@ async function identifyRun(
       throw Error('Only public repositories can use the static provider')
   } else if (!publishKey || !/^[a-f0-9]{64}$/.test(publishKey))
     throw Error('Expected a publishing credential')
+  // GitHub reports a fork build awaiting approval as completed. Nothing ran.
+  // Approval starts another attempt, so leave the PR and its review alone.
+  if (run.conclusion === 'action_required') return
 
   const { api, download, previous } = client(settings, send)
   function matches(pull: Pull) {

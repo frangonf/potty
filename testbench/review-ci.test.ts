@@ -526,6 +526,39 @@ test('Public static deployment stages exactly two files, then checks the remote 
   assert.equal(gh.writes.length, 1)
 })
 
+test('A fork build awaiting approval is not a failed build and cannot replace a current review', async (t) => {
+  const gh = await github(t)
+  const { id } = await gh.run()
+  const original = gh.comments[1]!.body
+  const count = gh.writes.length
+  const run = gh.event.workflow_run
+  run.id++
+  gh.pull.head.sha = run.head_sha = 'e'.repeat(40)
+  run.conclusion = 'action_required'
+  for (const selection of ['recent', String(run.id)])
+    assert.deepEqual(await publishBuilds(gh.config, selection, gh.send), [
+      { status: 'stale' },
+    ])
+  assert.equal(gh.comments[1]!.body, original)
+  assert.equal(gh.writes.length, count)
+  assert.equal(
+    (await gh.request('/reviews/' + id + '.json', gh.readKey)).status,
+    200,
+  )
+  Object.assign(gh.event.repository, { visibility: 'public', private: false })
+  const { publishKey: _, ...settings } = gh.config
+  assert.deepEqual(await selectPublicBuilds(settings, 'recent', gh.send), [])
+  Object.assign(gh.event.repository, { visibility: 'private', private: true })
+  // Approving the run starts its second attempt.
+  run.run_attempt++
+  run.conclusion = 'success'
+  gh.artifact.name = 'review-2.potty'
+  assert.equal(
+    (await publishBuilds(gh.config, 'recent', gh.send))[0]!.status,
+    'ready',
+  )
+})
+
 test('Bound the artifact response and decline ambiguous or superseded builds', async (t) => {
   const gh = await github(t)
   const size = gh.artifact.size_in_bytes
