@@ -231,7 +231,9 @@ export function serveWebSocket(
       acknowledge = undefined
       return
     }
-    check(opened && !closing && !writing)
+    // A page message can cross a close that the guest already sent.
+    if (closing) return
+    check(opened && !writing)
     if (message.type === 'close') {
       closing = true
       deadline = setTimeout(fail, 5000)

@@ -24,6 +24,7 @@ function peer(
     bad = false,
     port = 5173,
     hold = false,
+    slowClose = Promise.resolve(),
   } = {},
 ) {
   const { port1, port2 } = new MessageChannel()
@@ -52,7 +53,7 @@ function peer(
           write(bytes) {
             if (!handshake) {
               outgoing.push(unmask(bytes))
-              return
+              return bytes[0] === 136 ? slowClose : undefined
             }
             handshake = false
             const request = decoder.decode(bytes)
@@ -193,6 +194,29 @@ test('the client closes with a masked frame and waits for the guest reply', asyn
     reason: '',
     wasClean: true,
   })
+})
+test('page messages that cross a guest close do not replace its code and reason', async (t) => {
+  for (const crossing of [
+    { type: 'close', code: 1000, reason: '' },
+    { type: 'data', data: 'late' },
+  ]) {
+    const written = Promise.withResolvers<void>()
+    const p = peer(t, { slowClose: written.promise })
+    await p.wait(1)
+    p.receive(136, 4, 15, 161, 110, 111)
+    await t.waitFor(() => assert.equal(p.outgoing.length, 1))
+    p.post(crossing)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    written.resolve()
+    await p.wait(2)
+    assert.deepEqual(p.replies[1], {
+      type: 'close',
+      code: 4001,
+      reason: 'no',
+      wasClean: true,
+    })
+    assert.equal(p.outgoing.length, 1)
+  }
 })
 test('protocol violations, oversized messages and invalid UTF-8 never reach an app', async (t) => {
   for (const raw of [
