@@ -2,13 +2,7 @@
 // builds the repository's synthetic #258 fixture, never a supplied PR.
 import assert from 'node:assert/strict'
 import { hash } from 'node:crypto'
-import {
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs'
+import { lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { BaseDisk, createKernel, type KernelHandle } from 'unkernel/web'
@@ -37,6 +31,7 @@ import {
   runServices,
 } from '../packages/session/src/review-runtime.ts'
 import { bootWithTemplate } from '../packages/session/src/review-warm.ts'
+import { outputDirectory } from './fixture.mjs'
 
 // Adjacent offsets compress together across the whole pack. Never add filler.
 export function nodeRanges(pages: Set<number>) {
@@ -92,7 +87,7 @@ export function nodeOrder(
 }
 
 async function fixture(memoryMiB: number) {
-  mkdirSync('.potty-dev', { recursive: true })
+  outputDirectory()
   assert(lstatSync('.potty-dev').isDirectory())
   const work = mkdtempSync(resolve('.potty-dev', 'review-node-'))
   try {

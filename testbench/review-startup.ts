@@ -2,14 +2,7 @@
 // isolated display and SQLite. Use a fresh browser for each cold trial.
 import assert from 'node:assert/strict'
 import { hash } from 'node:crypto'
-import {
-  cpSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs'
+import { cpSync, lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import {
@@ -30,6 +23,7 @@ import {
   summarize,
   traffic,
 } from './review-performance-tools.ts'
+import { outputDirectory } from './fixture.mjs'
 
 const settings = options(process.argv.slice(2))
 const runtime = settings.runtime
@@ -449,7 +443,7 @@ async function trial(root: string, home: string, source: Fixtures) {
 }
 
 async function main() {
-  mkdirSync('.potty-dev', { recursive: true })
+  outputDirectory()
   assert(lstatSync('.potty-dev').isDirectory())
   const work = mkdtempSync(resolve('.potty-dev', 'review-startup-'))
   const previous = process.env.TMPDIR

@@ -2,13 +2,7 @@
 // state from the guest enter the installer's read-only disk profile.
 import assert from 'node:assert/strict'
 import { hash } from 'node:crypto'
-import {
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs'
+import { lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { BaseDisk, createKernel } from 'unkernel/web'
 import { buildWorkshop } from '../packaging/review-django.mjs'
@@ -21,13 +15,14 @@ import {
 } from '../packages/session/src/review-runtime.ts'
 import { IMAGE_BLOCK } from '../packages/session/src/app-limits.ts'
 import { nodeRanges } from './review-node.ts'
+import { outputDirectory } from './fixture.mjs'
 
 const { image, profile } = trustedImage('fastapi')
 const kernel = readFileSync(
   new URL(import.meta.resolve('unkernel/unkernel.wasm')),
 )
 assert.equal(hash('sha256', kernel), GUEST_BUILD)
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 assert(lstatSync('.potty-dev').isDirectory())
 const work = mkdtempSync(resolve('.potty-dev', 'review-profile-'))
 try {
