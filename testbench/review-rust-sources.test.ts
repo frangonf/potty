@@ -16,6 +16,7 @@ import {
   copyNotices,
   layerBinding,
 } from '../packaging/review-rust-sources.mjs'
+import { outputDirectory } from './fixture.mjs'
 
 const root = {
   name: 'temporal_capi',
@@ -125,7 +126,7 @@ test('Require the same compiler commit in upstream source, library report releas
 })
 
 test('A crate may refer to already collected read-only workspace notices', (t) => {
-  mkdirSync('.potty-dev', { recursive: true })
+  outputDirectory()
   const work = mkdtempSync('.potty-dev/rust-notices-')
   t.after(() => rmSync(work, { recursive: true }))
   const src = join(work, 'source')
