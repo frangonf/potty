@@ -45,6 +45,7 @@ export async function openTerminal(
   workspace: Workspace,
   options: OpenOptions = {},
 ): Promise<TerminalHandle> {
+  const { sessionId: requested, observe } = options
   const views = new Set<Listener>()
   let ready: Event | undefined
   let frame: Event | undefined
@@ -56,6 +57,7 @@ export async function openTerminal(
   // event of each kind, including only the newest complete snapshot.
   const pending: Event[] = []
   let delivering = false
+  let revoked = false
   function flush() {
     if (delivering) return
     delivering = true
@@ -84,7 +86,10 @@ export async function openTerminal(
 
   // A short-lived command can deliver its final frame before open resolves.
   const channel = await workspace.open(options, (event) => {
-    if (release || end) return
+    if (revoked) return
+    // A renderer can reenter during replay. Revoke at receipt, while
+    // letting the final queued frame reach subscribers before the end.
+    if (event.type === 'exit' || event.type === 'error') revoked = true
     const previous = pending.findIndex((e) => e.type === event.type)
     if (previous !== -1) pending.splice(previous, 1)
     pending.push(structuredClone(event))
@@ -93,18 +98,19 @@ export async function openTerminal(
   if (
     !ready ||
     ready.type !== 'ready' ||
-    ready.sessionId !== channel.sessionId
+    ready.sessionId !== channel.sessionId ||
+    (requested !== undefined && requested !== channel.sessionId)
   ) {
     await channel.detach()
     throw Error('Missing matching terminal identity')
   }
-  const readOnly = channel.readOnly || ready.readOnly
+  const readOnly = observe === true || channel.readOnly || ready.readOnly
   ready.readOnly = readOnly
   return {
     sessionId: channel.sessionId,
     readOnly,
     send(input: Action) {
-      if (readOnly || end || release) return false
+      if (readOnly || revoked) return false
       const event = { ...input }
       if (event.type === 'kill' || event.type === 'rename') return false
       return channel.send(event)
@@ -137,6 +143,7 @@ export async function openTerminal(
     },
     detach() {
       if (!release) {
+        revoked = true
         views.clear()
         pending.length = 0
         ready = frame = end = undefined

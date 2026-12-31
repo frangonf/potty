@@ -1,0 +1,15 @@
+{
+  "group": "pty",
+  "mutate": [
+    "packages/session/src/terminal.ts",
+    "packages/session/src/command-shell.ts",
+    "packages/session/src/command-stream.ts",
+    "packages/session/src/command-pty.ts"
+  ],
+  "tests": [
+    "sdk-terminal.test.ts",
+    "guest-messages.test.ts",
+    "command-pty.test.ts",
+    "command-stream-properties.test.ts"
+  ]
+}

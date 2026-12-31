@@ -6,6 +6,10 @@ on:
   # Check the measured module and focused tests before merging changes.
   pull_request:
     paths:
+      - packages/session/src/terminal.ts
+      - packages/session/src/command-*.ts
+      - testbench/command-pty.test.ts
+      - testbench/sdk-terminal.test.ts
       - .github/workflows/mutation.yml
       - stryker.config.json
       - packages/protocol/src/wire.ts

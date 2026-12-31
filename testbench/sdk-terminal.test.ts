@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { settled } from './settled.ts'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { PottyPanel as runtimePanel } from '../dist/runtime/packages/react/index.mjs'
@@ -9,6 +10,7 @@ import type {
   Event,
   Listener,
   OpenOptions,
+  Provider,
   TerminalView,
 } from '../packages/session/src/index.ts'
 
@@ -46,7 +48,7 @@ function fixture(readOnly = false, early?: Event, releasing?: Promise<void>) {
   const sent: Action[] = []
   let emit: Listener
   let detached = 0
-  const workspace = sessions({
+  const provider: Provider = {
     async list() {
       return { project: 'demo', mode: 'test', sessions: [] }
     },
@@ -68,9 +70,19 @@ function fixture(readOnly = false, early?: Event, releasing?: Promise<void>) {
         },
       }
     },
-  })
+  }
+  const workspace = sessions(provider)
+  // A custom Workspace can expose the channel directly, without sessions()
+  // filtering late events, refusing input or making detach idempotent.
+  const direct = {
+    ...workspace,
+    async open(options: OpenOptions, receive: Listener) {
+      return { ...(await provider.open(options, receive)), sessionId, readOnly }
+    },
+  }
   return {
     workspace,
+    direct,
     sessionId,
     ready,
     frame,
@@ -147,29 +159,57 @@ test('a borrowed panel keeps the terminal handle out of its DOM attributes', asy
 test('a delayed handoff revokes input immediately and propagates release failure once', async () => {
   const release = Promise.withResolvers<void>()
   const f = fixture(false, undefined, release.promise)
-  const terminal = await openTerminal(f.workspace)
+  // Open must finish before the synthetic detach gate is released.
+  const terminal = await settled(openTerminal(f.direct))
+  terminal.subscribe((e) => {
+    if (e.type === 'notice') void terminal.detach()
+  })
+  const sibling = listen(terminal)
+  f.emit({ type: 'notice', message: 'release' })
+  f.emit(f.frame(2))
+  assert.deepEqual(sibling.events, [f.ready, f.frame(1)])
   const closing = terminal.detach()
   assert.equal(terminal.detach(), closing)
   assert.equal(terminal.send({ type: 'input', text: 'late' }), false)
+  for (let i = 0; i < 9; i++) assert.deepEqual(listen(terminal).events, [])
   release.reject(Error('Uncertain handoff'))
-  await assert.rejects(closing, /Uncertain handoff/)
+  await settled(assert.rejects(closing, /Uncertain handoff/))
   assert.equal(terminal.detach(), closing)
   assert.equal(f.detached(), 1)
   assert.deepEqual(f.sent, [])
 })
 
-test('an attachment with a different ready identity is released before rejecting', async () => {
-  const f = fixture()
-  const workspace = {
-    ...f.workspace,
-    async open(options: OpenOptions, receive: Listener) {
-      const channel = await f.workspace.open(options, receive)
-      return { ...channel, sessionId: crypto.randomUUID() }
-    },
-  }
-  await assert.rejects(openTerminal(workspace), /identity/)
-  assert.equal(f.detached(), 1)
-})
+for (const mismatch of [
+  'missing ready',
+  'wrong channel',
+  'wrong target',
+  'wrong ready',
+]) {
+  test('release the attachment before rejecting ' + mismatch, async () => {
+    const f = fixture()
+    if (mismatch === 'wrong ready') f.ready.sessionId = crypto.randomUUID()
+    const workspace = {
+      ...f.direct,
+      async open(options: OpenOptions, receive: Listener) {
+        const channel = await f.direct.open(
+          options,
+          mismatch === 'missing ready' ? () => {} : receive,
+        )
+        return mismatch === 'wrong channel'
+          ? { ...channel, sessionId: crypto.randomUUID() }
+          : channel
+      },
+    }
+    const options = {
+      sessionId:
+        mismatch === 'wrong target' ? crypto.randomUUID() : f.sessionId,
+    }
+    const pending = openTerminal(workspace, options)
+    options.sessionId = f.sessionId
+    await settled(assert.rejects(pending, /identity/))
+    assert.equal(f.detached(), 1)
+  })
+}
 
 test('each subscriber and the replay cache own independent event data', async () => {
   const f = fixture()
@@ -247,10 +287,9 @@ test('a failed live renderer is removed without interrupting sibling views', asy
   f.emit(notice)
   assert.equal(failures, 1)
   assert.equal(log.mock.callCount(), 1)
-  assert.doesNotMatch(
-    String(log.mock.calls[0]!.arguments),
-    /private fixture text/,
-  )
+  const diagnostic = String(log.mock.calls[0]!.arguments)
+  assert.match(diagnostic, /listener/i)
+  assert.doesNotMatch(diagnostic, /private fixture text/)
   assert.deepEqual(sibling.events, [f.ready, f.frame(1), notice, notice])
   await terminal.detach()
 })
@@ -260,26 +299,57 @@ test('an update during replay keeps only the newest pending screen before exit',
   const terminal = await openTerminal(f.workspace)
   const events: Event[] = []
   const exit = { type: 'exit' as const, exitCode: 0 }
+  const notice = { type: 'notice' as const, message: 'Paste refused' }
   terminal.subscribe((event) => {
     events.push(event)
     if (event.type === 'ready') {
       f.emit(f.frame(2))
+      f.emit(notice)
       f.emit(f.frame(3))
       f.emit(exit)
     }
   })
-  assert.deepEqual(events, [f.ready, f.frame(1), f.frame(3), exit])
+  assert.deepEqual(events, [f.ready, f.frame(1), notice, f.frame(3), exit])
   assert.deepEqual(listen(terminal).events, [f.ready, f.frame(3), exit])
+  await terminal.detach()
+})
+
+test('a queued exit revokes input immediately and preserves the last pre-exit frame', async () => {
+  const f = fixture()
+  const terminal = await openTerminal(f.direct)
+  const events: Event[] = []
+  const exit = { type: 'exit' as const, exitCode: 0 }
+  let accepted: boolean | undefined
+  terminal.subscribe((event) => {
+    events.push(event)
+    if (event.type === 'ready') {
+      f.emit(f.frame(2))
+      f.emit(exit)
+      accepted = terminal.send({ type: 'input', text: 'late' })
+      f.emit(f.frame(3))
+    }
+  })
+  assert.equal(accepted, false)
+  assert.deepEqual(f.sent, [])
+  assert.deepEqual(events, [f.ready, f.frame(1), f.frame(2), exit])
+  assert.deepEqual(listen(terminal).events, [f.ready, f.frame(2), exit])
   await terminal.detach()
 })
 
 test('one controller bounds live views while allowing replacements', async () => {
   const f = fixture()
   const handle = await openTerminal(f.workspace)
+  // @ts-expect-error Plain JavaScript callers may supply a missing listener.
+  assert.throws(() => handle.subscribe(null), /missing terminal listener/i)
   const stops = Array.from({ length: 8 }, () => handle.subscribe(() => {}))
   assert.throws(() => handle.subscribe(() => {}), /Too many/)
   stops[0]!()
-  handle.subscribe(() => {})()
+  handle.subscribe(() => {})
+  // Ended views no longer occupy live slots, even for one-shot replays.
+  const error = { type: 'error' as const, message: 'disconnected' }
+  f.emit(error)
+  for (let i = 0; i < 9; i++)
+    assert.deepEqual(listen(handle).events, [f.ready, f.frame(1), error])
   await handle.detach()
 })
 
@@ -310,7 +380,7 @@ test('final frames and exit or error replay even if the program ended during ope
     { type: 'error', message: 'closed' },
   ] as const) {
     const f = fixture(false, end)
-    const terminal = await openTerminal(f.workspace)
+    const terminal = await openTerminal(f.direct)
     assert.deepEqual(listen(terminal).events, [f.ready, f.frame(1), end])
     assert.equal(terminal.send({ type: 'focus', focused: true }), false)
     await terminal.detach()
@@ -319,7 +389,7 @@ test('final frames and exit or error replay even if the program ended during ope
 
 test('live exit ends input before callbacks and keeps the last screen for a late view', async () => {
   const f = fixture()
-  const terminal = await openTerminal(f.workspace)
+  const terminal = await openTerminal(f.direct)
   const end = { type: 'exit' as const, exitCode: 0 }
   const sends: boolean[] = []
   terminal.subscribe((e) => {
@@ -334,13 +404,17 @@ test('live exit ends input before callbacks and keeps the last screen for a late
   await terminal.detach()
 })
 
-test('observation and provider restrictions survive replay and block all input', async () => {
-  for (const observe of [true, false]) {
-    const f = fixture(!observe)
-    const terminal = await openTerminal(f.workspace, {
+test('a read-only request, channel or ready event independently blocks renderer input', async () => {
+  for (const restriction of ['request', 'channel', 'ready']) {
+    const f = fixture(restriction === 'channel')
+    f.ready.readOnly = restriction === 'ready'
+    const options = {
       sessionId: f.sessionId,
-      observe,
-    })
+      observe: restriction === 'request',
+    }
+    const pending = openTerminal(f.direct, options)
+    options.observe = !options.observe
+    const terminal = await pending
     assert.equal(terminal.readOnly, true)
     assert.deepEqual(listen(terminal).events[0], { ...f.ready, readOnly: true })
     assert.equal(terminal.send({ type: 'resize', cols: 40, rows: 8 }), false)
