@@ -1167,3 +1167,76 @@ test('the default deadline includes delivery even if the shell never starts the 
   assert.deepEqual(f.calls, [])
   assertNoDeadlines(t)
 })
+
+function imageEvent(sessionId: string, sequence: number, rgba: string) {
+  return {
+    type: 'snapshot',
+    sessionId,
+    sequence,
+    snapshot: {
+      cols: 8,
+      rows: 4,
+      cursorRow: 0,
+      cursorCol: 0,
+      cursorVisible: false,
+      isAltScreen: false,
+      cells: [],
+      visibleLines: [],
+      graphics: {
+        tileSize: 128,
+        images: [{ id: 7, width: 1, height: 1, tiles: [{ key: 1, rgba }] }],
+        placements: [
+          {
+            id: 7,
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+            sx: 0,
+            sy: 0,
+            sw: 1,
+            sh: 1,
+            z: 0,
+          },
+        ],
+      },
+    },
+  }
+}
+
+test('attachment-local tiles and acknowledgements survive a listener editing the delivered event', async (t) => {
+  const b = bridge(t)
+  const guest = await b.boot()
+  const pixels: string[] = []
+  const { lease, key } = await b.open(guest, (event) => {
+    if (event.type !== 'snapshot') return
+    const images = event.snapshot.graphics!.images
+    pixels.push(images[0]!.tiles[0]!.rgba)
+    images.length = 0
+    Object.assign(event, { type: 'notice' })
+  })
+  const red = '/wAA/w=='
+  for (const [seq, rgba] of [
+    [1, red],
+    [2, ''],
+  ] as const) {
+    b.emit({ key, event: imageEvent(lease.sessionId, seq, rgba) })
+    assert.deepEqual(b.next('ack'), { key, method: 'ack' })
+  }
+  assert.deepEqual(pixels, [red, red])
+  const detach = lease.detach()
+  await setImmediate()
+  b.reply(b.next('detach'))
+  await settled(detach)
+  const next = await b.open(guest, () => {})
+  assert.notEqual(next.key, key)
+  b.emit({ key, event: imageEvent(lease.sessionId, 3, '') })
+  assert.deepEqual(b.next('ack'), { key, method: 'ack' })
+  assert.deepEqual(pixels, [red, red])
+  // A new viewer must have its own base even when a tile key is reused.
+  b.emit({ key: next.key, event: imageEvent(next.lease.sessionId, 1, '') })
+  assert.equal(b.stopped, 1)
+  assert.equal(next.lease.send({ type: 'input', text: 'revoked' }), false)
+  assert.deepEqual(b.calls, [])
+  await b.close(guest)
+})

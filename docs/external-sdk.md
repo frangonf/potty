@@ -20,7 +20,7 @@ Existing workspaces, task transcripts, OSC 133 hints and panels opened
 by session ID continue to work. A custom shell previously needed a private
 PTY adapter, worker plumbing and its own command parser. The new shell
 provides those in one experimental, framework-independent entry point.
-It has no network, agent, image, mount or checkpoint options.
+It has no network, agent, guest disk image, mount or checkpoint options.
 
 ## Install one matching build
 
@@ -194,7 +194,8 @@ Always await its detach before taking control again.
 - Use `keyEvent` on keydown. Send corresponding releases, committed IME
   text as `input`, clipboard text as `paste`, focus changes and mouse cell
   coordinates. Potty performs mode-specific encoding. Resize uses columns
-  and rows. For command shells send keystrokes only after start. Save
+  and rows, with optional pixel and appearance measurements. For command
+  shells send keystrokes only after start. Save
   `terminal.commandId` when beginning any asynchronous input and discard
   the input if that ID changes. Require a matching accepted press before
   sending a repeat or release. Clear held keys on blur and when changing
@@ -206,6 +207,54 @@ Always await its detach before taking control again.
   Handle false returns and notices. A worker acknowledgement indicates
   handling at that boundary, without proving PTY delivery, program
   consumption or command completion. Never replay uncertain input.
+
+## Add images to a custom renderer
+
+`PottyPanel` already displays inline graphics. For a DOM grid, stack two
+transparent canvases and the text grid in one positioned container. Put
+the grid between the canvases, give both canvases `pointer-events: none`
+and size both backing stores to the same measured pixel dimensions.
+Draw the terminal's default background on the container. The SDK draws
+explicit cell backgrounds, so leave the text grid transparent.
+
+```ts
+import {
+  createGraphicsRenderer,
+  type Snapshot,
+  type TerminalView,
+} from '@potty/session'
+
+export function showTerminal(
+  terminal: TerminalView,
+  below: HTMLCanvasElement,
+  above: HTMLCanvasElement,
+  drawGlyphs: (screen: Snapshot) => void,
+) {
+  const layers = createGraphicsRenderer(below, above)
+  const stop = terminal.subscribe((event) => {
+    if (event.type !== 'snapshot') return
+    layers.render(event.snapshot, '#d8e4ed')
+    drawGlyphs(event.snapshot)
+  })
+  return () => {
+    stop()
+    layers.dispose()
+  }
+}
+```
+
+Call the returned cleanup before switching to `PottyPanel`. Keep the same
+terminal handle. Send [cell pitch and pixel coordinates](terminal-input.md)
+from the active controller. Limit backing dimensions on small devices and
+redraw the latest snapshot when the backing size changes.
+
+`snapshot.graphics` is optional. Its images have pixel dimensions and
+immutable RGBA tiles. Each placement identifies an image, a source crop in
+pixels and a destination in fractional cells with a signed layer. Pass
+every snapshot to `render`, including frames with no images so stale
+surfaces are cleared. Treat tiles and all visible frames as private.
+[Graphics limits and transport](terminal-graphics.md) explains the
+supported commands, color space and recording policy.
 
 ## Migration checklist
 

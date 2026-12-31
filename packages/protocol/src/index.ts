@@ -92,7 +92,35 @@ export type CommandStatus = {
   endedAt: number | null
   exitCode: number | null
 }
+/** Immutable RGBA8 sRGB pixels in row-major tiles. The last row/column
+ * is packed to the remaining dimensions. Keys belong to one attachment. */
+export type ImageTile = { readonly key: number; readonly rgba: string }
+export type ImageAsset = {
+  id: number
+  width: number
+  height: number
+  tiles: ImageTile[]
+}
+/** Source rectangle in image pixels, destination in fractional viewport cells. */
+export type ImagePlacement = {
+  id: number
+  sx: number
+  sy: number
+  sw: number
+  sh: number
+  x: number
+  y: number
+  width: number
+  height: number
+  z: number
+}
+export type Graphics = {
+  tileSize: 128
+  images: ImageAsset[]
+  placements: ImagePlacement[]
+}
 export type Snapshot = Grid & {
+  graphics?: Graphics
   cursorVisible: boolean
   cursorRow: number
   cursorCol: number

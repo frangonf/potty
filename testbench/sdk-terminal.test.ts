@@ -462,3 +462,56 @@ test('headless keys use the same modifier and composition rules as the canvas', 
   assert.equal(keyEvent({ key: 'Enter', isComposing: true }), null)
   assert.equal(keyEvent({ key: 'Enter', keyCode: 229 }), null)
 })
+
+test('subscribers share immutable image tiles while placement and cell copies stay independent', async () => {
+  const f = fixture()
+  const view = await openTerminal(f.direct)
+  const frames: Extract<Event, { type: 'snapshot' }>[] = []
+  for (let i = 0; i < 2; i++)
+    view.subscribe((event) => {
+      if (event.type === 'snapshot' && event.snapshot.graphics)
+        frames.push(event)
+    })
+  const event = f.frame(2)
+  f.emit({
+    ...event,
+    snapshot: {
+      ...event.snapshot,
+      graphics: {
+        tileSize: 128,
+        images: [
+          {
+            id: 15,
+            width: 1,
+            height: 1,
+            tiles: [{ key: 1, rgba: '/wAA/w==' }],
+          },
+        ],
+        placements: [
+          {
+            id: 15,
+            width: 1,
+            height: 1,
+            x: 0,
+            y: 0,
+            sx: 0,
+            sy: 0,
+            sw: 1,
+            sh: 1,
+            z: -1,
+          },
+        ],
+      },
+    },
+  })
+  assert.equal(frames.length, 2)
+  const [a, b] = frames.map((e) => e.snapshot.graphics!)
+  const tile = a!.images[0]!.tiles[0]!
+  assert.ok(Object.isFrozen(tile))
+  assert.equal(tile, b!.images[0]!.tiles[0])
+  a!.images.splice(0)
+  a!.placements[0]!.x = 3
+  assert.equal(b!.images.length, 1)
+  assert.equal(b!.placements[0]!.x, 0)
+  await view.detach()
+})

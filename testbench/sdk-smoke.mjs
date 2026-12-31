@@ -6,6 +6,7 @@ import { once } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { repo } from '../packaging/portable.mjs'
+import { exerciseTerminalGraphics } from './terminal-graphics-smoke.ts'
 import { exerciseTerminalInput } from './terminal-input-smoke.ts'
 import assert from 'node:assert/strict'
 const profile = mkdtempSync('/tmp/potty-client-')
@@ -138,6 +139,7 @@ try {
   await send('uname -sm')
   await check('Linux aarch64')
   await exerciseTerminalInput(page)
+  await exerciseTerminalGraphics(page)
   await send('echo FIRST-$$')
   await check(/FIRST-\d+/)
   const pid = (await page.locator('pre').textContent()).match(/FIRST-(\d+)/)[1]

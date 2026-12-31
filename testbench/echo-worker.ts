@@ -8,12 +8,16 @@ function send(message: object) {
   process.stdout.write(JSON.stringify(message) + '\n')
 }
 
+let watched = true
 let cols = 0,
   rows = 0,
   text = ''
 for await (const line of createInterface({ input: process.stdin })) {
-  const event: WorkerHello | TerminalInput | { type: 'close' } =
-    JSON.parse(line)
+  const event:
+    | WorkerHello
+    | TerminalInput
+    | { type: 'watch'; attached: boolean }
+    | { type: 'close' } = JSON.parse(line)
   if (event.type === 'hello') {
     send({
       type: 'ready',
@@ -26,6 +30,16 @@ for await (const line of createInterface({ input: process.stdin })) {
     send({ type: 'exit', exitCode: 7 })
     break
   }
+  // Watching controls animation scheduling only. It must not look like
+  // a keystroke or publish an extra snapshot during a handoff.
+  if (event.type === 'watch') {
+    if (typeof event.attached !== 'boolean' || watched === event.attached)
+      throw Error('Unexpected watcher transition')
+    watched = event.attached
+    continue
+  }
+  if (!watched && event.type === 'input')
+    throw Error('Input without an attachment')
   if (event.type === 'hello' || event.type === 'resize') {
     cols = event.cols
     rows = event.rows

@@ -33,6 +33,9 @@ the workspace and takeover controls in trusted app code.
 For a custom renderer, `openTerminal(workspace, options)` returns one
 attachment with decoded snapshots. A parent can share it with a borrowed
 [`PottyPanel`](../react/README.md#switch-views-on-one-attachment).
+For a custom DOM grid, place the text between two transparent canvases and
+call [`createGraphicsRenderer`](../../docs/external-sdk.md#add-images-to-a-custom-renderer)
+for the image planes. The renderer never takes control of the PTY.
 See the [external SDK guide](../../docs/external-sdk.md) for input,
 ownership and migration details.
 

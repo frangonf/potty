@@ -1,10 +1,6 @@
 // Browser-only client: receives screen snapshots, never PTY bytes.
-import type {
-  Cell,
-  Snapshot,
-  TerminalInput,
-  TerminalResize,
-} from '@potty/protocol'
+import { ImageLayers, createGraphicsRenderer } from './graphics.ts'
+import type { Snapshot, TerminalInput, TerminalResize } from '@potty/protocol'
 
 import type { Appearance, KeyInput, MountOptions, Screen } from './index.ts'
 
@@ -131,6 +127,7 @@ function mountTerminal(
   const area = doc.createElement('div')
   area.style.cssText =
     'position:relative;flex:1;min-height:80px;overflow:hidden;'
+  const images = new ImageLayers(doc)
   const canvas = doc.createElement('canvas')
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;'
   canvas.setAttribute('aria-hidden', 'true')
@@ -335,6 +332,7 @@ function mountTerminal(
     context.setTransform(scale, 0, 0, scale, 0, 0)
     context.fillStyle = background
     context.fillRect(0, 0, width, height)
+    images.update(snapshot?.graphics)
     if (!snapshot) return
     const { cols, rows } = snapshot
     const cells = (snapshot.cells || []).filter(
@@ -348,27 +346,16 @@ function mountTerminal(
         typeof cell.text === 'string',
     )
 
-    const colors: (cell: Cell) => [string, string] = (cell) => {
-      let fg = cell.foreground || foreground,
-        bg = cell.background || background
-      return cell.inverse ? [bg, fg] : [fg, bg]
-    }
-    // Backgrounds first, so a wide icon is not covered by the next cell's background.
-    for (const cell of cells) {
-      context.fillStyle = colors(cell)[1]
-      context.fillRect(
-        cell.col * cellWidth,
-        cell.row * cellHeight,
-        Math.max(1, cell.width || 1) * cellWidth,
-        cellHeight,
-      )
-    }
+    // Paint every background before any glyph, including wide icons.
+    images.backgrounds(context, cells, cellWidth, cellHeight, foreground)
     for (const cell of cells) {
       if (cell.invisible) continue
       const x = cell.col * cellWidth,
         y = cell.row * cellHeight,
         w = Math.max(1, cell.width || 1) * cellWidth
-      context.fillStyle = colors(cell)[0]
+      context.fillStyle = cell.inverse
+        ? cell.background || background
+        : cell.foreground || foreground
       context.globalAlpha = cell.faint ? 0.6 : 1
       context.font =
         (cell.italic ? 'italic ' : '') + (cell.bold ? 'bold ' : '') + font
@@ -378,6 +365,7 @@ function mountTerminal(
         context.fillRect(x, y + Math.ceil(cellHeight / 2), w, 1)
       context.globalAlpha = 1
     }
+    images.below(context, cellWidth, cellHeight, Infinity)
     if (start !== null) {
       context.fillStyle = 'rgba(99,165,248,0.36)'
       for (let row = 0; row < rows; row++) {
@@ -715,6 +703,8 @@ function mountTerminal(
     resize,
     dispose() {
       alive = false
+      snapshot = null
+      images.clear()
       observer.disconnect()
       resolution?.removeEventListener('change', resize)
       doc.removeEventListener?.('visibilitychange', resize)
@@ -724,4 +714,4 @@ function mountTerminal(
     },
   }
 }
-export default { keyEvent, fontStack, mountTerminal }
+export default { keyEvent, fontStack, mountTerminal, createGraphicsRenderer }

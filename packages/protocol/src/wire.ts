@@ -1,5 +1,11 @@
 // Prototype wire helpers. No Node or host APIs.
 // Validators take untrusted values. Their assertion types apply once they return.
+import {
+  imageWriter,
+  imageReader,
+  validateGraphics,
+  MAX_UPLOAD,
+} from './images.ts'
 import type { Request, RequestFields, ShellProfile } from './index.ts'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -14,7 +20,7 @@ function within(value: unknown, min: number, max: number): value is number {
 function array(value: unknown): value is unknown[] {
   return Array.isArray(value)
 }
-const VERSION = 7
+const VERSION = 8
 const DEFAULT_SESSION_LIMIT = 4
 const MAX_SESSION_LIMIT = 8
 const MAX_COMMANDS = 16
@@ -335,6 +341,7 @@ function validateSnapshot(
     s.cells.length > s.cols * s.rows
   )
     throw new Error('Invalid snapshot')
+  if (s.graphics !== undefined) validateGraphics(s.graphics)
   if (s.commands !== undefined) validateCommands(s.commands)
   for (const line of s.visibleLines)
     if (
@@ -399,6 +406,9 @@ function lineReader(limit: number, receive: (message: unknown) => unknown) {
 }
 // Give assertion functions explicit property signatures for TypeScript callers.
 const wire: {
+  imageWriter: typeof imageWriter
+  imageReader: typeof imageReader
+  MAX_UPLOAD: typeof MAX_UPLOAD
   isRecord: typeof isRecord
   integer: typeof integer
   DEFAULT_SESSION_LIMIT: typeof DEFAULT_SESSION_LIMIT
@@ -423,6 +433,9 @@ const wire: {
   validateSnapshot: typeof validateSnapshot
   lineReader: typeof lineReader
 } = {
+  imageWriter,
+  imageReader,
+  MAX_UPLOAD,
   isRecord,
   integer,
   DEFAULT_SESSION_LIMIT,

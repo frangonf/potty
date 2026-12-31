@@ -181,9 +181,21 @@ export async function startManager(
       })
   }
 
+  function watch(s: Session, attached: boolean) {
+    if (
+      s.pid &&
+      !s.stopping &&
+      s.child.stdin.writable &&
+      s.child.stdin.writableLength < MAX_REQUEST_BYTES
+    )
+      s.child.stdin.write(JSON.stringify({ type: 'watch', attached }) + '\n')
+  }
+
   function detach(peer: Peer) {
     if (peer.session?.peer === peer) peer.session.peer = null
     peer.session?.observers.delete(peer)
+    if (peer.session && !viewers(peer.session).length)
+      watch(peer.session, false)
     peer.session = null
     peer.output.clear()
   }
@@ -193,6 +205,7 @@ export async function startManager(
   }
 
   function attach(peer: Peer, s: Session, readOnly: boolean = false) {
+    if (!viewers(s).length) watch(s, true)
     peer.session = s
     if (readOnly) s.observers.add(peer)
     else s.peer = peer
@@ -346,6 +359,7 @@ export async function startManager(
         resolve()
       }),
     )
+    const pictures = wire.imageReader()
     const reader = lineReader(MAX_WORKER_FRAME_BYTES, (message) => {
       if (!wire.isRecord(message)) throw Error('Invalid worker message')
       if (
@@ -359,6 +373,7 @@ export async function startManager(
         s.shell = message.shell
         clearTimeout(startup)
         if (s.peer) attach(s.peer, s)
+        else watch(s, false)
         commit(s)
       } else if (
         message.type === 'notice' &&
@@ -371,7 +386,10 @@ export async function startManager(
             sessionId: s.id,
             message: message.message,
           })
+      } else if (message.type === 'pixels' && s.pid) {
+        pictures.add(message.tile)
       } else if (message.type === 'snapshot' && s.pid) {
+        pictures.restore(message.snapshot)
         wire.validateSnapshot(message.snapshot)
         s.latest = message.snapshot
         s.sequence++

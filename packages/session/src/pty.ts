@@ -85,6 +85,7 @@ export function ptyProvider({
     let owner: Viewer | null = null
 
     let timer: ReturnType<typeof setTimeout> | undefined
+    let animating = false
     const program = argv?.[0]?.split('/').pop()?.slice(0, 64)
     let seq = 0,
       pending = 0,
@@ -106,23 +107,34 @@ export function ptyProvider({
       const message = { ...event, sessionId: id }
       for (const peer of [...viewers]) peer.receive(message)
     }
-    function frame() {
+    function frame(final = false) {
       clearTimeout(timer)
       timer = undefined
+      animating = false
       if (!viewers.size) return
+      if (!final && vt.held?.()) return schedule(16)
       const snapshot = vt.snapshot()
       wire.validateSnapshot(snapshot)
       emit({ type: 'snapshot', sequence: ++seq, snapshot })
+      const delay = vt.nextFrame?.()
+      if (!final && delay !== undefined) schedule(delay, true)
     }
-    function schedule() {
-      if (!timer && viewers.size)
-        timer = setTimeout(() => {
+    function schedule(delay = vt.hasImages?.() ? 16 : 25, animation = false) {
+      if (!viewers.size) return
+      // Ordinary PTY activity preempts a long animation gap.
+      if (timer && (!animating || animation)) return
+      clearTimeout(timer)
+      animating = animation
+      timer = setTimeout(
+        () => {
           try {
             frame()
           } catch (e) {
             fail(e)
           }
-        }, 25)
+        },
+        Math.min(delay, 2147483647),
+      )
     }
 
     function finish(
@@ -247,6 +259,11 @@ export function ptyProvider({
       function detach() {
         viewers.delete(peer)
         if (owner === peer) owner = null
+        if (!viewers.size) {
+          clearTimeout(timer)
+          timer = undefined
+          animating = false
+        }
       }
       try {
         const ready = {
@@ -292,7 +309,7 @@ export function ptyProvider({
       }
       const result = await ended
       if (!all.has(id)) return
-      frame()
+      frame(true)
       finish(
         result.type === 'exit'
           ? { type: 'exit', exitCode: result.code }

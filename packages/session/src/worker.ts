@@ -1,3 +1,4 @@
+import { imageDelta } from '../../protocol/src/images.ts'
 import { verifiedBytes } from './verified-bytes.ts'
 import {
   BaseDisk,
@@ -359,6 +360,22 @@ async function handle({ method, key, payload }: GuestRequest) {
     const viewerKey = key
     const peer: Viewer = { busy: false, latest: null, deliver }
 
+    let base: import('./index.ts').Graphics | undefined
+    function post(event: Event) {
+      if (event.type === 'snapshot') {
+        const { graphics } = event.snapshot
+        if (graphics)
+          event = {
+            ...event,
+            snapshot: {
+              ...event.snapshot,
+              graphics: imageDelta(graphics, base),
+            },
+          }
+        base = graphics
+      }
+      postMessage({ key: viewerKey, event })
+    }
     function deliver(event: Event) {
       if (!peers.has(viewerKey)) return
       if (event.type === 'snapshot') {
@@ -369,10 +386,10 @@ async function handle({ method, key, payload }: GuestRequest) {
         peer.busy = true
       }
       if (event.type === 'exit' || event.type === 'error') {
-        if (peer.latest) postMessage({ key: viewerKey, event: peer.latest })
+        if (peer.latest) post(peer.latest)
         peers.delete(viewerKey)
       }
-      postMessage({ key: viewerKey, event })
+      post(event)
     }
     peers.set(key, peer)
     try {

@@ -61,6 +61,7 @@ again before distributing any of them.
 | --------------------------------------------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------- |
 | [Node.js](https://github.com/nodejs/node) runtime                                                         | MIT and others, see its LICENSE             | Platform and Obsidian packages         |
 | [@lydell/node-pty](https://github.com/lydell/node-pty)                                                    | MIT                                         | Platform and Obsidian packages         |
+| [fflate](https://github.com/101arrowz/fflate)                                                             | MIT                                         | Sidecar and browser guest              |
 | [ghostty-vt-js](https://github.com/gkoreli/ghostty-vt-js), with Ghostty, ghostty-web and xterm.js notices | MIT                                         | Sidecar and browser guest              |
 | [React](https://github.com/facebook/react), React DOM and Scheduler                                       | MIT                                         | React workspace                        |
 | [@noble/hashes](https://github.com/paulmillr/noble-hashes)                                                | MIT                                         | Browser guest                          |
@@ -108,6 +109,14 @@ This describes how the project handles these licenses. It is not legal advice.
 
 TypeScript and Playwright are Apache-2.0. esbuild, Prettier, ws and the
 type packages are MIT.
+
+The optional [terminal SSH fixture](testbench/ssh-fixture/) uses
+[creack/pty](https://github.com/creack/pty) (MIT), Go and its
+[crypto](https://go.googlesource.com/crypto/),
+[term](https://go.googlesource.com/term/) and
+[sys](https://go.googlesource.com/sys/) modules (BSD-3-Clause).
+It is a local test executable. No client or SDK bundles it.
+The tg and PixelGUI checks use separately supplied builds.
 
 The NetBird relay test compiles `testbench/netbird-relay/server.go` against
 NetBird's `signal/` and `relay/` packages, which are **AGPL-3.0**. The

@@ -11,8 +11,9 @@
     "probe": "node ../../packaging/emit.mjs && node probes/run.mjs"
   },
   "dependencies": {
+    "@gkoreli/ghostty-vt-js": "1.14.0",
     "@lydell/node-pty": "1.2.0-beta.19",
     "@potty/protocol": "workspace:*",
-    "@gkoreli/ghostty-vt-js": "1.14.0"
+    "fflate": "0.8.4"
   }
 }

@@ -1,0 +1,12 @@
+{
+  "group": "output",
+  "mutate": [
+    "packages/protocol/src/images.ts",
+    "packages/sidecar/src/graphics-stream.ts"
+  ],
+  "tests": [
+    "graphics-limits.test.ts",
+    "graphics-wire.test.ts",
+    "graphics-stream-properties.test.ts"
+  ]
+}

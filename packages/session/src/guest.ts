@@ -1,3 +1,4 @@
+import { imageReader } from '../../protocol/src/images.ts'
 import { isChallenge, isStatus, record } from '../../netbird/src/replies.ts'
 import { CommandController } from './command-shell.ts'
 import { isEvent, replies } from './replies.ts'
@@ -210,6 +211,7 @@ async function startWorker(
   > = new Map()
 
   const listeners: Map<number, Listener> = new Map()
+  const pictures = new Map<number, ReturnType<typeof imageReader>>()
 
   const subscriptions: Set<(status: NetbirdStatus | null) => void> = new Set()
 
@@ -220,6 +222,7 @@ async function startWorker(
     // every viewer first and deliver the terminal error independently.
     const viewers = [...listeners.values()]
     listeners.clear()
+    pictures.clear()
     subscriptions.clear()
     worker.terminate()
     for (const p of pending.values()) p.reject(error)
@@ -261,19 +264,43 @@ async function startWorker(
       return
     }
     if (event !== undefined) {
-      if (
-        typeof key !== 'number' ||
-        !Number.isSafeInteger(key) ||
-        !isEvent(event)
-      )
+      if (typeof key !== 'number' || !Number.isSafeInteger(key))
         return invalid()
+      if (record(event) && event.type === 'snapshot') {
+        // A detached viewer can still have an in-flight delta. Never restore
+        // it against the next attachment's cache or deliver it to a new owner.
+        if (!pictures.has(key)) {
+          // Check the envelope and text even if the image base has gone away.
+          if (
+            !record(event.snapshot) ||
+            !isEvent({
+              ...event,
+              snapshot: { ...event.snapshot, graphics: undefined },
+            })
+          )
+            return invalid()
+          worker.postMessage({ method: 'ack', key })
+          return
+        }
+        try {
+          pictures.get(key)!.restore(event.snapshot)
+        } catch {
+          return invalid()
+        }
+      }
+      if (!isEvent(event)) return invalid()
       const receive = listeners.get(key)
-      if (event.type === 'error' || event.type === 'exit') listeners.delete(key)
+      if (event.type === 'error' || event.type === 'exit') {
+        listeners.delete(key)
+        pictures.delete(key)
+      }
+      // Listener code owns its event and may edit the discriminant or throw.
+      // Keep worker flow control independent of the consumer's copy.
+      const acknowledge = event.type === 'snapshot'
       try {
         receive?.(event)
       } finally {
-        if (event.type === 'snapshot')
-          worker.postMessage({ method: 'ack', key })
+        if (acknowledge) worker.postMessage({ method: 'ack', key })
       }
       return
     }
@@ -357,11 +384,13 @@ async function startWorker(
       const key = ++next
       const { observe } = options
       listeners.set(key, receive)
+      pictures.set(key, imageReader())
       let id
       try {
         id = await rpc('open', key, options)
       } catch (e) {
         listeners.delete(key)
+        pictures.delete(key)
         throw e
       }
       // One outstanding input RPC per attachment. Count the in-flight action
@@ -372,6 +401,7 @@ async function startWorker(
       let release: Promise<void> | undefined
       function close() {
         queue.length = 0
+        pictures.delete(key)
         if (listeners.delete(key)) release = rpc('detach', key)
         return release
       }

@@ -15,6 +15,7 @@ const targets = new Map([
     {
       mutate: ['packages/protocol/src/wire.ts'],
       tests: [
+        'graphics-wire.test.ts',
         'protocol.test.mjs',
         'protocol-limits.test.ts',
         'protocol-properties.test.ts',
@@ -29,13 +30,20 @@ const targets = new Map([
   ],
   [
     'frames',
-    { mutate: ['apps/web/src/frames.ts'], tests: ['frame-properties.test.ts'] },
+    {
+      mutate: ['apps/web/src/frames.ts'],
+      tests: ['frame-properties.test.ts', 'graphics-wire.test.ts'],
+    },
   ],
   [
     'pty',
     {
       mutate: ['packages/session/src/pty.ts'],
-      tests: ['pty-lifecycle.test.ts', 'pty-policy.test.ts'],
+      tests: [
+        'pty-lifecycle.test.ts',
+        'pty-policy.test.ts',
+        'graphics-schedule.test.ts',
+      ],
     },
   ],
   [

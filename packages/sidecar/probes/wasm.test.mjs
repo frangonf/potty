@@ -87,3 +87,15 @@ test('full-screen redraw, synchronized progress and mouse drag preserve the prom
   term.feed('\x1b[?1002l\x1b[?1006l\x1b[?1049l')
   assert.equal(term.snapshot().visibleLines[0].text, 'prompt>')
 })
+
+test('string and byte feeds share the same ordered VT and image observer', (t) => {
+  const term = createTerminal({ cols: 40, rows: 4, scrollbackLimit: 100 })
+  t.after(() => term.dispose())
+  term.feed('界\x1b_Ga=T,i=12,s=1,v=1,m=1,C=1;/wAA\x1b\\')
+  term.feed(Buffer.from('\x1b_Gm=0;/w==\x1b\\'))
+  term.feed('x\x1b[c')
+  const screen = term.snapshot()
+  assert.equal(screen.visibleLines[0].text, '界x')
+  assert.equal(screen.graphics.placements[0].x, 2)
+  assert.equal(term.readReplies().toString(), '\x1b_Gi=12;OK\x1b\\\x1b[?62;22c')
+})

@@ -37,6 +37,7 @@ function bundle(t: TestContext) {
       '-' +
       process.arch,
     'node_modules/@gkoreli/ghostty-vt-js',
+    'node_modules/fflate',
     'node_modules/@synthetic/unlisted',
   ])
     mkdirSync(join(source, dir), { recursive: true })
@@ -74,6 +75,10 @@ function bundle(t: TestContext) {
       name: '@gkoreli/ghostty-vt-js',
       version: dependencies['@gkoreli/ghostty-vt-js'],
     }),
+  )
+  writeFileSync(
+    join(source, 'node_modules/fflate/package.json'),
+    JSON.stringify({ name: 'fflate', version: dependencies.fflate }),
   )
   symlinkSync(
     '../.pnpm/pty/node_modules/@lydell/node-pty',

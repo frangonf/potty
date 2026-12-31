@@ -5,6 +5,8 @@ import {
   type Modifier,
   type TextColor,
 } from '@gkoreli/ghostty-vt-js/headless'
+import { TerminalGraphics } from './graphics.ts'
+import { placeholder } from './image-frame.ts'
 import wire from '../../protocol/src/wire.ts'
 import type { Cell, CommandStatus, Snapshot } from '@potty/protocol'
 import type { CreateTerminal } from './types.ts'
@@ -84,8 +86,10 @@ function commandHistory(term: HeadlessTerminal): CommandStatus[] | undefined {
   return commands
 }
 
-function snapshot(term: HeadlessTerminal): Snapshot {
-  const { columns, rows, cursor, buffer, modes, lines } = term.screen()
+function snapshot(term: HeadlessTerminal, images: TerminalGraphics): Snapshot {
+  const screen = term.screen()
+  const { columns, rows, cursor, buffer, modes, lines } = screen
+  const graphics = images.graphics(screen)
   // Resolve palette references against the current terminal, including OSC 4 changes.
   let palette: readonly string[] | undefined
   function color(value: TextColor) {
@@ -101,7 +105,16 @@ function snapshot(term: HeadlessTerminal): Snapshot {
       const plain = Object.keys(style).length === 0
       let col = x
       for (const glyph of width === cellWidth ? [text] : text) {
-        if (!plain || glyph !== ' ') {
+        if (glyph.startsWith(placeholder)) {
+          if (style.background !== undefined)
+            cells.push({
+              row,
+              col,
+              width: cellWidth,
+              text: ' ',
+              background: color(style.background),
+            })
+        } else if (!plain || glyph !== ' ') {
           const cell: Cell = { row, col, width: cellWidth, text: glyph }
           if (!plain) {
             if (style.foreground !== undefined)
@@ -115,11 +128,12 @@ function snapshot(term: HeadlessTerminal): Snapshot {
         col += cellWidth
       }
     }
-    return { row, text: line.text.trimEnd() }
+    return { row, text: line.text.replace(/\u{10eeee}\p{M}*/gu, ' ').trimEnd() }
   })
   const commands = commandHistory(term)
   return {
     ...(commands && { commands }),
+    ...(graphics && { graphics }),
     cols: columns,
     rows,
     cursorRow: cursor?.y ?? 0,
@@ -136,8 +150,10 @@ export function makeAdapter(
   module: WebAssembly.Module,
   // Node's PTY binding requires Buffer for binary writes.
   Bytes: { from(data: ArrayLike<number>): Uint8Array } = Uint8Array,
+  imageSource?: import('./kitty.ts').ImageSource,
 ): CreateTerminal {
   const engine = new Engine(module)
+  const encoder = new TextEncoder()
   let epoch = 0
   return ({ cols, rows, scrollbackLimit }) => {
     const term = engine.createTerminal({
@@ -189,9 +205,13 @@ export function makeAdapter(
         queue(hidden)
       else queue(reply)
     })
+    const pictures = new TerminalGraphics(term, queue, imageSource)
     return {
+      held: () => pictures.held(),
+      hasImages: () => pictures.active,
+      nextFrame: () => (visible ? pictures.next : undefined),
       feed(data) {
-        term.write(data)
+        pictures.feed(typeof data === 'string' ? encoder.encode(data) : data)
         check()
       },
       resize(cols, rows, cellPixels) {
@@ -233,7 +253,7 @@ export function makeAdapter(
         check()
         return resized || recolor || changed
       },
-      snapshot: () => snapshot(term),
+      snapshot: () => snapshot(term, pictures),
       readReplies() {
         check()
         const result = Bytes.from(replies.subarray(0, used))
@@ -299,6 +319,7 @@ export function makeAdapter(
         return 'pasted'
       },
       dispose() {
+        pictures.dispose()
         term.dispose()
       },
     }
