@@ -136,6 +136,13 @@ await build({
   format: 'esm',
 })
 await build({
+  entryPoints: [join(runtime, 'packages/session/peer-service.mjs')],
+  outfile: join(pkg, 'dist/peer-service.mjs'),
+  platform: 'browser',
+  bundle: true,
+  format: 'esm',
+})
+await build({
   entryPoints: [join(runtime, 'packages/session/preview.mjs')],
   outfile: join(pkg, 'dist/preview.mjs'),
   bundle: true,

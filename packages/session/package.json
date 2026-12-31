@@ -42,6 +42,10 @@
       "types": "./dist/composition.d.mts",
       "import": "./src/composition.ts"
     },
+    "./peer": {
+      "types": "./dist/peer-service.d.mts",
+      "import": "./src/peer-service.ts"
+    },
     "./egress": {
       "types": "./dist/review-egress.d.mts",
       "import": "./src/review-egress.ts"
@@ -85,6 +89,10 @@
       "./composition": {
         "types": "./dist/composition.d.mts",
         "import": "./dist/composition.mjs"
+      },
+      "./peer": {
+        "types": "./dist/peer-service.d.mts",
+        "import": "./dist/peer-service.mjs"
       },
       "./egress": {
         "types": "./dist/review-egress.d.mts",

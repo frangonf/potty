@@ -183,7 +183,10 @@ The private [Iroh demo](examples/iroh/) builds `iroh_bg.wasm` and
 `iroh.js` with Iroh 1.7.0, n0-future 0.3.2, wasm-bindgen 0.2.130
 and wasm-bindgen-futures 0.4.80 (MIT OR Apache-2.0), and Tokio 1.55.1
 (MIT). The native loopback test server uses iroh-relay 1.7.0
-(MIT OR Apache-2.0) and Tokio. Keep that executable outside the site.
+(MIT OR Apache-2.0) and Tokio. The private
+[HTTP receiver example](docs/review-native-peer.md) also uses native Iroh
+1.7.0 and serde_json 1.0.157 (MIT OR Apache-2.0). Keep both executables
+outside the site.
 The [lockfile](examples/iroh/Cargo.lock) covers both targets.
 `dist/iroh/potty/iroh-crates.txt` lists the WASM dependencies and declared
 licenses. Before redistribution, review those dependencies and collect

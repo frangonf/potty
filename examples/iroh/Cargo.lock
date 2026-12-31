@@ -2365,6 +2365,7 @@ dependencies = [
  "iroh",
  "iroh-relay",
  "n0-future",
+ "serde_json",
  "tokio",
  "wasm-bindgen",
  "wasm-bindgen-futures",

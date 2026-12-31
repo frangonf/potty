@@ -48,6 +48,7 @@ export function declarations() {
       'review-files',
       'preview',
       'composition',
+      'peer-service',
     ],
     react: ['index', 'preview'],
     network: ['index', 'server', 'connect-private', 'review-gateway'],

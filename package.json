@@ -44,6 +44,8 @@
     "bench:review-warm": "pnpm build:sdk && node testbench/review-sdk.ts --pack && node testbench/review-warm.ts",
     "build:review-vite": "node packaging/review-vite.mjs",
     "bench:review-vite": "pnpm build:sdk && pnpm build:review-vite && node testbench/review-ws-shim.ts && node testbench/review-vite.ts && node testbench/review-sdk.ts --development",
+    "bench:review-native-peer": "pnpm build:iroh && cargo test --locked --manifest-path examples/iroh/Cargo.toml --example review-native && cargo build --locked --manifest-path examples/iroh/Cargo.toml --example review-native && node testbench/review-native-peer.ts",
+    "bench:review-peer": "pnpm build:iroh --lab && node testbench/review-peer-smoke.ts",
     "bench:review-sdk": "pnpm build:sdk && node testbench/preview-cleanup.ts && node testbench/review-sdk.ts",
     "build:branch": "pnpm build:sdk && node examples/branch/build.mjs && node packaging/branch.mjs dist/branch-app",
     "demo:branch": "pnpm build:branch && node packaging/branch-server.mjs",
