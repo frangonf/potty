@@ -294,11 +294,13 @@ async function startWorker(
         listeners.delete(key)
         pictures.delete(key)
       }
+      // Listener code owns its event and may edit the discriminant or throw.
+      // Keep worker flow control independent of the consumer's copy.
+      const acknowledge = event.type === 'snapshot'
       try {
         receive?.(event)
       } finally {
-        if (event.type === 'snapshot')
-          worker.postMessage({ method: 'ack', key })
+        if (acknowledge) worker.postMessage({ method: 'ack', key })
       }
       return
     }
