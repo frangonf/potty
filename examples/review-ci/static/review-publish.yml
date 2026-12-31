@@ -130,8 +130,9 @@ jobs:
           STAGE: ${{ steps.scratch.outputs.path }}
           REVIEW_ID: ${{ steps.stage.outputs.id }}
         run: |
-          [[ $REVIEW_ID =~ ^[a-f0-9]{64}$ ]]
-          [[ $BUCKET =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]]
+          # Bash before 4.1 ignores a failed [[ ]] under errexit. Exit explicitly.
+          [[ $REVIEW_ID =~ ^[a-f0-9]{64}$ ]] || exit 1
+          [[ $BUCKET =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]] || exit 1
           put_review_object() {
             local name="$REVIEW_ID.$1"
             if ! aws s3api put-object --bucket "$BUCKET" --key "reviews/$name" \

@@ -511,17 +511,22 @@ test('hosted static publication never overwrites a key and accepts only byte-ide
     else process.stdout.write(fs.readFileSync(process.env.STAGE+'/'+url.pathname.split('/').at(-1)))
   `,
   )
-  function run(RETRY = '', REVIEW_ID = id) {
+  function run(
+    RETRY = '',
+    REVIEW_ID = id,
+    BUCKET = 'demo-bucket',
+    options = '-eu',
+  ) {
     writeFileSync(log, '')
     execFileSync(
       'bash',
-      ['--noprofile', '--norc', '-eu', '-o', 'pipefail', '-c', body!],
+      ['--noprofile', '--norc', options, '-o', 'pipefail', '-c', body!],
       {
         env: {
           PATH: root + ':' + process.env.PATH,
           HOME: root,
           STAGE: stage,
-          BUCKET: 'demo-bucket',
+          BUCKET,
           PUBLIC_ORIGIN: origin,
           RETRY,
           REVIEW_ID,
@@ -559,6 +564,15 @@ test('hosted static publication never overwrites a key and accepts only byte-ide
   }
   assert.throws(() => run('bad'))
   assert.equal(readFileSync(log, 'utf8').trim().split('\n').length, 1)
-  assert.throws(() => run('', '../other'))
-  assert.equal(readFileSync(log, 'utf8'), '')
+  // Bash 3.2 on macOS does not apply errexit to [[ ]]. Without errexit the
+  // guards must still stop the upload in every version.
+  for (const options of ['-eu', '-u']) {
+    for (const [name, bucket] of [
+      ['../other', 'demo-bucket'],
+      [id, 'Demo/bucket'],
+    ]) {
+      assert.throws(() => run('', name, bucket, options))
+      assert.equal(readFileSync(log, 'utf8'), '')
+    }
+  }
 })
