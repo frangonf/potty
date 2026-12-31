@@ -5,6 +5,7 @@ import {
   statSync,
   readFileSync,
 } from 'node:fs'
+import { isUtf8 } from 'node:buffer'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import wire from '../../../packages/protocol/src/wire.ts'
@@ -107,7 +108,9 @@ export function readRecording(file: string): Frame[] {
   const stat = statSync(file)
   if (!stat.isFile() || stat.size > limit)
     throw new Error('Invalid recording size')
-  const lines = readFileSync(file, 'utf8').trimEnd().split('\n')
+  const bytes = readFileSync(file)
+  if (!isUtf8(bytes)) throw new Error('Invalid recording text')
+  const lines = bytes.toString('utf8').trimEnd().split('\n')
   const header = JSON.parse(lines.shift() ?? '')
   if (
     header?.format !== 'potty-visible' ||
@@ -120,7 +123,7 @@ export function readRecording(file: string): Frame[] {
   let previous = 0
   return lines.map((line) => {
     const frame = JSON.parse(line)
-    if (!Number.isSafeInteger(frame.ms) || frame.ms < previous)
+    if (!Number.isSafeInteger(frame?.ms) || frame.ms < previous)
       throw new Error('Invalid recording time')
     previous = frame.ms
     wire.validateSnapshot(frame.snapshot)
