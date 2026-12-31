@@ -19,6 +19,11 @@
     "./guest": {
       "types": "./dist/guest.d.mts",
       "import": "./src/guest.ts"
+    },
+    "./assets": {
+      "types": "./src/assets.d.mts",
+      "browser": null,
+      "import": "./src/assets.mjs"
     }
   },
   "files": [
@@ -33,6 +38,11 @@
       "./guest": {
         "types": "./dist/guest.d.mts",
         "import": "./dist/guest.mjs"
+      },
+      "./assets": {
+        "types": "./dist/assets.d.mts",
+        "browser": null,
+        "import": "./dist/assets.mjs"
       }
     }
   }
