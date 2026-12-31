@@ -4,6 +4,7 @@ import {
   mkdtempSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -422,4 +423,88 @@ test('compressed host assets retain decoded bytes and ranges stay on the origina
     assert.equal(raw.headers.get('content-encoding'), null)
     await raw.body?.cancel()
   }
+})
+
+test('only an offline app can prefetch bounded ranges of its matching image', () => {
+  const sha256 = 'ab'.repeat(32)
+  const distro = '/base.' + sha256.slice(0, 16) + '.erofs'
+  const profile = { sha256, bytes: 1024 * 1024, ranges: [[4096, 8192]] }
+  const parse = (prefetch: unknown, image: GuestOptions['distro'] = distro) =>
+    guestOptions(
+      {
+        distro: image,
+        app: {
+          url: '/app.tar.gz',
+          sha256,
+          argv: ['/usr/local/bin/node'],
+          port: 3000,
+          prefetch,
+        } as GuestOptions['app'],
+      },
+      'https://potty.test',
+    ).app
+  const parsed = parse(profile)!
+  assert.deepEqual(parsed.prefetch, profile)
+  profile.ranges[0]![0] = 0
+  assert.deepEqual(parsed.prefetch?.ranges, [[4096, 8192]])
+  assert.throws(() => parse(profile, '/other.erofs'), /prefetch/)
+  assert.throws(() => parse(profile, { url: distro, sha256 }), /prefetch/)
+  for (const change of [
+    { bytes: 0 },
+    { sha256: 'ab' },
+    { sha256: 'cd'.repeat(32) },
+    { ranges: [] },
+    { ranges: [[0, 1, 2]] },
+    { ranges: [[-4096, 4096]] },
+    { ranges: [[0, 0]] },
+    { ranges: [[0, 1024 * 1024]] },
+    { ranges: [[4096, 0.1]] },
+    { ranges: [[profile.bytes, 4096]] },
+    { ranges: Array(257).fill([0, 4096]) },
+    { ranges: Array(129).fill([0, 512 * 1024]) },
+  ])
+    assert.throws(() => parse({ ...profile, ...change }), /prefetch/)
+})
+
+test('the app disk reuses prefetched bytes and rejects a changed image on demand', async (t) => {
+  const { openAppImage } =
+    await import('../dist/runtime/packages/session/app-image.mjs')
+  const root = mkdtempSync(join(tmpdir(), 'potty-app-image-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  mkdirSync(join(root, 'host'))
+  mkdirSync(join(root, 'preview'))
+  const file = join(root, 'host/base.erofs')
+  const data = Buffer.alloc(128 * 1024)
+  for (let i = 0; i < data.length; i++) data[i] = i % 251
+  writeFileSync(file, data)
+  const lab = await serveBranch(root)
+  t.after(() => lab.close())
+  const url = lab.host + '/base.erofs'
+  const ranges = [[65536, 8192]]
+  await assert.rejects(
+    openAppImage(url, { bytes: data.length + 4096, ranges }),
+    /size/,
+  )
+  const disk = await openAppImage(url, { bytes: data.length, ranges })
+  assert.equal(disk.readOnly, true)
+  const slice = Buffer.alloc(6000)
+  await disk.read(65600, [slice])
+  assert.deepEqual(slice, data.subarray(65600, 71600))
+  assert.ok(disk.stats)
+  assert.equal(disk.stats.requests, 2, 'one probe and one shared range')
+  assert.equal(disk.stats.bytes, 4096 + 8192)
+  await disk.read(4096, [slice])
+  assert.deepEqual(slice, data.subarray(4096, 10096))
+  writeFileSync(file, Buffer.alloc(data.length, 255))
+  utimesSync(file, 1, 1)
+  await assert.rejects(async () => disk.read(32768, [slice]), /image changed/)
+})
+
+test('the Node startup profile applies only to its exact image and runtime', async () => {
+  const { nodePrefetch } = await import('../packaging/branch-profile.mjs')
+  const profile = { sha256: 'a'.repeat(64), bytes: 1024, ranges: [[0, 512]] }
+  const node = '/usr/local/bin/node'
+  assert.equal(nodePrefetch(node, profile.sha256, profile), profile)
+  assert.equal(nodePrefetch('/bin/sh', profile.sha256, profile), undefined)
+  assert.equal(nodePrefetch(node, 'a'.repeat(63) + 'b', profile), undefined)
 })

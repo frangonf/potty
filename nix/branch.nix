@@ -32,7 +32,7 @@ pkgs.runCommand "potty-branch-base"
       xargs -I{} cp -a {} root/nix/store/ < $closure/store-paths
       chown -R 0:0 root/nix
       ln -s ${node}/bin/node root/usr/local/bin/node
-      mkfs.erofs -zlz4hc -C65536 -L kwroot -T0 \
+      mkfs.erofs -zzstd,level=17 -C65536 -L kwroot -T0 \
         -U 00000000-0000-0000-0000-000000000000 $out/base.erofs root
     '
     cp $closure/store-paths $out/node-closure.txt

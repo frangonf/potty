@@ -11,6 +11,7 @@ import { joinNetbird } from './netbird.ts'
 import { internetBackend } from './internet.ts'
 import { startBridge } from './bridge.ts'
 import { createAppServer, startApp } from './app.ts'
+import { openAppImage } from './app-image.ts'
 import { postResponses } from '../../network/src/fetch.ts'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { makeAdapter } from '../../sidecar/src/engine.ts'
@@ -170,7 +171,11 @@ async function boot({
     throw Error('Incorrect libghostty-vt build')
   const createTerminal = makeAdapter(await WebAssembly.compile(bytes))
   const image =
-    typeof distro === 'object' ? await verifiedImage(distro) : distro
+    typeof distro === 'object'
+      ? await verifiedImage(distro)
+      : app?.prefetch && distro
+        ? await openAppImage(distro, app.prefetch)
+        : distro
   if (netbird)
     vpn = await joinNetbird(assets, {
       ...netbird,

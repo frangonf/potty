@@ -85,13 +85,37 @@ the original URLs and media types with `Vary: Accept-Encoding`, a distinct
 ETag and `Content-Encoding: br` on compressed responses. Keep the originals
 for other clients and range requests. Never compress the EROFS ranges.
 
+The [Nix build](../../nix/branch.nix) uses Zstandard inside EROFS. After
+**Start**, the worker prefetches up to four ranges in parallel while Linux
+boots. It shares the same read-only disk, range checks and cached blocks
+with later reads and resets. Serve the same file for `?kwb=<number>` URLs.
+The [startup profile](../../packaging/branch-profile.json) applies only to
+`/usr/local/bin/node` and an exact SHA-256 match at packaging time. Other
+commands and images keep Unkernel's default reader.
+
 Keep `dist/branch/inputs.json` outside both sites. It records file sizes and
 SHA-256 digests for the host modules, disk image and server archive, compressed
-module sizes and the Node closure from the Nix build. A custom base without
+module sizes, planned image reads (`image.prefetchBytes`, zero for an
+unmatched build) and the Node closure from Nix. A custom base without
 `node-closure.txt` reports a missing inventory as `null`. The list helps
 trace the build. Notices and corresponding sources still need review.
 Review [distribution requirements](../../THIRD_PARTY.md#branch-preview-example)
 before hosting a build.
+
+### Refresh the startup profile
+
+After updating the pinned image or kernel, export `POTTY_BRANCH_BASE` as
+above. Run this only on a reviewed Nix build. The trace runs a fixed Node
+HTTP request and an in-memory SQLite query in an offline guest. It needs no
+application bundle. Review the image digest and ranges before committing.
+
+```sh
+mkdir -p dist
+node packaging/branch-profile.mjs > dist/branch-profile.json
+pnpm exec prettier --parser json < dist/branch-profile.json > packaging/branch-profile.json
+pnpm bench:branch
+node testbench/branch-startup.ts
+```
 
 ## How a request reaches the guest
 
@@ -141,8 +165,35 @@ The transfer fell by 10.50 MiB (16%). The shared machine was under heavy
 load. Both variants missed the 10 s target and these times do not predict
 an idle machine's startup time. The image still accounts for 90% of the
 compressed transfer. Trials with smaller read-ahead windows saved image
-bytes without a consistent startup improvement. Keep the existing disk
-reader until the next image experiment.
+bytes without a consistent startup improvement.
+
+### Guest image comparison
+
+On 2026-12-29, six pairs of fresh Chromium 161.0.8219.4 profiles ran the
+[cold-start benchmark](#measure-a-cold-start) on one shared Linux x64 host.
+Each pair used `8046747` first and the profiled build
+(`base.475153bccff8f4a1.erofs`) second. Both builds used
+the same Brotli settings, ARM64 Node 26.15.1 closure, Unkernel version,
+one guest CPU and 384 MiB. The server archive and preview site matched
+byte for byte.
+
+| Image                   | Image MiB | Total MiB | First data in run order (ms)               |
+| ----------------------- | --------- | --------- | ------------------------------------------ |
+| LZ4                     | 48.75     | 54.15     | 13991, 13994, 13986, 13985, timeout, 13991 |
+| Zstandard with prefetch | 27.31     | 32.71     | 7960, 7950, 7956, 7953, 7954, 7959         |
+
+The original 93.63 MiB image needed 33.05 MiB of distinct disk blocks in
+an offline trace. The 69.48 MiB Zstandard image needed 27.06 MiB. With
+4 KiB blocks and a startup profile, total transfer fell **39.6%**. All
+six revised runs met the 10 s target. In pair five the original timed out
+waiting for visible data after 60 s. The cause is unknown. That run
+produced no transfer count. Pair six repeated both tests.
+
+On loopback the profiled build showed data in 3.96 s. Three resets took
+93 to 106 ms and API p95 was 27.6 ms over 200 requests. These results
+cover this fixture and link simulation. The benchmark excludes headers
+and does not capture the cost of many small requests on a real network.
+The pinned EROFS tool labels its Zstandard compressor experimental.
 
 ## Scope and limits
 
