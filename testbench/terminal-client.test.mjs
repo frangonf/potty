@@ -5,6 +5,18 @@ import { createRequire } from 'node:module'
 const { keyEvent, mountTerminal } = createRequire(import.meta.url)(
   '../dist/runtime/packages/client-core/terminal.cjs',
 )
+function viewport(cols = 10, cellWidth = 10, cellHeight = 23) {
+  return {
+    type: 'resize',
+    cols,
+    rows: 4,
+    cellWidth,
+    cellHeight,
+    foreground: '#d8e4ed',
+    background: '#111820',
+    visible: true,
+  }
+}
 test('physical keys preserve modifiers and skip composition and host shortcuts', () => {
   assert.deepEqual(keyEvent({ key: 'c', code: 'KeyC', ctrlKey: true }), {
     type: 'key',
@@ -83,7 +95,7 @@ test('mounted input, click focus, resize, drawing, accessible text, and cleanup 
   const terminal = mountTerminal(container, (m) => sent.push(m))
   const input = nodes.find((n) => n.tag === 'textarea')
   terminal.resize()
-  assert.deepEqual(sent.shift(), { type: 'resize', cols: 10, rows: 4 })
+  assert.deepEqual(sent.shift(), viewport(10, 20, 46))
   let prevented = false,
     stopped = false
   input.listeners.keydown({
@@ -255,11 +267,11 @@ test('changing the font applies live, remeasures cells, and resizes the session 
     h.sent.push(m),
   )
   terminal.resize()
-  assert.deepEqual(h.sent.pop(), { type: 'resize', cols: 10, rows: 4 })
+  assert.deepEqual(h.sent.pop(), viewport())
   terminal.render(nerdSnapshot)
   h.calls.length = 0
   terminal.setFont('Wide Nerd Font')
-  assert.deepEqual(h.sent.pop(), { type: 'resize', cols: 5, rows: 4 })
+  assert.deepEqual(h.sent.pop(), viewport(5, 20))
   const text = h.calls.find((c) => c.op === 'text')
   assert.match(text.font, /^16px "Wide Nerd Font"/)
   assert.equal(h.calls.find((c) => c.op === 'text' && c.text === 'x').x, 40)
@@ -284,10 +296,14 @@ test('hidden and detached panels preserve the last real PTY dimensions', () => {
   area.clientWidth = 120
   area.isConnected = false
   screen.resize()
-  assert.deepEqual(h.sent, [{ type: 'resize', cols: 10, rows: 4 }])
+  assert.deepEqual(h.sent, [
+    viewport(),
+    { ...viewport(), visible: false },
+    viewport(),
+  ])
   area.isConnected = true
   screen.resize()
-  assert.deepEqual(h.sent.at(-1), { type: 'resize', cols: 12, rows: 4 })
+  assert.deepEqual(h.sent.at(-1), viewport(12))
   screen.dispose()
 })
 
@@ -303,7 +319,164 @@ test('a grid measured before attach is retried once the session accepts sends', 
   attached = true
   screen.resize()
   screen.resize()
-  assert.deepEqual(h.sent, [{ type: 'resize', cols: 10, rows: 4 }])
+  assert.deepEqual(h.sent, [viewport()])
+  screen.dispose()
+})
+
+test('scale, palette and tab visibility update a fixed grid and stop with the view', () => {
+  const h = canvasHarness()
+  const win = h.doc.defaultView
+  const listeners = new Map()
+  const events = {
+    addEventListener: (type, f) => listeners.set(type, f),
+    removeEventListener(type, f) {
+      if (listeners.get(type) === f) listeners.delete(type)
+    },
+  }
+  Object.assign(h.doc, events)
+  const queries = []
+  win.matchMedia = (query) => {
+    queries.push(query)
+    return events
+  }
+  const screen = mountTerminal(h.doc.createElement('div'), (m) =>
+    h.sent.push(m),
+  )
+  screen.resize()
+  assert.deepEqual(h.sent.shift(), viewport())
+  win.devicePixelRatio = 2
+  listeners.get('change')()
+  assert.deepEqual(queries, ['(resolution: 1dppx)', '(resolution: 2dppx)'])
+  assert.deepEqual(h.sent.shift(), viewport(10, 20, 46))
+  const paper = {
+    ...viewport(10, 20, 46),
+    foreground: '#212934',
+    background: '#faf8f2',
+  }
+  screen.setAppearance({ palette: 'paper' })
+  screen.setAppearance({ palette: 'paper' })
+  h.doc.hidden = true
+  listeners.get('visibilitychange')()
+  listeners.get('visibilitychange')()
+  h.doc.hidden = false
+  listeners.get('visibilitychange')()
+  assert.deepEqual(h.sent, [paper, { ...paper, visible: false }, paper])
+  screen.dispose()
+  assert.equal(listeners.size, 0)
+})
+
+test('a changing host palette only forwards opaque colors and stops following after a palette switch', () => {
+  const h = canvasHarness()
+  const win = h.doc.defaultView
+  let background = '#efefef',
+    changed
+  h.doc.body = {}
+  win.getComputedStyle = () => ({
+    getPropertyValue: (name) =>
+      name === '--text-normal' ? '#123ABC' : background,
+  })
+  win.MutationObserver = class {
+    constructor(update) {
+      changed = update
+    }
+    observe() {}
+    disconnect() {
+      changed = undefined
+    }
+  }
+  const screen = mountTerminal(
+    h.doc.createElement('div'),
+    (m) => h.sent.push(m),
+    { palette: 'obsidian' },
+  )
+  screen.resize()
+  assert.deepEqual(h.sent.shift(), {
+    ...viewport(),
+    foreground: '#123abc',
+    background,
+  })
+  background = 'url(untrusted)'
+  changed()
+  assert.deepEqual(h.sent.shift(), { ...viewport(), foreground: '#123abc' })
+  screen.setAppearance({ palette: 'midnight' })
+  assert.equal(changed, undefined)
+  screen.dispose()
+})
+
+test('fractional display scale uses one pitch for painting, pointer capture, wheel and selection', () => {
+  const h = canvasHarness(() => 10.4)
+  h.doc.defaultView.devicePixelRatio = 1.25
+  const root = h.doc.createElement('div')
+  const screen = mountTerminal(root, (m) => h.sent.push(m))
+  screen.resize()
+  assert.deepEqual(h.sent.shift(), { ...viewport(9, 13, 29), rows: 3 })
+  const [canvas] = root.children[0].children[1].children
+  assert.deepEqual([canvas.width, canvas.height], [125, 115])
+  screen.render({ ...nerdSnapshot, cols: 9, rows: 3, mouseTracking: true })
+  assert.equal(h.calls.find((c) => c.text === 'x').x * 1.25, 26)
+  // The actual canvas is displayed at twice its CSS layout size.
+  canvas.getBoundingClientRect = () => ({
+    left: 11,
+    top: 7,
+    width: 200,
+    height: 184,
+  })
+  const pointer = {
+    button: 0,
+    preventDefault() {},
+    clientX: 21,
+    clientY: 17,
+    altKey: true,
+  }
+  const events = canvas.listeners
+  events.pointerdown(pointer)
+  events.pointermove({ ...pointer, clientX: 23 })
+  events.pointermove({ ...pointer, clientX: 32 })
+  events.pointerup({ ...pointer, clientX: 300, clientY: -1 })
+  events.wheel({ ...pointer, clientX: 11, clientY: 191, deltaY: -1 })
+  assert.deepEqual(
+    h.sent.map((m) => [
+      m.type,
+      m.action,
+      m.button,
+      m.mods,
+      m.x,
+      m.y,
+      m.pixelX,
+      m.pixelY,
+    ]),
+    [
+      ['mouse', 'press', 'left', 4, 0, 0, 6, 6],
+      ['mouse', 'motion', 'left', 4, 0, 0, 7, 6],
+      ['mouse', 'motion', 'left', 4, 1, 0, 13, 6],
+      ['mouse', 'release', 'left', 4, 8, 0, 116, 0],
+      ['mouse', 'press', 'up', 4, 0, 2, 0, 86],
+    ],
+  )
+  h.sent.length = 0
+  events.pointerdown({ ...pointer, shiftKey: true })
+  events.pointerup({ ...pointer, clientX: 54, shiftKey: true })
+  assert.equal(screen.selection(), ' x')
+  assert.equal(h.sent.length, 0)
+  screen.dispose()
+})
+
+test('read-only replay never sends viewport, focus, selection or composition events', () => {
+  const h = canvasHarness()
+  const root = h.doc.createElement('div')
+  const screen = mountTerminal(root, (m) => h.sent.push(m), { replay: true })
+  screen.resize()
+  screen.render({ ...nerdSnapshot, mouseTracking: true })
+  const [canvas, input] = root.children[0].children[1].children
+  const pointer = { button: 0, preventDefault() {}, offsetX: 2, offsetY: 3 }
+  input.listeners.focus()
+  canvas.listeners.pointerdown(pointer)
+  canvas.listeners.pointermove({ ...pointer, offsetX: 21 })
+  canvas.listeners.pointerup({ ...pointer, offsetX: 21 })
+  input.value = 'draft'
+  input.listeners.compositionend({ data: 'draft' })
+  assert.equal(screen.selection(), ' x')
+  assert.deepEqual(h.sent, [])
   screen.dispose()
 })
 

@@ -79,6 +79,45 @@ function launch(t, { forbidAccountLookup = false } = {}) {
   return { fixture, child, send, wait, closed, messages }
 }
 
+test('a same-grid host resize changes pixel reports through the real PTY', async (t) => {
+  const s = launch(t)
+  s.send({
+    type: 'hello',
+    version: 1,
+    vault: s.fixture.vault,
+    runId: s.fixture.runId,
+    cols: 80,
+    rows: 24,
+  })
+  await s.wait((m) => m.type === 'ready')
+  for (const width of [9, 12]) {
+    s.send({
+      type: 'resize',
+      cols: 80,
+      rows: 24,
+      cellWidth: width,
+      cellHeight: 20,
+    })
+    const reply = '\x1b[4;480;' + 80 * width + 't\x1b[6;20;' + width + 't'
+    s.send({
+      type: 'input',
+      text:
+        "stty -echo; printf '\\033[14t\\033[16t'; IFS= read -rsn " +
+        reply.length +
+        " -t 3 response; if [[ $response = $'" +
+        reply.replaceAll('\x1b', '\\033') +
+        "' ]]; then printf '\\nSIZE-" +
+        width +
+        "\\n'; fi\r",
+    })
+    await s.wait(
+      (m) =>
+        m.type === 'snapshot' &&
+        m.snapshot.visibleLines.some((line) => line.text === 'SIZE-' + width),
+    )
+  }
+})
+
 test('private session runs a real shell, returns Unicode snapshots, and reaps it on close', async (t) => {
   const s = launch(t)
   s.send({

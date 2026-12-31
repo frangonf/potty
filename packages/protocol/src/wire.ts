@@ -14,7 +14,7 @@ function within(value: unknown, min: number, max: number): value is number {
 function array(value: unknown): value is unknown[] {
   return Array.isArray(value)
 }
-const VERSION = 6
+const VERSION = 7
 const DEFAULT_SESSION_LIMIT = 4
 const MAX_SESSION_LIMIT = 8
 const MAX_COMMANDS = 16
@@ -130,9 +130,33 @@ const requestFields: RequestFields = {
   paste: ['type', 'text'],
   key: ['type', 'code', 'action', 'mods', 'text'],
   focus: ['type', 'focused'],
-  mouse: ['type', 'x', 'y', 'button', 'action', 'mods'],
+  mouse: ['type', 'x', 'y', 'pixelX', 'pixelY', 'button', 'action', 'mods'],
   scroll: ['type', 'delta'],
-  resize: ['type', 'cols', 'rows'],
+  resize: [
+    'type',
+    'cols',
+    'rows',
+    'cellWidth',
+    'cellHeight',
+    'foreground',
+    'background',
+    'visible',
+  ],
+}
+
+function rgb(value: unknown) {
+  return typeof value === 'string' && /^#[\da-fA-F]{6}$/.test(value)
+}
+
+const modifierKey = /^(?:Shift|Control|Alt)(?:Left|Right)$/
+
+/** Shift-drag starts a selection even when the program requests all Kitty keys. */
+function followsInput(m: Request) {
+  return (
+    m.type === 'input' ||
+    m.type === 'paste' ||
+    (m.type === 'key' && m.action !== 'release' && !modifierKey.test(m.code))
+  )
 }
 
 function validateRequest(m: unknown): asserts m is Request {
@@ -152,6 +176,22 @@ function validateRequest(m: unknown): asserts m is Request {
   if (m.type === 'setSessionLimit') validateSessionLimit(m.limit)
   if (['spawn', 'resize'].includes(m.type) && !dimensions(m))
     throw new Error('Invalid dimensions')
+  if (m.type === 'resize') {
+    // Both PTYs store the total window dimensions in unsigned 16-bit fields.
+    // Even the largest supported grid (240 x 100) must fit.
+    if (
+      (m.cellWidth !== undefined || m.cellHeight !== undefined) &&
+      !(within(m.cellWidth, 1, 256) && within(m.cellHeight, 1, 256))
+    )
+      throw Error('Invalid cell dimensions')
+    if (
+      (m.foreground !== undefined || m.background !== undefined) &&
+      !(rgb(m.foreground) && rgb(m.background))
+    )
+      throw Error('Invalid terminal colors')
+    if (m.visible !== undefined && typeof m.visible !== 'boolean')
+      throw Error('Invalid terminal visibility')
+  }
   if (
     m.type === 'spawn' &&
     m.folder !== undefined &&
@@ -202,8 +242,11 @@ function validateRequest(m: unknown): asserts m is Request {
   if (
     m.type === 'key' &&
     (typeof m.code !== 'string' ||
-      !/^(?:Enter|Tab|Escape|Backspace|Arrow(?:Up|Down|Left|Right)|Home|End|Insert|Delete|PageUp|PageDown|F(?:[1-9]|1[0-9]|2[0-4])|Key[A-Z]|Digit[0-9]|Space|BracketLeft|BracketRight|Backquote|Backslash|Semicolon|Quote|Comma|Period|Slash|Minus|Equal)$/.test(
-        m.code,
+      !(
+        modifierKey.test(m.code) ||
+        /^(?:Enter|Tab|Escape|Backspace|Arrow(?:Up|Down|Left|Right)|Home|End|Insert|Delete|PageUp|PageDown|F(?:[1-9]|1[0-9]|2[0-4])|Key[A-Z]|Digit[0-9]|Space|BracketLeft|BracketRight|Backquote|Backslash|Semicolon|Quote|Comma|Period|Slash|Minus|Equal)$/.test(
+          m.code,
+        )
       ) ||
       typeof m.action !== 'string' ||
       !['press', 'repeat', 'release'].includes(m.action) ||
@@ -215,6 +258,11 @@ function validateRequest(m: unknown): asserts m is Request {
     m.type === 'mouse' &&
     (!within(m.x, 0, 239) ||
       !within(m.y, 0, 99) ||
+      ((m.pixelX !== undefined || m.pixelY !== undefined) &&
+        !(
+          within(m.pixelX, 0, 240 * 256 - 1) &&
+          within(m.pixelY, 0, 100 * 256 - 1)
+        )) ||
       typeof m.button !== 'string' ||
       typeof m.action !== 'string' ||
       !['none', 'left', 'middle', 'right', 'up', 'down'].includes(m.button) ||
@@ -370,6 +418,7 @@ const wire: {
   MAX_FRAME_BYTES: typeof MAX_FRAME_BYTES
   bytes: typeof bytes
   dimensions: typeof dimensions
+  followsInput: typeof followsInput
   validateRequest: typeof validateRequest
   validateSnapshot: typeof validateSnapshot
   lineReader: typeof lineReader
@@ -393,6 +442,7 @@ const wire: {
   MAX_FRAME_BYTES,
   bytes,
   dimensions,
+  followsInput,
   validateRequest,
   validateSnapshot,
   lineReader,

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { encodeFrame, decodeFrame } from '../dist/runtime/apps/web/frames.mjs'
 import { projectClient } from '../dist/runtime/apps/web/client.mjs'
 import { serveWeb } from '../dist/runtime/apps/web/server.mjs'
+import wire from '../dist/runtime/packages/protocol/wire.cjs'
 import type { Snapshot } from '../packages/protocol/src/index.ts'
 import type { Event, Provider } from '../packages/session/src/index.ts'
 import type { HostEvent } from '../packages/sidecar/src/types.ts'
@@ -90,7 +91,7 @@ test('the gateway uses only acknowledged bases, coalesces, and recovers a missed
       receive({
         type: 'ready',
         sessionId: 'one',
-        version: 6,
+        version: wire.VERSION,
         name: 'test',
         pid: 1,
         readOnly: false,

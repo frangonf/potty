@@ -1,11 +1,18 @@
 // Browser-only client: receives screen snapshots, never PTY bytes.
-import type { Cell, Snapshot, TerminalInput } from '@potty/protocol'
+import type {
+  Cell,
+  Snapshot,
+  TerminalInput,
+  TerminalResize,
+} from '@potty/protocol'
 
 import type { Appearance, KeyInput, MountOptions, Screen } from './index.ts'
 
 type Mouse = Extract<TerminalInput, { type: 'mouse' }>
 
 type Key = Extract<TerminalInput, { type: 'key' }>
+
+const modifierKey = /^(?:Shift|Control|Alt)(?:Left|Right)$/
 
 function modifiers(
   e: Partial<Pick<MouseEvent, 'shiftKey' | 'ctrlKey' | 'altKey'>>,
@@ -31,7 +38,7 @@ function keyEvent(e: KeyInput): Key | null {
     /^(?:Key[A-Z]|Digit[0-9]|Space|BracketLeft|BracketRight|Backquote|Backslash|Semicolon|Quote|Comma|Period|Slash|Minus|Equal)$/.test(
       code,
     )
-  if (!special && !printable) return null
+  if (!special && !printable && !modifierKey.test(code)) return null
   const text =
     printable && Array.from(e.key).length === 1 && !e.ctrlKey
       ? e.key
@@ -103,9 +110,12 @@ function accessibleText(snapshot: Snapshot) {
 
 function mountTerminal(
   container: HTMLElement,
-  send: (input: TerminalInput) => boolean | void,
+  forward: (input: TerminalInput) => boolean | void,
   options: MountOptions = {},
 ): Screen {
+  let alive = true
+  const send = (input: TerminalInput) =>
+    alive && !options.replay && forward(input)
   const doc = container.ownerDocument,
     win = doc.defaultView as Window & typeof globalThis
   const root = doc.createElement('div')
@@ -149,8 +159,6 @@ function mountTerminal(
   container.replaceChildren(root)
   const context = canvas.getContext('2d') as CanvasRenderingContext2D
 
-  let cellHeight: number
-
   let fontSize: number
 
   let background: string
@@ -159,25 +167,52 @@ function mountTerminal(
 
   let cursor: Appearance['cursor']
 
-  function appearance(config: Appearance) {
-    fontSize = config.fontSize || 16
-    cellHeight = fontSize + 7
-    cursor = config.cursor
+  // Canvas resolves named colors, short hex and rgb() locally. Never send
+  // arbitrary CSS or a translucent color through the controller channel.
+  function opaque(color: string | undefined, fallback: string) {
+    context.fillStyle = fallback
+    context.fillStyle = color?.trim() || fallback
+    return /^#[\da-fA-F]{6}$/.test(context.fillStyle)
+      ? context.fillStyle.toLowerCase()
+      : fallback
+  }
+  function colors(palette: Appearance['palette']) {
     background = '#111820'
     foreground = '#d8e4ed'
-    if (config.palette === 'paper') {
+    if (palette === 'paper') {
       background = '#faf8f2'
       foreground = '#212934'
     }
-    if (config.palette === 'obsidian') {
+    if (palette === 'obsidian') {
       const css = win.getComputedStyle?.(container)
-      foreground = css?.getPropertyValue('--text-normal').trim() || foreground
-      background =
-        css?.getPropertyValue('--background-primary').trim() || background
+      foreground = opaque(css?.getPropertyValue('--text-normal'), foreground)
+      background = opaque(
+        css?.getPropertyValue('--background-primary'),
+        background,
+      )
     }
     root.style.background = background
     root.style.color = foreground
     status.style.color = footer.style.color = foreground
+  }
+  let theme: MutationObserver | undefined
+  function appearance(config: Appearance) {
+    fontSize = config.fontSize || 16
+    cursor = config.cursor
+    theme?.disconnect()
+    theme = undefined
+    colors(config.palette)
+    if (config.palette === 'obsidian' && win.MutationObserver) {
+      theme = new win.MutationObserver(() => {
+        colors('obsidian')
+        resize()
+      })
+      for (const host of [doc.documentElement, doc.body])
+        if (host)
+          theme.observe(host, {
+            attributeFilter: ['class', 'style', 'data-theme'],
+          })
+    }
   }
   appearance(options)
   const search = doc.createElement('input')
@@ -199,20 +234,41 @@ function mountTerminal(
 
   let font: string
 
-  let cellWidth: number
+  let scale: number,
+    cellWidth: number,
+    cellHeight: number,
+    pixelWidth: number,
+    pixelHeight: number
+  let resolution: MediaQueryList | undefined
+  function measure() {
+    const ratio = win.devicePixelRatio || 1
+    if (scale !== ratio) {
+      scale = ratio
+      // Moving a window across displays need not resize its CSS box.
+      resolution?.removeEventListener('change', resize)
+      resolution = win.matchMedia?.('(resolution: ' + scale + 'dppx)')
+      resolution?.addEventListener('change', resize)
+    }
+    // Snap the pitch once. Painting, hit testing, CSI replies and PTYs must
+    // agree at the far edge of a grid even for fractional CSS measurements.
+    const pitch = (css: number) =>
+      Math.min(256, Math.max(1, Math.round(css * scale)))
+    context.font = font
+    pixelWidth = pitch(context.measureText('M').width)
+    pixelHeight = pitch(fontSize + 7)
+    cellWidth = pixelWidth / scale
+    cellHeight = pixelHeight / scale
+  }
 
   function setFont(family: string | undefined) {
     options.fontFamily = family
     font = fontSize + 'px ' + fontStack(family)
-    context.font = font
-    cellWidth = context.measureText('M').width
+    measure()
     // Installed fonts can finish loading after the first measurement.
     doc.fonts
       ?.load(font, FONT_PROBE)
       .then(() => {
         if (!alive) return
-        context.font = font
-        cellWidth = context.measureText('M').width
         resize()
       })
       .catch(() => {})
@@ -220,8 +276,7 @@ function mountTerminal(
   setFont(options.fontFamily)
 
   let snapshot: Snapshot | null = null
-  let lastSize = '',
-    alive = true
+  let last: TerminalResize | undefined
   // A selection is a pair of cell indexes. Both are set or both are null.
 
   let start: number | null = null
@@ -274,8 +329,7 @@ function mountTerminal(
   function draw() {
     if (!alive) return
     const width = area.clientWidth,
-      height = area.clientHeight,
-      scale = win.devicePixelRatio || 1
+      height = area.clientHeight
     canvas.width = Math.max(1, Math.floor(width * scale))
     canvas.height = Math.max(1, Math.floor(height * scale))
     context.setTransform(scale, 0, 0, scale, 0, 0)
@@ -358,29 +412,37 @@ function mountTerminal(
       )
     }
   }
+  function report(size: TerminalResize) {
+    if (JSON.stringify(size) === JSON.stringify(last)) return
+    // Font loading and ResizeObserver can run before the session attaches.
+    if (send(size) !== false) last = size
+  }
   function resize() {
     // ResizeObserver can fire after DOM removal and before React cleanup.
-    // An invisible view has no grid to report to the running PTY.
-    if (
-      !alive ||
-      area.isConnected === false ||
-      !area.clientWidth ||
-      !area.clientHeight
-    )
+    if (!alive || area.isConnected === false) return
+    if (!area.clientWidth || !area.clientHeight) {
+      if (last?.visible) report({ ...last, visible: false })
       return
+    }
+    measure()
     const cols = Math.max(
       2,
-      Math.min(240, Math.floor(area.clientWidth / cellWidth)),
+      Math.min(240, Math.floor((area.clientWidth * scale) / pixelWidth)),
     )
     const rows = Math.max(
       2,
-      Math.min(100, Math.floor(area.clientHeight / cellHeight)),
+      Math.min(100, Math.floor((area.clientHeight * scale) / pixelHeight)),
     )
-    const size = cols + ':' + rows
-    if (size !== lastSize) {
-      // Font loading and ResizeObserver can run before the session attaches.
-      if (send({ type: 'resize', cols, rows }) !== false) lastSize = size
-    }
+    report({
+      type: 'resize',
+      cols,
+      rows,
+      cellWidth: pixelWidth,
+      cellHeight: pixelHeight,
+      foreground,
+      background,
+      visible: !doc.hidden,
+    })
     draw()
   }
 
@@ -410,6 +472,7 @@ function mountTerminal(
     }
   }
   input.addEventListener('keydown', (e) => {
+    if (composition || e.isComposing || e.keyCode === 229) return
     if (
       (e.metaKey || (e.ctrlKey && e.shiftKey)) &&
       e.key.toLowerCase() === 'c' &&
@@ -453,8 +516,11 @@ function mountTerminal(
     }
     const key = keyEvent(e)
     if (key) {
-      e.preventDefault()
-      e.stopPropagation()
+      // Preserve native modifier handling for selection, IME and shortcuts.
+      if (!modifierKey.test(key.code)) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
       const id = commandId()
       const held = pressed.get(key.code)
       // A scoped repeat requires a press accepted for this command.
@@ -468,11 +534,11 @@ function mountTerminal(
       held = pressed.get(code)
     if (held) {
       pressed.delete(code)
-      if (held.id === commandId()) send({ ...held.key, action: 'release' })
+      if (held.id === commandId())
+        send({ ...held.key, action: 'release', mods: modifiers(e) })
     }
   })
-  function commit() {
-    const text = input.value
+  function commit(text = input.value) {
     input.value = ''
     const source = composition
     composition = undefined
@@ -483,9 +549,9 @@ function mountTerminal(
   })
   input.addEventListener('input', (e) => {
     if ((e as InputEvent).isComposing) composition ??= { id: commandId() }
-    else commit()
+    else if (!composition) commit()
   })
-  input.addEventListener('compositionend', commit)
+  input.addEventListener('compositionend', (e) => commit(e?.data))
   input.addEventListener('paste', (e) => {
     if (options.replay) return
     e.preventDefault()
@@ -505,15 +571,27 @@ function mountTerminal(
     })
 
   function position(e: MouseEvent, frame: Snapshot) {
+    // Client coordinates also work outside the canvas during pointer capture.
+    const rect = canvas.getBoundingClientRect?.()
+    const px = rect?.width
+      ? ((e.clientX - rect.left) * canvas.width) / rect.width
+      : e.offsetX * scale
+    const py = rect?.height
+      ? ((e.clientY - rect.top) * canvas.height) / rect.height
+      : e.offsetY * scale
+    const pixelX = Math.min(
+      frame.cols * pixelWidth - 1,
+      Math.max(0, Math.floor(px)),
+    )
+    const pixelY = Math.min(
+      frame.rows * pixelHeight - 1,
+      Math.max(0, Math.floor(py)),
+    )
     return {
-      x: Math.min(
-        frame.cols - 1,
-        Math.max(0, Math.floor(e.offsetX / cellWidth)),
-      ),
-      y: Math.min(
-        frame.rows - 1,
-        Math.max(0, Math.floor(e.offsetY / cellHeight)),
-      ),
+      x: Math.floor(pixelX / pixelWidth),
+      y: Math.floor(pixelY / pixelHeight),
+      pixelX,
+      pixelY,
     }
   }
 
@@ -539,7 +617,7 @@ function mountTerminal(
   let dragCommand: string | undefined
   canvas.addEventListener('pointerdown', (e) => {
     if (!snapshot || e.button > 2) return
-    const tracking = snapshot.mouseTracking && !e.shiftKey
+    const tracking = !options.replay && snapshot.mouseTracking && !e.shiftKey
     if (!tracking && e.button !== 0) return
     e.preventDefault()
     input.focus()
@@ -604,6 +682,8 @@ function mountTerminal(
   })
   const observer = new win.ResizeObserver(resize)
   observer.observe(area)
+  doc.addEventListener?.('visibilitychange', resize)
+  win.addEventListener?.('resize', resize)
   return {
     selection,
     copy,
@@ -636,6 +716,10 @@ function mountTerminal(
     dispose() {
       alive = false
       observer.disconnect()
+      resolution?.removeEventListener('change', resize)
+      doc.removeEventListener?.('visibilitychange', resize)
+      win.removeEventListener?.('resize', resize)
+      theme?.disconnect()
       root.remove()
     },
   }

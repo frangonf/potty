@@ -174,15 +174,14 @@ export function ptyProvider({
 
     function input(m: Action) {
       wire.validateRequest(m)
-      if (
-        m.type === 'input' ||
-        m.type === 'paste' ||
-        (m.type === 'key' && m.action !== 'release')
-      )
-        vt.bottom()
+      const follows = wire.followsInput(m)
+      if (follows) vt.bottom()
       switch (m.type) {
         case 'key':
           write(vt.encodeKey(m.code, m.mods, m.text, m.action))
+          // A modifier or release leaves the viewport alone. An unchanged
+          // snapshot here would clear a Shift-drag selection on keyup.
+          if (!follows) return true
           break
         case 'input':
           write(m.text)
@@ -210,11 +209,16 @@ export function ptyProvider({
         case 'resize':
           // Remounting a view at identical geometry must not trigger SIGWINCH
           // or cause an interactive shell to redraw over its existing output.
-          if (size.cols === m.cols && size.rows === m.rows) return true
+          if (
+            !vt.configure(m, (pixels) => {
+              if (pixels)
+                pty.resize(m.cols, m.rows, pixels.width, pixels.height)
+              else pty.resize(m.cols, m.rows)
+            })
+          )
+            return true
           size.cols = m.cols
           size.rows = m.rows
-          pty.resize(m.cols, m.rows)
-          vt.resize(m.cols, m.rows)
           break
         case 'scroll':
           vt.scroll(m.delta)

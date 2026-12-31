@@ -4,6 +4,7 @@ import type {
   ShellProfile,
   Snapshot,
   TerminalInput,
+  TerminalResize,
   Transcript,
 } from '@potty/protocol'
 
@@ -14,10 +15,17 @@ export type Shell = {
   source: string
 }
 
+export type PixelSize = { width: number; height: number }
+
 /** One live VT. The Node worker and the browser guest share this contract. */
 export type Terminal = {
   feed(data: Uint8Array): void
-  resize(cols: number, rows: number): void
+  resize(cols: number, rows: number, cellPixels?: PixelSize): void
+  /** Apply controller measurements. Resize the PTY only if its dimensions changed. */
+  configure(
+    view: TerminalResize,
+    resizePty: (pixels?: PixelSize) => boolean | void,
+  ): boolean
   snapshot(options?: { includeCells?: boolean }): Snapshot
   readReplies(): Uint8Array
   scroll(delta: number): void

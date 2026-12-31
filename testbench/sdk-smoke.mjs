@@ -6,6 +6,7 @@ import { once } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { repo } from '../packaging/portable.mjs'
+import { exerciseTerminalInput } from './terminal-input-smoke.ts'
 import assert from 'node:assert/strict'
 const profile = mkdtempSync('/tmp/potty-client-')
 const files = new Map([
@@ -85,7 +86,7 @@ try {
     },
     args: ['--no-proxy-server'],
   })
-  const page = await browser.newPage()
+  const page = await browser.newPage({ deviceScaleFactor: 2 })
   page.setDefaultTimeout(16000)
   const errors = []
   page.on('pageerror', (e) => {
@@ -136,6 +137,7 @@ try {
   }
   await send('uname -sm')
   await check('Linux aarch64')
+  await exerciseTerminalInput(page)
   await send('echo FIRST-$$')
   await check(/FIRST-\d+/)
   const pid = (await page.locator('pre').textContent()).match(/FIRST-(\d+)/)[1]

@@ -142,9 +142,9 @@ need no Cloudflare account. No build command deploys services.
 
 ## Layout
 
-- `packages/protocol` defines v6 framing, validation and screen comparison.
+- `packages/protocol` defines [framing and `wire.VERSION`](../packages/protocol/src/wire.ts), validation and screen comparison.
 - `packages/sidecar` runs the Unix session manager, PTY workers and probes.
-- `packages/client-core` renders the browser canvas and encodes input.
+- `packages/client-core` renders the browser canvas and encodes [terminal input and display metrics](terminal-input.md).
 - `packages/session` owns the session SDK, guest worker and scenario runner.
 - `packages/react` supplies terminal views. `apps/workspace` contains the
   React workspace and a separate comparison page.

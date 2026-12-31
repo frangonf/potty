@@ -138,6 +138,54 @@ test('only an accepted press can authorize a repeat or a release', () => {
   f.screen.dispose()
 })
 
+test('physical modifiers reach the encoder and releases use the current modifier state', () => {
+  const f = mounted()
+  const shift = { key: 'Shift', code: 'ShiftRight' }
+  const left = { key: 'ArrowLeft', code: 'ArrowLeft' }
+  f.fire('keydown', {
+    ...shift,
+    shiftKey: true,
+    preventDefault() {
+      assert.fail('native modifier')
+    },
+  })
+  f.fire('keydown', { ...left, shiftKey: true })
+  f.fire('keydown', { ...left, shiftKey: true, repeat: true })
+  f.fire('keyup', shift)
+  f.fire('keyup', left)
+  assert.deepEqual(
+    f.sent.map((m) => m.type === 'key' && [m.code, m.action, m.mods]),
+    [
+      ['ShiftRight', 'press', 1],
+      ['ArrowLeft', 'press', 1],
+      ['ArrowLeft', 'repeat', 1],
+      ['ShiftRight', 'release', 0],
+      ['ArrowLeft', 'release', 0],
+    ],
+  )
+  f.screen.dispose()
+})
+
+test('IME commits once, cancellation discards preedit and composing shortcuts stay local', () => {
+  const f = mounted()
+  f.fire('compositionstart')
+  f.input.value = 'draft'
+  f.fire('input', { isComposing: true })
+  f.fire('keydown', { key: 'Insert', shiftKey: true, isComposing: true })
+  f.fire('keydown', { key: 'Enter' })
+  f.fire('compositionend', { data: '' })
+  assert.equal(f.input.value, '')
+  assert.equal(f.gate.reads, 0)
+  assert.deepEqual(f.sent, [])
+  f.fire('compositionstart')
+  f.input.value = 'preedit'
+  f.fire('input', { isComposing: true })
+  f.fire('compositionend', { data: '状態' })
+  f.fire('input', { isComposing: false, data: '状態' })
+  assert.deepEqual(f.sent, [{ type: 'input', text: '状態' }])
+  f.screen.dispose()
+})
+
 test('held keys, pending composition and pointer drags cannot spill into a later command', () => {
   const f = mounted()
   f.set('1')

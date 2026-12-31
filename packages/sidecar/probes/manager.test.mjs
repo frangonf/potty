@@ -19,6 +19,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { createFixture } from '../../../testbench/fixture.mjs'
 import { startManager } from '../../../dist/runtime/packages/sidecar/manager.mjs'
+import wire from '../../../dist/runtime/packages/protocol/wire.cjs'
 
 async function setup(t, configure = () => ({}), workerArgs) {
   const root = mkdtempSync(join(tmpdir(), 'potty-manager-'))
@@ -73,7 +74,7 @@ async function setup(t, configure = () => ({}), workerArgs) {
   async function hello(c) {
     c.send({
       type: 'hello',
-      version: 6,
+      version: wire.VERSION,
       vault: fixture.vault,
       runId: fixture.runId,
     })
@@ -320,10 +321,17 @@ test('incompatible, wrong-vault, busy, and malformed clients cannot disrupt anot
       'INCOMPATIBLE',
     ],
     [
-      { version: 6, vault: '/not-the-test-vault', runId: s.fixture.runId },
+      {
+        version: wire.VERSION,
+        vault: '/not-the-test-vault',
+        runId: s.fixture.runId,
+      },
       'WRONG_FIXTURE',
     ],
-    [{ version: 6, vault: s.fixture.vault, runId: 'wrong' }, 'WRONG_FIXTURE'],
+    [
+      { version: wire.VERSION, vault: s.fixture.vault, runId: 'wrong' },
+      'WRONG_FIXTURE',
+    ],
   ]) {
     const c = await s.connect()
     c.send({ type: 'hello', ...hello })
