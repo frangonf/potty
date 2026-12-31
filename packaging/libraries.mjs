@@ -154,6 +154,14 @@ await build({
   format: 'iife',
 })
 
+await build({
+  entryPoints: [join(runtime, 'packages/network/connect-private.mjs')],
+  outfile: join(repo, 'packages/network/dist/connect-private.mjs'),
+  platform: 'browser',
+  bundle: true,
+  format: 'esm',
+})
+
 for (const name of ['unkernel-LICENSE-MIT', 'unkernel-THIRD-PARTY.md'])
   cpSync(join(assets, name), join(repo, 'packages/network/dist', name))
 

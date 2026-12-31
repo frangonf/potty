@@ -16,6 +16,10 @@
       "types": "./dist/index.d.mts",
       "import": "./src/index.ts"
     },
+    "./private-service": {
+      "types": "./dist/connect-private.d.mts",
+      "import": "./src/connect-private.ts"
+    },
     "./review-gateway": {
       "types": "./dist/review-gateway.d.mts",
       "import": "./src/review-gateway.ts"
@@ -33,6 +37,10 @@
       ".": {
         "types": "./dist/index.d.mts",
         "import": "./dist/index.mjs"
+      },
+      "./private-service": {
+        "types": "./dist/connect-private.d.mts",
+        "import": "./dist/connect-private.mjs"
       },
       "./review-gateway": {
         "types": "./dist/review-gateway.d.mts",

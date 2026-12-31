@@ -49,7 +49,7 @@ export function declarations() {
       'preview',
     ],
     react: ['index', 'preview'],
-    network: ['index', 'server', 'review-gateway'],
+    network: ['index', 'server', 'connect-private', 'review-gateway'],
     netbird: ['index', 'errors'],
     'unkernel-netbird': ['index', 'publish'],
   })) {

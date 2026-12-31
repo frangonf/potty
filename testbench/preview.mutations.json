@@ -3,7 +3,8 @@
   "mutate": [
     "apps/workspace/src/branch-tab.ts",
     "packages/session/src/verified-bytes.ts",
-    "packages/session/src/app-iroh.ts"
+    "packages/session/src/app-iroh.ts",
+    "packages/network/src/peer-connector.ts"
   ],
   "tests": [
     "dispatch-review.test.ts",
