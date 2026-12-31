@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -41,7 +42,7 @@ test('ordinary and optional range profiles must match runtime, digest and disk l
   }
 })
 test('Nix output links work in tests but unprofiled images cannot be mistaken for a pinned guest', (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'review-profile-'))
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'review-profile-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const candidate = join(root, 'image')
   const link = join(root, 'link')
