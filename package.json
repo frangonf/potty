@@ -17,6 +17,7 @@
     "typecheck": "pnpm build:sdk && pnpm -r run typecheck && tsc --project apps/tsconfig.json && tsc --project testbench/tsconfig.json",
     "test": "pnpm build:runtime && node --test testbench/*.test.mjs testbench/*.test.ts && pnpm -r --if-present run test",
     "test:fuzz": "pnpm build:runtime && node --test \"testbench/*-properties.test.ts\"",
+    "test:fuzz:workspace": "pnpm build:runtime && node testbench/saves-properties.ts",
     "test:mutation": "stryker run && node testbench/mutation-report.ts",
     "coverage": "pnpm build:runtime && node --test --experimental-test-coverage --test-coverage-include-all --test-coverage-include=\"dist/runtime/**/*.{cjs,mjs}\" --test-reporter=spec \"testbench/*.test.{mjs,ts}\" \"packages/sidecar/probes/*.test.{mjs,ts}\"",
     "bench": "pnpm build:runtime && node testbench/cli.mjs run",

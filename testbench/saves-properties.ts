@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import * as fc from 'fast-check'
-import type { Browser, Page } from 'playwright-core'
+import { chromium, type Browser, type Page } from 'playwright-core'
 import type { Revision } from '../apps/workspace/src/saves.ts'
 import { generation } from './generation.ts'
 
@@ -76,6 +78,7 @@ const operations = [
   'save',
   'edit',
   'race',
+  'delete race',
   'abort',
   'fork',
   'recreate',
@@ -116,8 +119,31 @@ async function trace(
         revision: 1,
       })
       forks.set(fork, { source, bytes: old.bytes })
-    } else if (op === 'recreate') {
-      await remove(a, base)
+    } else if (op === 'recreate' || op === 'delete race') {
+      // Both tabs saw the same revision. Either commit can win, never both.
+      if (op === 'delete race') {
+        const [write, deletion] = await Promise.allSettled([
+          save(a, name, next, base),
+          remove(b, base),
+        ])
+        if (write.status === 'fulfilled') {
+          assert.equal(deletion.status, 'rejected')
+          assert.match(String(deletion.reason), changed)
+          assert.deepEqual(write.value, {
+            ...base,
+            revision: base.revision + 1,
+          })
+          history = [{ source: write.value, bytes: next }, ...history].slice(
+            0,
+            5,
+          )
+          await verify(b, name, history)
+          continue
+        }
+        assert.match(String(write.reason), changed)
+        assert.equal(deletion.status, 'fulfilled')
+      } else await remove(a, base)
+      await assert.rejects(verify(a, name, []), /Workspace missing/)
       const source = await save(b, name, next)
       assert.notEqual(source.id, base.id)
       assert.equal(source.revision, 1)
@@ -206,6 +232,10 @@ export async function testSaveProperties(browser: Browser) {
         examples: [
           [['edit'], Uint8Array.of(0, 255)],
           [
+            ['fork', 'delete race', 'reload', 'delete race', 'save'],
+            Uint8Array.of(0, 255),
+          ],
+          [
             [
               'recreate',
               'save',
@@ -223,7 +253,34 @@ export async function testSaveProperties(browser: Browser) {
         ],
       },
     )
+    return serial
   } finally {
     await context.close()
+  }
+}
+
+if (import.meta.main) {
+  const home = mkdtempSync(join(tmpdir(), 'potty-saves-'))
+  let browser: Browser | undefined
+  try {
+    browser = await chromium.launch({
+      executablePath: process.env.CHROME,
+      env: { HOME: home, TMPDIR: home, PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
+      args: [
+        '--disable-background-networking',
+        '--no-proxy-server',
+        '--host-resolver-rules=MAP * ~NOTFOUND',
+      ],
+    })
+    const runs = await testSaveProperties(browser)
+    console.log(
+      'Verified',
+      runs,
+      'two-tab IndexedDB traces in Chromium',
+      browser.version(),
+    )
+  } finally {
+    await browser?.close()
+    rmSync(home, { recursive: true, force: true })
   }
 }

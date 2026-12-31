@@ -105,6 +105,7 @@ budget. A signed 32-bit `POTTY_TEST_SEED` overrides the individual seeds.
 
 ```sh
 POTTY_TEST_SCALE=10 POTTY_TEST_SEED=27562758 pnpm test:fuzz
+POTTY_TEST_SCALE=10 POTTY_TEST_SEED=27562758 pnpm test:fuzz:workspace
 ```
 
 - **Wire and display.** Split UTF-8 and JSON frames at arbitrary byte
@@ -117,15 +118,18 @@ POTTY_TEST_SCALE=10 POTTY_TEST_SEED=27562758 pnpm test:fuzz
   transcripts against strict decoding, and round-trip visible recordings.
 - **Ownership and storage.** Race controllers and observers against a local
   manager with an inert echo worker. Exercise durable receipts in temporary
-  SQLite databases. Run `pnpm bench:workspace` separately for the two-tab
-  IndexedDB model, including stale writes, aborted commits, forks and edits
-  during a save. It accepts the same seed and scale.
+  SQLite databases. With [Chromium installed](#run-the-automated-checks), run
+  `pnpm test:fuzz:workspace` for two tabs sharing an isolated IndexedDB
+  database. Check concurrent saves, save versus delete, stale writes,
+  aborted commits, forks and edits during a save. Both tabs use locally
+  supplied modules. No guest or gateway starts. The full
+  `pnpm bench:workspace` also exercises this model.
 - **Offline cases.** Check canonical bytes, file limits, proposal scope and
   comparison results. Check that reduction keeps the original failing row and
   verifies it again within ten runs. Generated input stays in the test fixtures.
   Never send arbitrary bytes or generated scripts to a real shell.
 
-The Mutation and generated tests workflow uses the command above on relevant
+The Mutation and generated tests workflow uses both commands on relevant
 pull requests. Nightly runs at 04:17 UTC and manual runs pick a fresh seed and
 print the replay command before testing. This is bounded input generation
 with shrinking. The corpus grows through reviewed regression examples.
