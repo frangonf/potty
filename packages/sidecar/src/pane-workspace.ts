@@ -43,6 +43,8 @@ type Options = {
   agent?: string[]
   allowInput?: boolean
   executable?: string
+  signal?: AbortSignal
+  validateDirectory?(path: string): void
 }
 
 type Slot = PaneLayout['panes'][number] & {
@@ -123,6 +125,7 @@ export async function openPanes(
   render: (layout: PaneLayout) => void,
 ): Promise<PaneWorkspace> {
   const { agent, allowInput = false } = options
+  options.signal?.throwIfAborted()
   if (typeof allowInput !== 'boolean' || (allowInput && !agent))
     throw Error('Pane input requires an explicit agent command')
   if (agent) {
@@ -136,6 +139,7 @@ export async function openPanes(
     }
   }
   const root = realpathSync(options.root)
+  options.validateDirectory?.(root)
   const approved = approvedBrowser(options.browser)
   const directory = realpathSync(mkdtempSync('/tmp/pt-panes-'))
   const identity = lstatSync(directory)
@@ -180,6 +184,7 @@ export async function openPanes(
   async function close() {
     if (stopping) return ended.promise
     stopping = true
+    options.signal?.removeEventListener('abort', abort)
     slots.clear()
     try {
       await Promise.all([...endpoints].map((socket) => socket.close()))
@@ -196,6 +201,9 @@ export async function openPanes(
       ended.reject(error)
     }
     return ended.promise
+  }
+  const abort = () => {
+    void close().catch(() => {})
   }
   function pane(id: string) {
     return { id, tab }
@@ -282,6 +290,7 @@ export async function openPanes(
           !lstatSync(cwd).isDirectory()
         )
           throw new PaneRefusal('Split directory outside project')
+        options.validateDirectory?.(cwd)
         const parent = slots.get(main)!.tty
         const [executable, ...args] = command
         approved.check(executable)
@@ -404,6 +413,7 @@ export async function openPanes(
     })
     if (!manager.owned || manager.persistent)
       throw Error('Dedicated pane manager required')
+    options.signal?.addEventListener('abort', abort, { once: true })
     void manager.closed.then(close).catch(() => {})
     await launch(
       main,

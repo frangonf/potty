@@ -112,6 +112,14 @@ function install(plugin: PottyPlugin, api: Api, View: TerminalViewClass) {
     modal.open()
   }
   plugin.confirmAction = dialog
+  command(
+    'terminal-browser-panes',
+    'Open private terminal-browser panes',
+    () => {
+      const open: typeof import('./pane-modal.ts').default = require('./pane-modal.cjs')
+      open(plugin, api)
+    },
+  )
   for (const restart of [false, true]) {
     const label = restart ? 'Restart' : 'Stop'
     command(

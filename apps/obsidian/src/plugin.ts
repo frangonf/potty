@@ -32,6 +32,7 @@ export default function createPlugin(
     unloading = false
 
     terminals: Set<Pane> = new Set()
+    paneModal?: { close(): void }
 
     controller: Owner['controller']
 
@@ -138,6 +139,7 @@ export default function createPlugin(
     }
     onunload() {
       this.unloading = true
+      this.paneModal?.close()
       this.controller?.abort()
       for (const view of this.terminals || []) {
         view.closed = true

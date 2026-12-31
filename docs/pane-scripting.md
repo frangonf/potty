@@ -11,8 +11,8 @@ browser guests, SSH and recovery commands have no switch for this feature.
 Use a matching local build. Supply the absolute path to the executable you
 reviewed. A regular shell starts in the selected directory with clean Bash
 settings and a temporary home. Executable paths may not contain `=`.
-The CLI displays terminal **text**. Its
-renderer cannot show graphical page content.
+The CLI displays terminal **text**. Its renderer cannot show graphical page
+content. Use the private plugin's canvas for graphical output.
 
 ```sh
 potty panes --project /path/to/project --terminal-browser /opt/browser/bin/terminal-browser
@@ -39,6 +39,24 @@ not isolate files, processes or networking from programs you launch.
 Temporary home and configuration files are removed on normal shutdown.
 Files written in the project persist. Independently daemonized programs
 may outlive their PTY.
+
+## Embedded canvas
+
+The normal Obsidian adapter adds **Open private terminal-browser panes**.
+The guarded diagnostic excludes this command. In an approved test environment,
+open the dialog, enter absolute project and browser paths, and optionally
+enter an agent as a JSON argument array. Review the trust statement and
+select **Start private panes**. Agent input requires its own checkbox.
+The dialog forwards each complete screen to the shared canvas renderer.
+Close the dialog to end the private pair.
+
+Opening the dialog starts no process. No grant, path or agent argument is
+saved in plugin settings. The command keeps this workspace separate from
+the vault manager and ordinary terminal tabs. It rejects the active vault,
+its ancestors and descendants, and checks for `.obsidian` on project and
+program paths. It checks both entered and resolved paths, and checks the
+requested directory again before a split. These checks cover path selection.
+They cannot sandbox an approved program or identify all custom vault layouts.
 
 ## Socket contract
 
@@ -78,6 +96,9 @@ requests are outside the approved split.
 ## Verification
 
 Run `pnpm build:runtime` and
-`node --test testbench/pane-socket.test.ts testbench/pane-workspace.test.ts`.
+`node --test testbench/pane-socket.test.ts testbench/pane-workspace.test.ts testbench/pane-modal.test.mjs`.
 These tests use private temporary directories, synthetic executables and
-real PTYs. They do not install or launch terminal-browser or a desktop app.
+real PTYs, and a simulated adapter with a canvas harness. They do not
+install or launch terminal-browser or a desktop app. Installed-host
+behavior, including module loading and native focus changes, remains
+unverified.

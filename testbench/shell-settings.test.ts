@@ -207,6 +207,7 @@ test('the normal plugin binds its actual vault and keeps private state outside t
   assert.deepEqual(
     plugin.commands.map((c: { id: string }) => c.id),
     [
+      'terminal-browser-panes',
       'stop-sidecar',
       'restart-sidecar',
       'new-terminal',
@@ -236,6 +237,12 @@ test('the normal and guarded plugins register distinct views so both can load in
     await plugin.onload()
     views.push(plugin.views[0])
     assert.equal(plugin.viewType, plugin.views[0])
+    assert.equal(
+      plugin.commands.some(
+        (c: { id: string }) => c.id === 'terminal-browser-panes',
+      ),
+      !options.guarded,
+    )
   }
   assert.deepEqual(views, ['potty-test-terminal', 'potty-terminal'])
 })
