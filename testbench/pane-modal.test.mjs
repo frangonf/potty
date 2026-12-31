@@ -49,17 +49,27 @@ function harness(t) {
       path,
       '#!/bin/sh\nprintf %s "$TERMINAL_BROWSER_TERMINAL_SOCKET" > ' +
         name +
-        '.socket\nprintf "' +
+        ".socket\nprintf '%s\\n' '" +
         text +
-        '\\n"\nread -r end\n',
+        "'\nread -r end\n",
       { mode: 0o700 },
     )
     return path
   }
-  const browser = program('terminal-browser', 'BROWSER')
+  const browser = program(
+    'terminal-browser',
+    'BROWSER\x1b_Ga=T,i=7,q=2,f=32,s=1,v=1,c=1,r=1,C=1;/wAA/w==\x1b\\',
+  )
   const agent = program('agent', 'AGENT')
   const socket = join(root, 'agent.socket')
-  const { doc, calls } = canvasHarness()
+  const { doc, calls, context } = canvasHarness()
+  context.createImageData = (w, h) => ({
+    data: new Uint8ClampedArray(w * h * 4),
+  })
+  context.putImageData = ({ data }) =>
+    calls.push({ op: 'upload', bytes: [...data] })
+  context.drawImage = (_surface, ...region) =>
+    calls.push({ op: 'draw', region })
   const make = doc.createElement
   doc.createElement = (tag) => {
     const node = make(tag)
@@ -236,6 +246,15 @@ test('the packaged pane dialog draws real split PTYs through the shared canvas a
   await rpc('split', split)
   await until(() => h.all('pre').some((p) => p.textContent.includes('BROWSER')))
   assert.equal(h.all('canvas').length, 2)
+  await until(() => h.calls.some((c) => c.op === 'draw'))
+  assert.deepEqual(
+    h.calls.find((c) => c.op === 'upload').bytes,
+    [255, 0, 0, 255],
+  )
+  assert.deepEqual(
+    h.calls.find((c) => c.op === 'draw').region.slice(0, 4),
+    [0, 0, 1, 1],
+  )
   assert.ok(h.calls.some((c) => c.op === 'text' && c.text === 'B'))
   const [first, second] = h.all('textarea')
   assert.equal(h.doc.activeElement === second, true)
