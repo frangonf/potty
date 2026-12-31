@@ -94,9 +94,10 @@ The ARM64 Node closure contains `libtemporal_capi.so` from
 `temporal_capi-0.2.6`. The library identifies
 [Rust 1.100.1](https://github.com/rust-lang/rust/releases/tag/1.100.1)
 and contains references to `library/std` and `library/alloc`. The layer kit
-includes the crate and its vendored sources. Check the Rust runtime
-separately, including the matching toolchain's `COPYRIGHT-library.html`.
-The filename search excludes HTML.
+includes the crate and its vendored sources. Collect the separate
+[Rust supplement](review-rust-sources.md) to verify the exact library
+in the image and retain its crate notices and the matching toolchain's
+`COPYRIGHT-library.html`. The layer kit's filename search excludes HTML.
 
 ### Python-only attribution check
 

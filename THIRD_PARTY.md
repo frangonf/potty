@@ -166,6 +166,13 @@ and license inputs. It complements `pnpm package:sources`. Review the
 upstream notices, including the zipp license's placeholder copyright
 holder, and check a rebuild in isolation before distributing either image.
 
+The ARM64 Node closure includes `temporal_capi-0.2.6`. Retain the
+[Rust source and notice supplement](docs/review-rust-sources.md) with its
+layer kit. The supplement maps the library's Cargo record to 67 packages,
+including 18 marked for the build. It also collects the Rust 1.100.1 source,
+Nix patches and upstream standard library report. Review the retained code
+and generated data separately.
+
 The [alternate Node disk](docs/review-node.md) repacks the same ARM64
 Node closure with different EROFS compression settings and a new startup
 profile. It adds no guest packages. Retain the original source kit, both
