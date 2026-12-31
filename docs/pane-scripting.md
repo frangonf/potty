@@ -52,6 +52,24 @@ commands. If a frame exceeds a limit, Potty removes its previous images,
 keeps the text and shows **Images hidden (limit)**. The next valid frame
 can restore the images.
 
+### Inside the Linux desktop
+
+In a trusted project, open a local shell in [Potty desktop](platform.md).
+Run the matching CLI inside that shell. Use its absolute path because a
+clean shell has a limited search path.
+
+```sh
+/opt/potty/bin/potty panes --kitty --terminal-browser /opt/browser/bin/terminal-browser
+```
+
+At the new prompt run `terminal-browser --split right`. The desktop canvas
+displays the pair inside one outer session. The private pair owns its own
+socket. The desktop gateway carries the ordinary terminal screen and input
+and has no pane commands. Use `Ctrl+\` to switch focus. The nested CLI
+does not forward mouse events. Press `Ctrl+]` to end the pair and return
+to the outer shell before closing the window. Closing the window alone can
+leave the outer session and its foreground program running.
+
 ## Agent input
 
 For a trusted coding agent, give an absolute program path and literal
@@ -130,7 +148,12 @@ Run `pnpm build:runtime` and
 `node --test testbench/pane-*.test.*`.
 These tests use private temporary directories, synthetic executables and
 real PTYs, a second Potty VT to parse emitted graphics, and a simulated
-adapter with a canvas harness. They do not
-install or launch terminal-browser or a desktop app. Installed-host
-behavior, including module loading and native focus changes, remains
-unverified.
+adapter with a canvas harness. They do not install or launch terminal-browser
+or a desktop app.
+
+On Linux, `pnpm bench:desktop` runs the repo's test-only WebKitGTK window
+under Xvfb with a private D-Bus session and a synthetic browser command.
+It checks the split color in both the canvas and GTK screenshot, verifies
+shell input after each return and checks that the socket directory is gone
+and only the outer session remains. Installed clients, a physical display
+and native Obsidian focus changes remain unverified.
