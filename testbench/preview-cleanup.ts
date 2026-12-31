@@ -72,6 +72,9 @@ try {
                   },{once:true})
                 })
               }
+              if(path==='/moved') return new Response(null,{status:302,headers:{location:'/nested/page?q=1'}})
+              if(path==='/nested/page') return new Response('<!doctype html><h1>Moved</h1><script src="relative.js"></script>',{headers:{'content-type':'text/html'}})
+              if(path==='/nested/relative.js') return new Response('document.body.dataset.relative="loaded"',{headers:{'content-type':'text/javascript'}})
               return new Response('<!doctype html><h1>Loaded</h1><a href="/page">Navigate</a>',{headers:{'content-type':'text/html'}})
             }
           }
@@ -225,6 +228,19 @@ try {
     return origin
   })
   await gone('Frame without an owner handshake', inert)
+  // A redirected document must resolve its own relative URLs.
+  const moved = await launch()
+  await embedded.locator('h1').evaluate(() => {
+    location.href = '/moved#section'
+  })
+  await embedded.getByText('Moved').waitFor()
+  await embedded.locator('body[data-relative=loaded]').waitFor()
+  assert.equal(
+    await embedded.locator('h1').evaluate(() => location.href),
+    moved + '/nested/page?q=1#section',
+  )
+  await page.evaluate(() => window.test.view.dispose())
+  await gone('Redirect', moved)
   const denied = await launch()
   await embedded.locator('h1').evaluate(async () => {
     await navigator.serviceWorker

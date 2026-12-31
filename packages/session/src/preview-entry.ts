@@ -10,6 +10,9 @@ async function display() {
   })
   if (response.headers.get('x-potty-transport-error') === '1')
     throw Error('Application connection unavailable')
+  // Resolve relative URLs in the document against its final address.
+  if (response.redirected)
+    history.replaceState(null, '', response.url + location.hash)
   const mime = response.headers.get('content-type')?.split(';')[0]
   let text = ''
   if (response.body) {

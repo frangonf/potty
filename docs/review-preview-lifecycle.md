@@ -68,6 +68,9 @@ worker checks the active shell and the shell checks the requesting
 document's client ID before forwarding a request. Each action affects
 only the selected display.
 
+A redirect updates the document's address, so its relative URLs keep
+working.
+
 | Event                                         | Effect                                                                                                                                      |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Navigation inside the application             | The outgoing document cancels its own requests. The shell checks the new document's identity and keeps the same registration.               |
