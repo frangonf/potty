@@ -206,6 +206,7 @@ export function makeAdapter(
     const pictures = new TerminalGraphics(term, queue)
     return {
       held: () => pictures.held(),
+      hasImages: () => pictures.active,
       nextFrame: () => (visible ? pictures.next : undefined),
       feed(data) {
         pictures.feed(data)

@@ -21,6 +21,7 @@ export type PixelSize = { width: number; height: number }
 export type Terminal = {
   feed(data: Uint8Array): void
   held?(): boolean
+  hasImages?(): boolean
   nextFrame?(): number | undefined
   resize(cols: number, rows: number, cellPixels?: PixelSize): void
   /** Apply controller measurements. Resize the PTY only if its dimensions changed. */

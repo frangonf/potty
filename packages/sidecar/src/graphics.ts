@@ -490,6 +490,9 @@ export class TerminalGraphics {
   // Only the active screen needs timers. An off-screen placement or a
   // loading animation waiting for a frame cannot keep a worker busy.
   #next?: number
+  get active() {
+    return this.#images.size > 0
+  }
   get next() {
     return this.#next
   }

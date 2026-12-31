@@ -59,6 +59,8 @@ export function runSession(createTerminal: CreateTerminal) {
   let terminal: Terminal | null = null
 
   let frameTimer: NodeJS.Timeout | null = null
+  let animationTimer: NodeJS.Timeout | undefined
+  let watched = true
 
   let killTimer: NodeJS.Timeout | undefined
   let stopped = false,
@@ -76,6 +78,7 @@ export function runSession(createTerminal: CreateTerminal) {
   }
   function finish(code = process.exitCode || 0) {
     clearTimeout(handshakeTimer)
+    clearTimeout(animationTimer)
     clearTimeout(frameTimer ?? undefined)
     clearTimeout(killTimer)
     terminal?.dispose()
@@ -88,6 +91,7 @@ export function runSession(createTerminal: CreateTerminal) {
   function close() {
     if (stopped) return
     stopped = true
+    clearTimeout(animationTimer)
     clearTimeout(frameTimer ?? undefined)
     if (!pty) return finish()
     pty.kill('SIGHUP')
@@ -101,22 +105,40 @@ export function runSession(createTerminal: CreateTerminal) {
     process.exitCode = 1
     close()
   }
-  function flush() {
+  function flush(final = false) {
+    clearTimeout(frameTimer ?? undefined)
     frameTimer = null
     if (!dirty || blocked || stopped || !terminal) return
+    if (!final && terminal.held?.()) {
+      frameTimer = setTimeout(flush, 16)
+      return
+    }
     dirty = false
     lastFrame = performance.now()
     send({
       type: 'snapshot',
       snapshot: terminal.snapshot({ includeCells: true }),
     })
+    const delay = terminal.nextFrame?.()
+    if (!final && watched && delay !== undefined)
+      animationTimer = setTimeout(
+        () => {
+          dirty = true
+          flush()
+        },
+        Math.min(delay, 2147483647),
+      )
   }
   function schedule() {
+    clearTimeout(animationTimer)
     dirty = true
     if (!frameTimer && !blocked && !stopped)
       frameTimer = setTimeout(
         flush,
-        Math.max(5, 33 - (performance.now() - lastFrame)),
+        Math.max(
+          5,
+          (terminal?.hasImages?.() ? 16 : 33) - (performance.now() - lastFrame),
+        ),
       )
   }
   process.stdout.on('drain', () => {
@@ -208,7 +230,7 @@ export function runSession(createTerminal: CreateTerminal) {
         // A single final write may queue behind the in-flight snapshot. The
         // writable preserves order through end(), even before a drain event.
         blocked = false
-        flush()
+        flush(true)
         const captured = stopped ? null : transcript?.finish()
         stopped = true
         send({
@@ -234,6 +256,12 @@ export function runSession(createTerminal: CreateTerminal) {
     }
     if (m?.type === 'close') return close()
     if (!terminal) return
+    if (m.type === 'watch' && typeof m.attached === 'boolean') {
+      watched = m.attached
+      if (!watched) clearTimeout(animationTimer)
+      else if (terminal.hasImages?.()) schedule()
+      return
+    }
     wire.validateRequest(m)
     if (scrolled && wire.followsInput(m)) {
       terminal.bottom?.()

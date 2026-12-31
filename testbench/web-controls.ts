@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Page } from 'playwright-core'
 import type { Manager } from '../packages/sidecar/src/types.ts'
+import { exerciseTerminalGraphics } from './terminal-graphics-smoke.ts'
 import { exerciseTerminalInput } from './terminal-input-smoke.ts'
 
 // One ordinary gateway on a fresh two-slot project. Only the manager starts
@@ -31,6 +32,7 @@ export async function exerciseControls(page: Page, manager: Manager) {
   await screen.filter({ hasText: 'potty$' }).waitFor({ state: 'attached' })
   assert.equal(await page.locator('#mode').innerText(), 'Clean environment')
   await exerciseTerminalInput(page)
+  await exerciseTerminalGraphics(page)
   const [first] = await manager.list()
   assert(first?.attached && first.pid)
   const marker = 'retained-' + first.pid

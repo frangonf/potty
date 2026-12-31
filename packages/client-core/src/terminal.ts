@@ -1,4 +1,5 @@
 // Browser-only client: receives screen snapshots, never PTY bytes.
+import { ImageLayers } from './graphics.ts'
 import type {
   Cell,
   Snapshot,
@@ -131,6 +132,7 @@ function mountTerminal(
   const area = doc.createElement('div')
   area.style.cssText =
     'position:relative;flex:1;min-height:80px;overflow:hidden;'
+  const images = new ImageLayers(doc)
   const canvas = doc.createElement('canvas')
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;'
   canvas.setAttribute('aria-hidden', 'true')
@@ -335,7 +337,9 @@ function mountTerminal(
     context.setTransform(scale, 0, 0, scale, 0, 0)
     context.fillStyle = background
     context.fillRect(0, 0, width, height)
+    images.update(snapshot?.graphics)
     if (!snapshot) return
+    images.below(context, cellWidth, cellHeight, -1073741824)
     const { cols, rows } = snapshot
     const cells = (snapshot.cells || []).filter(
       (cell) =>
@@ -355,6 +359,7 @@ function mountTerminal(
     }
     // Backgrounds first, so a wide icon is not covered by the next cell's background.
     for (const cell of cells) {
+      if (!cell.background && !cell.inverse) continue
       context.fillStyle = colors(cell)[1]
       context.fillRect(
         cell.col * cellWidth,
@@ -363,6 +368,7 @@ function mountTerminal(
         cellHeight,
       )
     }
+    images.below(context, cellWidth, cellHeight, 0)
     for (const cell of cells) {
       if (cell.invisible) continue
       const x = cell.col * cellWidth,
@@ -378,6 +384,7 @@ function mountTerminal(
         context.fillRect(x, y + Math.ceil(cellHeight / 2), w, 1)
       context.globalAlpha = 1
     }
+    images.below(context, cellWidth, cellHeight, Infinity)
     if (start !== null) {
       context.fillStyle = 'rgba(99,165,248,0.36)'
       for (let row = 0; row < rows; row++) {
@@ -715,6 +722,8 @@ function mountTerminal(
     resize,
     dispose() {
       alive = false
+      snapshot = null
+      images.clear()
       observer.disconnect()
       resolution?.removeEventListener('change', resize)
       doc.removeEventListener?.('visibilitychange', resize)
