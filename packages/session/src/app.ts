@@ -84,6 +84,7 @@ export function createAppServer(
   const waiting = new Set<() => void>()
   const pending = new Set<(error: string) => void>()
   let buffered = 0
+  let generation = 0
 
   function answer(
     { path, method, headers, body }: AppRequest,
@@ -162,10 +163,14 @@ export function createAppServer(
 
   return {
     serve(port: MessagePort) {
+      const issued = generation
       port.onmessage = ({ data, ports }) => {
         const reply = ports[0]
         if (!reply) return
         try {
+          // A service worker may still be buffering an upload at reset.
+          // Its old port must never send a write to the restored database.
+          if (issued !== generation) throw Error('The guest was reset')
           answer(parse(data), reply)
         } catch (error) {
           reply.postMessage({ error: error.message })
@@ -174,6 +179,7 @@ export function createAppServer(
       }
     },
     cancelAll() {
+      generation++
       // Clear the queue first so releasing a slot cannot dispatch an old write.
       waiting.clear()
       for (const end of pending) end('The guest was reset')

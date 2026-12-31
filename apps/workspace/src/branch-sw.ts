@@ -1,6 +1,11 @@
 // Runs on the preview origin. Static files come from that origin's host.
 // Backend paths go to the preview shell, which holds the port to the guest.
-import { isBackend, previewHeaders, RESERVED } from './branch-http.ts'
+import {
+  isBackend,
+  previewHeaders,
+  RESERVED,
+  PREVIEW_LOCK,
+} from './branch-http.ts'
 import {
   BODY_BUDGET,
   IDLE,
@@ -21,6 +26,8 @@ type Worker = {
     listener: (event: {
       data: unknown
       source?: Client
+      ports: readonly MessagePort[]
+      clientId: string
       request: Request
       waitUntil(work: Promise<unknown>): void
       respondWith(response: Promise<Response>): void
@@ -29,10 +36,7 @@ type Worker = {
   skipWaiting(): Promise<void>
   clients: {
     claim(): Promise<void>
-    matchAll(options: {
-      type: 'window'
-      includeUncontrolled: boolean
-    }): Promise<Client[]>
+    get(id: string): Promise<Client | undefined>
   }
 }
 type Reply =
@@ -57,13 +61,17 @@ worker.addEventListener('fetch', (event) => {
   // Keep this worker running until the last body chunk has been delivered.
   const finished = Promise.withResolvers<void>()
   event.waitUntil(finished.promise)
-  event.respondWith(ask(event.request, url, finished.resolve))
+  event.respondWith(ask(event.request, url, event.clientId, finished.resolve))
 })
 
 // The shell reports a stopped guest. Its open replies cannot arrive any more.
 const open = new Map<() => void, string>()
 let buffered = 0
-worker.addEventListener('message', ({ data, source }) => {
+worker.addEventListener('message', ({ data, source, ports }) => {
+  if (data === 'identify' && source && ports[0]) {
+    ports[0].postMessage(source.id)
+    return ports[0].close()
+  }
   if (data !== 'stopped') return
   for (const [interrupt, id] of open) if (id === source?.id) interrupt()
 })
@@ -75,12 +83,28 @@ function failed(message: string, status: number) {
   })
 }
 
-async function ask(request: Request, url: URL, finish: () => void) {
-  const pages = await worker.clients.matchAll({
-    type: 'window',
-    includeUncontrolled: true,
-  })
-  const shell = pages.find((page) => new URL(page.url).pathname === RESERVED)
+// Resolve the live lease on every request. The worker can restart while
+// a tab is open, and another tab can be navigating away from a busy shell.
+async function owner() {
+  const { held } = await navigator.locks.query()
+  const owner = held?.find((lock) => lock.name === PREVIEW_LOCK)?.clientId
+  if (!owner) return
+  const prefix = PREVIEW_LOCK + '/'
+  const binding = held?.find(
+    (lock) => lock.clientId === owner && lock.name?.startsWith(prefix),
+  )
+  const id = binding?.name?.slice(prefix.length)
+  const page = id ? await worker.clients.get(id) : undefined
+  return page && new URL(page.url).pathname === RESERVED ? page : undefined
+}
+
+async function ask(
+  request: Request,
+  url: URL,
+  clientId: string,
+  finish: () => void,
+) {
+  const shell = clientId ? await owner().catch(() => undefined) : undefined
   if (!shell || open.size >= MAX_ACTIVE + MAX_WAITING) {
     finish()
     return failed(
@@ -161,6 +185,7 @@ async function ask(request: Request, url: URL, finish: () => void) {
     deadline()
     shell.postMessage(
       {
+        clientId,
         path: url.pathname + url.search,
         method: request.method,
         headers: [...request.headers],

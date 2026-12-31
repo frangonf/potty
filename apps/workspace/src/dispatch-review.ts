@@ -100,6 +100,57 @@ export function visibleCells(frame: Snapshot) {
   return rows
 }
 
+// Show one concrete style difference per checkpoint. Only validated color
+// and flag values appear here. Keep concealed cells out of the description.
+export function firstStyleChange(
+  before: Snapshot,
+  after: Snapshot,
+  changes = changedCells(before, after),
+) {
+  if (!changes.size) return
+  const index = (frame: Snapshot) =>
+    new Map(frame.cells.map((c) => [c.row * frame.cols + c.col, c] as const))
+  const left = index(before)
+  const right = index(after)
+  const width = Math.min(before.cols, after.cols)
+  for (const [row, columns] of changes) {
+    if (row >= before.rows || row >= after.rows) continue
+    for (let col = 0; col < width; col++) {
+      if (!columns.has(col)) continue
+      const a = left.get(row * before.cols + col)
+      const b = right.get(row * after.cols + col)
+      if (a?.invisible || b?.invisible || a?.width === 0 || b?.width === 0)
+        continue
+      const details: string[] = []
+      for (const key of ['foreground', 'background'] as const) {
+        const from = a?.[key]?.toLowerCase() ?? 'default'
+        const to = b?.[key]?.toLowerCase() ?? 'default'
+        if (from !== to) details.push(key + ' ' + from + ' → ' + to)
+      }
+      for (const key of [
+        'bold',
+        'italic',
+        'underline',
+        'strikethrough',
+        'inverse',
+        'faint',
+      ] as const) {
+        if (!!a?.[key] !== !!b?.[key])
+          details.push(key + (a?.[key] ? ' on → off' : ' off → on'))
+      }
+      if (details.length)
+        return (
+          'Row ' +
+          (row + 1) +
+          ', column ' +
+          (col + 1) +
+          ' · ' +
+          details.join(' · ')
+        )
+    }
+  }
+}
+
 function screen(
   frame: Snapshot,
   name: string,
@@ -194,7 +245,10 @@ export function review(history: Checkpoint[]) {
       )
         summary.append(text('code', oldText + ' → ' + newText))
     }
-    step.append(summary, pair)
+    step.append(summary)
+    const style = firstStyleChange(before, after, cells)
+    if (style) step.append(text('small', style))
+    step.append(pair)
     trace.append(step)
   }
   panel.append(trace)

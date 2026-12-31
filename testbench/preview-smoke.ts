@@ -103,6 +103,10 @@ try {
     await visible(local.locator('#step-1 mark').last(), 'Failed')
     await visible(local.locator('#step-1 summary code'), 'Passed → Failed')
     assert.deepEqual(
+      await local.locator('details > small').allTextContents(),
+      Array(2).fill('Row 8, column 13 · foreground #7ce5ce → #ff846f'),
+    )
+    assert.deepEqual(
       await local.locator('section small').allTextContents(),
       Array(8).fill('56 × 14 · alternate · cursor hidden · mouse on'),
     )

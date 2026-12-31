@@ -32,8 +32,10 @@ The ordinary branch preview and Iroh demo still run independently.
    before choosing **Pair** in each tab. The first request checks that
    the publisher has authorized this receiver.
 3. Choose **Open preview** in the receiver tab. A new tab opens Field
-   notes. Add a note and refresh the app. The publisher's connection
-   counter should advance and the note should stay visible.
+   notes. Add a note, close only the preview tab and choose **Open
+   preview** again on the receiver. The publisher's connection counter
+   should advance and the note should stay visible. Reloading the top
+   page loses the connection to the tab that opened it.
 4. Choose **Stop** in the publisher tab. The next request in the preview
    should fail. Stop the receiver to disconnect the preview tab.
    Use Ctrl+C to stop the two sites and relay.
@@ -51,7 +53,8 @@ key or terminal. The publisher checks the kernel and app digests and keeps
 the guest on loopback. Its Iroh listener checks the authenticated endpoint
 ID and the port-specific protocol before opening guest TCP over vsock.
 
-The preview's ordinary service worker forwards only the app's API paths.
+The ordinary preview bridge accepts API requests only from the active
+app frame. A separate tab on the same origin cannot borrow that connection.
 The receiver uses the existing HTTP bridge and Unkernel's `fetchOver` on
 one paired Iroh connection per request. The [preview body and queue
 limits](README.md#scope-and-limits) still apply. The dialer and publisher
@@ -79,6 +82,8 @@ After the same Nix and Iroh build steps, run the browser check.
 node testbench/branch-pair-smoke.ts
 ```
 
+It checks the paired asset inventory and denies access from a separate
+preview tab before and after the receiver pairs with a different publisher.
 It tests an unpaired publisher, a wrong peer, a genuine Iroh endpoint
 requesting port 3001, an approved SQLite write, redirects, a 1 MiB echo,
 eight concurrent reads and origin isolation. A modified server archive

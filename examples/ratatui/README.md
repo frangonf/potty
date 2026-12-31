@@ -40,9 +40,11 @@ in each guest. The first change appears at step 1 on row 8. Both builds
 show exit 7. Only the baseline labels it **Passed**. The third job agrees,
 then moving back confirms the change. Each guest gets 256 MiB.
 
-Expand the checkpoints to inspect changed text, width or style. The
-comparison also checks cursor visibility and position, terminal modes and
-dimensions. The live views return to the current pane sizes after replay.
+Expand each checkpoint to locate changes in text, width or style. For the
+first visible cell whose style differs, the review lists its row, column
+and changed colors or attributes. The comparison also checks cursor
+visibility and position, terminal modes and dimensions. The live views
+return to the current pane sizes after replay.
 Keep each pane at least 32 columns wide and 12 rows high. **Save review**
 downloads a script-free HTML comparison with both build hashes. Check the
 visible screen contents before sharing. The file includes all four pairs

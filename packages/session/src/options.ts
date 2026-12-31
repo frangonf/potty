@@ -200,7 +200,12 @@ function appOptions(
       !Number.isSafeInteger(length) ||
       length <= 0 ||
       length % IMAGE_BLOCK ||
-      length > IMAGE_REQUEST ||
+      // HttpBase splits at cache boundaries and around pending chunks.
+      // Keep hints disjoint without reordering the first-use sequence.
+      (offset % IMAGE_REQUEST) + length > IMAGE_REQUEST ||
+      ranges.some(
+        ([start, size]) => offset < start + size && start < offset + length,
+      ) ||
       offset + length > prefetch.bytes ||
       length > budget
     )

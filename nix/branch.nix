@@ -64,10 +64,12 @@ pkgs.runCommand "potty-branch-base"
     fakeroot sh -euc '
       fsck.erofs --extract=root --preserve ${alpine}
       mkdir -p root/nix/store root/usr/local/bin
-      xargs -I{} cp -a {} root/nix/store/ < $closure/store-paths
+      # Nix store optimisation can hard-link identical files. These links
+      # are host-local and change the guest inode numbers and read offsets.
+      xargs -I{} cp -a --no-preserve=links {} root/nix/store/ < $closure/store-paths
       chown -R 0:0 root/nix
       ln -s ${executable} root/usr/local/bin/${command}
-      mkfs.erofs -zzstd,level=17 -C65536 -L kwroot -T0 \
+      mkfs.erofs --workers=4 -b4096 -zzstd,level=17 -C65536 -L kwroot -T0 \
         -U 00000000-0000-0000-0000-000000000000 $out/base.erofs root
     '
     cp $closure/store-paths $out/${if fastapi then "python" else "node"}-closure.txt
