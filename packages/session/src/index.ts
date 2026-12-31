@@ -319,6 +319,8 @@ export {
 } from './agent.ts'
 
 export {
+  createGraphicsRenderer,
+  type GraphicsRenderer,
   keyEvent,
   openTerminal,
   type KeyInput,

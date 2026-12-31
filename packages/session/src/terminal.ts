@@ -1,9 +1,11 @@
+import { deliver } from '../../../apps/web/src/frames.ts'
 import core from '../../client-core/src/terminal.ts'
 import type {
   Action,
   Event,
   Listener,
   OpenOptions,
+  Snapshot,
   TerminalInput,
   Workspace,
 } from './index.ts'
@@ -24,6 +26,26 @@ export type KeyInput = {
 export const keyEvent: (
   event: KeyInput,
 ) => Extract<TerminalInput, { type: 'key' }> | null = core.keyEvent
+
+/** Draw pixels below and above a transparent text grid without a second controller. */
+export interface GraphicsRenderer {
+  /** Supply same-sized canvases spanning exactly the cell grid. Includes explicit cell backgrounds. */
+  render(snapshot: Snapshot, foreground?: string): void
+  dispose(): void
+}
+
+export const createGraphicsRenderer: (
+  underlay: HTMLCanvasElement,
+  overlay: HTMLCanvasElement,
+) => GraphicsRenderer = core.createGraphicsRenderer
+
+// Preserve immutable tiles across renderer handoffs. Structured cloning
+// multi-megabyte strings every frame would defeat the transport cache.
+function copy(event: Event): Event {
+  return event.type === 'snapshot' && event.snapshot.graphics
+    ? deliver(event)
+    : structuredClone(event)
+}
 
 export interface TerminalView {
   readonly sessionId: string
@@ -92,7 +114,7 @@ export async function openTerminal(
     if (event.type === 'exit' || event.type === 'error') revoked = true
     const previous = pending.findIndex((e) => e.type === event.type)
     if (previous !== -1) pending.splice(previous, 1)
-    pending.push(structuredClone(event))
+    pending.push(copy(event))
     flush()
   })
   if (
@@ -121,7 +143,7 @@ export async function openTerminal(
       if (release) return () => {}
       if (views.size >= 8) throw Error('Too many terminal listeners')
       // Every subscription owns its callback identity and event payloads.
-      const view: Listener = (event) => listener(structuredClone(event))
+      const view: Listener = (event) => listener(copy(event))
       const busy = delivering
       delivering = true
       try {

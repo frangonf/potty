@@ -107,3 +107,52 @@ test('an edit crossing a tile edge uploads just the changed tile and drops stale
   )
   view.dispose()
 })
+
+test('the public renderer shares image storage across two transparent DOM planes and frees it on dispose', async () => {
+  const { createGraphicsRenderer } =
+    await import('../dist/runtime/packages/session/index.mjs')
+  const { doc, context } = canvasHarness()
+  const logs = []
+  context.createImageData = (w, h) => ({
+    data: new Uint8ClampedArray(w * h * 4),
+  })
+  context.putImageData = () => logs.push('decode')
+  function canvas(label) {
+    const el = doc.createElement('canvas')
+    el.width = 80
+    el.height = 72
+    el.getContext = () => ({
+      clearRect: () => logs.push(label + ' clear'),
+      fillRect: () => logs.push(label + ' bg'),
+      drawImage: (src, sx, sy, sw, sh, x) => logs.push(label + ' ' + x),
+    })
+    return el
+  }
+  const below = canvas('below'),
+    above = canvas('above')
+  assert.throws(() => createGraphicsRenderer(below, below))
+  const view = createGraphicsRenderer(below, above)
+  const s = {
+    cols: 10,
+    rows: 4,
+    graphics: picture(),
+    cells: [{ col: 0, row: 1, background: '#345678', text: 'M', width: 1 }],
+  }
+  view.render(s)
+  assert.deepEqual(logs, [
+    'below clear',
+    'above clear',
+    'decode',
+    'below 4',
+    'below bg',
+    'below 16',
+    'above 24',
+  ])
+  logs.length = 0
+  view.render(s)
+  assert.equal(logs.includes('decode'), false)
+  view.dispose()
+  logs.length = 0
+  view.render(s)
+  assert.deepEqual(logs, [])
+})

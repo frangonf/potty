@@ -1,11 +1,6 @@
 // Browser-only client: receives screen snapshots, never PTY bytes.
-import { ImageLayers } from './graphics.ts'
-import type {
-  Cell,
-  Snapshot,
-  TerminalInput,
-  TerminalResize,
-} from '@potty/protocol'
+import { ImageLayers, createGraphicsRenderer } from './graphics.ts'
+import type { Snapshot, TerminalInput, TerminalResize } from '@potty/protocol'
 
 import type { Appearance, KeyInput, MountOptions, Screen } from './index.ts'
 
@@ -339,7 +334,6 @@ function mountTerminal(
     context.fillRect(0, 0, width, height)
     images.update(snapshot?.graphics)
     if (!snapshot) return
-    images.below(context, cellWidth, cellHeight, -1073741824)
     const { cols, rows } = snapshot
     const cells = (snapshot.cells || []).filter(
       (cell) =>
@@ -352,29 +346,16 @@ function mountTerminal(
         typeof cell.text === 'string',
     )
 
-    const colors: (cell: Cell) => [string, string] = (cell) => {
-      let fg = cell.foreground || foreground,
-        bg = cell.background || background
-      return cell.inverse ? [bg, fg] : [fg, bg]
-    }
-    // Backgrounds first, so a wide icon is not covered by the next cell's background.
-    for (const cell of cells) {
-      if (!cell.background && !cell.inverse) continue
-      context.fillStyle = colors(cell)[1]
-      context.fillRect(
-        cell.col * cellWidth,
-        cell.row * cellHeight,
-        Math.max(1, cell.width || 1) * cellWidth,
-        cellHeight,
-      )
-    }
-    images.below(context, cellWidth, cellHeight, 0)
+    // Paint every background before any glyph, including wide icons.
+    images.backgrounds(context, cells, cellWidth, cellHeight, foreground)
     for (const cell of cells) {
       if (cell.invisible) continue
       const x = cell.col * cellWidth,
         y = cell.row * cellHeight,
         w = Math.max(1, cell.width || 1) * cellWidth
-      context.fillStyle = colors(cell)[0]
+      context.fillStyle = cell.inverse
+        ? cell.background || background
+        : cell.foreground || foreground
       context.globalAlpha = cell.faint ? 0.6 : 1
       context.font =
         (cell.italic ? 'italic ' : '') + (cell.bold ? 'bold ' : '') + font
@@ -733,4 +714,4 @@ function mountTerminal(
     },
   }
 }
-export default { keyEvent, fontStack, mountTerminal }
+export default { keyEvent, fontStack, mountTerminal, createGraphicsRenderer }
