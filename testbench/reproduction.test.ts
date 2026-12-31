@@ -67,6 +67,24 @@ test('work files reject traversal, aliases, metadata, sparse lists and unbounded
   )
 })
 
+test('capture rejects unselected metadata before copying a comparison', async () => {
+  const [expected, actual] = cmp()
+  for (const input of [
+    { ...actual!, link: 'extra' },
+    Object.assign(() => {}, actual!),
+  ]) {
+    // Copying only path and bytes first would silently accept both inputs.
+    assert.throws(
+      () => validateFiles([expected!, input]),
+      /Invalid project file/,
+    )
+    await assert.rejects(
+      createBundle('cmp', [expected!, input], result),
+      /Invalid project file/,
+    )
+  }
+})
+
 test('a saved case describes the exact pre-run bytes and discards transcript text', async () => {
   const inputs = cmp()
   const capture = createBundle('cmp', inputs, result)

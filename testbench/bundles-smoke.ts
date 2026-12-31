@@ -106,9 +106,6 @@ export async function testBundles(page: Page) {
     .locator('pre')
     .filter({ hasText: /FILES-\d+/ })
     .waitFor({ state: 'attached' })
-  await button('Bundles…').click()
-  await button('Review files').click()
-  await modal.getByText('"good"', { exact: true }).waitFor()
   const checkDigests = async () => {
     for (const [path, content] of [
       ['expected.txt', 'good'],
@@ -119,9 +116,47 @@ export async function testBundles(page: Page) {
       await row.getByText(hash, { exact: true }).waitFor()
     }
   }
-  await checkDigests()
-  await compare('failure')
-  const bytes = await download()
+  // Check reads as well as exported bytes. Extra files read and then
+  // discarded by the workspace would be invisible in the download.
+  const observeGuest = () =>
+    page.evaluateHandle(() => {
+      const seen: (string | { method: string; paths: string[] })[] = []
+      const post = Worker.prototype.postMessage
+      Worker.prototype.postMessage = new Proxy(post, {
+        apply(target, worker, args) {
+          const { method, payload } = args[0]
+          if (method === 'readWorkFiles')
+            seen.push({ method, paths: structuredClone(payload) })
+          else if (
+            ['recipe', 'boot', 'open'].includes(method) ||
+            (method === 'send' && payload?.type === 'input')
+          )
+            seen.push(method)
+          return Reflect.apply(target, worker, args)
+        },
+      })
+      return (finish: boolean) => {
+        if (finish) Worker.prototype.postMessage = post
+        return seen.splice(0)
+      }
+    })
+  const capture = await observeGuest()
+  let bytes: Buffer
+  try {
+    await button('Bundles…').click()
+    await button('Review files').click()
+    await modal.getByText('"good"', { exact: true }).waitFor()
+    await checkDigests()
+    assert.deepEqual(await capture.evaluate((read) => read(false)), [
+      { method: 'readWorkFiles', paths: ['expected.txt', 'actual.txt'] },
+    ])
+    await compare('failure')
+    bytes = await download()
+    assert.deepEqual(await capture.evaluate((read) => read(false)), ['recipe'])
+  } finally {
+    await capture.evaluate((read) => read(true))
+    await capture.dispose()
+  }
   const data = await parseBundle(bytes.toString())
   assert.equal(data.exitCode, 1)
   assert.deepEqual(
@@ -146,34 +181,14 @@ export async function testBundles(page: Page) {
     .locator('pre')
     .filter({ hasText: 'potty$' })
     .waitFor({ state: 'attached' })
-  await button('Bundles…').click()
   const load = (buffer: Buffer) =>
     modal.getByLabel('Inspect bundle').setInputFiles({
       name: 'case.json',
       mimeType: 'application/json',
       buffer,
     })
-  // Observe the existing guest as well as new workers. An inspection must
-  // never send input, launch a job or request an asset, even on rejection.
-  const calls = await page.evaluateHandle(() => {
-    const seen: string[] = []
-    const post = Worker.prototype.postMessage
-    Worker.prototype.postMessage = new Proxy(post, {
-      apply(target, worker, args) {
-        const { method, payload } = args[0]
-        if (
-          ['recipe', 'boot', 'open'].includes(method) ||
-          (method === 'send' && payload?.type === 'input')
-        )
-          seen.push(method)
-        return Reflect.apply(target, worker, args)
-      },
-    })
-    return (finish: boolean) => {
-      if (finish) Worker.prototype.postMessage = post
-      return seen.splice(0)
-    }
-  })
+  // Importing the saved bytes must leave the new workspace untouched.
+  const calls = await observeGuest()
   let requests = 0,
     workers = 0
   const request = () => {
@@ -185,8 +200,10 @@ export async function testBundles(page: Page) {
   page.on('request', request)
   page.on('worker', worker)
   try {
+    await button('Bundles…').click()
     await load(bytes)
     await button('Run again').waitFor()
+    assert.deepEqual(await calls.evaluate((read) => read(false)), [])
     await load(Buffer.from(bytes.toString().replace('Z29vZA==', 'QkFECg==')))
     await result.filter({ hasText: 'Invalid' }).waitFor()
     assert.equal(await button('Run again').count(), 0)

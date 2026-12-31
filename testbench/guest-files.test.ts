@@ -61,6 +61,21 @@ test('selection copies only regular bytes under /work and excludes links, even a
   assert.throws(() => fs.select(['big', 'actual.txt']))
 })
 
+test('selection reads only requested file contents and validates every path first', (t) => {
+  const fs = new WorkFiles([...pair, text('extra', 'unselected')])
+  const read = t.mock.method(fs, 'readFile')
+  assert.throws(() => fs.select(['extra', '../outside']))
+  assert.equal(read.mock.callCount(), 0)
+  assert.deepEqual(fs.select(['expected.txt', 'actual.txt']), [
+    pair[1],
+    pair[0],
+  ])
+  assert.deepEqual(
+    read.mock.calls.map((call) => call.arguments[0]),
+    ['/expected.txt', '/actual.txt'],
+  )
+})
+
 test('oversized guest writes and sparse truncation fail before allocation', () => {
   const fs = new WorkFiles([])
   const handle = fs.create('/file', 0o600)
