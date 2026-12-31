@@ -174,15 +174,14 @@ export function ptyProvider({
 
     function input(m: Action) {
       wire.validateRequest(m)
-      if (
-        m.type === 'input' ||
-        m.type === 'paste' ||
-        (m.type === 'key' && m.action !== 'release')
-      )
-        vt.bottom()
+      const follows = wire.followsInput(m)
+      if (follows) vt.bottom()
       switch (m.type) {
         case 'key':
           write(vt.encodeKey(m.code, m.mods, m.text, m.action))
+          // A modifier or release leaves the viewport alone. An unchanged
+          // snapshot here would clear a Shift-drag selection on keyup.
+          if (!follows) return true
           break
         case 'input':
           write(m.text)

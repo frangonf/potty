@@ -102,6 +102,22 @@ test('one-axis resizes update both the screen and mouse bounds without redundant
   assert.deepEqual([cols, rows], [82, 22])
 })
 
+test('a Shift-drag release does not replace the selected screen with an unchanged frame', async (t) => {
+  const { owner, pty, events } = await connected(t)
+  const count = events.length
+  for (const action of ['press', 'release'] as const) {
+    owner.send({
+      type: 'key',
+      code: 'ShiftLeft',
+      mods: action === 'press' ? 1 : 0,
+      action,
+    })
+    t.mock.timers.tick(25)
+  }
+  assert.deepEqual(pty.writes, [])
+  assert.equal(events.length, count)
+})
+
 test('output coalesces for 25 ms and scrollback follows typing without reacting to key releases or focus', async (t) => {
   const { provider, owner, sessionId, events, pty } = await connected(t)
   const seen: Event[] = []
@@ -136,6 +152,9 @@ test('output coalesces for 25 ms and scrollback follows typing without reacting 
   ] satisfies Action[]) {
     owner.send({ type: 'scroll', delta: -1 })
     owner.send({ ...key, action: 'release' })
+    // Holding Shift to select scrollback must not jump to the bottom.
+    owner.send({ type: 'key', code: 'ShiftLeft', action: 'press', mods: 1 })
+    owner.send({ type: 'key', code: 'ShiftLeft', action: 'release', mods: 0 })
     owner.send({ type: 'focus', focused: false })
     t.mock.timers.tick(25)
     assert.equal(frame(events).snapshot.visibleLines[0]!.text, 'first')

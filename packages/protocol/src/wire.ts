@@ -148,6 +148,17 @@ function rgb(value: unknown) {
   return typeof value === 'string' && /^#[\da-fA-F]{6}$/.test(value)
 }
 
+const modifierKey = /^(?:Shift|Control|Alt)(?:Left|Right)$/
+
+/** Shift-drag starts a selection even when the program requests all Kitty keys. */
+function followsInput(m: Request) {
+  return (
+    m.type === 'input' ||
+    m.type === 'paste' ||
+    (m.type === 'key' && m.action !== 'release' && !modifierKey.test(m.code))
+  )
+}
+
 function validateRequest(m: unknown): asserts m is Request {
   if (!isRecord(m)) throw new Error('Invalid request')
   if (typeof m.type !== 'string' || !Object.hasOwn(requestFields, m.type))
@@ -231,8 +242,11 @@ function validateRequest(m: unknown): asserts m is Request {
   if (
     m.type === 'key' &&
     (typeof m.code !== 'string' ||
-      !/^(?:Enter|Tab|Escape|Backspace|Arrow(?:Up|Down|Left|Right)|Home|End|Insert|Delete|PageUp|PageDown|F(?:[1-9]|1[0-9]|2[0-4])|Key[A-Z]|Digit[0-9]|Space|BracketLeft|BracketRight|Backquote|Backslash|Semicolon|Quote|Comma|Period|Slash|Minus|Equal)$/.test(
-        m.code,
+      !(
+        modifierKey.test(m.code) ||
+        /^(?:Enter|Tab|Escape|Backspace|Arrow(?:Up|Down|Left|Right)|Home|End|Insert|Delete|PageUp|PageDown|F(?:[1-9]|1[0-9]|2[0-4])|Key[A-Z]|Digit[0-9]|Space|BracketLeft|BracketRight|Backquote|Backslash|Semicolon|Quote|Comma|Period|Slash|Minus|Equal)$/.test(
+          m.code,
+        )
       ) ||
       typeof m.action !== 'string' ||
       !['press', 'repeat', 'release'].includes(m.action) ||
@@ -404,6 +418,7 @@ const wire: {
   MAX_FRAME_BYTES: typeof MAX_FRAME_BYTES
   bytes: typeof bytes
   dimensions: typeof dimensions
+  followsInput: typeof followsInput
   validateRequest: typeof validateRequest
   validateSnapshot: typeof validateSnapshot
   lineReader: typeof lineReader
@@ -427,6 +442,7 @@ const wire: {
   MAX_FRAME_BYTES,
   bytes,
   dimensions,
+  followsInput,
   validateRequest,
   validateSnapshot,
   lineReader,

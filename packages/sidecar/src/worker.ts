@@ -233,12 +233,7 @@ export function runSession(createTerminal: CreateTerminal) {
     if (m?.type === 'close') return close()
     if (!terminal) return
     wire.validateRequest(m)
-    if (
-      (m.type === 'input' ||
-        m.type === 'paste' ||
-        (m.type === 'key' && m.action !== 'release')) &&
-      scrolled
-    ) {
+    if (scrolled && wire.followsInput(m)) {
       terminal.bottom?.()
       scrolled = false
       schedule()

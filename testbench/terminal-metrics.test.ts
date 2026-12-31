@@ -139,6 +139,20 @@ test('Kitty flags distinguish modified presses, repeats and releases and return 
   for (const action of actions)
     send({ type: 'key', code: 'ArrowLeft', mods: 7, action })
   assert.equal(read(), '\x1b[1;8:1D\x1b[1;8:2D\x1b[1;8:3D')
+  for (const [code, mods, point] of [
+    ['ShiftLeft', 1, 57441],
+    ['ControlLeft', 2, 57442],
+    ['AltLeft', 4, 57443],
+    ['ShiftRight', 1, 57447],
+    ['ControlRight', 2, 57448],
+    ['AltRight', 4, 57449],
+  ] as const) {
+    send({ type: 'key', code, action: 'press', mods })
+    send({ type: 'key', code, action: 'release', mods: 0 })
+    const prefix = '\x1b[' + point
+    const modifier = mods === 1 ? 2 : mods === 2 ? 5 : 3
+    assert.equal(read(), prefix + ';' + modifier + 'u' + prefix + ';1:3u')
+  }
   await write('\x1b[<u')
   for (const action of actions)
     send({ type: 'key', code: 'KeyX', text: 'x', mods: 0, action })
