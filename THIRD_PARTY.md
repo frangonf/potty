@@ -231,10 +231,10 @@ bundled Next.js notices and transitive licenses before any distribution.
 ## Private graphics lab
 
 The [Linux graphics lab](examples/graphics/README.md#sources-and-notices)
-uses SDL3 3.4.22 (Zlib), statically linked with musl by Zig 0.17.1. The
-private output includes SDL's license and musl's COPYRIGHT with its
-individual notices. The optional graphics SDK uses the pinned Unkernel
-browser runtime and `@noble/hashes` already listed above.
+uses SDL3 3.4.22 (Zlib), statically linked with musl and the compiler
+runtime of Zig 0.17.1 (MIT). The private output includes the licenses of
+SDL and Zig and musl's COPYRIGHT with its individual notices. The optional
+graphics SDK uses the pinned Unkernel browser runtime and `@noble/hashes` already listed above.
 
 The optional Qt guest adds Alpine ARM64, Nixpkgs Qt Base and Qt Declarative
 6.12.1 including Qt Quick, QML, linuxfb and evdev plugins, DejaVu Fonts

@@ -82,6 +82,8 @@ let
       ${../examples/graphics/studio.c} ${sdl}/libSDL3.a -o $out/studio
     cp ${sdl3.src}/LICENSE.txt $out/notices/SDL-${sdl3.version}.txt
     cp ${zig}/lib/zig/libc/musl/COPYRIGHT $out/notices/musl.txt
+    # The static link includes Zig's compiler runtime.
+    cp ${zig.src}/LICENSE $out/notices/zig.txt
   '';
   gui =
     pkgs.runCommand "potty-graphics-qt"

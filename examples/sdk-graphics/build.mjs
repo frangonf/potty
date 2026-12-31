@@ -11,7 +11,7 @@ const program = await readFile(join(source, 'studio'))
 if (!program.length || program.length > 16 * 1024 * 1024)
   throw Error('Expected the compact studio executable')
 const notices = (await readdir(join(source, 'notices'))).filter((name) =>
-  /^(SDL-[\d.]+|musl)\.txt$/.test(name),
+  /^(SDL-[\d.]+|musl|zig)\.txt$/.test(name),
 )
 if (
   !notices.includes('musl.txt') ||
