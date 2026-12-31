@@ -17,6 +17,15 @@ for (const name of ['session', 'react']) {
     external: ['react'],
   })
 }
+// The optional display owns no second copy of the session SDK.
+await build({
+  entryPoints: [join(runtime, 'packages/react/preview.mjs')],
+  outfile: join(repo, 'packages/react/dist/preview.mjs'),
+  bundle: true,
+  format: 'esm',
+  platform: 'browser',
+  external: ['react', '@potty/session/preview'],
+})
 // Ship the canonical protocol types without a transitive workspace dependency.
 for (const [input, output] of [
   ['index', 'protocol'],

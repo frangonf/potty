@@ -48,7 +48,7 @@ export function declarations() {
       'review-files',
       'preview',
     ],
-    react: ['index'],
+    react: ['index', 'preview'],
     network: ['index', 'server', 'review-gateway'],
     netbird: ['index', 'errors'],
     'unkernel-netbird': ['index', 'publish'],

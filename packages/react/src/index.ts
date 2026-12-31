@@ -16,11 +16,25 @@ import type {
   SessionInfo,
   TerminalView,
 } from '@potty/session'
+
+/** Zero-based terminal coordinates and an exact visible ASCII token.
+ * The application owns the action. The renderer never follows a URL. */
+export interface TerminalLink {
+  row: number
+  col: number
+  text: string
+  title: string
+  activate(): void
+}
 interface PanelOptions extends Omit<
   HTMLAttributes<HTMLDivElement>,
   'children' | 'dangerouslySetInnerHTML'
 > {
   onEvent?: Listener
+  /** Optional actions on visible cells. Also offer a keyboard control. */
+  terminalLinks?: readonly TerminalLink[]
+  /** Let Ctrl+Shift+F2 release the next Tab or Shift+Tab to the browser. */
+  allowTabExit?: boolean
   appearance?: {
     fontSize?: number
     fontFamily?: string
@@ -63,6 +77,8 @@ export function PottyPanel({
   observe,
   terminal,
   onEvent,
+  terminalLinks,
+  allowTabExit,
   appearance,
   style,
   ...props
@@ -158,6 +174,12 @@ export function PottyPanel({
     view.current?.setFont(appearance?.fontFamily || '')
     view.current?.setAppearance(appearance || {})
   }, [workspace, sessionId, watching, terminal, appearance])
+  useLayoutEffect(() => {
+    view.current?.setLinks(terminalLinks ?? [])
+  }, [workspace, sessionId, watching, terminal, terminalLinks])
+  useLayoutEffect(() => {
+    view.current?.setTabExit(allowTabExit === true)
+  }, [workspace, sessionId, watching, terminal, allowTabExit])
   return createElement('div', {
     ...props,
     ref,
