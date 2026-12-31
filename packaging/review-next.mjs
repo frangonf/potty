@@ -117,6 +117,13 @@ function notices(work, names) {
   return lines.join('\n\n')
 }
 
+// Webpack adds pages in completion order. Next.js looks them up by key.
+/** @param {string} text */
+export function orderedPages(text) {
+  const entries = Object.entries(JSON.parse(text))
+  return JSON.stringify(Object.fromEntries(entries.sort()), null, 2)
+}
+
 function stage(work, project) {
   const dist = join(work, 'build')
   const traced = join(dist, 'standalone')
@@ -161,6 +168,8 @@ function stage(work, project) {
         path === manifest
           ? Buffer.from(JSON.stringify(prerender))
           : readFileSync(from)
+      if (path === 'build/server/pages-manifest.json')
+        bytes = Buffer.from(orderedPages(bytes.toString('utf8')))
       if (bytes.includes(work)) {
         assert(
           ['server.js', 'build/required-server-files.json'].includes(path),
