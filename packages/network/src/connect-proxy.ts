@@ -130,6 +130,11 @@ export function createDevProxy({
       )
       const url = new URL(path, origin)
       if (!/^\/api(?:\/|$)/.test(url.pathname)) return fail(400)
+      // Node omits framing by default for DELETE. The helper would then read
+      // the body as another request and drop the connection.
+      const upload =
+        req.headers['transfer-encoding'] !== undefined ||
+        Number(req.headers['content-length'] ?? 0) > 0
       const upstream = request({
         host: '127.0.0.1',
         port,
@@ -140,6 +145,7 @@ export function createDevProxy({
           origin,
           'X-Potty-Key': key,
           ...requestHeaders(message),
+          ...(upload ? { 'Transfer-Encoding': 'chunked' } : {}),
         },
       })
       const stop = () => upstream.destroy()

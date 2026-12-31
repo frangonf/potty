@@ -357,6 +357,24 @@ async function development(
   return { frontend, mount, helper, link }
 }
 
+test('the developer proxy delivers request bodies for every write method', async (t) => {
+  const { frontend } = await development(
+    t,
+    async (request) =>
+      new Response(request.method + ' ' + (await request.text())),
+  )
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'])
+    for (const body of ['{"id":7}', undefined]) {
+      const response = await fetch(frontend + '/api/notes', {
+        method,
+        body,
+        headers: { origin: frontend, 'X-Potty-Proxy': '1' },
+      })
+      assert.equal(response.status, 200, method)
+      assert.equal(await response.text(), method + ' ' + (body ?? ''))
+    }
+})
+
 test(
   'the proxy flushes headers before data and cancels an open guest stream without revoking the grant',
   { timeout: 6000 },
