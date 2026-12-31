@@ -93,6 +93,35 @@ target again. One and four compressor workers produced identical images
 and the same set of 239 planned reads. Adjacent reads can change order
 between traces.
 
+## Separate guest imports from transfer
+
+With `POTTY_FASTAPI_BASE` set, run `node testbench/branch-imports.ts`.
+CI runs the same check after the browser measurement. It verifies the
+disk size and digest, reads the image into memory and boots a fresh
+offline guest with one CPU and 384 MiB. The guest imports the fixture's
+modules in order and configures one route and an in-memory SQLite
+database. No app bundle, host mount or network service is involved.
+
+On 2026-12-29, three new processes on the same shared Linux host measured
+the pinned `c517c103fc49eebf` image. Times are milliseconds.
+
+| Run | Kernel creation | Python process | Standard library | FastAPI | Uvicorn | Setup |
+| --- | --------------: | -------------: | ---------------: | ------: | ------: | ----: |
+| 1   |              69 |          12800 |             1693 |    8368 |     870 |   444 |
+| 2   |              65 |          12974 |             1819 |    8382 |     898 |   418 |
+| 3   |              64 |          12913 |             1725 |    8372 |     883 |   458 |
+
+The host times creation and the entire Python command. The last four
+columns use the guest's monotonic clock inside that command. Interpreter
+startup, exit and the bytecode file check fall outside those four intervals.
+All 379 modules reporting a cache path had a file there. This check does
+not establish which files Python actually loaded.
+
+FastAPI imports took about 8.4 s each time. The Python process alone took
+longer than the browser's 10 s target even with the whole disk in memory.
+Keep the fixture private. Recheck import costs on the next kernel or
+Python update before spending more time on range scheduling.
+
 ## Refresh the startup profile
 
 Only profile a reviewed Nix build. The trace starts an offline guest

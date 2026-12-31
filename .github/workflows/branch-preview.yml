@@ -20,6 +20,7 @@ on:
       - apps/workspace/src/branch*
       - packaging/branch*
       - packaging/libraries.mjs
+      - testbench/branch-imports.ts
       - testbench/branch-smoke.ts
       - testbench/branch-startup.ts
 
@@ -58,6 +59,8 @@ jobs:
       - name: Exercise the same preview with FastAPI and record its cold start
         run: |
           nix-build --out-link "$RUNNER_TEMP/fastapi-base" nix/branch.nix --argstr backend fastapi
-          POTTY_FASTAPI_BASE="$RUNNER_TEMP/fastapi-base" node examples/branch/fastapi.mjs
+          export POTTY_FASTAPI_BASE="$RUNNER_TEMP/fastapi-base"
+          node examples/branch/fastapi.mjs
           node testbench/branch-smoke.ts --fastapi
           node testbench/branch-startup.ts --fastapi --require-profile
+          node testbench/branch-imports.ts
