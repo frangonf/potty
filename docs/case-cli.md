@@ -52,6 +52,32 @@ Compare the JSON result with the browser's evidence. It binds the original
 bundle, patch bytes, candidate bundle and observed result. A result only
 describes this test. It cannot establish authorship or general correctness.
 
+## Recheck a comparison change
+
+Ask for both downloads from the [scripted repair](specs/agent-collaboration.md#try-the-scripted-repair).
+Keep the original `potty-bundle.json` and `verified-change.json` unchanged.
+
+```sh
+pnpm case inspect potty-bundle.json verified-change.json
+pnpm case verify potty-bundle.json verified-change.json --approve HASH
+```
+
+Inspection starts no guest. Review the fixed BusyBox `cmp` command, the two
+original files and the proposed `actual.txt`. Replace `HASH` with the printed
+`approval`. It binds the exact change to the original bundle ID. The CLI
+accepts only compact downloads with printable ASCII and LF text. Each pair
+of files must fit 64 KiB. File contents never become commands.
+
+Verification must reproduce exit 1 in an offline guest. A second fresh
+guest compares the replacement against the original `expected.txt`. Both
+mounts are read-only. Check `baselineExitCode`, `exitCode` and `passed` in
+the local result. The comparison format discards command output, so its
+output digest always covers zero bytes. A false success claim still
+returns 1 for a mismatch.
+Invalid inputs, an unexpected baseline or an execution error return 2.
+This checks byte equality for one case. It cannot authenticate the sender
+or establish how the edit was made. Held-out suites apply only to filters.
+
 ## Check held-out inputs offline
 
 A script can print the public answer without reading its input. As the

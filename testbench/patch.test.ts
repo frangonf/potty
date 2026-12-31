@@ -43,3 +43,85 @@ test('a human or agent can propose only one changed script for this exact failur
   assert.throws(() => parsePatch({ ...base, recipe: 'sort' }, text))
   assert.deepEqual(base.files, files)
 })
+
+test('comparison changes bind one file, keep file order and count both files against the limit', async () => {
+  const { createComparisonChange, parseComparisonChange } =
+    await import('../dist/runtime/packages/protocol/patch.mjs')
+  const actual = { path: 'actual.txt', bytes: encode('before') }
+  const expected = { path: 'expected.txt', bytes: encode('') }
+  const failed = { exitCode: 1, stdout: encode('') }
+  for (const order of [
+    [actual, expected],
+    [expected, actual],
+  ]) {
+    const original = await parseBundle(await createBundle('cmp', order, failed))
+    for (const replacement of ['', '"\\\n', '\n'.repeat(65536)]) {
+      const proposal = {
+        base: original.id,
+        path: 'actual.txt',
+        replacement,
+        recipe: 'cmp',
+        exitCode: 0,
+      }
+      const text = JSON.stringify(proposal)
+      assert.equal(createComparisonChange(original, replacement), text)
+      assert.deepEqual(parseComparisonChange(original, text), {
+        text,
+        path: 'actual.txt',
+        replacement,
+        files: order.map((f) =>
+          f === actual ? { path: f.path, bytes: encode(replacement) } : f,
+        ),
+      })
+    }
+    const change = createComparisonChange(original, 'after')
+    for (const bad of [
+      change + '\n',
+      '{"path":"expected.txt",' + change.slice(1),
+      null,
+      createPatch(base, fixed),
+    ])
+      assert.throws(
+        () => parseComparisonChange(original, bad),
+        /^Error: Invalid comparison change for this bundle\.$/,
+      )
+    let coerced = false
+    assert.throws(() =>
+      parseComparisonChange(original, {
+        toString() {
+          coerced = true
+          return change
+        },
+      }),
+    )
+    assert.equal(coerced, false)
+    assert.throws(
+      () => createComparisonChange(original, 'before'),
+      /No changes to review/,
+    )
+    assert.throws(
+      () => createComparisonChange(original, '\x00'),
+      /printable ASCII/,
+    )
+    for (const invalid of [null, 42, 'x'.repeat(65537)])
+      assert.throws(
+        () => createComparisonChange(original, invalid),
+        /bounded change/,
+      )
+    for (const invalid of [
+      base,
+      { ...original, exitCode: 0 },
+      { ...original, recipe: 'sort' },
+    ])
+      assert.throws(() => createComparisonChange(invalid, 'after'))
+    assert.deepEqual(original.files, order)
+  }
+  const pair = await parseBundle(
+    await createBundle(
+      'cmp',
+      [actual, { ...expected, bytes: encode('x') }],
+      failed,
+    ),
+  )
+  assert.throws(() => createComparisonChange(pair, 'y'.repeat(65536)))
+})
