@@ -41,6 +41,7 @@ export function declarations() {
       'terminal',
       'review-types',
       'review-disk-plan',
+      'review-prepare',
     ],
     react: ['index'],
     network: ['index', 'server'],
