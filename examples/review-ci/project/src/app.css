@@ -1,0 +1,44 @@
+body {
+  margin: 0;
+  background: #f9f8ef;
+  color: #173d36;
+  font:
+    1rem system-ui,
+    sans-serif;
+}
+main {
+  margin: 12vh auto;
+  max-width: 24rem;
+  padding: 1.25rem;
+}
+h1 {
+  margin-bottom: 0.35rem;
+  letter-spacing: -0.04em;
+  font-size: clamp(1.75rem, 7vw, 2.4rem);
+}
+section {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+button {
+  border: 1px solid #aac2b9;
+  border-radius: 0.6rem;
+  padding: 1rem;
+  text-align: left;
+  color: inherit;
+  background: white;
+  font: inherit;
+  cursor: pointer;
+}
+button::before {
+  content: '○';
+  padding-right: 0.8rem;
+}
+button[aria-pressed='true'] {
+  background: #d3efdc;
+  text-decoration: line-through;
+}
+button[aria-pressed='true']::before {
+  content: '✓';
+}

@@ -1,0 +1,44 @@
+name: Potty publish
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: Run ID of a completed Potty build
+        required: true
+        type: string
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+
+permissions: {}
+
+concurrency:
+  group: potty-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish reviewed bytes
+    if: (github.event_name == 'schedule' && vars.POTTY_AUTO_PUBLISH == 'true') || (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    environment: potty-review-publisher
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # trusted default branch and commit lookup
+      actions: read # fetch one opaque artifact
+      pull-requests: write # read the PR and update its review comment
+    steps:
+      # The remote action includes the publisher. No checkout or project install.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      # Pin to the reviewed Potty commit before enabling this template.
+      - uses: frangonf/potty/.github/actions/potty-preview@08f9ef0d5ad62c193391655dc2a77fee105010d9
+        env:
+          POTTY_GITHUB_TOKEN: ${{ github.token }}
+          POTTY_PUBLISH_KEY: ${{ secrets.POTTY_PUBLISH_KEY }}
+        with:
+          mode: publish
+          runtimes: ${{ vars.POTTY_REVIEW_RUNTIMES || 'node' }}
+          run-id: ${{ inputs.run-id || 'recent' }}
+          origin: ${{ vars.POTTY_ORIGIN }}
