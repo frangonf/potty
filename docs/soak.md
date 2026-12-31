@@ -155,3 +155,51 @@ Review the control trend and peak load alongside the two runs. Load average
 cannot establish that the same machine was idle. Record the host conditions,
 separate idle benchmark, target hardware, package checksums and other
 acceptance checks alongside the comparison. Keep JSON local.
+
+## Offline Unkernel guest
+
+```sh
+pnpm bench:guest-soak --seconds 3 --cycles 1
+pnpm bench:guest-soak --seconds 600 --cycles 3
+```
+
+This separate workload runs two PTYs inside one offline Linux guest.
+Playwright supplies the page, the SDK worker and two WASM assets from
+memory. The page uses the public session and guest APIs. No gateway,
+host shell, network enrollment or saved VM is needed.
+
+```text
+Chromium page   [keys, resize, decoded screens, accessible text]
+                               ⇅
+SDK worker      [Ghostty for each PTY, one Unkernel guest]
+                      ⇅                        ⇅
+Guest Linux     [numbered replies]       [colored output]
+```
+
+The phase lengths and input cadence match the host test. Each real
+keydown must produce the next numbered screen. Latency ends on the
+animation frame after the decoded snapshot updates the page. A resize
+must change the emulator and the grid read inside the guest. The
+probe checks both session identities, exclusive control, wrapped color
+output and a final marker on each drain. Before warmup and after each
+recovery it switches to the alternate screen and back, checking text,
+cells, cursor and dimensions. Disposal must close the worker.
+[Transient VM checkpoints](research/README.md#can-command-boundary-checkpoints-support-time-travel-and-input-reduction)
+are a separate experiment.
+
+The command prints the path to `guest-soak.json` in a fresh test fixture.
+A failure during the exercise retains `guest-soak-partial.json`.
+Both files omit screen contents and process IDs. Each phase includes
+latency, grid changes, matching output snapshots, process memory samples
+and a final guest reading of `MemTotal` and `MemAvailable` in KiB.
+Guest memory is the Linux kernel's view of its own RAM. The renderer
+group includes the worker and is already part of Chromium RSS. Never
+sum those three readings.
+
+Only the full three-cycle, 600-second profile computes `diagnostic`.
+Use the host comparison thresholds as investigation triggers on the
+guest's own samples. Check each output p95 against 75 ms and compare
+the first and third recovery medians for the browser, renderer group
+and runner separately. Review every entry in `diagnostic.investigate`.
+Use the artifact hashes to check that two runs loaded identical assets.
+Guest timings have their own baseline and make no release decision.
