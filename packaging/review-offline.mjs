@@ -27,7 +27,7 @@ const read = (file) => JSON.parse(readFileSync(file, 'utf8'))
 
 // Include the review site's notices even though the launcher never needs
 // the rest of the developer checkout. Omit redundant Brotli representations.
-function inventory(site, images) {
+export function inventory(site, images) {
   const config = read(join(site, 'host/config.json'))
   const names = new Set([
     'host/index.html',

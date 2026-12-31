@@ -6,6 +6,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,6 +14,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { reviewNginx } from '../packaging/review-nginx.mjs'
+import { inventory } from '../packaging/review-offline.mjs'
 import { resolveSite, sitePolicy } from '../packaging/review-policy.mjs'
 
 // The site generators keep their own strict file lists. Install small
@@ -98,4 +100,19 @@ test('the Nginx include serves every file the SDK installs', async (t) => {
     }
   writeFileSync(join(site, 'host/potty/extra-LICENSE'), 'stand-in')
   assert.throws(() => reviewNginx(options), /Unexpected public site asset/)
+})
+
+test('the offline kit packs every file the SDK installs', async (t) => {
+  const { site } = await installed(t)
+  const files = readdirSync(site, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name).slice(site.length + 1))
+    .filter((name) => name !== 'headers.json')
+  assert.deepEqual(inventory(site, []), files.sort())
+  const extra = join(site, 'host/potty/extra-LICENSE')
+  writeFileSync(extra, 'stand-in')
+  assert.throws(() => inventory(site, []), /Unexpected installed asset/)
+  unlinkSync(extra)
+  unlinkSync(join(site, 'host/potty/fflate-LICENSE'))
+  assert.throws(() => inventory(site, []), /Missing installed assets/)
 })
