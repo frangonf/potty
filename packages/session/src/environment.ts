@@ -702,7 +702,13 @@ export function createEnvironment(options: EnvironmentOptions): Environment {
         onProgress,
         signal,
       })
-      await copy.start()
+      try {
+        await copy.start()
+      } catch (error) {
+        // The caller never receives this owner. Release its abort listener.
+        await copy.dispose()
+        throw error
+      }
       return copy
     },
     restart: replace,

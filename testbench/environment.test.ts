@@ -2,6 +2,7 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { hash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
+import { getEventListeners } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -543,6 +544,19 @@ test('cancelled starts do not leave a worker or revive it on a later callback', 
   assert.throws(() =>
     createEnvironment({ ...options, network: 'host' } as never),
   )
+})
+
+test('a failed fork leaves nothing attached to its owner signal', async (t) => {
+  const lab = mock(t)
+  const env = createEnvironment({ ...options, startup: 'inspect' })
+  t.after(() => env.dispose())
+  await env.start()
+  const owner = new AbortController()
+  lab.replies.unavailable = ['other']
+  await assert.rejects(env.fork({ signal: owner.signal }), /Unknown service/)
+  assert.equal(getEventListeners(owner.signal, 'abort').length, 0)
+  assert.equal(lab.stops, lab.boots - 1)
+  assert.equal(env.state, 'ready')
 })
 
 test('plain text patches handle newlines, empty files and binary refusal', (t) => {
