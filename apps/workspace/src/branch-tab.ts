@@ -4,6 +4,7 @@ export function connectPreview(
   signal: AbortSignal,
   onReady: (requests: MessagePort, control: MessagePort) => void,
 ) {
+  if (signal.aborted) return false
   const tab = window.open(site + '/__potty/', '_blank')
   if (!tab) return false
   // Until the handshake completes there is no control port to send Stop on.
