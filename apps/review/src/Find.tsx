@@ -106,9 +106,11 @@ export function Find({
             .map(([id, item]) => (
               <code key={id}>{item.argv.join(' ')}</code>
             ))}
-          <p>
-            Start only with test data. This code can change its own disposable
-            files.
+          <p className="notice">
+            {preview.metadata.visibility === 'local'
+              ? 'This file has no verified publisher. Treat its code as untrusted.'
+              : 'This runs untrusted PR code.'}{' '}
+            Use test data and keep secrets out.
           </p>
         </div>
       )}
