@@ -29,6 +29,14 @@
       "types": "./src/build.d.mts",
       "browser": null,
       "import": "./src/build.mjs"
+    },
+    "./preview": {
+      "types": "./dist/preview.d.mts",
+      "import": "./src/preview.ts"
+    },
+    "./capabilities": {
+      "types": "./dist/capabilities.d.mts",
+      "import": "./src/capabilities.ts"
     }
   },
   "files": [
@@ -53,6 +61,14 @@
         "types": "./dist/build.d.mts",
         "browser": null,
         "import": "./dist/build.mjs"
+      },
+      "./preview": {
+        "types": "./dist/preview.d.mts",
+        "import": "./dist/preview.mjs"
+      },
+      "./capabilities": {
+        "types": "./dist/capabilities.d.mts",
+        "import": "./dist/capabilities.mjs"
       }
     }
   }

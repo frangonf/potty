@@ -103,6 +103,33 @@ await build({
   },
 })
 
+cpSync(
+  join(runtime, 'packages/session/capabilities.mjs'),
+  join(pkg, 'dist/capabilities.mjs'),
+)
+await build({
+  entryPoints: [join(runtime, 'packages/session/preview.mjs')],
+  outfile: join(pkg, 'dist/preview.mjs'),
+  bundle: true,
+  format: 'esm',
+})
+await build({
+  entryPoints: Object.fromEntries(
+    [
+      ['shell', 'preview-shell'],
+      ['ws', 'review-ws-shim'],
+      ['entry', 'preview-entry'],
+      ['potty-sw', 'preview-sw'],
+    ].map(([name, module]) => [
+      name,
+      join(runtime, 'packages/session/' + module + '.mjs'),
+    ]),
+  ),
+  outdir: join(pkg, 'dist/preview'),
+  bundle: true,
+  format: 'iife',
+})
+
 for (const name of ['unkernel-LICENSE-MIT', 'unkernel-THIRD-PARTY.md'])
   cpSync(join(assets, name), join(repo, 'packages/network/dist', name))
 
