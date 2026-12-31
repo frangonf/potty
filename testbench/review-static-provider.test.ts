@@ -285,7 +285,11 @@ test('real stage and confirm use an anonymous loopback static site and simulated
     )
     res.setHeader('x-content-type-options', 'nosniff')
     res.setHeader('cache-control', 'no-store')
-    res.end(readFileSync(join(directory, req.url!.slice(9))))
+    const file = readdirSync(directory).find(
+      (name) => req.url === '/reviews/' + name,
+    )
+    assert.ok(file)
+    res.end(readFileSync(join(directory, file)))
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
