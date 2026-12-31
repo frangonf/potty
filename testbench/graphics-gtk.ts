@@ -2,11 +2,12 @@
 // Only the demo's public controls, live status and canvas are observed.
 import assert from 'node:assert/strict'
 import { hash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { chromium, type Browser } from 'playwright-core'
 import { serveGraphics } from '../packaging/graphics-server.mjs'
 import { browserMemory } from './browser-memory.ts'
+import { outputDirectory } from './fixture.mjs'
 
 const directory = process.argv[2] ?? 'dist/graphics'
 const inventory = JSON.parse(
@@ -45,7 +46,7 @@ for (const name of [
 ])
   assert(notices.includes('----- ' + name))
 
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 const reports = mkdtempSync(resolve('.potty-dev/gtk-lab-'))
 console.log('Graphics captures', reports)
 const home = mkdtempSync(join(reports, 'profile-'))

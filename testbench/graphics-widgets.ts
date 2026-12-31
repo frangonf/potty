@@ -1,13 +1,14 @@
 // Exercise the Linux Qt Widgets editor in a fresh browser without a host file bridge.
 import assert from 'node:assert/strict'
 import { hash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 import { serveGraphics } from '../packaging/graphics-server.mjs'
 import { browserMemory } from './browser-memory.ts'
+import { outputDirectory } from './fixture.mjs'
 
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 const reports = mkdtempSync(resolve('.potty-dev/widgets-'))
 console.log('Graphics captures', reports)
 const home = mkdtempSync(join(reports, 'test-'))
