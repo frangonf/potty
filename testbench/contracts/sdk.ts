@@ -15,12 +15,131 @@ import {
   type GuestWorkspace,
   type WorkFile,
 } from '@potty/session/guest'
-import { copyGuestAssets } from '@potty/session/assets'
+import {
+  createEnvironment,
+  loadReview,
+  type EnvironmentState,
+  type ReviewDisk,
+} from '@potty/session/environment'
+import { copyGuestAssets, copyPreviewAssets } from '@potty/session/assets'
+import { openFramebuffer } from '@potty/session/experimental/graphics'
+import { createComposition, parseComposition } from '@potty/session/composition'
+import { openServicePeer } from '@potty/session/peer'
+import { listReviewEgress, openReviewEgress } from '@potty/session/egress'
+import { mountPreview, openPreviewTab } from '@potty/session/preview'
+import { pairService, inspectPairing } from '@potty/network/connect'
+import {
+  listGatewayServices,
+  openGatewayService,
+} from '@potty/network/review-gateway'
+import { pairPrivateService } from '@potty/network/private-service'
+import { createDevProxy } from '@potty/network/dev-proxy'
 import { PottyPanel } from '@potty/react'
 import { gateway } from '@potty/network'
 import { createGateway, openaiResponses } from '@potty/network/server'
 import { createNetbird } from '@potty/netbird'
 import { netbirdBackend } from '@potty/unkernel-netbird'
+
+declare const disk: ReviewDisk
+const displayGuest = await openFramebuffer({
+  disk,
+  size: { width: 480, height: 270 },
+  argv: ['/usr/bin/app'],
+})
+const pixels: Uint8ClampedArray | undefined = displayGuest.frame()?.data
+if (pixels) displayGuest.pointer(0.5, 0.5, true)
+displayGuest.release()
+displayGuest.resize({ width: 800, height: 450 })
+await displayGuest.dispose()
+const { artifact } = await loadReview('a'.repeat(64))
+const environment = createEnvironment({ artifact, disk, egress: true })
+const offState = environment.onState((state: EnvironmentState) =>
+  state.toUpperCase(),
+)
+await environment.start()
+if (environment.egress) {
+  const review = 'a'.repeat(64)
+  const [reader] = await listReviewEgress(review, {
+    signal: environment.signal,
+  })
+  if (reader) {
+    const api = await openReviewEgress(review, reader, {
+      signal: environment.signal,
+    })
+    await environment.attachEgress(api)
+    await api.close()
+  }
+}
+const plan = parseComposition({})
+const group = createComposition(plan, { reviews: { front: environment } })
+await group.start()
+const grant = await group.connect('api', {
+  methods: ['GET', 'HEAD'],
+  expiresAt: Date.now() + 10000,
+})
+grant.close()
+await group.dispose()
+const peer = await openServicePeer({
+  role: 'publish',
+  access: 'observe',
+  serve: (req) => environment.fetchGuest(req, 'api'),
+  assets: '/potty/',
+  relay: 'https://relay.invalid',
+  expiresAt: Date.now() + 10000,
+})
+await peer.close()
+const liveReceiver = await openServicePeer({
+  role: 'receive',
+  access: 'observe',
+  assets: '/potty/',
+  relay: 'https://relay.invalid',
+  expiresAt: Date.now() + 10000,
+})
+const active: AbortSignal = liveReceiver.signal
+const access: 'observe' | 'interactive' | undefined = liveReceiver.access
+void [active, access]
+await liveReceiver.close()
+const display = { origin: 'https://disposable.invalid', environment }
+mountPreview(document.body, display).dispose()
+openPreviewTab(display).dispose()
+await copyPreviewAssets('preview', { hostOrigin: 'https://owner.invalid' })
+const code = 'test'
+const invitation = inspectPairing(code)
+const link = await pairService(code, {
+  serve: (request) => environment.fetchGuest(request, 'api'),
+  signal: environment.signal,
+})
+link.close()
+createDevProxy({
+  origin: invitation.clientOrigin!,
+  port: invitation.port,
+  key: 'test',
+})
+const offers = await listGatewayServices('a'.repeat(64))
+const service = await openGatewayService('a'.repeat(64), offers[0]!, {
+  signal: environment.signal,
+})
+environment.connect(offers[0]!.service, service.fetch, service)
+await service.close()
+const privateAPI = pairPrivateService({
+  client: createNetbird({ assets: '/vpn/', setupKey: 'test' }),
+  host: '100.64.1.1',
+  port: 8000,
+  expiresAt: Date.now() + 10000,
+})
+privateAPI.close()
+await environment.fetch(new Request('http://localhost/api'))
+await environment.write('index.ts', new Uint8Array())
+const copy = await environment.fork()
+const patch: string = await copy.patch()
+patch.toUpperCase()
+await copy.dispose()
+offState()
+await environment.dispose()
+// @ts-expect-error Execution needs a trusted image independent of the PR.
+createEnvironment({ artifact })
+// @ts-expect-error An artifact cannot assign a native host or network policy.
+createEnvironment({ artifact, disk, network: 'host' })
 
 const provider = { model: 'example', apiKey: 'example' }
 const server = createGateway({

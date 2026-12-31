@@ -183,6 +183,33 @@ tinyglobby 0.2.17 (MIT), picocolors 1.1.1 (ISC) and source-map-js 1.3.0
 (MIT). Keep this image private pending review of the upstream notices,
 bundled dependencies, native components and base image sources.
 
+## Private graphics lab
+
+The [Linux graphics lab](examples/graphics/README.md#sources-and-notices)
+uses SDL3 3.4.22 (Zlib), statically linked with musl by Zig 0.17.1. The
+private output includes SDL's license and musl's COPYRIGHT with its
+individual notices. The optional graphics SDK uses the pinned Unkernel
+browser runtime and `@noble/hashes` already listed above.
+
+The optional Qt guest adds Alpine ARM64, Nixpkgs Qt Base and Qt Declarative
+6.12.1 including Qt Quick, QML, linuxfb and evdev plugins, DejaVu Fonts
+2.37, and their runtime closure. `dist/graphics/notices/qt-closure.txt`
+records the Nix inventory. Keep it private until individual module
+licensing, matching sources, relinking, font notices and remaining
+Alpine and Nix inputs have been reviewed.
+
+Drafts uses Zig 0.17.1's libc++ headers. The private build includes
+`libcxx-LICENSE` and dynamically links Qt 6.12.1 Widgets, libstdc++
+and glibc from the same Qt image.
+
+The optional Palette lab includes GTK 3.24.52, JWM 2.4.6, Xvfb 21.1.25,
+libX11 1.8.14, libXtst 1.2.6, libXdamage 1.1.7, DejaVu 2.37, glibc and
+the Alpine base. The private output includes primary notices and
+`notices/gtk-inventory.json` with source references and declared licenses
+for each of the 106 pinned ARM64 closure paths. Keep the image private
+pending complete review of their licenses, notices, corresponding
+sources and relinking obligations. See the [build inventory](examples/graphics/README.md#sources-and-notices).
+
 ## Optional Rust examples
 
 The private [Iroh demo](examples/iroh/) builds `iroh_bg.wasm` and

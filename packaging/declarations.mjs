@@ -43,6 +43,7 @@ export function declarations() {
       'review-disk-plan',
       'review-prepare',
       'review-egress',
+      'framebuffer',
       'environment',
       'capabilities',
       'review-files',

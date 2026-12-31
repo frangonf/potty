@@ -129,6 +129,13 @@ cpSync(
   join(pkg, 'dist/composition.mjs'),
 )
 await build({
+  entryPoints: [join(runtime, 'packages/session/framebuffer.mjs')],
+  outfile: join(pkg, 'dist/framebuffer.mjs'),
+  platform: 'browser',
+  bundle: true,
+  format: 'esm',
+})
+await build({
   entryPoints: [join(runtime, 'packages/session/review-egress.mjs')],
   outfile: join(pkg, 'dist/review-egress.mjs'),
   platform: 'browser',

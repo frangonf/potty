@@ -50,6 +50,10 @@
       "types": "./dist/review-egress.d.mts",
       "import": "./src/review-egress.ts"
     },
+    "./experimental/graphics": {
+      "types": "./dist/framebuffer.d.mts",
+      "import": "./src/framebuffer.ts"
+    },
     "./capabilities": {
       "types": "./dist/capabilities.d.mts",
       "import": "./src/capabilities.ts"
@@ -97,6 +101,10 @@
       "./egress": {
         "types": "./dist/review-egress.d.mts",
         "import": "./dist/review-egress.mjs"
+      },
+      "./experimental/graphics": {
+        "types": "./dist/framebuffer.d.mts",
+        "import": "./dist/framebuffer.mjs"
       },
       "./capabilities": {
         "types": "./dist/capabilities.d.mts",
