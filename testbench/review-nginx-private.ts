@@ -632,7 +632,10 @@ http {
       ).status,
       403,
     )
-    for (const headers of [{}, { Cookie: 'shared=1' }])
+    for (const headers of [{}, { Cookie: 'shared=1' }] as Record<
+      string,
+      string
+    >[])
       assert.equal(
         (await get('/potty-sw.js', 'GET', headers, undefined, display)).status,
         200,
