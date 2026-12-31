@@ -72,6 +72,7 @@ jobs:
         include:
           - { name: Protocol mutation report, target: wire }
           - { name: Frame mutation report, target: frames }
+          - { name: Guest PTY mutation report, target: pty }
           - { name: Output mutation report, target: output }
           - { name: Transcript mutation report, target: transcript }
           - { name: Bundle mutation report, target: bundles }

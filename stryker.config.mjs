@@ -31,6 +31,7 @@ const targets = new Map([
     'frames',
     { mutate: ['apps/web/src/frames.ts'], tests: ['frame-properties.test.ts'] },
   ],
+  ['pty', { mutate: [], tests: [] }],
   [
     'output',
     {
