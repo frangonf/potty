@@ -20,8 +20,12 @@ func respond(w http.ResponseWriter, r *http.Request) {
 	case "/static/status":
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"platform": runtime.GOOS, "arch": runtime.GOARCH, "go": runtime.Version()})
-	case "/static/board.js", "/static/board.css", "/static/sample.txt":
-		http.ServeFile(w, r, "."+r.URL.Path)
+	case "/static/board.js":
+		http.ServeFile(w, r, "static/board.js")
+	case "/static/board.css":
+		http.ServeFile(w, r, "static/board.css")
+	case "/static/sample.txt":
+		http.ServeFile(w, r, "static/sample.txt")
 	default:
 		http.NotFound(w, r)
 	}

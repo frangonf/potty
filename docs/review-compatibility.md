@@ -39,7 +39,7 @@ checks produce HTTP 400, 404 and 409 responses.
 
 The nine checks passed on headless Chromium 161.0.8219.4 on Linux x64,
 with Linux ARM64 in the guest. The synthetic review weighed 7,179,376 bytes.
-Its SHA-256 was `5be4e100ada5eebd0319d4ad4387ad4c99bfcbb0831eb43022b1fe30cdba8398`.
+Its SHA-256 was `846519b461a91a1a97af3b855058a4f26a2c386e69f7504afb632ed7c0867539`.
 The separate Node disk had SHA-256
 `c280d8319fc6493391fe24746dd068c1efba97c24e240d3c22381762e4187ff3`.
 
