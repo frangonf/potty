@@ -712,7 +712,7 @@ test('only a verified newer PR identity can withdraw an obsolete private link af
   run.id++
   gh.pull.head.sha = run.head_sha = 'e'.repeat(40)
   const transient: typeof gh.send = (url, options) =>
-    url.startsWith('https://artifact.invalid')
+    url.startsWith('https://artifact.invalid/')
       ? Promise.reject(Error('synthetic-sensitive-untrusted-diagnostic'))
       : gh.send(url, options)
   const pending = publishBuilds(gh.config, 'recent', transient)
@@ -770,7 +770,7 @@ test('race during artifact verification cannot withdraw another commit’s link'
   const old = await gh.run()
   gh.event.workflow_run.id++
   const racing: typeof gh.send = (url, options) => {
-    if (url.startsWith('https://artifact.invalid')) {
+    if (url.startsWith('https://artifact.invalid/')) {
       gh.pull.head.sha = 'c'.repeat(40)
       return Promise.resolve(new Response('wrong digest'))
     }
@@ -1156,7 +1156,7 @@ test('public approval pins its attempt before staging, including a rerun in prog
     const send: typeof gh.send = async (url, opts) => {
       if (phase === 'before') assert(!url.includes('/artifacts'))
       const response = await gh.send(url, opts)
-      if (url.startsWith('https://artifact.invalid')) run.run_attempt++
+      if (url.startsWith('https://artifact.invalid/')) run.run_attempt++
       return response
     }
     const [stage] = await publishBuilds(settings, '87', send)
@@ -1189,7 +1189,7 @@ test('public confirmation must match the exact staged pair and attempt, includin
     stagedId: first.id,
   }
   const noReads: typeof gh.send = (url, opts) => {
-    assert(!url.startsWith(origin))
+    assert.notEqual(new URL(url).origin, origin)
     return gh.send(url, opts)
   }
   for (const change of [
