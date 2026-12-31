@@ -53,6 +53,8 @@
     "bench:graphics:qt": "pnpm build:graphics --qt && node testbench/graphics-smoke.ts",
     "bench:graphics:widgets": "pnpm build:graphics --widgets && node testbench/graphics-smoke.ts && node testbench/graphics-widgets.ts",
     "build:review": "pnpm build:sdk && node packaging/review-site.mjs",
+    "build:review-offline": "pnpm build:sdk && node packaging/review-offline.mjs",
+    "bench:review-offline": "pnpm build:sdk && node testbench/review-offline.ts",
     "demo:review": "pnpm build:review --demo --vite --fastapi && node packaging/review-server.mjs",
     "prepare:review-services": "pnpm --dir examples/review-compat install --frozen-lockfile --ignore-scripts --prod",
     "prepare:review-django": "pnpm --dir examples/review-django install --frozen-lockfile --ignore-scripts --prod",
