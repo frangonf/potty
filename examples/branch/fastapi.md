@@ -80,7 +80,7 @@ Two loopback browser checks exercised the complete fixture. Each measured
 200 sequential API requests. Both guests reported 52 MiB in use out of
 367 MiB.
 
-| Run | Compiled page | First data | Three resets     | API p50 | API p95 |
+| Run | Compiled page | First data | Guest restores   | API p50 | API p95 |
 | --- | ------------- | ---------- | ---------------- | ------- | ------- |
 | 1   | 224 ms        | 21.688 s   | 141, 143, 103 ms | 22.2 ms | 27.7 ms |
 | 2   | 194 ms        | 16.299 s   | 131, 136, 102 ms | 26.9 ms | 32.8 ms |

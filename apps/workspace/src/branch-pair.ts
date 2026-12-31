@@ -90,7 +90,7 @@ start.onclick = () => {
         signal.addEventListener(
           'abort',
           () => {
-            control.postMessage('stopped')
+            control.postMessage('disconnected')
             control.close()
           },
           { once: true },

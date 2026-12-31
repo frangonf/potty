@@ -158,10 +158,11 @@ image (`nix/branch.nix`).
   boots. A Service Worker on the separate preview origin intercepts only
   manifest-declared `backend` paths and relays HTTP requests over a
   `MessagePort` to `workspace.app.serve(port)` in the Potty tab, which calls
-  guest loopback on a fixed host and port. The preview cannot read Potty's
-  storage or reach other origins.
+  guest loopback on a fixed host and port. The app cannot read Potty's
+  local storage. Its content policy blocks cross-origin fetches. Navigation
+  and WebRTC remain outside that restriction.
 - **Measured results (Chromium 161, 1 CPU, 384 MiB):** First API data took
-  3.4 to 3.5 s on loopback (target 5 to 10 s), in-memory snapshot resets took
+  3.4 to 3.5 s on loopback (target 5 to 10 s), in-memory restores took
   75 to 96 ms (137 to 152 ms in CI; target under 1 s), API latency was p50
   9 ms / p95 23 to 28 ms (target under 50 ms), and guest memory stayed at
   37 to 39 MiB of 367 MiB.
@@ -198,7 +199,7 @@ neither the API nor the package inventories. The Node and Python disk read
 profiles are tied to the exact image digest.
 
 Three shaped Chromium starts transferred 27.41 MiB and showed data in
-16.56 to 19.79 s. All three missed the 10 s target. Six in-memory resets
+16.56 to 19.79 s. All three missed the 10 s target. Six in-memory restores
 took 102 to 143 ms and the two loopback API p95s were 27.7 and 32.8 ms.
 After normalizing the guest disk, a fresh start took 15.51 s for 29.01 MiB.
 A [separate probe](../../examples/branch/fastapi.md#separate-guest-imports-from-transfer)
