@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import { testGuestInput } from './guest-input-smoke.ts'
 import { testBundles } from './bundles-smoke.ts'
 import { testSaves } from './saves-smoke.ts'
+import { testSaveProperties } from './saves-properties.ts'
 import { testAgentReview } from './agent-review-smoke.ts'
 const base = mkdtempSync('/tmp/pc-work-')
 const root = join(base, 'project')
@@ -64,6 +65,7 @@ try {
     env: { HOME: base, TMPDIR: base, PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
     args: ['--no-proxy-server'],
   })
+  await testSaveProperties(browser)
   const page = await browser.newPage()
   page.setDefaultTimeout(15000)
   const errors: string[] = []
