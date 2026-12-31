@@ -53,9 +53,14 @@ for (const file of [
   assert.ok(statSync(source(file)).isFile(), 'Missing upstream build')
 
 const local = readFileSync(source(composed + '/dist/main.js'), 'utf8')
-assert.ok(
-  local.includes('file://' + pagePath) &&
-    !local.includes('https://github.com/zenbu-labs'),
+// Check the compiled left view's complete source, including the end of the
+// literal. Network isolation comes from the separate namespace below.
+assert.deepEqual(
+  Array.from(
+    local.matchAll(/\bref:\s*left,\s*src:\s*(["'])([^"']*)\1\s*,/g),
+    (match) => match[2],
+  ),
+  ['file://' + pagePath],
   'Build composed with the local page in its left view',
 )
 
