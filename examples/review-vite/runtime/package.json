@@ -1,0 +1,10 @@
+{
+  "name": "@potty/review-vite-runtime",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "vite": "7.3.8"
+  }
+}

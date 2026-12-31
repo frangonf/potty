@@ -154,6 +154,29 @@ GNU libc, GCC runtime libraries, Readline, GDBM and OpenSSL.
 `pnpm package:sources` does not cover this closure. Keep the image private
 until notices and matching source have been reviewed for every added path.
 
+The [alternate Node disk](docs/review-node.md) repacks the same ARM64
+Node closure with different EROFS compression settings and a new startup
+profile. It adds no guest packages. Retain the original source kit, both
+image recipes, notices and profile. Keep the repack private pending the
+same review as the original.
+
+The private [alternate FastAPI build](docs/review-python.md) recompiles
+existing CPython caches and omits the optimized cache variants. It includes
+the same package closure as the FastAPI image. Keep the transformation
+script in [the Nix recipe](nix/review-python.nix) with that image's sources.
+
+## Optional development image
+
+The separate [Vite guest](examples/review-vite/) adds a
+[locked pnpm workspace](examples/review-vite/runtime/) to the Node image.
+Installed components include Vite 7.3.8, Rollup 4.71.1 and its Linux ARM64
+binding, esbuild 0.28.2 and its Linux ARM64 binary, PostCSS 8.5.35,
+@types/estree 1.0.11, fdir 6.5.0, nanoid 3.3.20, picomatch 4.0.7,
+tinyglobby 0.2.17 (MIT), picocolors 1.1.1 (ISC) and source-map-js 1.3.0
+(BSD-3-Clause). The editable demo includes a separate React DOM bundle
+(MIT). Keep this image private pending review of the upstream notices,
+bundled dependencies, native components and base image sources.
+
 ## Optional Rust examples
 
 The private [Iroh demo](examples/iroh/) builds `iroh_bg.wasm` and

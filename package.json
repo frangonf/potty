@@ -41,6 +41,7 @@
     "package:platform": "pnpm build:runtime && node packaging/platform.mjs",
     "package:linux": "pnpm build:runtime && sh packaging/linux.sh",
     "package:obsidian": "pnpm build:runtime && node apps/obsidian/package.mjs",
+    "build:review-vite": "node packaging/review-vite.mjs",
     "build:branch": "pnpm build:sdk && node examples/branch/build.mjs && node packaging/branch.mjs dist/branch-app",
     "demo:branch": "pnpm build:branch && node packaging/branch-server.mjs",
     "bench:branch-startup": "pnpm build:branch && node testbench/branch-startup.ts",
