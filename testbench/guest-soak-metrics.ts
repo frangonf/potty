@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import type { browserMemory } from './browser-memory.ts'
 import { validateSoakJobs } from './soak-jobs.ts'
+import { coversOutput } from './soak-output.ts'
 
 type Progress = { keys: number; resizes: number; outputSnapshots: number }
 
@@ -51,7 +52,8 @@ function windows(phases: GuestPhase[], seconds: number, cycles: number) {
     Array.isArray(phases) && phases.length === 2 + cycles * 2,
     'Missing guest phases',
   )
-  let end = 0
+  let end = 0,
+    previous = 0
   for (const [i, phase] of phases.entries()) {
     const { startMs, endMs, samples, latencyMs } = phase
     const kind =
@@ -73,10 +75,13 @@ function windows(phases: GuestPhase[], seconds: number, cycles: number) {
       Array.isArray(samples) && samples.length >= 2,
       'Missing guest memory samples',
     )
-    let previous = startMs
     for (const { atMs, chromiumKiB, runnerKiB } of samples) {
       assert(
-        integer(atMs, previous, Math.min(endMs, previous + 10000)),
+        integer(
+          atMs,
+          Math.max(startMs, previous),
+          Math.min(endMs, previous + 10000),
+        ),
         'Gap in guest memory samples',
       )
       previous = atMs
@@ -185,9 +190,7 @@ export function validateGuestRun(report: unknown): void {
     assert(
       phase.kind === 'output'
         ? integer(outputSnapshots, 2) &&
-            Number.isFinite(maxOutputGapMs) &&
-            maxOutputGapMs >= 0 &&
-            maxOutputGapMs <= 10000
+            coversOutput(outputSnapshots, maxOutputGapMs, seconds)
         : outputSnapshots === 0 && maxOutputGapMs === undefined,
       'Unexpected guest output',
     )

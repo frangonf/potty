@@ -35,6 +35,8 @@ and alternates viewport sizes every 30 keys (more often for short runs).
 The shell accepts only `x`. Each key must produce its numbered acknowledgement
 on the last nonblank line of the accessible screen. The harness checks the
 count again at the end of each phase so a stale reply cannot hide a duplicate.
+An invalid byte stops the host reader on `ACK-0!` even if a valid key
+is already queued.
 Latency spans browser keydown through the next animation frame after that
 update. This excludes the driver round trip and does not measure display
 scanout. The test also waits for grid changes on resize.
@@ -42,7 +44,8 @@ scanout. The test also waits for grid changes on resize.
 The host and guest probes both track the largest gap between output
 snapshots, including the start and end of each output phase. Each phase
 must receive at least two snapshots and never go more than ten seconds
-without one. A resumed writer cannot hide a stall. See `maxOutputGapMs`
+without one. The reported count and longest gap must together account for
+the requested duration. A resumed writer cannot hide a stall. See `maxOutputGapMs`
 on the output phases. Older host reports without this measurement
 remain readable.
 
@@ -196,9 +199,15 @@ are a separate experiment.
 
 The command prints the path to `guest-soak.json` in a fresh test fixture.
 A failure during the exercise retains `guest-soak-partial.json`.
+If the final marker fails, the partial report keeps the measured phase
+without claiming that output drained.
 Both files omit screen contents and process IDs. Each phase includes
 latency, grid changes, matching output snapshots, process memory samples
 and a final guest reading of `MemTotal` and `MemAvailable` in KiB.
+The guest watches for colored frames from just before the timed output
+phase through the final checks and memory read, until the drain request.
+Use the count to check progress. Dividing by the timed phase length would
+include extra frames. Outside output phases this guest counter is inactive.
 Guest memory is the Linux kernel's view of its own RAM. The renderer
 group includes the worker and is already part of Chromium RSS. Never
 sum those three readings.
@@ -241,11 +250,18 @@ two-second phases on CI.
 
 Read `soak-matrix.json` at the printed path for the ordered results and
 individual report paths. A failed child leaves the rest of the queue
-running. Interrupting the parent cancels outstanding work. A nonzero
-exit signals a failed, timed-out or cancelled run. Completion verifies
+running. Interrupting the parent cancels outstanding work. If a timed-out
+or cancelled child writes a partial report and returns its path, the
+summary links it. Each child also watches a private connection to the
+coordinator. If the coordinator dies abruptly, the child stops its own
+process group. The coordinator cannot save a summary in that case.
+
+A nonzero exit signals a failed, timed-out or cancelled work item.
+Completion verifies
 the expected phase order, input and resize totals, output continuity
 and memory sample windows. A gap longer than ten seconds between memory
-samples invalidates the run. For a full profile, check each result's
+samples invalidates the run, including across phase transitions.
+For a full profile, check each result's
 `investigate` list separately for latency or memory flags.
 
 **Treat concurrent measurements as diagnostics.** A scheduled limit
@@ -253,5 +269,8 @@ greater than one sets `parallelJobs` and records the fixture identity
 in each local report. Two distinct concurrent host reports with matching
 settings can be compared with `pnpm report:soak` even if they overlap.
 Its summary keeps the flags and omits the fixture IDs. A parallel report
-cannot be paired with a standalone run. Use the ordinary standalone commands on an idle
-machine for an acceptance comparison.
+cannot be paired with a standalone run. `parallelJobs` records the slot
+limit. Check the companion profiles and failures in the matrix and compare
+the individual start and elapsed times to establish actual overlap.
+Use the ordinary standalone commands on an idle machine for an acceptance
+comparison.

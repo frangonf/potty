@@ -18,7 +18,7 @@ import {
   validateGuestRun,
   type GuestPhase,
 } from './guest-soak-metrics.ts'
-import { soakJobs } from './soak-jobs.ts'
+import { soakJobs, watchCoordinator } from './soak-jobs.ts'
 import { settings, startMeasurement, summarize } from './soak.ts'
 
 declare const GuestProbe: typeof import('./guest-soak-page.ts')
@@ -109,6 +109,7 @@ async function bounded<T>(page: Page, work: () => Promise<T>, limit = 10000) {
 async function main() {
   const { seconds, cycles, devtools } = settings(process.argv.slice(2))
   const parallelJobs = soakJobs(process.env.POTTY_SOAK_JOBS)
+  watchCoordinator(parallelJobs)
   assert(!devtools, 'The offline guest has no gateway recording modes')
   const revision = git('rev-parse', 'HEAD')
   const clean = () =>
@@ -276,11 +277,14 @@ async function main() {
       stage = 'output'
       await bounded(page, () => probe.evaluate((p, n) => p.load(n), cycle))
       const output = await phase(stage, cycle)
+      // Keep the measured window in a partial report if the writer never
+      // drains. Only a successful drain supplies the final gap and count.
+      phases.push(output)
       stage = 'drain'
       const progress = await bounded(page, () =>
         probe.evaluate((p, n) => p.drain(n), cycle),
       )
-      phases.push({ ...output, ...progress })
+      Object.assign(output, progress)
       stage = 'recovery'
       phases.push(await phase(stage, cycle))
       await screens()

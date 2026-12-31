@@ -252,3 +252,30 @@ test('guest diagnostics flag excessive growth and slow output independently', ()
   assert.throws(() => guestTrend(profile(200).slice(1)))
   assert.throws(() => guestTrend(profile(200).slice(0, -1)))
 })
+
+test('guest memory coverage includes the gap across a drain', () => {
+  const report = fixture()
+  report.phases[2]!.samples.pop()
+  const recovery = report.phases[3]!.samples
+  recovery.shift()
+  // The fixture leaves 50 ms for the drain between the phases.
+  recovery[0]!.atMs -= 50
+  validateGuestRun(report)
+  guestTrend(report.phases)
+  recovery[0]!.atMs++
+  assert.throws(() => validateGuestRun(report), /Gap in guest memory samples/)
+  assert.throws(() => guestTrend(report.phases), /Gap in guest memory samples/)
+})
+
+test('the guest frame count and longest gap must cover the output window', () => {
+  const report = fixture()
+  const phase = report.phases[2]!
+  phase.outputSnapshots = 59
+  phase.maxOutputGapMs = 10000
+  validateGuestRun(report)
+  phase.outputSnapshots--
+  assert.throws(() => validateGuestRun(report), /guest output/)
+  phase.outputSnapshots = 59
+  phase.maxOutputGapMs = 9999
+  assert.throws(() => validateGuestRun(report), /guest output/)
+})

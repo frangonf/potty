@@ -368,3 +368,28 @@ test('the reporting command emits only measured values and returns a failing sta
     /startedAtMs|markdown|do not copy|pt-pair-/,
   )
 })
+
+test('host memory coverage includes the gap between output and recovery', () => {
+  const report = fixture()
+  report.phases[2]!.samples.pop()
+  const recovery = report.phases[3]!.samples
+  recovery.shift()
+  // Five seconds on either side of the transition is exactly within budget.
+  summarizeSoak(report)
+  recovery[0]!.atMs++
+  assert.throws(() => summarizeSoak(report), /Gap in memory samples/)
+})
+
+test('the host frame count and longest gap must cover the output window', () => {
+  const report: Parameters<typeof summarizeSoak>[0] = fixture()
+  const phase = report.phases[2]!
+  phase.outputSnapshots = 59
+  phase.maxOutputGapMs = 10000
+  summarizeSoak(report)
+  // 59 frames allow 60 gaps, including the phase edges.
+  phase.outputSnapshots--
+  assert.throws(() => summarizeSoak(report), /output/)
+  phase.outputSnapshots = 59
+  phase.maxOutputGapMs = 9999
+  assert.throws(() => summarizeSoak(report), /output/)
+})
