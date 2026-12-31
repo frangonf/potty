@@ -338,3 +338,104 @@ test('relocated portable launcher runs the real review tools using only the pack
     ),
   )
 })
+
+if (process.env.POTTY_REVIEW_CLI_BROWSER === '1')
+  test(
+    'the CLI counter opens through the local file picker, increments in SQLite and resets without an upload',
+    { timeout: 150000 },
+    async (t) => {
+      assert.ok(
+        process.env.POTTY_BRANCH_BASE,
+        'Provide the trusted Node review image',
+      )
+      const { root, workspace, run } = fixture(t)
+      run(['review', 'init', 'example'], { write: true })
+      const info: ReviewSummary = JSON.parse(
+        run(['review', 'pack', 'example', 'counter.potty', '--json'], {
+          write: true,
+        }),
+      )
+      const bytes = readFileSync(join(workspace, 'counter.potty'))
+      const { buildReviewSite } = await import('../packaging/review-site.mjs')
+      const { serveReview } = await import('../packaging/review-server.mjs')
+      const { chromium } = await import('playwright-core')
+      const site = join(root, 'site')
+      await buildReviewSite(site, {
+        host: 'https://owner.invalid',
+        preview: 'https://{slot}.preview.invalid',
+      })
+      const lab = await serveReview(site)
+      let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined
+      try {
+        browser = await chromium.launch({
+          executablePath: process.env.CHROME,
+          chromiumSandbox: true,
+          env: {
+            HOME: root,
+            TMPDIR: root,
+            PATH: process.env.PATH,
+            LANG: 'C.UTF-8',
+          },
+          args: [
+            '--no-proxy-server',
+            '--host-resolver-rules=MAP *.localhost 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+          ],
+        })
+        const page = await browser.newPage()
+        page.setDefaultTimeout(45000)
+        let blocked = 0
+        await page.route('**/*', async (route) => {
+          const req = route.request()
+          const url = new URL(req.url())
+          if (
+            req.method() !== 'GET' ||
+            (url.origin !== lab.origin &&
+              !url.hostname.endsWith('.localhost')) ||
+            url.pathname.startsWith('/reviews/') ||
+            url.href.includes('counter.potty')
+          ) {
+            blocked++
+            return route.abort()
+          }
+          return route.continue()
+        })
+        await page.goto(lab.origin)
+        await page.getByLabel('Review file', { exact: true }).setInputFiles({
+          name: 'counter.potty',
+          mimeType: 'application/octet-stream',
+          buffer: bytes,
+        })
+        await page.getByRole('heading', { name: 'counter.potty' }).waitFor()
+        await page.locator('details.manifest summary').click()
+        await page.getByText(info.sha256, { exact: true }).waitFor()
+        assert.equal(page.workers().length, 0)
+        const click = (name: string) =>
+          page.getByRole('button', { name, exact: true }).click()
+        await click('Start review')
+        const app = page
+          .getByTestId('primary')
+          .frameLocator('iframe')
+          .frameLocator('iframe')
+        const count = (n: number) =>
+          app
+            .locator('output')
+            .filter({ hasText: new RegExp('^' + n + '$') })
+            .waitFor()
+        await count(0)
+        await app.getByRole('button', { name: 'Add one' }).click()
+        await count(1)
+        await click('Reset')
+        await click('Reset environment')
+        await count(0)
+        await click('Stop')
+        await click('Stop review')
+        await page.getByRole('button', { name: 'Start review' }).waitFor()
+        assert.equal(blocked, 0)
+        assert.equal(page.workers().length, 0)
+        assert.deepEqual(readFileSync(join(workspace, 'counter.potty')), bytes)
+      } finally {
+        await browser?.close()
+        await lab.close()
+      }
+    },
+  )
