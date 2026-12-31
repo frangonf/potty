@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { buildSync } from 'esbuild'
 import { chromium, type Browser } from 'playwright-core'
@@ -26,7 +27,7 @@ declare global {
       calls: string[]
       tag: string
       service: string
-      mode: 'normal' | 'stall' | 'failure'
+      mode: 'normal' | 'stall' | 'failure' | 'no-origin'
       reuse: boolean
       pending: number
       cancelled: number
@@ -39,7 +40,11 @@ declare global {
 }
 
 // TMPDIR may be inside the monorepo. Keep dependency resolution independent.
-const root = realpathSync(mkdtempSync('/tmp/potty-react-preview-'))
+const temp = realpathSync(tmpdir())
+const external = (temp + sep).startsWith(realpathSync('.') + sep)
+  ? '/tmp'
+  : temp
+const root = realpathSync(mkdtempSync(join(external, 'potty-react-preview-')))
 const host = join(root, 'host')
 const env = {
   HOME: root,
@@ -68,6 +73,7 @@ const test=window.example={
         signal={test.owner.signal} environment={environment}
         service={test.service} path="/examples"
         createOrigin={()=>{
+          if(test.mode==='no-origin') throw Error('Out of display slots')
           if(test.reuse) return test.origins.at(-1)
           const origin='http://'+crypto.randomUUID()+'.localhost:'+location.port
           test.origins.push(origin)
@@ -395,6 +401,98 @@ try {
     previous,
   )
   assert.equal(await frame.count(), 0)
+  assert.deepEqual((await events()).slice(history.length), ['latest closed'])
+
+  // The host can run out of origins before mountPreview creates a display.
+  // Its owner must still be able to cancel the Retry state.
+  await page.evaluate(() => window.example.render(false))
+  await page.locator('.preview').waitFor({ state: 'detached' })
+  const start = (await events()).length
+  await page.evaluate(() => {
+    const state = window.example
+    state.tag = 'editor'
+    state.mode = 'no-origin'
+    state.owner = new AbortController()
+    state.render()
+  })
+  await status('Out of display slots')
+  const retryButton = page.getByRole('button', { name: 'Retry' })
+  assert.equal(await retryButton.isEnabled(), true)
+  assert.deepEqual((await events()).slice(start), ['editor error'])
+  await retryButton.click()
+  await page.waitForFunction(
+    (before) => window.example.events.length > before + 1,
+    start,
+  )
+  await page.evaluate(() => window.example.owner.abort())
+  await status('closed')
+  assert.equal(await refresh.isDisabled(), true)
+  assert.deepEqual((await events()).slice(start), [
+    'editor error',
+    'editor error',
+    'editor closed',
+  ])
+
+  // A failure after mount removes the frame, but the environment can
+  // still end that generation before the editor tries another origin.
+  await page.evaluate(() => {
+    const state = window.example
+    state.mode = 'failure'
+    state.owner = new AbortController()
+    state.render()
+  })
+  await status('could not be displayed')
+  await assertDisplays(context, [])
+  await page.evaluate(() => window.example.guest.abort())
+  await status('closed')
+  assert.equal(await refresh.isDisabled(), true)
+  assert.deepEqual((await events()).slice(-3), [
+    'editor loading',
+    'editor error',
+    'editor closed',
+  ])
+  const nextCall = await page.evaluate(() => {
+    const state = window.example
+    state.guest = new AbortController()
+    state.mode = 'normal'
+    state.render()
+    return state.calls.length + 1
+  })
+  await ready('notes ' + nextCall)
+  assert.equal(await refresh.isEnabled(), true)
+
+  // Retire both live signals. Aborting either later must not notify a new
+  // owner or tear down its replacement. Check unmount after a failure too.
+  const retire = await page.evaluateHandle(() => {
+    const state = window.example
+    const { guest, owner } = state
+    state.guest = new AbortController()
+    state.owner = new AbortController()
+    state.tag = 'replacement'
+    state.render()
+    return () => {
+      guest.abort()
+      owner.abort()
+    }
+  })
+  await ready('notes ' + (nextCall + 1))
+  const live = await events()
+  await retire.evaluate((cancel) => cancel())
+  await retire.dispose()
+  await ready('notes ' + (nextCall + 1))
+  assert.deepEqual(await events(), live)
+  await page.evaluate(() => (window.example.mode = 'failure'))
+  await refresh.click()
+  await status('could not be displayed')
+  const final = await events()
+  await page.evaluate(() => window.example.render(false))
+  await page.locator('.preview').waitFor({ state: 'detached' })
+  await page.evaluate(() => {
+    window.example.owner.abort()
+    window.example.guest.abort()
+  })
+  assert.deepEqual(await events(), final)
+  await assertDisplays(context, [])
   assert.deepEqual(errors, [])
   console.log(
     'Packed React display verified under StrictMode, callback updates, reload, swap, timeout, closure, retry, abort and unmount',

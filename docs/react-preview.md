@@ -105,10 +105,12 @@ referrer policy.
   An error includes an `Error` object. Readiness covers the entry document. A
   guest application may still be fetching data. A guest HTTP error page
   can also be displayed successfully.
-- Aborting the owner signal revokes the display and reports `closed`.
-  Unmounting releases the view without calling back into the old owner.
-  Neither operation disposes Linux. The environment's own signal also
-  closes the view. Provide a live signal to open another display.
+- Aborting the owner signal or the current environment generation revokes
+  the display and reports `closed` once. This includes failed mounts waiting
+  for a retry, even when the origin factory failed before creating a frame.
+  Supply a live signal and render again to reopen the display. Unmounting
+  releases the view without calling back into the old owner. The component
+  never disposes Linux.
 
 See the [independent consumer](../examples/sdk-react-preview/Example.tsx).
 With the SDK built and Chromium configured, run

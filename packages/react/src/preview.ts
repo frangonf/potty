@@ -2,6 +2,7 @@ import {
   createElement,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   type HTMLAttributes,
   type ReactElement,
@@ -48,27 +49,37 @@ export function PottyPreview({
 }: PottyPreviewProps): ReactElement {
   const box = useRef<HTMLDivElement>(null)
   const last = useRef<string | null>(null)
-  const loading = useRef(false)
-  const latest = useRef({ createOrigin, onStatus, refreshKey })
-  const reload = useRef<(() => void) | null>(null)
   const generation = environment.signal
+  // StrictMode can replay a synchronous failure after its status callback
+  // has caused a render. Only an explicit retry or a new target is another
+  // attempt, even if it fails with the same message.
+  const attempt = useMemo(
+    () => Symbol(),
+    [environment, generation, service, path, title, signal, refreshKey],
+  )
+  const reported = useRef<PreviewStatus['state'] | symbol | null>(null)
+  const latest = useRef({ createOrigin, onStatus, refreshKey, attempt })
+  const reload = useRef<(() => void) | null>(null)
   useCommit(() => {
-    latest.current = { createOrigin, onStatus, refreshKey }
+    latest.current = { createOrigin, onStatus, refreshKey, attempt }
   })
   useCommit(() => {
     let current: Preview | undefined
     let token = 0
     let key = latest.current.refreshKey
-    const aborted = () => generation.aborted || signal?.aborted
+    const lifetime = signal ? AbortSignal.any([generation, signal]) : generation
 
     // A replayed StrictMode mount, superseded load or unmount must not
     // publish a late status to the next owner.
     function report(status: PreviewStatus) {
       const issued = token
       queueMicrotask(() => {
-        if (issued !== token || (status.state !== 'closed' && aborted())) return
-        if (loading.current && status.state === 'loading') return
-        loading.current = status.state === 'loading'
+        if (issued !== token || (status.state !== 'closed' && lifetime.aborted))
+          return
+        const notice =
+          status.state === 'error' ? latest.current.attempt : status.state
+        if (reported.current === notice) return
+        reported.current = notice
         latest.current.onStatus?.(status)
       })
     }
@@ -78,16 +89,17 @@ export function PottyPreview({
       current = undefined
       old?.dispose()
     }
-    function failed(reason: unknown) {
+    function closed() {
       dispose()
-      report(
-        aborted()
-          ? { state: 'closed' }
-          : {
-              state: 'error',
-              error: reason instanceof Error ? reason : Error('Preview failed'),
-            },
-      )
+      report({ state: 'closed' })
+    }
+    function failed(reason: unknown) {
+      if (lifetime.aborted) return closed()
+      dispose()
+      report({
+        state: 'error',
+        error: reason instanceof Error ? reason : Error('Preview failed'),
+      })
     }
     function mount() {
       const origin = latest.current.createOrigin()
@@ -103,18 +115,12 @@ export function PottyPreview({
         signal,
       })
       void view.closed.then(() => {
-        if (view !== current) return
-        dispose()
-        report({ state: 'closed' })
+        if (view === current) closed()
       })
       return view
     }
     function load() {
-      if (aborted()) {
-        dispose()
-        report({ state: 'closed' })
-        return
-      }
+      if (lifetime.aborted) return closed()
       token++
       if (current) {
         try {
@@ -125,6 +131,7 @@ export function PottyPreview({
           dispose()
         }
       }
+      if (lifetime.aborted) return closed()
       try {
         current ??= mount()
         const pending = current.ready
@@ -146,8 +153,13 @@ export function PottyPreview({
       key = latest.current.refreshKey
       load()
     }
+    // The owner outlives a failed mount. Keep observing it while no view
+    // exists, including when createOrigin throws before the first frame.
+    if (!lifetime.aborted)
+      lifetime.addEventListener('abort', closed, { once: true })
     load()
     return () => {
+      lifetime.removeEventListener('abort', closed)
       reload.current = null
       dispose()
     }
