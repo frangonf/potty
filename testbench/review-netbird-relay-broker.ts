@@ -223,11 +223,11 @@ export async function startRelay(home: string) {
             assert(!record.sent && request.length + chunk.length <= 2048)
             request = Buffer.concat([request, chunk])
             const text = request.toString('latin1')
-            if (!text.includes('\r\n\r\n')) return
-            assert(
-              text.startsWith('GET /payload HTTP/1.') &&
-                text.indexOf('\r\n\r\n') === text.length - 4,
-            )
+            const blank = text.indexOf('\r\n\r\n')
+            if (blank === -1) return
+            assert(text.startsWith('GET /payload HTTP/1.'))
+            // The first blank line ends the request. No body follows it.
+            assert.equal(text.slice(blank), '\r\n\r\n')
             assert(/^host: 100\.99\.0\.2:8080\r$/im.test(text))
             assert(
               !/^(?:authorization|cookie|origin|referer|x-potty-[^:]*):/im.test(
