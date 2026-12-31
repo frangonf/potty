@@ -5,11 +5,31 @@ starting a terminal, running project commands or uploading files. You can
 send a `.potty` file through an approved channel or open it in a trusted
 Potty workspace. Review its source and contents before sharing or running it.
 
+## Run from source
+
+With Node 26.15.1 and a trusted checkout of this version of Potty, the
+three review commands work directly from source. They need no workspace
+install, build or global launcher. From the Potty root, run
+
+```sh
+potty_cli="$PWD/apps/cli/src/potty.ts"
+demo="$(mktemp -d)"
+cd "$demo"
+node "$potty_cli" review init example
+node "$potty_cli" review pack example counter.potty
+node "$potty_cli" review inspect counter.potty --json
+```
+
+Keep the absolute path to the CLI when switching to your own project.
+Use `node "$potty_cli" review` anywhere this guide uses `potty review`.
+The GitHub workflow's action pin selects the packaging code for CI. Use
+the checkout containing this guide for the local CLI.
+
 ## Try a complete example
 
-Choose a working directory where `example` and `counter.potty` do not
-already exist. The example uses Node's built-in HTTP and SQLite modules.
-It needs no package install or build step.
+If you already ran the source commands above, open `$demo/counter.potty`
+as described below. With a [standalone launcher](platform.md), the
+equivalent commands in a fresh directory are
 
 ```sh
 potty review init example
@@ -17,7 +37,8 @@ potty review pack example counter.potty
 potty review inspect counter.potty
 ```
 
-Open your trusted Potty review site and choose **Open file**. Select
+Open your [trusted Potty review site](../apps/review/README.md#run-the-sample)
+and choose **Open review** if a sample is already open. Choose **Open file**. Select
 `counter.potty` and compare the SHA-256 in the review details with the
 CLI output. Choose **Start review**. Select **Add one** to change the
 guest's SQLite counter, then **Reset** and **Reset environment** to
@@ -38,9 +59,10 @@ The terminal command `potty ./review` still opens a directory named
 
 ## Pack an existing application
 
-Prepare a dedicated build directory with `app.json`, compiled frontend
-assets in `dist/`, and a self-contained backend and synthetic seed data
-in `server/`. See the [CI build instructions](review-ci.md#start-with-a-standalone-javascript-repository)
+Prepare a dedicated build directory with [`app.json`](review-artifact.md),
+compiled frontend assets including `dist/index.html`, and a self-contained
+backend and synthetic seed data in `server/`. See the
+[CI build instructions](review-ci.md#start-with-a-standalone-javascript-repository)
 for a project with an install step. The CLI uses the same packer as CI.
 
 ```sh

@@ -123,7 +123,11 @@ application's expiry checks.
    trusted HTTPS origin without a trailing slash). Set
    `POTTY_PUBLIC_STATIC=true` only after checking the role, branch and
    environment restrictions.
-4. Dispatch on the default branch with a completed build run ID.
+4. In **Actions → Potty build**, open the completed PR build. Copy
+   the decimal number after `/actions/runs/` in the URL. Dispatch
+   **Potty public static review** on the default branch with that single
+   `run-id`. For example, use `12345678` for `/actions/runs/12345678/attempts/2`.
+   The selector discovers the latest attempt for approval.
    Review the run ID and attempt shown in the deployment job name before
    approving it. The action checks repository visibility and the selected
    attempt before staging the files. The upload step receives temporary AWS credentials
@@ -140,7 +144,8 @@ application's expiry checks.
 
 ### Select pending builds on a schedule
 
-Keep manual dispatch available for recovery. To check for updates every
+Keep manual dispatch available for recovery. The supplied template
+reserves `recent` for scheduled events. To check for updates every
 15 minutes, set the repository variable `POTTY_AUTO_PUBLISH=true`.
 [Scheduled events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 can be delayed. The `select` job uses read-only permissions. It checks up

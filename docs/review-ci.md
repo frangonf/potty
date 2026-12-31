@@ -21,7 +21,12 @@ is a local package in `catalog/`. The frontend runs in the isolated preview
 and talks to the guest Node server over `/api`. Mark a task complete to
 change its disposable SQLite database.
 
-From a Potty checkout, copy the project and workflows into a fresh directory.
+From the trusted Potty checkout containing this guide, copy the project and
+workflows into a fresh directory. This example uses the **private** publisher.
+For anonymous downloads from a public repository, choose the
+[static publisher](review-static.md) instead. Install only one publisher.
+The [source CLI](review-cli.md#run-from-source) runs directly with Node
+26.15.1. You can package the example without installing Potty dependencies.
 
 ```sh
 potty="$(pwd)"
@@ -32,32 +37,48 @@ cp examples/review-ci/review-*.yml "$demo/.github/workflows/"
 cd "$demo"
 npm ci --offline --ignore-scripts --no-audit --no-fund
 npm run build
-node "$potty/packaging/review.mjs" pack review-output "$demo/review.potty"
-node "$potty/packaging/review.mjs" inspect "$demo/review.potty"
+node "$potty/apps/cli/src/potty.ts" review pack review-output review.potty
+node "$potty/apps/cli/src/potty.ts" review inspect review.potty --json
 ```
 
 For a local test before connecting GitHub, return to the prepared Potty
-checkout in your development shell with `cd "$potty"` and run
-`pnpm demo:review`. Open the printed address, select **Open review**,
-then **Open file** and choose the generated `review.potty`. Check the
-commands, choose **Start review** and complete a task. On a private
-host sign in before following a PR link. Do not commit the generated
-`.potty` file.
+checkout in your [development shell](development.md) on Linux x64 with
+`cd "$potty"` and run `pnpm demo:review`. Open the printed address, select **Open review**,
+then **Open file** and choose the generated `$demo/review.potty`. Compare
+its SHA-256 with the CLI output, check the commands, choose **Start review**
+and complete a task. On a private host, sign in before following a PR link.
+Do not commit the generated `.potty` file.
 
-Inspect `review-output/app.json`, `review-output/dist/` and
+In `$demo`, inspect `review-output/app.json`, `review-output/dist/` and
 `review-output/server/`. The build refuses an existing output directory
 to avoid republishing stale files. Commit the sources, local dependency,
 lockfile and workflows to the new repository after reviewing the configuration
 below. Leave generated files out. The consumer needs access to the pinned
 remote action. Neither workflow requires a Potty checkout in that repository.
 
-To adapt an existing project, run its locked installation and build in
-the PR job. Copy only compiled assets and a disposable backend into the
-output. Bundle any runtime dependencies that the guest image lacks.
-Keep symlinks, host-native binaries and host package-manager caches out.
-Match [app.json](../examples/review-ci/project/app.json) to your service
-command, health endpoint and paths. The binary inventory can include
-arbitrary application data, so review the build inputs before sharing it.
+## Adapt an existing project
+
+Replace the example's `npm ci` and `npm run build` in the PR job with
+your locked install and build commands. Produce a fresh `review-output/`
+under the repository root or adjust the action's `directory` input.
+
+- Put your compiled frontend in `dist/` under that directory, including
+  `dist/index.html`. Use same-origin paths like `fetch('/api/tasks')`.
+  A browser URL using `localhost` points at the reviewer's computer.
+- Put the self-contained backend and synthetic seed in `server/`. Include
+  at least one regular server file. Bundle dependencies for Linux ARM64.
+  Keep hidden files, symlinks, host binaries and package caches out.
+- Copy an [app.json](../examples/review-ci/project/app.json) alongside
+  those directories. In this example the executable is
+  `/usr/local/bin/node`, the entry point is relative to `server/`, and
+  the backend listens on guest `127.0.0.1` at `process.env.PORT`. The
+  `/api` route includes its subpaths. Check the [manifest and file
+  rules](review-artifact.md) and [schema](../specs/review.schema.json).
+
+Try the two CLI commands above on your own output with a new filename.
+They check the package structure without starting the application.
+Review every file before sharing it. The packer includes all eligible
+files under both trees.
 
 ## Try the complete delivery path locally
 
@@ -121,14 +142,23 @@ and display. Its TLS and authentication fixtures remain local.
    obtaining write permissions through other workflows. A PR can change its
    build and the bytes it uploads. Treat every byte as untrusted even after
    checking the digest.
-4. Install [review-publish.yml](../examples/review-ci/review-publish.yml)
-   on the protected default branch. Restrict its `potty-review-publisher`
-   environment to that branch. Configure the trusted HTTPS origin in
-   `POTTY_ORIGIN`, for example `https://potty.example.org`. Set the
-   environment secret `POTTY_PUBLISH_KEY` for the private service below.
+4. For private delivery, set up the [private service](#private-service) and
+   install [review-publish.yml](../examples/review-ci/review-publish.yml)
+   as `.github/workflows/review-publish.yml` on the protected default branch.
+   Restrict its `potty-review-publisher` environment to that branch. Set the
+   repository variable `POTTY_ORIGIN` to the trusted HTTPS origin without a
+   trailing slash, for example `https://reviews.example.org`. Set the
+   environment secret `POTTY_PUBLISH_KEY` to the service's publishing key.
    Only the trusted action step receives that secret. Never check out a PR,
    restore PR caches, install project packages or run a PR script in this job.
-5. Run the publisher from the default branch with a completed build run ID.
+5. Open a test PR. In **Actions → Potty build**, open its completed build.
+   Copy the decimal number immediately after `/actions/runs/` in its URL. In
+   **Actions → Potty publish → Run workflow**, select the default branch.
+   Enter that number in `run-id`. To require a particular attempt, enter
+   its number in `expected-attempt`. Leave it blank for the latest attempt.
+   For example, `/actions/runs/12345678/attempts/2` means run `12345678`
+   and attempt `2`. Manual dispatch accepts one run only.
+6. Only a scheduled trigger can request a poll in the supplied templates.
    For automatic private publication, set the repository variable
    `POTTY_AUTO_PUBLISH` to `true`. The example polls every 15 minutes,
    considers the newest 20 completed PR builds created in the previous
@@ -169,6 +199,7 @@ can supersede a build even when the head SHA stays the same. To pin one
 attempt in a manual publication, pass its decimal number as
 `expected-attempt`. A changed attempt returns `stale`. The original run
 creation time still determines the polling window and review expiry.
+After the lifetime passes, push a fresh revision to create a new build.
 
 A successful comment offers **Open application**, **Open workspace**
 and **Terminal** links to the same artifact. Each link selects a layout

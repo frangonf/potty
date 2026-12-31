@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       run-id:
-        description: Completed public review build run ID
+        description: Decimal run ID of a completed public review build
         required: true
         type: string
   schedule:
@@ -33,6 +33,24 @@ jobs:
     outputs:
       builds: ${{ steps.pick.outputs.builds }}
     steps:
+      - name: Choose a single build or a scheduled poll
+        id: selection
+        shell: bash
+        env:
+          RUN_ID: ${{ inputs.run-id }}
+        run: |
+          if [[ $GITHUB_EVENT_NAME == schedule ]]; then
+            echo 'run-id=recent' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          positive_decimal() {
+            [[ $1 =~ ^[1-9][0-9]{0,15}$ ]] && test "$1" -le 9007199254740991
+          }
+          if [[ $GITHUB_EVENT_NAME != workflow_dispatch ]] || ! positive_decimal "$RUN_ID"; then
+            echo '::error::Enter the decimal build run ID from the Actions URL.'
+            exit 1
+          fi
+          printf 'run-id=%s\n' "$RUN_ID" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
@@ -44,7 +62,7 @@ jobs:
           POTTY_GITHUB_TOKEN: ${{ github.token }}
         with:
           mode: select
-          run-id: ${{ inputs.run-id || 'recent' }}
+          run-id: ${{ steps.selection.outputs.run-id }}
           runtimes: ${{ vars.POTTY_REVIEW_RUNTIMES || 'node' }}
           origin: ${{ vars.POTTY_ORIGIN }}
 
