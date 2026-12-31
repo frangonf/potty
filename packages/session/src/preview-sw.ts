@@ -92,15 +92,16 @@ worker.addEventListener('fetch', (event) => {
   )
     return
   if (
-    uploads &&
     !['GET', 'HEAD'].includes(request.method) &&
-    !request.headers.has(ticketHeader)
+    (request.mode === 'navigate' ||
+      (uploads && !request.headers.has(ticketHeader)))
   ) {
-    // Neither XHR nor HTML form submission can supply a bounded body in
-    // this browser. Never substitute an empty write or a GET navigation.
+    // The loader only repeats a navigation as GET, and some browsers cannot
+    // supply a bounded body for XHR either. Never substitute an empty write
+    // or a GET navigation.
     event.respondWith(
       new Response(
-        'Use same-origin fetch(url, {method, body}) in this browser',
+        'Use same-origin fetch(url, {method, body}) in this preview',
         {
           status: 501,
           headers: {

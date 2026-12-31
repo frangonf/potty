@@ -19,6 +19,7 @@ declare global {
       view: Preview
       reset(): void
       pending: number
+      requests: string[]
       closed: boolean
     }
   }
@@ -56,6 +57,7 @@ try {
       let life
       window.test={
         pending:0,
+        requests:[],
         async open(tab=false) {
           const site='http://'+crypto.randomUUID()+'.localhost:'+location.port
           life=new AbortController()
@@ -72,8 +74,9 @@ try {
                   },{once:true})
                 })
               }
+              window.test.requests.push(request.method+' '+path)
               if(path==='/moved') return new Response(null,{status:302,headers:{location:'/nested/page?q=1'}})
-              if(path==='/nested/page') return new Response('<!doctype html><h1>Moved</h1><script src="relative.js"></script>',{headers:{'content-type':'text/html'}})
+              if(path==='/nested/page') return new Response('<!doctype html><h1>Moved</h1><script src="relative.js"></script><form method="post" action="/save"><input name="note" value="kept"><button>Save</button></form>',{headers:{'content-type':'text/html'}})
               if(path==='/nested/relative.js') return new Response('document.body.dataset.relative="loaded"',{headers:{'content-type':'text/javascript'}})
               return new Response('<!doctype html><h1>Loaded</h1><a href="/page">Navigate</a>',{headers:{'content-type':'text/html'}})
             }
@@ -239,8 +242,15 @@ try {
     await embedded.locator('h1').evaluate(() => location.href),
     moved + '/nested/page?q=1#section',
   )
+  // The loader cannot repeat a form body. Refuse it before the guest.
+  await page.evaluate(() => {
+    window.test.requests = []
+  })
+  await embedded.getByRole('button').click()
+  await embedded.getByText('Use same-origin fetch').waitFor()
+  assert.deepEqual(await page.evaluate(() => window.test.requests), [])
   await page.evaluate(() => window.test.view.dispose())
-  await gone('Redirect', moved)
+  await gone('Redirect and refused form', moved)
   const denied = await launch()
   await embedded.locator('h1').evaluate(async () => {
     await navigator.serviceWorker

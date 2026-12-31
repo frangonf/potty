@@ -68,8 +68,10 @@ worker checks the active shell and the shell checks the requesting
 document's client ID before forwarding a request. Each action affects
 only the selected display.
 
-A redirect updates the document's address, so its relative URLs keep
-working.
+Application navigation repeats as a GET request. A redirect updates the
+document's address, so its relative URLs keep working. An HTML form that
+navigates with POST receives HTTP 501 and never reaches the guest. Submit
+the data with same-origin `fetch` instead.
 
 | Event                                         | Effect                                                                                                                                      |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
