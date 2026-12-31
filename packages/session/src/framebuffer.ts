@@ -88,19 +88,30 @@ export async function openFramebuffer(
     throw error
   })
   loading.throwIfAborted()
+  // Unkernel leaves a caller's disk open. Close it on every exit, so neither
+  // prefetches nor a guest waiting for a block outlive the display.
+  const image = disk && openReviewDisk(disk, { cache: false }).base
+  const halt = () => image?.close()
+  loading.addEventListener('abort', halt, { once: true })
   const vm = await createKernel({
     kernel,
-    distro: disk
-      ? new BaseDisk(openReviewDisk(disk, { cache: false }).base)
-      : undefined,
+    distro: image && new BaseDisk(image),
     display: size,
     worker: false,
     memoryMiB,
     cpus: 1,
+    signal: loading,
   })
+    .catch((error) => {
+      halt()
+      loading.throwIfAborted()
+      throw error
+    })
+    .finally(() => loading.removeEventListener('abort', halt))
   let closing: Promise<void> | undefined
   function dispose() {
     signal?.removeEventListener('abort', cancel)
+    halt()
     return (closing ??= Promise.resolve().then(async () => {
       await vm.stop()
     }))
@@ -129,7 +140,10 @@ export async function openFramebuffer(
       if (result.exitCode !== 0) throw Error('Could not install the Linux app')
     }
     loading.throwIfAborted()
-    const program = await vm.spawn(argv[0]!, argv.slice(1), { pty: false })
+    const program = await vm.spawn(argv[0]!, argv.slice(1), {
+      pty: false,
+      signal: loading,
+    })
     loading.throwIfAborted()
     return {
       stdin: program.stdin,
@@ -171,6 +185,7 @@ export async function openFramebuffer(
     }
   } catch (error) {
     await dispose()
+    loading.throwIfAborted()
     throw error
   }
 }

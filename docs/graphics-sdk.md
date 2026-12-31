@@ -68,7 +68,8 @@ or restart. The Qt example uses scaling.
 ## Ownership and limits
 
 - Call `guest.dispose()` when finished, then terminate the worker. Aborting
-  the owner signal disposes the kernel. A worker termination deadline
+  the owner signal cancels a startup in progress or disposes the running
+  kernel. Both also stop pending disk reads. A worker termination deadline
   bounds an unresponsive boot or shutdown. Await `guest.ended` for the
   program exit code or null on disconnect.
 - Use an explicit memory budget between 128 and 1024 MiB. Display dimensions
