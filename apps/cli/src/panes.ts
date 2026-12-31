@@ -9,9 +9,10 @@ import type { Snapshot } from '../../../packages/protocol/src/index.ts'
 import { keyboard, paint, safe } from './tty.ts'
 
 const help = `potty panes --terminal-browser /absolute/path/to/terminal-browser
-    [--project DIR] [--allow-input] [-- /absolute/agent ARG...]
+    [--project DIR] [--kitty] [--allow-input] [-- /absolute/agent ARG...]
 
 Start a fresh local text workspace with two private PTYs at most.
+--kitty displays images on an outer terminal with Kitty graphics support.
 Trust the browser executable, project and processes under your account.
 The dedicated socket can open the approved browser, list and focus these panes.
 --allow-input also grants text paste and Ctrl+V to the chosen agent.
@@ -39,18 +40,29 @@ function boxes(layout: PaneLayout, cols: number, rows: number) {
   })
 }
 
-async function interactive(options: Parameters<typeof openPanes>[0]) {
+async function interactive(
+  options: Parameters<typeof openPanes>[0],
+  kitty = false,
+) {
   if (!stdin.isTTY || !stdout.isTTY)
     throw Error('An interactive terminal is required')
+  const graphics = kitty ? await import('./pane-images.ts') : undefined
+  const images = graphics && new graphics.PaneImages()
   let view: PaneLayout | undefined
   let workspace: PaneWorkspace | undefined
   let blocked = false,
+    pending = false,
     stopped = false,
     focused = ''
   let feed: ReturnType<typeof keyboard> | undefined
   const grids = new Map<string, string>()
   function draw() {
-    if (!view || !workspace || stopped || blocked) return
+    if (!view || !workspace || stopped) return
+    if (blocked) {
+      pending = true
+      return
+    }
+    pending = false
     const cols = Math.max(2, Math.min(240, stdout.columns))
     const rows = Math.max(2, Math.min(99, stdout.rows - 1))
     const frame: Snapshot = {
@@ -66,12 +78,18 @@ async function interactive(options: Parameters<typeof openPanes>[0]) {
     const active = view.panes.find((p) => p.id === view!.focused)!
     for (const id of grids.keys())
       if (!view.panes.some((p) => p.id === id)) grids.delete(id)
-    for (const box of boxes(view, cols, rows)) {
+    const layout = boxes(view, cols, rows)
+    for (const box of layout) {
       const { id, snapshot } = box.pane
       const geometry = box.cols + 'x' + box.rows
       if (
         grids.get(id) !== geometry &&
-        workspace.send(id, { type: 'resize', cols: box.cols, rows: box.rows })
+        workspace.send(id, {
+          type: 'resize',
+          cols: box.cols,
+          rows: box.rows,
+          ...graphics?.cellPixels,
+        })
       )
         grids.set(id, geometry)
       if (!snapshot) continue
@@ -98,22 +116,29 @@ async function interactive(options: Parameters<typeof openPanes>[0]) {
         frame.cursorRow = box.row + snapshot.cursorRow
       }
     }
+    const prepared = images?.prepare(frame, layout)
+    const warning = prepared?.limited
+      ? ' | Images hidden (limit)'
+      : !images && layout.some(({ pane }) => pane.snapshot?.graphics)
+        ? ' | Images hidden | use --kitty'
+        : ''
     const label =
       'Active: ' +
       active.name +
+      warning +
       ' | Ctrl+\\ switch | Ctrl+] end | ' +
       (options.allowInput ? 'Agent paste enabled' : 'Agent paste disabled')
     const line = safe(view.notice || label).slice(0, cols - 1)
     for (const [col, text] of Array.from(line).entries())
       frame.cells.push({ col, row: rows, text, width: 1, inverse: true })
-    if (!stdout.write(paint(frame))) {
+    if (!stdout.write(prepared ? prepared.paint() : paint(frame))) {
       blocked = true
       stdout.once('drain', drain)
     }
   }
   function drain() {
     blocked = false
-    draw()
+    if (pending) draw()
   }
   const end = () => {
     void workspace?.close()
@@ -169,7 +194,9 @@ async function interactive(options: Parameters<typeof openPanes>[0]) {
     stdin.off('data', input).off('end', end).pause()
     stdin.setRawMode(raw)
     stdout.off('resize', draw).off('drain', drain)
-    stdout.write('\x1b[0m\x1b[?25h\x1b[?2004l\x1b[?1049l')
+    stdout.write(
+      (images?.clear() ?? '') + '\x1b[0m\x1b[?25h\x1b[?2004l\x1b[?1049l',
+    )
     await workspace.close()
   }
   if (failed) throw Error('Pane input rejected')
@@ -183,6 +210,7 @@ export async function paneCommand(args: string[]) {
       project: { type: 'string', short: 'p' },
       'terminal-browser': { type: 'string' },
       'allow-input': { type: 'boolean' },
+      kitty: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   })
@@ -197,10 +225,13 @@ export async function paneCommand(args: string[]) {
     throw Error(
       'Use potty panes --help to choose a trusted browser and optional agent',
     )
-  await interactive({
-    root: values.project ?? process.cwd(),
-    browser,
-    allowInput: values['allow-input'],
-    agent: at < 0 ? undefined : args.slice(at + 1),
-  })
+  await interactive(
+    {
+      root: values.project ?? process.cwd(),
+      browser,
+      allowInput: values['allow-input'],
+      agent: at < 0 ? undefined : args.slice(at + 1),
+    },
+    values.kitty,
+  )
 }

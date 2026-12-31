@@ -11,8 +11,7 @@ browser guests, SSH and recovery commands have no switch for this feature.
 Use a matching local build. Supply the absolute path to the executable you
 reviewed. A regular shell starts in the selected directory with clean Bash
 settings and a temporary home. Executable paths may not contain `=`.
-The CLI displays terminal **text**. Its renderer cannot show graphical page
-content. Use the private plugin's canvas for graphical output.
+The CLI displays text by default and marks hidden images in the status row.
 
 ```sh
 potty panes --project /path/to/project --terminal-browser /opt/browser/bin/terminal-browser
@@ -22,6 +21,38 @@ In this shell, `terminal-browser --split right` requests the second pane.
 The other directions are `left`, `up` and `down`. `Ctrl+\` switches panes
 and `Ctrl+]` ends the whole pair. Exiting the browser returns to the
 primary pane. Exiting the primary program ends the workspace.
+
+## Images in a compatible terminal
+
+Add `--kitty` to display images when the outer terminal supports the Kitty
+graphics protocol. The flag applies only to `potty panes` and grants no
+extra socket methods.
+
+```sh
+potty panes --project /path/to/project --terminal-browser /opt/browser/bin/terminal-browser --kitty
+```
+
+Potty validates the decoded pixels, clips to each pane and composites up to
+three transparent layers around cell backgrounds and text. It uses a virtual
+8×16 pixel cell with nearest-neighbor sampling. A different outer cell ratio
+can leave margins or offset the images relative to the text. The CLI keeps
+its keyboard controls and does not add mouse input. Use the embedded canvas
+for pointer interaction and measured display geometry.
+
+The CLI sends changed layers as fresh compressed inline RGBA with quiet
+replies and no cursor movement. It never forwards an inner program's image
+commands or probes the outer terminal. Unsupported terminals can silently
+ignore the images. Within the alternate screen Potty chooses six random
+consecutive image IDs and targets only its active IDs for deletion on
+changes or exit. A collision with another writer is possible.
+
+Each redraw permits 4,194,304 destination pixels across layers, the same
+number of pixel samples counting overlaps, and 4 MiB of generated image
+commands. If a frame exceeds a limit, Potty removes its previous images,
+keeps the text and shows **Images hidden (limit)**. The next valid frame
+can restore the images.
+
+## Agent input
 
 For a trusted coding agent, give an absolute program path and literal
 arguments after `--`. Add `--allow-input` only if processes with socket
@@ -96,9 +127,10 @@ requests are outside the approved split.
 ## Verification
 
 Run `pnpm build:runtime` and
-`node --test testbench/pane-socket.test.ts testbench/pane-workspace.test.ts testbench/pane-modal.test.mjs`.
+`node --test testbench/pane-*.test.*`.
 These tests use private temporary directories, synthetic executables and
-real PTYs, and a simulated adapter with a canvas harness. They do not
+real PTYs, a second Potty VT to parse emitted graphics, and a simulated
+adapter with a canvas harness. They do not
 install or launch terminal-browser or a desktop app. Installed-host
 behavior, including module loading and native focus changes, remains
 unverified.

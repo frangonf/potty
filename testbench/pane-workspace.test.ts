@@ -53,7 +53,8 @@ function fixture(t: TestContext) {
     'terminal-browser',
     'printf "%s\\n" "$PWD" "$@" > ' +
       join(root, 'launched') +
-      '\nprintf "BROWSER\\n"\nread -r end\nprintf "%s" "$end" > ' +
+      "\nprintf '%s' '\x1b_Ga=T,i=7,q=2,f=32,s=1,v=1,c=1,r=1,C=1;/wAA/w==\x1b\\\x1b]52;c;VEST\x07'" +
+      '\nprintf "BROWSER_READY\\n"\nread -r end\nprintf "%s" "$end" > ' +
       join(root, 'browser-input') +
       '\n',
   )
@@ -81,6 +82,7 @@ test('pane scripting has a dedicated local CLI and cannot opt in via another com
   const help = run('panes', '--help')
   assert.equal(help.status, 0)
   assert.match(help.stdout, /--terminal-browser/)
+  assert.match(help.stdout, /--kitty/)
   for (const args of [
     ['panes'],
     ['panes', '--terminal-browser', browser, '--allow-input'],
@@ -88,6 +90,8 @@ test('pane scripting has a dedicated local CLI and cannot opt in via another com
     ['panes', '--terminal-browser', browser, '--port', '8888'],
     ['web', '--terminal-browser', browser],
     ['desktop', '--terminal-browser', browser],
+    ['--kitty'],
+    ['panes', '--kitty'],
   ])
     assert.equal(run(...args).status, 1)
   assert.equal(existsSync(join(root, 'launched')), false)
@@ -151,7 +155,10 @@ test(
       command: [browser, 'open', '--split-dir=left'],
       tty: null,
     })
-    await until(() => visible('BROWSER'))
+    await until(
+      () => visible('BROWSER_READY') && visible('Images hidden | use --kitty'),
+    )
+    assert.doesNotMatch(output, /\x1b_G|\x1b\]52;/)
     assert.ok(visible('Active: Browser'))
     output = ''
     shell.write('\x1c')
@@ -164,6 +171,67 @@ test(
     shell.write('\x1d')
     assert.equal(await exited.promise, 0)
     assert.equal(existsSync(dirname(primary)), false)
+  },
+)
+
+test(
+  'only --kitty paints fresh, quiet, owned images and frees them before exiting the alternate screen',
+  { timeout: 10000 },
+  async (t) => {
+    const { root, browser } = fixture(t)
+    const native = createRequire(
+      import.meta.resolve('../packages/sidecar/package.json'),
+    )('@lydell/node-pty')
+    const child = native.spawn(
+      process.execPath,
+      [
+        cli,
+        'panes',
+        '--kitty',
+        '--project',
+        root,
+        '--terminal-browser',
+        browser,
+        '--',
+        browser,
+      ],
+      {
+        cwd: root,
+        cols: 68,
+        rows: 18,
+        env: {
+          HOME: root,
+          TMPDIR: root,
+          PATH: '/usr/bin:/bin',
+          TERM: 'xterm-256color',
+          LANG: 'C.UTF-8',
+        },
+      },
+    )
+    let output = '',
+      done = false
+    child.onData((data: string) => {
+      output = (output + data).slice(-65536)
+    })
+    const exited = Promise.withResolvers<number>()
+    child.onExit(({ exitCode }: { exitCode: number }) => {
+      done = true
+      exited.resolve(exitCode)
+    })
+    t.after(() => {
+      if (!done) child.kill()
+    })
+    const sent = () => output.match(/\x1b_Ga=T,[^;]*?i=(\d+),/)?.[1]
+    await until(() => done || !!sent())
+    const id = sent()
+    assert.ok(id)
+    assert.notEqual(id, '7')
+    assert.doesNotMatch(output, /\x1b\]52;|\x1b\[2J|Images hidden/)
+    child.write('\x1d')
+    assert.equal(await exited.promise, 0)
+    const remove = output.lastIndexOf('a=d,d=I,i=' + id + ',q=2')
+    assert.ok(remove > output.lastIndexOf('a=T,'))
+    assert.ok(remove < output.lastIndexOf('\x1b[?1049l'))
   },
 )
 
@@ -216,7 +284,7 @@ test('two explicitly trusted processes split, exchange ordered input, focus and 
     rpc('split', split),
   ])
   assert.equal(pair.filter((v) => v.status === 'fulfilled').length, 1)
-  await until(() => displayed('BROWSER'))
+  await until(() => displayed('BROWSER_READY'))
   assert.deepEqual(
     readFileSync(join(root, 'launched'), 'utf8').trim().split('\n'),
     [folder, ...command.slice(1)],
