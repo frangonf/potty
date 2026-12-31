@@ -5,8 +5,12 @@ import type { NetbirdStatus } from '../dist/netbird.mjs'
 import type { Action, OpenOptions, Overview, Event, Listener } from './index.ts'
 import type { guestOptions } from './options.ts'
 import type { GuestRecipeResult, WorkFile } from './guest.ts'
+import type { Submission } from './command-pty.ts'
+import type { ShellReport } from './command-stream.ts'
 
-export type GuestConfig = ReturnType<typeof guestOptions>
+export type GuestConfig = ReturnType<typeof guestOptions> & {
+  commandShell?: true
+}
 export type Machine = Pick<KernelHandle, 'vsock' | 'spawn' | 'exec'>
 export type GuestPty = Pick<
   Pty,
@@ -55,6 +59,11 @@ type GuestOperations = {
   open(key: number, options: OpenOptions): string
   detach(key: number): void
   send(key: number, event: Action): void
+  commandInput(
+    key: number,
+    payload: { ordinal: number; event: Action },
+  ): boolean
+  command(key: number, request: Submission): ShellReport
   list(): Overview
   dispose(): void
   setSessionLimit(key: number, limit: number): number

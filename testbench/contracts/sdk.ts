@@ -9,10 +9,13 @@ import {
 } from '@potty/session'
 import {
   createGuest,
+  createCommandShell,
+  type CommandResult,
   runGuestRecipe,
   type GuestWorkspace,
   type WorkFile,
 } from '@potty/session/guest'
+import { copyGuestAssets } from '@potty/session/assets'
 import { PottyPanel } from '@potty/react'
 import { gateway } from '@potty/network'
 import { createGateway, openaiResponses } from '@potty/network/server'
@@ -43,6 +46,32 @@ await preview.app?.reset()
 createGuest({ app: { url: '/app.tar.gz', argv: ['/bin/sh'], port: 3000 } })
 const host = hostWorkspace(endpoint)
 const project = await createGuest({ workFiles: [] })
+const install: (destination: string) => Promise<void> = copyGuestAssets
+await install('public/potty')
+const shell = await createCommandShell({ initialSize: { cols: 80, rows: 24 } })
+PottyPanel({ terminal: shell.terminal })
+const off = shell.onCommand((event) => {
+  if (event.type === 'started') event.id.slice()
+  else {
+    if (event.source === 'shell') {
+      event.exitCode.toFixed()
+      event.cwd.slice()
+    }
+    // @ts-expect-error Capture remains private to the submitter.
+    event.output
+  }
+})
+const report: CommandResult = await shell.run('cd /tmp\npwd', { capture: true })
+if (report.source === 'shell') report.cwd.slice()
+if (report.output.kind === 'text') report.output.text.slice()
+off()
+await shell.dispose()
+// @ts-expect-error Only the session owns this attachment.
+shell.terminal.detach()
+// @ts-expect-error Shell creation cannot opt into a network.
+createCommandShell({ internet: { hosts: ['test.invalid'] } })
+// @ts-expect-error Capture can only be enabled explicitly.
+shell.run('pwd', { capture: false })
 const inputs: WorkFile[] = await project.readWorkFiles!(['input.txt'])
 const sorted = await runGuestRecipe('sort', inputs)
 sorted.stdout.slice()

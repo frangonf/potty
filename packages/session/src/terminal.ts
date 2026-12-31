@@ -28,6 +28,8 @@ export const keyEvent: (
 export interface TerminalView {
   readonly sessionId: string
   readonly readOnly: boolean
+  /** Present while a structured command can receive input. Check before sending deferred input. */
+  readonly commandId?: string
   send(input: TerminalInput): boolean
   /** Synchronously replay ready, the latest screen and any final event. */
   subscribe(listener: Listener): () => void

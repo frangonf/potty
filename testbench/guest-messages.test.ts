@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import * as runtime from '../dist/runtime/packages/session/guest.mjs'
 import type {
+  CommandEvent,
   GuestOptions,
   GuestWorkspace,
 } from '../packages/session/src/guest.ts'
@@ -14,7 +15,7 @@ import type {
 import type { GuestRequest } from '../packages/session/src/types.ts'
 import { assertNoDeadlines, settled } from './settled.ts'
 
-const { createGuest, runGuestRecipe } =
+const { createGuest, runGuestRecipe, createCommandShell } =
   runtime as typeof import('../packages/session/src/guest.ts')
 const origin = 'https://guest.test'
 const app = {
@@ -534,4 +535,397 @@ test('NetBird observers share one watch and unsubscribe independently', async (t
   }
   await b.close(guest)
   assert.throws(() => subscribe(() => {}), /Guest closed/)
+})
+
+async function commandFixture(t: TestContext) {
+  const b = bridge(t)
+  const pending = createCommandShell()
+  const boot = b.next('boot')
+  assert.equal(boot.payload.commandShell, true)
+  assert.equal(boot.payload.sessionLimit, 1)
+  assert.deepEqual(boot.payload.workFiles, [])
+  assert.equal(boot.payload.network, undefined)
+  b.reply(boot)
+  await setImmediate()
+  const open = b.next('open')
+  const sessionId = crypto.randomUUID()
+  const key = open.key
+  b.emit({
+    key,
+    event: { type: 'ready', name: 'test', pid: 11, sessionId, readOnly: false },
+  })
+  b.reply(open, 'controller')
+  const shell = await settled(pending)
+  const seen: CommandEvent[] = []
+  shell.onCommand((event) => seen.push(event))
+  async function close() {
+    const closing = shell.dispose()
+    assert.equal(shell.dispose(), closing)
+    assert.equal(b.stopped, 1)
+    await settled(closing)
+    assert.equal(b.stopped, 1)
+    assertNoDeadlines(t)
+  }
+  return Object.assign(b, { key, sessionId, shell, seen, close })
+}
+const report = {
+  ordinal: 1,
+  exitCode: 0,
+  cwd: '/tmp',
+  ambiguous: false,
+  transcript: null,
+}
+const input = { type: 'input', text: 'key' } as const
+
+test('command sessions reject additional capabilities and cancel while opening their only attachment', async (t) => {
+  const b = bridge(t)
+  for (const key of [
+    'network',
+    'app',
+    'netbird',
+    'distro',
+    'sessionLimit',
+    'tools',
+    'internet',
+    'proxy',
+    'iroh',
+    'workFiles',
+  ]) {
+    await assert.rejects(createCommandShell({ [key]: true }), /offline/)
+    assert.equal(b.calls.length, 0)
+  }
+  const controller = new AbortController()
+  const startup = createCommandShell({ signal: controller.signal })
+  b.reply(b.next('boot'))
+  await setImmediate()
+  b.next('open')
+  controller.abort()
+  await settled(assert.rejects(startup))
+  assert.equal(b.stopped, 1)
+  assertNoDeadlines(t)
+})
+
+test('one shell orders command events without copying opted-in output to subscribers', async (t) => {
+  const f = await commandFixture(t)
+  const { shell, seen } = f
+  const { terminal } = shell
+  assert.equal('detach' in terminal, false)
+  assert.equal(terminal.send(input), false)
+  assert.equal(shell.interrupt(), false)
+  const resize = { type: 'resize', cols: 60, rows: 18 } as const
+  assert.ok(terminal.send(resize))
+  const sizing = f.next('send')
+  assert.deepEqual(sizing.payload, resize)
+  f.reply(sizing)
+  for (const script of ['', ' \t', 'a\0b', '\udfff', '💡'.repeat(16385)])
+    await assert.rejects(shell.run(script))
+  for (const timeoutMs of [0, NaN, 1.5, 2147483648])
+    await assert.rejects(shell.run('pwd', { timeoutMs }))
+  // @ts-expect-error capture is explicit and boolean true only
+  await assert.rejects(shell.run('pwd', { capture: 'yes' }))
+  assert.deepEqual(f.calls, [])
+  let failed = 0
+  shell.onCommand(() => {
+    failed++
+    throw Error('renderer')
+  })
+  const pending = shell.run('cd /tmp\npwd', { capture: true })
+  const request = f.next('command')
+  assert.deepEqual(request.payload, {
+    script: 'cd /tmp\npwd',
+    ordinal: 1,
+    capture: true,
+  })
+  await assert.rejects(shell.run('other'), /busy/)
+  assert.equal(terminal.send(input), false)
+  f.emit({ commandStarted: 1 })
+  assert.equal(seen[0]?.type, 'started')
+  f.reply(request, {
+    ...report,
+    transcript: { text: 'selected', truncated: false },
+  })
+  const result = await settled(pending)
+  assert.equal(result.outcome, 'succeeded')
+  assert.equal(result.source, 'shell')
+  assert.equal(result.cwd, '/tmp')
+  assert.equal(result.exitCode, 0)
+  assert.ok(result.durationMs >= 0)
+  assert.deepEqual(result.output, {
+    kind: 'text',
+    scope: 'pty',
+    text: 'selected',
+    truncated: false,
+  })
+  assert.deepEqual(
+    seen.map((e) => [e.type, e.id]),
+    [
+      ['started', result.id],
+      ['completed', result.id],
+    ],
+  )
+  assert.doesNotMatch(JSON.stringify(seen), /selected|pwd/)
+  assert.equal(failed, 1)
+  const next = shell.run('false')
+  const call = f.next('command')
+  f.emit({ commandStarted: 2 })
+  f.reply(call, { ...report, ordinal: 2, exitCode: 130 })
+  const other = await next
+  assert.notEqual(other.id, result.id)
+  assert.equal(other.outcome, 'failed')
+  assert.deepEqual(other.output, { kind: 'unavailable', reason: 'disabled' })
+  await f.close()
+  assert.equal(terminal.send(resize), false)
+  await assert.rejects(shell.run('pwd'))
+})
+
+test('a late acknowledgement cannot send old keys into a new command', async (t) => {
+  const f = await commandFixture(t)
+  const { shell } = f
+  const notices: string[] = []
+  shell.terminal.subscribe((e) => {
+    if (e.type === 'notice') notices.push(e.message)
+  })
+  const p = shell.run('read x')
+  const call = f.next('command')
+  f.emit({ commandStarted: 1 })
+  for (let i = 0; i < 512; i++) assert.ok(shell.terminal.send(input))
+  assert.equal(shell.terminal.send(input), false)
+  assert.equal(shell.interrupt(), false)
+  const first = f.next('commandInput')
+  assert.deepEqual(first.payload, { ordinal: 1, event: input })
+  assert.deepEqual(f.calls, [])
+  f.reply(call, report)
+  await settled(p)
+  const next = shell.run('sleep 10')
+  const sleep = f.next('command')
+  f.emit({ commandStarted: 2 })
+  f.reply(first, true)
+  await setImmediate()
+  assert.deepEqual(f.calls, [])
+  assert.equal(notices.filter((x) => x === 'Input queue full').length, 2)
+  assert.ok(notices.some((x) => x.includes('discarded')))
+  assert.ok(shell.interrupt())
+  const interrupt = f.next('commandInput')
+  assert.deepEqual(interrupt.payload, {
+    ordinal: 2,
+    event: { type: 'input', text: '\x03' },
+  })
+  f.reply(interrupt, true)
+  f.reply(sleep, { ...report, ordinal: 2, exitCode: 130 })
+  assert.equal((await settled(next)).outcome, 'interrupted')
+  assert.equal(shell.interrupt(), false)
+  await f.close()
+})
+
+for (const reason of [
+  'deadline',
+  'worker',
+  'exit',
+  'duplicate',
+  'wrong id',
+  'no start',
+  'leaked text',
+  'ambiguous text',
+  'invalid cwd',
+  'invalid status',
+  'dispose',
+])
+  test(
+    'uncertain command becomes unknown without replay on ' + reason,
+    async (t) => {
+      const f = await commandFixture(t)
+      const { shell } = f
+      const pending = shell.run('sample', {
+        timeoutMs: 100,
+        capture: reason === 'ambiguous text' ? true : undefined,
+      })
+      const call = f.next('command')
+      if (reason !== 'no start') f.emit({ commandStarted: 1 })
+      switch (reason) {
+        case 'deadline':
+          t.mock.timers.tick(100)
+          break
+        case 'worker':
+          f.worker.onerror({ message: 'lost worker' })
+          break
+        case 'exit':
+          f.emit({ key: f.key, event: { type: 'exit', exitCode: 7 } })
+          break
+        case 'duplicate':
+          f.emit({ commandStarted: 1 })
+          break
+        case 'wrong id':
+          f.reply(call, { ...report, ordinal: 2 })
+          break
+        case 'no start':
+          f.reply(call, report)
+          break
+        case 'invalid cwd':
+          f.reply(call, { ...report, cwd: '/\x07' })
+          break
+        case 'invalid status':
+          f.reply(call, { ...report, exitCode: 256 })
+          break
+        case 'dispose':
+          await f.close()
+          break
+        default:
+          f.reply(call, {
+            ...report,
+            ambiguous: reason === 'ambiguous text',
+            transcript: { text: 'private', truncated: false },
+          })
+      }
+      const result = await settled(pending)
+      assert.equal(result.outcome, 'unknown')
+      assert.equal(result.exitCode, null)
+      assert.equal(result.cwd, null)
+      assert.equal(result.output.kind, 'unavailable')
+      assert.doesNotMatch(JSON.stringify(result), /private/)
+      assert.equal(shell.terminal.send(input), false)
+      assert.equal(f.stopped, 1)
+      f.reply(call, report)
+      assert.equal(f.seen.filter((e) => e.type === 'completed').length, 1)
+      await assert.rejects(shell.run('sample'))
+      assert.deepEqual(f.calls, [])
+      assertNoDeadlines(t)
+    },
+  )
+
+test('disposal stops stalled command input instead of flushing into a dying VM', async (t) => {
+  const f = await commandFixture(t)
+  const { shell } = f
+  const p = shell.run('read line')
+  const call = f.next('command')
+  f.emit({ commandStarted: 1 })
+  assert.equal(shell.terminal.commandId, f.seen[0]?.id)
+  for (const name of ['A', 'B', 'C'])
+    assert.ok(shell.terminal.send({ ...input, text: name }))
+  const sent = f.next('commandInput')
+  const closing = shell.dispose()
+  assert.equal(f.stopped, 1)
+  assert.equal(shell.terminal.commandId, undefined)
+  f.reply(sent)
+  f.reply(call, report)
+  assert.equal((await settled(p)).outcome, 'unknown')
+  await settled(closing)
+  assert.deepEqual(f.calls, [])
+  assertNoDeadlines(t)
+})
+
+test('queued starts cannot arrive after disposal and capture requires an own option', async (t) => {
+  const f = await commandFixture(t)
+  await settled(
+    assert.rejects(
+      f.shell.run('pwd', Object.create({ capture: true })),
+      /capture/,
+    ),
+  )
+  const p = f.shell.run('pwd')
+  f.next('command')
+  const closing = f.shell.dispose()
+  f.emit({ commandStarted: 1 })
+  await settled(closing)
+  assert.deepEqual(
+    f.seen.map((e) => e.type),
+    ['completed'],
+  )
+  assert.equal((await p).outcome, 'unknown')
+})
+
+test('raw and encoded Ctrl+C identify interruption only with a matching report', async (t) => {
+  const f = await commandFixture(t)
+  const events = [
+    { type: 'input', text: '\x03' },
+    { type: 'key', action: 'press', code: 'KeyC', mods: 2 },
+  ] as const
+  for (const [i, input] of events.entries()) {
+    const ordinal = i + 1
+    const p = f.shell.run('sleep 9')
+    const call = f.next('command')
+    f.emit({ commandStarted: ordinal })
+    assert.ok(f.shell.terminal.send(input))
+    f.reply(f.next('commandInput'), true)
+    f.reply(call, { ...report, ordinal, exitCode: 130 })
+    assert.equal((await settled(p)).outcome, 'interrupted')
+    assert.equal(f.shell.terminal.commandId, undefined)
+  }
+  await f.close()
+})
+
+test('a late Ctrl+C discarded by the worker cannot turn an ordinary 130 into an interruption', async (t) => {
+  const f = await commandFixture(t)
+  const pending = f.shell.run('/bin/sh -c "exit 130"')
+  const call = f.next('command')
+  f.emit({ commandStarted: 1 })
+  assert.ok(f.shell.interrupt())
+  f.reply(f.next('commandInput'), false)
+  f.reply(call, { ...report, exitCode: 130 })
+  assert.equal((await settled(pending)).outcome, 'failed')
+  await f.close()
+})
+
+test('command listeners are bounded, replaceable, independent and revoked on exit', async (t) => {
+  const f = await commandFixture(t)
+  const { shell } = f
+  const listeners = Array.from({ length: 7 }, () => shell.onCommand(() => {}))
+  assert.throws(() => shell.onCommand(() => {}), /Too many/)
+  for (const off of listeners) {
+    off()
+    off()
+  }
+  const remove = shell.onCommand((e) => {
+    e.id = 'changed'
+  })
+  let id
+  shell.onCommand((e) => {
+    id = e.id
+  })
+  for (const [i, ambiguous] of [false, true].entries()) {
+    const ordinal = i + 1
+    const pending = shell.run('sample', { capture: true })
+    const call = f.next('command')
+    f.emit({ commandStarted: ordinal })
+    f.reply(call, { ...report, ordinal, ambiguous })
+    const result = await settled(pending)
+    assert.equal(result.id, id)
+    assert.deepEqual(result.output, {
+      kind: 'unavailable',
+      reason: ambiguous ? 'ambiguous' : 'nonlinear',
+    })
+  }
+  remove()
+  f.emit({ key: f.key, event: { type: 'exit', exitCode: 0 } })
+  assert.equal(f.stopped, 1)
+  assert.throws(() => shell.onCommand(() => {}), /unavailable/)
+  assertNoDeadlines(t)
+})
+
+test('command shell startup also bounds a silent PTY open', async (t) => {
+  const b = bridge(t)
+  const pending = createCommandShell()
+  b.reply(b.next('boot'))
+  await setImmediate()
+  b.next('open')
+  t.mock.timers.tick(60000)
+  await settled(assert.rejects(pending, /timed out/))
+  assert.equal(b.stopped, 1)
+  assertNoDeadlines(t)
+})
+
+test('a malformed input acknowledgement ends the shell, without replay', async (t) => {
+  const f = await commandFixture(t)
+  const pending = f.shell.run('read line')
+  f.next('command')
+  f.emit({ commandStarted: 1 })
+  assert.ok(f.shell.terminal.send(input))
+  assert.ok(f.shell.terminal.send(input))
+  f.reply(f.next('commandInput'), 'ok')
+  assert.equal((await settled(pending)).outcome, 'unknown')
+  assert.equal(f.stopped, 1)
+  assert.equal(
+    f.calls.some((c) => c.method === 'commandInput'),
+    false,
+  )
+  assertNoDeadlines(t)
 })

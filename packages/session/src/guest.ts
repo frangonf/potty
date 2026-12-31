@@ -1,4 +1,5 @@
 import { isChallenge, isStatus, record } from '../../netbird/src/replies.ts'
+import { CommandController } from './command-shell.ts'
 import { isEvent, replies } from './replies.ts'
 import type { GuestCalls, GuestResults } from './types.ts'
 import { forgetIdentity as forget } from '../../netbird/src/identity.ts'
@@ -7,6 +8,7 @@ import {
   type Action,
   type Listener,
   type Workspace,
+  type TerminalView,
 } from './index.ts'
 import { guestOptions } from './options.ts'
 import { validatePaths, validateRecipe } from '../../protocol/src/files.ts'
@@ -77,6 +79,66 @@ export interface GuestWorkspace extends Workspace {
   onNetbirdStatus?(listener: (status: NetbirdStatus | null) => void): () => void
 }
 
+export type CommandShellOptions = Pick<
+  GuestOptions,
+  'assets' | 'signal' | 'initialSize' | 'memoryMiB'
+>
+export type CommandOptions = {
+  /** Request a bounded PTY interval. This may include echoed input or background writers. */
+  capture?: true
+  /** Includes delivery and execution. Defaults to five minutes. Expiry ends this guest. */
+  timeoutMs?: number
+}
+export type CommandOutput =
+  | { kind: 'text'; scope: 'pty'; text: string; truncated: boolean }
+  | {
+      kind: 'unavailable'
+      reason: 'disabled' | 'nonlinear' | 'ambiguous' | 'unknown'
+    }
+/** Shell reports are forgeable. Never use them as execution receipts. */
+type CommandMetadata = {
+  id: string
+  durationMs: number
+} & (
+  | {
+      source: 'shell'
+      outcome: 'succeeded' | 'failed' | 'interrupted'
+      exitCode: number
+      cwd: string
+    }
+  | { source: 'unknown'; outcome: 'unknown'; exitCode: null; cwd: null }
+)
+export type CommandResult = CommandMetadata & { output: CommandOutput }
+export type CommandEvent =
+  | { type: 'started'; id: string; source: 'shell' }
+  | ({ type: 'completed' } & CommandMetadata)
+export interface CommandShell {
+  /** A borrowed view of the one PTY. Unsubscribe to switch renderers. */
+  readonly terminal: TerminalView
+  /** At most one outstanding command. No automatic retries. */
+  run(script: string, options?: CommandOptions): Promise<CommandResult>
+  /** Request Ctrl+C for a started command. Acceptance does not guarantee delivery. */
+  interrupt(): boolean
+  /** Events contain metadata only. Only run() returns requested output. */
+  onCommand(listener: (event: CommandEvent) => void): () => void
+  /** Revoke input and stop the dedicated offline guest. */
+  dispose(): Promise<void>
+}
+
+/** Experimental. One persistent interactive shell on the built-in offline image. */
+export async function createCommandShell(
+  options: CommandShellOptions = {},
+): Promise<CommandShell> {
+  const { assets, initialSize, memoryMiB, signal, ...extra } = options
+  if (Object.keys(extra).length)
+    throw Error('Unsupported offline shell options')
+  return startWorker(
+    { assets, initialSize, memoryMiB, signal, workFiles: [], sessionLimit: 1 },
+    undefined,
+    true,
+  )
+}
+
 export async function createGuest(
   options?: GuestOptions,
 ): Promise<GuestWorkspace> {
@@ -108,7 +170,17 @@ function startWorker(
   options: GuestOptions,
   run: Recipe,
 ): Promise<GuestRecipeResult>
-async function startWorker(options?: GuestOptions, run?: Recipe) {
+function startWorker(
+  options: GuestOptions,
+  run: undefined,
+  commandShell: true,
+): Promise<CommandShell>
+async function startWorker(
+  options?: GuestOptions,
+  run?: Recipe,
+  commandShell = false,
+) {
+  const commands = commandShell ? new CommandController() : undefined
   const config = guestOptions(options, location.origin)
   const hasNetbird = !!config.netbird
   const hasApp = !!config.app
@@ -158,6 +230,10 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
     if (failure) return
     if (!record(data)) return invalid()
     const { request, value, error, key, event, networkStatus, auth } = data
+    if (data.commandStarted !== undefined) {
+      if (!commands?.started(data.commandStarted)) invalid()
+      return
+    }
     if (auth !== undefined) {
       if (!onAuth || !isChallenge(auth)) return invalid()
       try {
@@ -250,7 +326,11 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
         assets: config.assets,
       })
     if (config.workFiles) config.workFiles = selectedBytes(config.workFiles)
-    const boot = rpc('boot', 0, config)
+    const boot = rpc(
+      'boot',
+      0,
+      commands ? { ...config, commandShell: true } : config,
+    )
     // postMessage has cloned the enrollment into the disposable worker.
     config.netbird = undefined
     irohId = await boot
@@ -278,7 +358,7 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
       }
       // One outstanding input RPC per attachment. Count the in-flight action
       // in both limits and keep every press, release and resize in order.
-      const queue: { event: Action; size: number }[] = []
+      const queue: { event: Action; size: number; ordinal?: number }[] = []
       let bytes = 0
       let sending: Promise<void> | undefined
       let release: Promise<void> | undefined
@@ -290,8 +370,27 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
       async function drain() {
         try {
           while (queue.length && listeners.has(key)) {
-            const { event, size } = queue[0]!
-            await rpc('send', key, event)
+            const { event, size, ordinal } = queue[0]!
+            if (ordinal !== undefined && ordinal !== commands?.active) {
+              // No uncertain input crosses a command boundary. Drop this
+              // contiguous batch before notifying a reentrant renderer.
+              do {
+                bytes -= queue.shift()!.size
+              } while (queue[0]?.ordinal === ordinal)
+              receive({
+                type: 'notice',
+                message: 'Command ended. Queued input discarded.',
+              })
+              continue
+            }
+            if (ordinal === undefined) await rpc('send', key, event)
+            else if (await rpc('commandInput', key, { ordinal, event }))
+              commands!.accepted(ordinal, event)
+            else
+              receive({
+                type: 'notice',
+                message: 'Command ended. Input discarded.',
+              })
             queue.shift()
             bytes -= size
           }
@@ -335,6 +434,10 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
         send(event) {
           if (!listeners.has(key) || observe) return false
           const copy = { ...event }
+          const scoped =
+            commands && copy.type !== 'resize' && copy.type !== 'scroll'
+          const ordinal = scoped ? commands.active : undefined
+          if (scoped && ordinal === undefined) return false
           const size = new TextEncoder().encode(JSON.stringify(copy)).length
           if (
             bytes + size > 65536 ||
@@ -345,7 +448,7 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
             return false
           }
           bytes += size
-          queue.push({ event: copy, size })
+          queue.push({ event: copy, size, ordinal })
           if (!sending) {
             sending = drain()
             // The listener receives failures. A concurrent detach also rejects.
@@ -373,6 +476,13 @@ async function startWorker(options?: GuestOptions, run?: Recipe) {
       return closing
     },
   }
+  if (commands)
+    return commands.connect(
+      workspace,
+      (payload) => rpc('command', 0, payload),
+      stop,
+      signal,
+    )
   if (config.workFiles) {
     workspace.readWorkFiles = async (paths) => {
       validatePaths(paths)
