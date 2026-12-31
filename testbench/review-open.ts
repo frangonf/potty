@@ -5,7 +5,7 @@ import { hash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { chromium, type Page } from 'playwright-core'
+import { chromium, type Locator, type Page } from 'playwright-core'
 import { serveReview } from '../packaging/review-server.mjs'
 import { assertDisplays } from './preview-cleanup-state.ts'
 
@@ -43,7 +43,7 @@ function observe(p: Page) {
   })
 }
 observe(page)
-const button = (p: Page, name: string) =>
+const button = (p: Page | Locator, name: string) =>
   p.getByRole('button', { name, exact: true })
 const pick = (buffer: Buffer, name = filename) =>
   page
@@ -144,6 +144,10 @@ try {
   await button(page, 'Open another review').click()
   await pick(bytes, 'second.potty')
   await button(page, 'Start second review').waitFor()
+  await page
+    .getByRole('dialog', { name: 'Open another review' })
+    .getByText(/no verified publisher\. Treat its code as untrusted/)
+    .waitFor()
   assert.equal(page.workers().length, 1)
   await button(page, 'Start second review').click()
   const other = page.getByTestId('secondary')
@@ -201,6 +205,23 @@ try {
     await view.getByText('Call Ana').waitFor()
     assert.equal(page.workers().length, 1)
     assert.notEqual(page.workers()[0], lost)
+    // A replaced fork no longer has its edits. Do not label it as a fork.
+    const replacement = page.workers()[0]!
+    await button(page, 'Fork').click()
+    await button(other, 'Focus').click()
+    assert.match((await other.getAttribute('aria-label'))!, /^Fork /)
+    const forked = page.workers().find((worker) => worker !== replacement)!
+    await forked.evaluate(() => {
+      setTimeout(() => globalThis.postMessage({}), 10)
+    })
+    await button(other, 'Start fresh').click()
+    await button(page, 'Start original review').click()
+    await other
+      .frameLocator('iframe')
+      .frameLocator('iframe')
+      .getByText('Call Ana')
+      .waitFor()
+    assert.match((await other.getAttribute('aria-label'))!, /^Second /)
     await button(page, 'Stop').click()
     await button(page, 'Stop review').click()
     await button(page, 'Start review').waitFor()

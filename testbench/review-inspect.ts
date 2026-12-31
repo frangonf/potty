@@ -116,11 +116,18 @@ try {
     await click('Files')
     await main.getByText('Guest file', { exact: true }).waitFor()
     assert.equal(await editor.inputValue(), bad)
-    await editor.fill(good)
+    // Hold readiness long enough to press Escape during the restart.
+    await editor.fill('setTimeout(() => {' + good + '}, 2000)')
     await click('Save file')
     await main.getByText('Saved api.js', { exact: true }).waitFor()
     await click('Ports')
     await click('Restart api')
+    const progress = page.getByRole('dialog', { name: 'Restarting api' })
+    await progress.waitFor()
+    // Chromium ignores preventDefault() on a repeated close request.
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Escape')
+    assert(await progress.isVisible(), 'Escape hid a running restart')
+    await progress.waitFor({ state: 'detached' })
     await main
       .locator('.ports article')
       .filter({ hasText: ':3000' })
