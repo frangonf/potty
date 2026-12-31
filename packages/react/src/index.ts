@@ -85,11 +85,15 @@ export function PottyPanel({
     let closed = false
 
     let channel: Attachment | undefined
-    const screen = core.mountTerminal(ref.current as HTMLDivElement, (m) => {
-      if (closed) return false
-      if (terminal) return !terminal.readOnly && terminal.send(m)
-      return channel?.send(m) ?? false
-    })
+    const screen = core.mountTerminal(
+      ref.current as HTMLDivElement,
+      (m) => {
+        if (closed) return false
+        if (terminal) return !terminal.readOnly && terminal.send(m)
+        return channel?.send(m) ?? false
+      },
+      { commandId: () => terminal?.commandId },
+    )
     view.current = screen
     const receive = (m: Event) => {
       if (closed) return

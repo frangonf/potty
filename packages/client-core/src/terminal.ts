@@ -397,7 +397,9 @@ function mountTerminal(
     send({ type, text })
   }
 
-  const pressed: Map<string, Key> = new Map()
+  const commandId = () => options.commandId?.()
+  const pressed = new Map<string, { key: Key; id?: string }>()
+  let composition: { id?: string } | undefined
   async function copy() {
     const text = selection()
     if (!text) return
@@ -425,10 +427,15 @@ function mountTerminal(
     ) {
       e.preventDefault()
       e.stopPropagation()
+      // A repeated shortcut can arrive in a new view after focus changed.
+      if (e.repeat && commandId() !== undefined) return
       void (async () => {
         try {
+          const id = commandId()
           const text = await win.navigator.clipboard.readText()
-          if (alive) writeText('paste', text)
+          if (alive && id === commandId()) writeText('paste', text)
+          else if (alive)
+            status.textContent = 'Command changed. Paste discarded.'
         } catch {
           status.textContent = 'Clipboard access failed.'
         }
@@ -448,25 +455,35 @@ function mountTerminal(
     if (key) {
       e.preventDefault()
       e.stopPropagation()
-      pressed.set(key.code, key)
-      send(key)
+      const id = commandId()
+      const held = pressed.get(key.code)
+      // A scoped repeat requires a press accepted for this command.
+      // Keep the accepted key for release if a later repeat is refused.
+      if (e.repeat && held?.id !== id) return
+      if (send(key) !== false) pressed.set(key.code, { key, id })
     } else if (!e.metaKey && !e.altKey) e.stopPropagation()
   })
   input.addEventListener('keyup', (e) => {
     const code = e.code || e.key,
-      key = pressed.get(code)
-    if (key) {
+      held = pressed.get(code)
+    if (held) {
       pressed.delete(code)
-      send({ ...key, action: 'release' })
+      if (held.id === commandId()) send({ ...held.key, action: 'release' })
     }
   })
   function commit() {
     const text = input.value
     input.value = ''
-    writeText('input', text)
+    const source = composition
+    composition = undefined
+    if (!source || source.id === commandId()) writeText('input', text)
   }
+  input.addEventListener('compositionstart', () => {
+    composition = { id: commandId() }
+  })
   input.addEventListener('input', (e) => {
-    if (!(e as InputEvent).isComposing) commit()
+    if ((e as InputEvent).isComposing) composition ??= { id: commandId() }
+    else commit()
   })
   input.addEventListener('compositionend', commit)
   input.addEventListener('paste', (e) => {
@@ -506,7 +523,7 @@ function mountTerminal(
     action: Mouse['action'],
     button: Mouse['button'],
   ) {
-    send({
+    return send({
       type: 'mouse',
       ...position(e, frame),
       action,
@@ -519,6 +536,7 @@ function mountTerminal(
     const { x, y } = position(e, frame)
     return y * frame.cols + x
   }
+  let dragCommand: string | undefined
   canvas.addEventListener('pointerdown', (e) => {
     if (!snapshot || e.button > 2) return
     const tracking = snapshot.mouseTracking && !e.shiftKey
@@ -526,11 +544,11 @@ function mountTerminal(
     e.preventDefault()
     input.focus()
     canvas.setPointerCapture?.(e.pointerId)
+    dragCommand = commandId()
     start = end = null
     if (tracking) {
       const button = ['left', 'middle', 'right'][e.button] as Mouse['button']
-      drag = button
-      mouse(e, snapshot, 'press', button)
+      drag = mouse(e, snapshot, 'press', button) === false ? null : button
     } else {
       drag = 'select'
       start = end = index(e, snapshot)
@@ -538,7 +556,7 @@ function mountTerminal(
     paint()
   })
   canvas.addEventListener('pointermove', (e) => {
-    if (!snapshot) return
+    if (!snapshot || (drag && dragCommand !== commandId())) return
     if (drag === 'select') {
       end = index(e, snapshot)
       paint()
@@ -549,6 +567,12 @@ function mountTerminal(
   function release(e: PointerEvent) {
     // A drag only starts on a rendered frame, and frames are never cleared.
     if (!drag || !snapshot) return
+    if (dragCommand !== commandId()) {
+      drag = null
+      start = end = null
+      paint()
+      return
+    }
     if (drag === 'select') {
       end = index(e, snapshot)
       if (start === end) start = null
