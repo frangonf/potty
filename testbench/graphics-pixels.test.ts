@@ -19,6 +19,8 @@ function png(
   data: number[],
   format = 6,
   interlace = 0,
+  depth = 8,
+  chunks: [string, number[]][] = [],
 ) {
   function chunk(name: string, bytes: Buffer) {
     const header = Buffer.alloc(8)
@@ -31,12 +33,13 @@ function png(
   const header = Buffer.alloc(13)
   header.writeUInt32BE(width)
   header.writeUInt32BE(height, 4)
-  header[8] = 8
+  header[8] = depth
   header[9] = format
   header[12] = interlace
   return Buffer.concat([
     black.subarray(0, 8),
     chunk('IHDR', header),
+    ...chunks.map(([kind, bytes]) => chunk(kind, Buffer.from(bytes))),
     chunk('IDAT', deflateSync(Buffer.from(data))),
     chunk('IEND', Buffer.alloc(0)),
   ])
@@ -144,4 +147,44 @@ test('rectangles copy overlapping pixels safely and blend or replace alpha', () 
   assert.deepEqual([...target.data.slice(0, 4)], [0, 0, 255, 128])
   assert.throws(() => composite(target, src, 0, 0, 1, 1, 3, 0, false))
   assert.throws(() => composite(target, src, 0, 1, 1, 1, 0, 0, false))
+})
+
+test('indexed and low-bit-depth PNG transparency and 16-bit color keys respect sample depth', () => {
+  const indexed = png(3, 1, [0, 0b00011000], 3, 0, 2, [
+    ['PLTE', [1, 2, 3, 4, 5, 6, 7, 8, 9]],
+    ['tRNS', [0, 128]],
+  ])
+  assert.deepEqual(
+    [...decodePixels(indexed, 100).data],
+    [1, 2, 3, 0, 4, 5, 6, 128, 7, 8, 9, 255],
+  )
+  const gray = png(2, 1, [0, 0b01100000], 0, 0, 2, [['tRNS', [0, 2]]])
+  assert.deepEqual(
+    [...decodePixels(gray, 100).data],
+    [85, 85, 85, 255, 170, 170, 170, 0],
+  )
+  const key = [25, 8, 30, 9, 35, 10]
+  const wide = png(2, 1, [0, ...key, 25, 8, 30, 9, 35, 11], 2, 0, 16, [
+    ['tRNS', key],
+  ])
+  assert.deepEqual(
+    [...decodePixels(wide, 100).data],
+    [25, 30, 35, 0, 25, 30, 35, 255],
+  )
+  for (const bad of [
+    png(1, 1, [0, 1], 3, 0, 8, [['PLTE', [0, 0, 0]]]),
+    png(1, 1, [0, 0], 3, 0, 8, [
+      ['tRNS', [255]],
+      ['PLTE', [1, 2, 3]],
+    ]),
+    png(1, 1, [0, 0], 3, 0, 8, [
+      ['PLTE', [1, 2, 3]],
+      ['tRNS', [0, 128]],
+    ]),
+    png(1, 1, [0, 0], 0, 0, 8, [['PLTE', [1, 2, 3]]]),
+    png(1, 1, [0, 0], 0, 0, 8, [['tRNS', [1]]]),
+    png(1, 1, [0, 1, 2, 3, 4], 6, 0, 8, [['tRNS', [0, 1]]]),
+    png(1, 1, [0, 0], 0, 0, 8, [['AAAA', []]]),
+  ])
+    assert.throws(() => decodePixels(bad, 100))
 })

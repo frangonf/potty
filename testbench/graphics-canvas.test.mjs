@@ -156,3 +156,81 @@ test('the public renderer shares image storage across two transparent DOM planes
   view.render(s)
   assert.deepEqual(logs, [])
 })
+
+test('custom surfaces release stale pixels on resize, failed allocations and view disposal', async (t) => {
+  const { createGraphicsRenderer } =
+    await import('../dist/runtime/packages/client-core/graphics.mjs')
+  const { doc, context, calls } = canvasHarness()
+  const under = doc.createElement('canvas'),
+    over = doc.createElement('canvas')
+  under.width = over.width = 100
+  under.height = over.height = 40
+  const uploads = [],
+    draws = []
+  context.clearRect = () => calls.push({ op: 'clear' })
+  context.drawImage = (src, ...region) => draws.push({ src, region })
+  context.createImageData = (w, h) => ({
+    data: new Uint8ClampedArray(w * h * 4),
+  })
+  context.putImageData = ({ data }) => uploads.push([...data].slice(0, 4))
+  assert.throws(() => createGraphicsRenderer(under, under))
+  const renderer = createGraphicsRenderer(under, over)
+  const frame = {
+    cols: 10,
+    rows: 4,
+    graphics: picture(),
+    cells: [{ col: 2, row: 0, width: 1, inverse: true }],
+  }
+  // Older embedded web views have atob, without the typed-array shortcut.
+  const native = Object.getOwnPropertyDescriptor(
+    Uint8Array.prototype,
+    'setFromBase64',
+  )
+  if (native) {
+    Object.defineProperty(Uint8Array.prototype, 'setFromBase64', {
+      ...native,
+      value: undefined,
+    })
+    t.after(() =>
+      Object.defineProperty(Uint8Array.prototype, 'setFromBase64', native),
+    )
+  }
+  renderer.render(frame, '#ededed')
+  assert.deepEqual(uploads, [[255, 0, 0, 255]])
+  assert.equal(calls.find((c) => c.op === 'rect').color, '#ededed')
+  assert.deepEqual(
+    draws.map((d) => d.region[4]),
+    [5, 20, 30],
+  )
+  const first = draws[0].src
+  renderer.render({ ...frame, graphics: picture([{ ...red }]) })
+  assert.equal(uploads.length, 1)
+  over.width = 80
+  assert.throws(() => renderer.render(frame), /sizes must agree/)
+  under.width = 80
+  const resized = picture([{ key: 3, rgba: 'AAD//wAA//8=' }], 2)
+  renderer.render({ ...frame, graphics: resized })
+  assert.equal(first.width, 0)
+  assert.deepEqual(uploads[1], [0, 0, 255, 255])
+  const second = draws.at(-1).src
+  const make = doc.createElement
+  doc.createElement = () => ({ getContext: () => null })
+  draws.length = 0
+  renderer.render(frame)
+  assert.equal(second.width, 0)
+  assert.deepEqual(draws, [])
+  doc.createElement = make
+  renderer.render(frame)
+  const restored = draws.at(-1).src
+  assert.equal(restored.width, 1)
+  renderer.render({ ...frame, graphics: undefined })
+  assert.equal(restored.width, 0)
+  renderer.render(frame)
+  const last = draws.at(-1).src
+  renderer.dispose()
+  renderer.dispose()
+  assert.equal(last.height, 0)
+  const before = uploads.length
+  renderer.render(frame)
+  assert.equal(uploads.length, before)
+})
