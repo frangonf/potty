@@ -70,10 +70,11 @@ runs entirely in memory and accepts no user files or saved snapshots.
 - **Share a bug report.** After validating reproducible bundles, test a local attachment with a second
   developer on a real, sanitized failure. Continue if they reproduce it with
   fewer manual steps and no extra project access.
-- **Run a Markdown example.** Start with a static preview of a reviewed
-  recipe and a separate run button. Compare time to a correct result against
-  copying the commands. Opening a document must launch nothing. Consider an
-  Obsidian adapter only after the standalone flow works.
+- **Run a Markdown example.** The [standalone reader](../../examples/markdown/README.md)
+  previews a bounded sort example, runs only on approval and exports a
+  verified sort bundle. Compare time to a correct result with copying the
+  commands in a disposable browser guest. Keep Obsidian separate until the
+  standalone flow has evidence from a reviewer.
 - **Embed a playground.** Give an independent app the
   [browser SDK](../../packaging/SDK.md) and an offline guest example.
   Verify it can run, reset and dispose of the example twice without a host

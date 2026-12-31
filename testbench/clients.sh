@@ -41,6 +41,8 @@ fi
 node testbench/handoff-smoke.ts --coverage
 pnpm bench:package "$work/bundle"
 pnpm bench:workspace
+pnpm exec tsc --project examples/markdown/tsconfig.json
+node testbench/markdown-smoke.ts
 node testbench/sdk-smoke.mjs
 node testbench/sdk-shell.ts
 node testbench/replay-smoke.mjs
