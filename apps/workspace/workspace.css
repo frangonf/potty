@@ -237,3 +237,7 @@ dialog p {
   cursor: pointer;
   color: var(--green);
 }
+
+.bundle a {
+  color: var(--green);
+}

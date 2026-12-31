@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { destination, targetFixture } from './target-fixture.ts'
 import { captureFailure, verifyRepair } from './repair-demo.ts'
+import { testRepairReview } from './repair-review-smoke.ts'
 import { parseBundle } from '../dist/runtime/packages/protocol/bundle.mjs'
 
 async function compareTargets(download: Buffer) {
@@ -328,6 +329,7 @@ export async function testBundles(page: Page) {
   const patch = await readFile(await (await pendingPatch).path())
   assert.deepEqual(JSON.parse(patch.toString()), proposal)
   await verifyRepair(golden, patch, proof, smaller, reproductionMs)
+  await testRepairReview(page.context(), golden, smaller, patch, proof)
   await draft.fill('echo changed')
   assert.equal(await button('Download patch').count(), 0)
   assert.equal(await button('Download evidence').count(), 0)

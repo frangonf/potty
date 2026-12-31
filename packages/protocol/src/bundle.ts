@@ -19,12 +19,15 @@ function encode(bytes: Uint8Array) {
   return btoa(binary)
 }
 
-async function pack(
+// A claimed result can be checked for consistency without possessing stdout.
+// Its ID alone says nothing about whether the command produced that result.
+export async function bundleIdentity(
   recipe: Recipe,
   files: WorkFile[],
   exitCode: number,
   outputSha256: string,
 ) {
+  validateRecipe(recipe, files)
   if (
     !Number.isInteger(exitCode) ||
     exitCode < 0 ||
@@ -50,10 +53,17 @@ async function pack(
   }
   const header = encoder.encode(JSON.stringify(manifest))
   if (header.length > 8192) throw invalid()
-  const id = await digest(header)
+  return { manifest, id: await digest(header) }
+}
+
+async function pack(
+  recipe: Recipe,
+  files: WorkFile[],
+  exitCode: number,
+  outputSha256: string,
+) {
   return JSON.stringify({
-    manifest,
-    id,
+    ...(await bundleIdentity(recipe, files, exitCode, outputSha256)),
     inputs: files.map((f) => encode(f.bytes)),
   })
 }
@@ -110,7 +120,6 @@ export async function parseBundle(text: string): Promise<{
         bytes: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)),
       }
     })
-    validateRecipe(recipe, files)
     if (text !== (await pack(recipe, files, exitCode, outputSha256)))
       throw invalid()
     return { recipe, files, id, exitCode, outputSha256 }

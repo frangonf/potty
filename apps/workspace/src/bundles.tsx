@@ -15,7 +15,7 @@ import {
   validateRecipe,
   type Recipe,
 } from '../../../packages/protocol/src/files.ts'
-import { firstMismatch } from '../../../packages/protocol/src/comparison.ts'
+import { Difference } from './difference.tsx'
 import type { GuestRecipeResult } from '@potty/session/guest'
 import { Reduction } from './reduction.tsx'
 import { ComparisonFork } from './comparison-fork.tsx'
@@ -45,32 +45,6 @@ function example(recipe: Recipe) {
     path,
     bytes: new TextEncoder().encode(values[i]),
   }))
-}
-
-function literal(row: string | null) {
-  if (row === null) return 'End of file'
-  return JSON.stringify(row).replace(
-    /[\x7f-\xff]/g,
-    (c) => '\\x' + c.charCodeAt(0).toString(16),
-  )
-}
-
-function Difference({
-  expected,
-  actual,
-}: {
-  expected: Uint8Array
-  actual: Uint8Array
-}) {
-  const diff = firstMismatch(expected, actual)
-  if (!diff) return <p>Standard output matches exactly.</p>
-  return (
-    <div className="difference">
-      <strong>First difference · line {diff.line}</strong>
-      Expected<code>{literal(diff.expected)}</code>
-      Actual<code>{literal(diff.actual)}</code>
-    </div>
-  )
 }
 
 export function Bundles({
@@ -211,7 +185,10 @@ export function Bundles({
             <strong>Execution bundles</strong>
             <p>
               Review inputs before each run. Downloads contain the full files.
-              Use only non-sensitive test data.
+              Use only non-sensitive test data.{' '}
+              <a href="./review.html" target="_blank" rel="noopener noreferrer">
+                Review a CI repair in a new tab
+              </a>
             </p>
             <label>
               Recipe

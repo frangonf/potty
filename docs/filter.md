@@ -1,5 +1,9 @@
 # Reproduce a shell filter failure
 
+If you have the four files from **potty-repair-demo**, open the
+[CI repair review](case-cli.md#try-the-github-actions-demo) to check
+them together.
+
 The offline browser workspace includes a small test for scripts that
 transform a text file. In **Bundles…**, select **Test a shell filter**,
 then **Load example**. Review the files and choose **Run reviewed script**.

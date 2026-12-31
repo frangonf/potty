@@ -72,6 +72,17 @@ await build({
   define: { NETBIRD_BUILD: JSON.stringify(netbird) },
   outfile: join(out, 'workspace.mjs'),
 })
+if (!netbird) {
+  for (const name of ['review.html', 'review.css'])
+    cpSync(join(app, name), join(out, name))
+  await build({
+    entryPoints: [join(app, 'src/review.tsx')],
+    format: 'esm',
+    bundle: true,
+    minify: true,
+    outfile: join(out, 'review.mjs'),
+  })
+}
 cpSync(
   join(repo, 'dist/runtime/apps/workspace/config.mjs'),
   join(out, 'config.mjs'),

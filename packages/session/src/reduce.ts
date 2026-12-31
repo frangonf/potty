@@ -6,6 +6,8 @@ import {
 
 type Result = { exitCode: number; stdout: Uint8Array }
 
+export { rows as filterRows }
+
 function rows(bytes: Uint8Array) {
   if (
     bytes.length > MAX_RECIPE_BYTES ||
