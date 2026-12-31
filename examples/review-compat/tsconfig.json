@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "ESNext.Disposable", "DOM", "DOM.Iterable"],
+    "paths": {
+      "@potty/session/environment": [
+        "../../packages/session/dist/environment.d.mts"
+      ],
+      "@potty/session/preview": ["../../packages/session/dist/preview.d.mts"]
+    }
+  },
+  "include": ["lab.ts"]
+}

@@ -192,6 +192,35 @@ tinyglobby 0.2.17 (MIT), picocolors 1.1.1 (ISC) and source-map-js 1.3.0
 (MIT). Keep this image private pending review of the upstream notices,
 bundled dependencies, native components and base image sources.
 
+## Multi-service review example
+
+The private [Parcel board fixture](examples/review-compat/README.md)
+pins Hono 5.0.6, `@hono/node-server` 2.2.0, Vue's runtime 3.5.30
+and Express 5.2.1 (MIT) in a separate pnpm workspace. The remaining
+bundled JavaScript dependencies use the MIT, ISC or BSD-3-Clause license.
+The ARM64 static server links the Go 1.27.5 runtime and standard library
+from Nix (BSD-3-Clause) and uses no external Go modules. The builder
+includes the Go license and each bundled package's notices in
+`dist/licenses.txt` inside the fixture.
+
+The private [Clay Club fixture](docs/review-django.md#sources-and-notices)
+bundles Svelte 5.55.0, esm-env 1.2.2 and clsx 2.1.1 (MIT) from a separate
+pnpm lock. A guest ZIP carries source and bytecode from Django 5.2.20,
+asgiref 3.13.0 and sqlparse 0.6.1 (BSD-3-Clause). The capacity server
+uses Rust 1.100.1 with the ARM64 Linux musl target and no external crates.
+The build collects JavaScript licenses, Python notices and Django's
+LICENSE.python, Rust's copyright inventory and license texts, and the
+musl 1.2.5 notice in `dist/licenses.txt` inside the fixture. The Python
+image has its own source and distribution requirements.
+
+The private [Night shift example](docs/review-next.md#dependency-inventory)
+uses the standalone output of Next.js 16.5.3 with React 19.3.1 (MIT).
+Its [separate lock](examples/review-next/pnpm-lock.yaml) also pins
+`@swc/helpers` and `baseline-browser-mapping` (Apache-2.0),
+`caniuse-lite` (CC-BY-4.0), `picocolors` (ISC) and `source-map-js`
+(BSD-3-Clause). Keep `dist/notices.txt` inside the fixture. Review the
+bundled Next.js notices and transitive licenses before any distribution.
+
 ## Private graphics lab
 
 The [Linux graphics lab](examples/graphics/README.md#sources-and-notices)

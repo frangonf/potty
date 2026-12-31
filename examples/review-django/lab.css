@@ -1,0 +1,71 @@
+body {
+  margin: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+  background: #203933;
+  color: #f8f6ea;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+}
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+}
+strong {
+  font-size: 18px;
+  margin-right: 8px;
+}
+button {
+  color: #102d29;
+  background: #f8f6ea;
+  border: none;
+  border-radius: 4px;
+  padding: 10px;
+  font: inherit;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+output {
+  overflow-wrap: anywhere;
+}
+main {
+  min-height: 0;
+  min-width: 0;
+  background: #faf5eb;
+  color: #213d36;
+}
+p {
+  margin: 32px auto;
+  padding: 16px;
+  max-width: 48ch;
+  font-size: 20px;
+}
+iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+@media (max-width: 520px) {
+  nav {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+  }
+  output {
+    grid-row: 1;
+    grid-column: 2/-1;
+    text-align: right;
+  }
+  button {
+    grid-row: 2;
+    padding: 10px 6px;
+  }
+}

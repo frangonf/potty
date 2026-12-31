@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "runtime": "node",
+  "network": "offline",
+  "memoryMiB": 512,
+  "services": {
+    "next": {
+      "argv": ["/usr/local/bin/node", "launch.cjs"],
+      "port": 4047,
+      "health": "/",
+      "paths": ["/"]
+    }
+  },
+  "preview": { "service": "next", "layout": "app" },
+  "editable": []
+}
