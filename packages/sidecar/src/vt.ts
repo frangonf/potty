@@ -14,9 +14,7 @@ export function verifyModule(bytes: Uint8Array) {
     throw new Error('Unexpected WASM checksum for ' + version)
 }
 
-export async function loadWasm(
-  file?: string | URL,
-): Promise<{
+export async function loadWasm(file?: string | URL): Promise<{
   version: string
   createTerminal: CreateTerminal
   createIsolatedTerminal(options: TerminalOptions): {
