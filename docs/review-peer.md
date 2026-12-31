@@ -110,7 +110,8 @@ automatically reconnect. A suspended tab can delay timeout detection.
 
 The relay transport authenticates the selected endpoint and protocol.
 A length-prefixed request carries up to 8 KiB of metadata and 8 MiB of
-upload data. Four calls can run at once. Each response read grants one
+upload data. Four calls can run at once. The receiver queues up to 256
+more in order. Each response read grants one
 frame of up to 64 KiB. A silent request times out after one minute.
 
 ## Native peer

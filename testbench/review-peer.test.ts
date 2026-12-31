@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
 import { openServicePeer } from '../packages/session/src/peer-service.ts'
 import {
   frameReader,
@@ -220,3 +221,134 @@ test('monitor pulses are backpressured, rate limited and stop on abort', async (
   await cycle()
   assert.equal(writes, 4)
 })
+
+// Replace only the WASM transport. Both ends run the real SDK over paired
+// in-memory sockets, including the framing, limits and grant monitor.
+const transport = `
+  const peers = new Map()
+  let count = 0
+  function pipe() {
+    const chunks = []
+    let wake = () => {}
+    let done = false
+    return {
+      async read() {
+        while (!chunks.length && !done) await new Promise((r) => { wake = r })
+        return chunks.shift() ?? null
+      },
+      write(bytes) { chunks.push(bytes.slice()); wake() },
+      end() { done = true; wake() },
+    }
+  }
+  function sockets() {
+    const a = pipe(), b = pipe()
+    const side = (input, output) => ({
+      connected: async () => {},
+      read: input.read,
+      write: async (bytes) => output.write(bytes),
+      end: async () => output.end(),
+      close() { input.end(); output.end() },
+    })
+    return [side(a, b), side(b, a)]
+  }
+  export default async function () {}
+  export async function start() {
+    const id = String(++count).padStart(64, '0')
+    const queue = []
+    let wake, fail, remote
+    peers.set(id, (socket) => { queue.push(socket); wake?.() })
+    return {
+      id: () => id,
+      pair(other) { remote = other },
+      async dial() {
+        const [near, far] = sockets()
+        peers.get(remote)(far)
+        return near
+      },
+      async accept() {
+        while (!queue.length)
+          await new Promise((resolve, reject) => { wake = resolve; fail = reject })
+        return queue.shift()
+      },
+      async close() { fail?.(Error('closed')) },
+    }
+  }
+`
+
+test(
+  'a page can request more files at once than the publisher accepts',
+  { timeout: 10000 },
+  async (t) => {
+    const origin = 'http://127.0.0.1:5180'
+    const hooks = registerHooks({
+      resolve: (specifier, context, next) =>
+        specifier === origin + '/potty/iroh.js'
+          ? { url: specifier, format: 'module', shortCircuit: true }
+          : next(specifier, context),
+      load: (url, context, next) =>
+        url === origin + '/potty/iroh.js'
+          ? { source: transport, format: 'module', shortCircuit: true }
+          : next(url, context),
+    })
+    const globals = {
+      location: new URL(origin),
+      isSecureContext: true,
+    }
+    for (const [name, value] of Object.entries(globals))
+      Object.defineProperty(globalThis, name, { value, configurable: true })
+    t.after(() => {
+      hooks.deregister()
+      for (const name of Object.keys(globals))
+        Reflect.deleteProperty(globalThis, name)
+    })
+    const release = Promise.withResolvers<void>()
+    const served: string[] = []
+    let active = 0
+    let peak = 0
+    const base = {
+      assets: '/potty/',
+      relay: 'https://relay.invalid',
+      expiresAt: Date.now() + 60000,
+    }
+    const publisher = await openServicePeer({
+      ...base,
+      role: 'publish',
+      access: 'observe',
+      async serve(request) {
+        served.push(new URL(request.url).pathname)
+        peak = Math.max(peak, ++active)
+        await release.promise
+        active--
+        return new Response(request.url)
+      },
+    })
+    const receiver = await openServicePeer({
+      ...base,
+      role: 'receive',
+      access: 'observe',
+    })
+    t.after(() => Promise.all([publisher.close(), receiver.close()]))
+    await publisher.pair(receiver.id)
+    await receiver.pair(publisher.id)
+    const load = (path: string, signal?: AbortSignal) =>
+      receiver.fetch!(new Request('http://localhost' + path, { signal }))
+    const files = Array.from({ length: 12 }, (_, i) => '/asset-' + i)
+    const page = files.map(async (path) => (await load(path)).text())
+    const navigation = new AbortController()
+    const cancelled = load('/cancelled', navigation.signal)
+    navigation.abort()
+    await assert.rejects(cancelled, { name: 'AbortError' })
+    await t.waitFor(() => assert.equal(served.length, 4))
+    release.resolve()
+    assert.deepEqual(
+      await Promise.all(page),
+      files.map((path) => 'http://localhost' + path),
+    )
+    assert.deepEqual(served, files)
+    assert.equal(peak, 4)
+    // Revocation must also settle requests that never got a slot.
+    const pending = Promise.allSettled(files.map((path) => load(path)))
+    await receiver.close()
+    for (const { status } of await pending) assert.equal(status, 'rejected')
+  },
+)

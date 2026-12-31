@@ -1,7 +1,7 @@
 import { joinIroh } from './iroh.ts'
 import { peerConnector } from '../../network/src/peer-connector.ts'
 import { maxActive, maxLifetime } from '../../network/src/connect-wire.ts'
-import { IDLE } from './app-limits.ts'
+import { IDLE, MAX_WAITING } from './app-limits.ts'
 import { monitorGrant, publishResponse, receiveResponse } from './peer-http.ts'
 
 export type ServicePeerOptions = {
@@ -101,6 +101,7 @@ export async function openServicePeer(
   }
   const dial = peerConnector(link.backend, protocol)
   const calls = new Set<AbortController>()
+  const waiting = new Set<() => void>()
   const stopped = Promise.withResolvers<void>()
   const life = new AbortController()
   let monitoring = false
@@ -116,6 +117,7 @@ export async function openServicePeer(
       clearTimeout(timer)
       signal?.removeEventListener('abort', close)
       access = undefined
+      for (const next of [...waiting]) next()
       for (const controller of calls) controller.abort()
       life.abort()
       void link.close().then(stopped.resolve, stopped.reject)
@@ -141,11 +143,38 @@ export async function openServicePeer(
       () => {
         clearTimeout(idle)
         calls.delete(controller)
+        waiting.values().next().value?.()
       },
       { once: true },
     )
     refresh()
     return { controller, refresh }
+  }
+  // One page can load more files at once than the publisher accepts. Hand
+  // each freed slot to the oldest request instead of failing the others.
+  function turn(signal: AbortSignal) {
+    if (calls.size < capacity()) return begin()
+    if (waiting.size >= MAX_WAITING) throw Error('Peer request limit reached')
+    const ready = Promise.withResolvers<ReturnType<typeof begin>>()
+    function leave() {
+      waiting.delete(next)
+      signal.removeEventListener('abort', abort)
+    }
+    function next() {
+      leave()
+      try {
+        ready.resolve(begin())
+      } catch (error) {
+        ready.reject(error)
+      }
+    }
+    function abort() {
+      leave()
+      ready.reject(signal.reason)
+    }
+    waiting.add(next)
+    signal.addEventListener('abort', abort, { once: true })
+    return ready.promise
   }
   function monitor(controller: AbortController) {
     controller.signal.throwIfAborted()
@@ -217,7 +246,7 @@ export async function openServicePeer(
   async function fetch(request: Request) {
     if (ceiling && !access) throw Error('No active peer grant')
     request.signal.throwIfAborted()
-    const { controller, refresh } = begin()
+    const { controller, refresh } = await turn(request.signal)
     const stop = () => controller.abort()
     const signal = controller.signal
     request.signal.addEventListener('abort', stop, { once: true })
@@ -227,6 +256,7 @@ export async function openServicePeer(
       { once: true },
     )
     try {
+      request.signal.throwIfAborted()
       if (access === 'observe' && !['GET', 'HEAD'].includes(request.method)) {
         stop()
         return new Response('Writes disabled for this live preview.', {
