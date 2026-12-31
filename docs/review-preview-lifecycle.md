@@ -50,6 +50,13 @@ Return 404 for other paths without a workspace fallback, proxy, cookies
 or authentication. The worker handles guest application requests after
 the handshake.
 
+Displays under one registrable domain can share cookies. An application
+can set a cookie for `apps.example.net` that later displays send and can
+read, even though each has its own origin. Before showing reviews from
+people who should not affect each other, get the display domain listed as
+a public suffix or give each review its own registrable domain. The SDK
+never forwards cookies to the guest and cannot block this in the browser.
+
 Keep the workspace policy separate. Its `frame-src` must allow the
 display sites. The display's `frame-ancestors` permits only the configured
 workspace. Avoid conflicting framing restrictions on display responses.
