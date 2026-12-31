@@ -1,23 +1,15 @@
 import { createGuest } from '@potty/session/guest'
 import type { Attachment, Snapshot } from '@potty/session'
 import { mountTerminal } from '../../../packages/client-core/src/index.ts'
-import {
-  scenarioRunner,
-  type Scenario,
-} from '../../../packages/session/src/scenario.ts'
+import { scenarioRunner } from '../../../packages/session/src/scenario.ts'
+import { describe, replayPair, review, saveReview } from './dispatch-review.ts'
 import { diffScreens } from '../../../packages/protocol/src/screen-diff.ts'
 
 type Build = { name: string; url: string; sha256: string }
 declare const PREVIEW_BUILDS: [Build, Build]
-const scenario: Scenario = {
-  ready: 'Selected 1 of 3',
-  steps: [
-    {
-      action: { type: 'key', code: 'ArrowDown', action: 'press', mods: 0 },
-      marker: 'Selected 2 of 3',
-    },
-  ],
-}
+const report = document.querySelector<HTMLElement>('#review')!
+const timeline = document.querySelector<HTMLElement>('#timeline')!
+const save = document.querySelector<HTMLButtonElement>('#save')!
 const start = document.querySelector<HTMLButtonElement>('#start')!
 const stop = document.querySelector<HTMLButtonElement>('#stop')!
 const replay = document.querySelector<HTMLButtonElement>('#replay')!
@@ -33,18 +25,7 @@ document.querySelectorAll('code').forEach((el, i) => {
 function compare(before: Snapshot, after: Snapshot) {
   const diff = diffScreens(before, after)
   status.toggleAttribute('data-changed', !diff.equal)
-  const changes = []
-  if (diff.dimensions) changes.push('Grid sizes differ')
-  if (diff.cursor) changes.push('Cursor changed')
-  if (diff.mode) changes.push('Mode changed')
-  if (diff.rows.length)
-    changes.push(
-      'Changed row' +
-        (diff.rows.length === 1 ? '' : 's') +
-        ' ' +
-        diff.rows.map((r) => r + 1).join(', '),
-    )
-  status.textContent = changes.join(' · ') || 'Screens match'
+  status.textContent = describe(diff)
 }
 
 let current: AbortController | undefined
@@ -52,6 +33,9 @@ function finish(message: string) {
   const last = current
   current = undefined
   last?.abort()
+  report.hidden = true
+  save.onclick = null
+  timeline.replaceChildren()
   start.disabled = false
   replay.disabled = false
   stop.disabled = true
@@ -80,7 +64,7 @@ async function launch(automated: boolean) {
       (event) => {
         if (event.type === 'resize')
           initialSize = { cols: event.cols, rows: event.rows }
-        if (!interactive && event.type !== 'resize') return false
+        if (!interactive && (automated || event.type !== 'resize')) return false
         if (!attachments[i]?.send(event)) return false
         if (
           linked.checked &&
@@ -93,15 +77,19 @@ async function launch(automated: boolean) {
       { fontSize: 14 },
     )
     signal.addEventListener('abort', () => view.dispose(), { once: true })
-    // Launch at the measured size. A later SIGWINCH can race the first full-screen draw.
+    // Use one known grid across replay hosts. Keep viewport changes out of the
+    // scenario until the last paired checkpoint, then return to the live layout.
     view.resize()
     const guest = await createGuest({
       tools: [build],
-      initialSize,
+      initialSize: automated ? { cols: 56, rows: 14 } : initialSize,
       memoryMiB: 256,
       signal,
     })
-    if (signal.aborted) return guest.dispose()
+    if (signal.aborted) {
+      await guest.dispose()
+      throw signal.reason
+    }
     signal.addEventListener(
       'abort',
       () => {
@@ -127,16 +115,27 @@ async function launch(automated: boolean) {
     attachments[i] = attachment
     view.resize()
     view.status('Browser Linux')
-    if (automated) await runner.run(attachment, scenario, { signal })
-    return view
+    return { view, runner, attachment }
   }
   try {
     const views = await Promise.all(PREVIEW_BUILDS.map(open))
     signal.throwIfAborted()
+    if (automated) {
+      const history = await replayPair(views, signal)
+      signal.throwIfAborted()
+      timeline.replaceChildren(review(history))
+      save.onclick = () =>
+        saveReview(
+          history,
+          PREVIEW_BUILDS.map((build) => build.sha256),
+        )
+      report.hidden = false
+    }
     interactive = true
+    if (automated) for (const { view } of views) view.resize()
     replay.disabled = false
     update()
-    views[0]?.focus()
+    views[0]?.view.focus()
   } catch (e) {
     if (!signal.aborted) finish(e.message)
   }

@@ -33,12 +33,20 @@ with Playwright Chromium installed to check the interaction and a modified
 download. Keep the output local until you have prepared the distribution
 notices and corresponding source described in [THIRD_PARTY.md](../../THIRD_PARTY.md).
 
-**Replay scenario** restarts two independent guests and waits until each
-build shows the first job. It then selects the second and waits for a new
-frame on each side. Expect **Changed row 8**. Both builds show exit 7.
-Only the baseline labels it **Passed**. The live comparison also checks
-styles, cursor visibility, terminal modes and dimensions. Each guest gets
-256 MiB. Keep each pane at least 32 columns wide and 12 rows high.
+**Replay scenario** restarts two independent guests at 56 columns by
+14 rows. It waits for the first job on both sides, then presses Down,
+Down and Up. The next key waits for a fresh frame at the expected selection
+in each guest. The first change appears at step 1 on row 8. Both builds
+show exit 7. Only the baseline labels it **Passed**. The third job agrees,
+then moving back confirms the change. Each guest gets 256 MiB.
+
+Expand the checkpoints to inspect changed text, width or style. The
+comparison also checks cursor visibility and position, terminal modes and
+dimensions. The live views return to the current pane sizes after replay.
+Keep each pane at least 32 columns wide and 12 rows high. **Save review**
+downloads a script-free HTML comparison with both build hashes. Check the
+visible screen contents before sharing. The file includes all four pairs
+of screens, excluding concealed text and command metadata.
 
 **Link input** mirrors key and mouse events. Each pane handles its own
 size, focus and paste. Leaving this unchecked lets you explore separately.
@@ -54,11 +62,15 @@ original binaries independently before packaging or running them.
 ## Review a CI run
 
 The Ratatui preview workflow uploads `dispatch-preview` for seven days.
-Start with `dispatch.png`. Both variants come from the same checkout, with
+Start with `dispatch-review.html` in an offline browser. Expand each
+step to see how the two screens diverged. This part requires no build,
+server or guest. `dispatch.png` is a single frame from the same scenario.
+Both variants come from the same checkout, with
 the baseline compiled using `legacy-report`. This is a fixed regression
 fixture. The artifact contains no Linux image, host runtime or server.
 
-Only run binaries from a revision you trust. After downloading and extracting
+To try your own input on the live pair, only run binaries from a revision
+you trust. After downloading and extracting
 the artifact to a separate directory, use a matching trusted checkout
 and the JS development shell. Replace the first path.
 

@@ -202,21 +202,22 @@ image (`nix/branch.nix`).
 
 ## Can interactive CLI and TUI checks emit live failure previews?
 
-Extend the [Ratatui comparison](../../examples/ratatui/README.md),
-[scenario runner](../../packages/session/src/scenario.ts) and
-[screen comparison](../../packages/protocol/src/screen-diff.ts) to test
-whether deterministic Ghostty VT assertions can replace brittle terminal
-regex checks in CI.
+The [Dispatch comparison](../../examples/ratatui/README.md) runs two builds
+of a real Ratatui program in independent offline ARM64 guests. The
+[scenario runner](../../packages/session/src/scenario.ts) waits for both
+views to show the selected job at each of four steps. The
+[comparison](../../packages/protocol/src/screen-diff.ts) checks cell styles,
+text, cursor, screen dimensions and terminal modes. Linked input lets a
+reviewer continue from the last step. CI also saves a script-free HTML
+review with highlighted cells, both binary digests and the first difference.
+The fixture changes the result of exit 7 from Passed to Failed on row 8.
 
-Run one multi-step scenario against two revisions of a real CLI or TUI
-binary in offline guests (ARM64 on the current Unkernel pin, expanding to
-unmodified `x86_64` CI binaries once dual-ISA execution ships in a published
-release). Assert on synchronized visible frames, cell
-styles, cursor position and terminal modes. On failure, emit a static
-bundle that boots both revisions side by side in a browser tab with linked
-input and highlighted cell diffs. Compare reviewer time to diagnose the
-regression against text logs and screenshots. Stop if frame synchronization
-is flaky or reviewers still need a local rebuild to understand the failure.
+The offline review was byte-identical across three Chromium replays of the
+same pair locally. That checks the fixture. The remaining experiment is to
+compare time to diagnose a new regression using logs, a screenshot or the
+saved review. Record any local rebuilds and synchronization failures.
+Keep unmodified x86_64 CI binaries out of this experiment until a published
+Unkernel release supports them.
 
 ## Can command-boundary checkpoints support time travel and input reduction?
 
