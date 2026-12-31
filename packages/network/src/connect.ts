@@ -275,16 +275,18 @@ export async function pairService(
         ? undefined
         : await bodyBytes((await send(prefix + 'upload', abort)).body, abort)
     abort.throwIfAborted()
-    const response = await serve!(
-      new Request('http://localhost' + path, {
-        method,
-        headers: requestHeaders(selected),
-        body,
-        signal: abort,
-        credentials: 'omit',
-        redirect: 'error',
-      }),
-    )
+    const input = new Request('http://localhost' + path, {
+      method,
+      headers: requestHeaders(selected),
+      body,
+      signal: abort,
+      credentials: 'omit',
+      redirect: 'error',
+    })
+    // Firefox has no Request.body. Expose the known bytes to guest services.
+    if (body && input.body === undefined)
+      Object.defineProperty(input, 'body', { value: new Response(body).body })
+    const response = await serve!(input)
     const reader = response.body?.getReader()
     const cancel = () => void reader?.cancel().catch(() => {})
     abort.addEventListener('abort', cancel, { once: true })

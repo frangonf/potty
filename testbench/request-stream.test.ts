@@ -7,6 +7,8 @@ import type { Environment } from '../packages/session/src/environment.ts'
 Reflect.deleteProperty(Request.prototype, 'body')
 const { createComposition } =
   await import('../packages/session/src/composition.ts')
+const { startConnection } = await import('../apps/cli/src/connect.ts')
+const { pairService } = await import('../packages/network/src/connect.ts')
 const { frame, publishResponse } =
   await import('../packages/session/src/peer-http.ts')
 const { requestBody, uploadBytes } =
@@ -96,4 +98,31 @@ test('a shared application receives writes without Request.body', async () => {
     guest,
   )
   assert.deepEqual(sent[1], text('POST note'))
+})
+
+test('a local frontend writes to a guest without Request.body', async (t) => {
+  const origin = 'http://127.0.0.1:50001'
+  const clientOrigin = 'http://localhost:5173'
+  const helper = await startConnection({
+    mode: 'connect',
+    origin,
+    clientOrigin,
+    port: 0,
+  })
+  t.after(helper.close)
+  const request = globalThis.fetch
+  t.mock.method(globalThis, 'fetch', (url: string, init?: RequestInit) => {
+    const headers = new Headers(init?.headers)
+    if (!headers.has('origin')) headers.set('origin', origin)
+    return request(url, { ...init, headers })
+  })
+  const link = await pairService(helper.code, { serve: guest })
+  t.after(link.close)
+  const saved = await fetch('http://127.0.0.1:' + helper.port + '/notes', {
+    method: 'POST',
+    headers: { origin: clientOrigin, 'x-potty-key': helper.clientKey! },
+    body: 'note',
+  })
+  assert.equal(saved.status, 200)
+  assert.equal(await saved.text(), 'POST note')
 })
