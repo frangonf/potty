@@ -56,6 +56,18 @@ export function paint(frame: Snapshot) {
     out += safe(cell.text)
   }
   out += esc + '0m'
+  if (frame.graphics) {
+    // A graphics-aware observer may share this PTY. Explain a blank view
+    // locally, without forwarding APCs or overwriting terminal text.
+    const occupied = new Set(frame.cells.map((cell) => cell.row))
+    if (frame.cursorVisible) occupied.add(frame.cursorRow)
+    for (let r = frame.rows - 1; r >= 0; r--) {
+      if (occupied.has(r)) continue
+      const notice = '[Graphics hidden in this text view]'
+      out += esc + (r + 1) + ';1H' + notice.slice(0, frame.cols - 1)
+      break
+    }
+  }
   if (frame.cursorVisible)
     out +=
       esc +

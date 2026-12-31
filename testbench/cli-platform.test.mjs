@@ -190,3 +190,23 @@ test('independent CLI processes create, discover, attach in a PTY and stop a for
   assert.equal(call('stop', '--yes').status, 0)
   assert.equal((await done)[0], 0)
 })
+
+test('a text-only attachment explains a blank graphic view without printing graphics or obscuring text', () => {
+  const screen = {
+    cols: 80,
+    rows: 2,
+    cursorVisible: false,
+    cells: [{ row: 0, col: 0, width: 1, text: 'A' }],
+    graphics: { images: [{ tiles: [{ rgba: 'forbidden' }] }] },
+  }
+  const visible = paint(screen)
+  assert.ok(visible.includes('A'))
+  assert.ok(visible.includes('\x1b[2;1H[Graphics hidden in this text view]'))
+  assert.doesNotMatch(visible, /forbidden|_G|\x1b\]52/)
+  screen.cells.push({ row: 1, col: 0, width: 1, text: 'B' })
+  assert.doesNotMatch(paint(screen), /Graphics/)
+  assert.doesNotMatch(
+    paint({ ...screen, cells: [], graphics: undefined }),
+    /Graphics/,
+  )
+})
