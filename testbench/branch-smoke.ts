@@ -184,7 +184,51 @@ try {
       return results
     })
     assert.deepEqual(rejected, [400, 400, 400, 400, 400, 400])
+  } else {
+    await context.addCookies([
+      { url: lab.host, name: 'potty_host', value: 'fixture' },
+      { url: lab.preview, name: 'potty_preview', value: 'fixture' },
+      {
+        url: lab.preview,
+        name: 'potty_private',
+        value: 'fixture',
+        httpOnly: true,
+      },
+    ])
+    // Ports don't partition cookies. Inspect the jar without sending a request.
+    const other = new URL(lab.preview)
+    other.port = new URL(lab.host).port
+    assert.deepEqual(
+      (await context.cookies(other.href)).map((cookie) => cookie.name).sort(),
+      ['potty_preview', 'potty_private'],
+    )
   }
+  async function checkCookies(target: Page) {
+    if (fastapi) return
+    const result = await app(target).evaluate(async () => {
+      const response = await fetch('/api/cookies', {
+        credentials: 'include',
+        headers: { 'X-Preview-Probe': 'fixture' },
+      })
+      if (!response.ok) throw Error('Cookie probe failed: ' + response.status)
+      return {
+        visible: document.cookie,
+        setCookie: response.headers.has('Set-Cookie'),
+        guest: await response.json(),
+      }
+    })
+    assert.deepEqual(result, {
+      visible: 'potty_preview=fixture',
+      setCookie: false,
+      guest: { probe: true, cookie: false, issued: 2 },
+    })
+    // Check every origin and path, including HttpOnly cookies hidden from JS.
+    assert.deepEqual(
+      (await context.cookies()).map((cookie) => cookie.name).sort(),
+      ['potty_host', 'potty_preview', 'potty_private'],
+    )
+  }
+  await checkCookies(tab)
 
   // Change the seed data, then return to it with working terminals each time.
   await page.getByLabel('Note').fill('Written in the preview')
@@ -284,6 +328,7 @@ try {
       }
     }
     await notes(tab, 3)
+    await checkCookies(tab)
     await run(`echo round-$((${round}+10))`, RegExp('round-1' + round))
     await page.getByLabel('Note').fill('Round ' + round)
     await page.getByRole('button', { name: 'Add' }).click()
@@ -486,6 +531,7 @@ try {
   // Closing the Potty tab must not leave a preview waiting either.
   const orphan = await openPreview('Start')
   await notes(orphan, 3, true)
+  await checkCookies(orphan)
   await checkOtherClients()
   await stray.close()
   await tab.bringToFront()

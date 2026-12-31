@@ -172,6 +172,12 @@ image (`nix/branch.nix`).
   showed data in **7.95 to 7.96 s** on a shared Linux host at a simulated
   50 Mbit/s. A separate run during other local builds took 13.66 s
   for the same transfer. Run the benchmark alone when evaluating latency.
+- **Keep cookie sessions unsupported.** In the Node fixture, a Chromium 161
+  fetch with credentials enabled sent no browser cookies to the guest.
+  Neither its ordinary nor its `HttpOnly` response cookie entered the browser
+  jar. The check passed across three resets and a fresh guest. Browser
+  cookies can still span ports and survive a guest reset. See the
+  [hosting limits](../../examples/branch/README.md#scope-and-limits).
 
 ### Second fixture with FastAPI, React and SQLite
 
@@ -196,9 +202,6 @@ the guest runtime before expanding it.
    profile for a new image. Recheck how the next published Unkernel's
    dual-ISA `unkernel.wasm` size affects transfer and first data.
 2. **Close preview runtime gaps:**
-   - **Cookie sessions:** browsers drop `Set-Cookie` from Service Worker
-     responses; decide whether to support session cookies without breaking
-     origin isolation.
    - **WebSockets:** evaluate Unkernel's exported guest WebSocket client
      (`pithings/unkernel#172`) and the shim pattern in upstream `servePreview`
      (`#376`) once published, while keeping Potty's **separate isolated

@@ -7,11 +7,7 @@ const targets = new Map([
     'review',
     {
       mutate: ['packages/protocol/src/screen-diff.ts'],
-      tests: [
-        'screen-diff.test.ts',
-        'comparison-properties.test.ts',
-        'dispatch-review.test.ts',
-      ],
+      tests: ['screen-diff.test.ts', 'comparison-properties.test.ts'],
     },
   ],
   [

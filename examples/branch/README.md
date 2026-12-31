@@ -237,8 +237,12 @@ simulation. The 156 planned reads cover 28,635,136 bytes.
   request files from its origin. The guest has only a loopback interface.
   The content policy does not cover links that leave the page or WebRTC, so
   a branch could still send out data typed into its own preview.
-- **Cookies.** Browsers drop `Set-Cookie` from responses built by a service
-  worker. Apps with cookie sessions will not stay signed in.
+- **Cookies.** Cookie sessions are unsupported. In the Chromium test the
+  guest received no browser cookies and its `Set-Cookie` responses stored
+  none. Preview scripts can still access ordinary cookies on their host,
+  even across ports. Reset restores the guest and leaves browser cookies
+  intact. Use a disposable profile for the local demo. Keep hosted previews
+  on sites that share no cookie domain with Potty or other branches.
 - **HTTP only.** WebSockets do not reach the guest. Each upload is limited to
   8 MiB. Outstanding requests share a 32 MiB body budget. Sixteen requests
   run at once and up to 256 wait. Uploads and queue waits have a one-minute
