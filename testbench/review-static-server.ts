@@ -165,11 +165,13 @@ async function delivery(get: ReturnType<typeof reader>, id: string) {
     assert.match(page.headers['content-type'], /^text\/html/)
     for (const [name, value] of Object.entries(policy[area]))
       assert.equal(page.headers[name.toLowerCase()], value)
-    assert.equal(
-      (await get(domain, path, { headers: { Cookie: 'session=example' } }))
-        .status,
-      403,
-    )
+    // Another display can set a cookie for the whole display domain.
+    const foreign = await get(domain, path, {
+      headers: { Cookie: 'session=example' },
+    })
+    assert.equal(foreign.status, area === 'host' ? 403 : 200)
+    if (area === 'preview') assert.deepEqual(foreign.data, page.data)
+    assert.equal(foreign.headers['set-cookie'], undefined)
     assert.equal(
       (
         await get(domain, path, {

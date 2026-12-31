@@ -217,8 +217,13 @@ server {
     ${
       authenticated
         ? 'http2 on;'
-        : `if ($request_method !~ ^(GET|HEAD)$) { return 405; }
-    if ($http_cookie != "") { return 403; }
+        : `if ($request_method !~ ^(GET|HEAD)$) { return 405; }${
+            // A hostile display can set a cookie for every sibling display.
+            // Static files ignore it, so it cannot lock out other reviews.
+            area === 'host'
+              ? '\n    if ($http_cookie != "") { return 403; }'
+              : ''
+          }
     if ($http_authorization != "") { return 403; }`
     }
     ${area === 'host' ? 'if ($http_service_worker != "") { return 403; }' : ''}

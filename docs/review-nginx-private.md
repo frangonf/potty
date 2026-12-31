@@ -156,8 +156,10 @@ and key rotation, then reload Nginx and retire workers holding old keys.
 
 The proxy accepts only canonical 64-character lowercase hex review IDs
 and rejects query strings on service routes. Each display hostname is a
-UUID under the dedicated wildcard site. Display requests with cookies or
-Authorization are denied.
+UUID under the dedicated wildcard site. Display requests with Authorization
+are denied. The display serves fixed public files and ignores cookies, which
+another display could have set. Choose its domain as described for the
+[public site](review-nginx.md#prepare-an-operator-include).
 
 ## Verify the deployment path on loopback
 

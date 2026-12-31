@@ -614,7 +614,7 @@ http {
       assert.equal((await get(path, 'GET', reads)).status, 404, path)
     assert.equal(
       (await get(route + '.bin', 'GET', reads, undefined, display)).status,
-      403,
+      404,
     )
     assert.equal(
       (await get(route + '.bin', 'GET', {}, undefined, display)).status,
@@ -632,10 +632,11 @@ http {
       ).status,
       403,
     )
-    assert.equal(
-      (await get('/potty-sw.js', 'GET', {}, undefined, display)).status,
-      200,
-    )
+    for (const headers of [{}, { Cookie: 'shared=1' }])
+      assert.equal(
+        (await get('/potty-sw.js', 'GET', headers, undefined, display)).status,
+        200,
+      )
     assert.equal(
       (await get(route + '.json', 'GET', { ...reads, host: display })).status,
       421,

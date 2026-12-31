@@ -76,6 +76,27 @@ async function installed(t: TestContext) {
   return { root, site }
 }
 
+test('a cookie set by one display cannot lock out the others', async (t) => {
+  const { root, site } = await installed(t)
+  const reviews = join(root, 'public/reviews')
+  mkdirSync(reviews, { recursive: true })
+  writeFileSync(join(reviews, '.potty-public-v1'), '')
+  const tls = { cert: join(root, 'tls.pem'), key: join(root, 'tls.key') }
+  const [host, display, ...rest] = reviewNginx({
+    site,
+    reviews,
+    host: tls,
+    preview: tls,
+  })
+    .split('\nserver {')
+    .slice(2)
+  assert.equal(rest.length, 0)
+  assert.match(host!, /if \(\$http_cookie != ""\) \{ return 403; \}/)
+  assert.doesNotMatch(display!, /cookie|proxy_pass/i)
+  for (const server of [host!, display!])
+    assert.match(server, /if \(\$http_authorization != ""\) \{ return 403; \}/)
+})
+
 test('the Nginx include serves every file the SDK installs', async (t) => {
   const { root, site } = await installed(t)
   const reviews = join(root, 'public/reviews')

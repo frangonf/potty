@@ -8,7 +8,8 @@ bootstrap at a new hostname per display. The application and database run
 in the reviewer's browser.
 
 Use this configuration only for public downloads cleared for anonymous
-access. Both sites reject cookies and Authorization headers. For restricted
+access. Both sites reject Authorization headers and the workspace site also
+rejects cookies. For restricted
 access, use the [private Nginx generator](review-nginx-private.md) and
 the [private service](review-ci.md#private-service).
 
@@ -57,6 +58,14 @@ For example, point `reviews.example.org` and `*.apps.example.net` to a
 dedicated Nginx instance with appropriate certificates. Check the actual
 public suffixes before choosing the domains. The generator assumes standard
 HTTPS port 443, direct TLS termination and a dedicated default server.
+
+Application code on one display can set cookies for the parent of every
+display, here `apps.example.net`. The display server only sends fixed files
+and ignores cookies, but Nginx still answers 400 when they exceed its header
+buffers. To stop one review from blocking the others in the same browser, use
+a display parent that is on the [Public Suffix List](https://publicsuffix.org/).
+Browsers then refuse cookies shared between displays. Never put another
+service on the display domain or its parents.
 
 1. Prepare `/srv/potty/reviews` with the [public provider](review-static.md#prepare-a-site).
    Give its publisher exclusive write access. Keep its credentials and
