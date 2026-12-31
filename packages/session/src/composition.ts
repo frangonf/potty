@@ -1,3 +1,5 @@
+import { Request as LocalRequest } from './preview-upload-request.ts'
+import { requestBody, uploadBytes } from './review-http.ts'
 import type {
   Environment,
   ServiceFetcher,
@@ -174,8 +176,13 @@ async function forward(provider: ServiceFetcher, request: Request) {
   signal.addEventListener('abort', abort, { once: true })
   const type = request.headers.get('content-type')
   try {
+    // Copying the request would drop its body where Request.body is missing.
+    const body = await uploadBytes(requestBody(request), signal)
+    signal.throwIfAborted()
     const pending = provider(
-      new Request(request, {
+      new LocalRequest(request.url, {
+        method: request.method,
+        body,
         headers: type ? { 'content-type': type } : {},
         credentials: 'omit',
         redirect: 'error',

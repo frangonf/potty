@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Environment } from '../packages/session/src/environment.ts'
+
+// Firefox has no Request.body. Remove it before the SDK loads. The test
+// runner gives this file its own process.
+Reflect.deleteProperty(Request.prototype, 'body')
+const { createComposition } =
+  await import('../packages/session/src/composition.ts')
+const { requestBody, uploadBytes } =
+  await import('../packages/session/src/review-http.ts')
+const { grantService } = await import('../packages/session/src/review-route.ts')
+const { serviceRequest } = await import('../packages/session/src/preview.ts')
+
+// Every guest reads an upload through this boundary.
+async function guest(request: Request) {
+  const { signal } = new AbortController()
+  const bytes = await uploadBytes(requestBody(request), signal)
+  return new Response(request.method + ' ' + new TextDecoder().decode(bytes!))
+}
+
+test('a composed write keeps its body without Request.body', async (t) => {
+  assert.equal(new Request('http://localhost/').body, undefined)
+  const ids = { front: 'a'.repeat(64), back: 'b'.repeat(64) }
+  let route: ReturnType<typeof grantService> | undefined
+  const node = (sha256: string) =>
+    ({
+      sha256,
+      state: 'ready',
+      signal: new AbortController().signal,
+      services: () => ['api'],
+      fetchGuest: guest,
+      connect(...[, serve, settings]: Parameters<Environment['connect']>) {
+        route = grantService(serve, settings, () => {})
+        return route.access
+      },
+    }) as unknown as Environment
+  const group = createComposition(
+    {
+      version: 1,
+      reviews: { front: { sha256: ids.front }, back: { sha256: ids.back } },
+      links: {
+        data: {
+          from: { review: 'front', service: 'api' },
+          to: { review: 'back', service: 'api' },
+        },
+      },
+    },
+    { reviews: { front: node(ids.front), back: node(ids.back) } },
+  )
+  t.after(() => group.dispose())
+  await group.start()
+  await group.connect('data', {
+    methods: ['POST'],
+    expiresAt: Date.now() + 60000,
+  })
+  const url = 'http://localhost/api/notes'
+  const saved = await route!.fetch(
+    serviceRequest(url, { method: 'POST', body: 'note' }),
+  )
+  assert.equal(await saved.text(), 'POST note')
+  // An opaque upload must fail. It must not reach the service empty.
+  await assert.rejects(
+    route!.fetch(new Request(url, { method: 'POST', body: 'note' })),
+    /Use serviceRequest for writes/,
+  )
+})

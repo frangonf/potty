@@ -124,10 +124,13 @@ cpSync(
   join(runtime, 'packages/session/capabilities.mjs'),
   join(pkg, 'dist/capabilities.mjs'),
 )
-cpSync(
-  join(runtime, 'packages/session/composition.mjs'),
-  join(pkg, 'dist/composition.mjs'),
-)
+await build({
+  entryPoints: [join(runtime, 'packages/session/composition.mjs')],
+  outfile: join(pkg, 'dist/composition.mjs'),
+  platform: 'browser',
+  bundle: true,
+  format: 'esm',
+})
 await build({
   entryPoints: [join(runtime, 'packages/session/framebuffer.mjs')],
   outfile: join(pkg, 'dist/framebuffer.mjs'),
