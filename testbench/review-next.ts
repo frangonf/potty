@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict'
 import {
   lstatSync,
-  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -12,8 +11,9 @@ import { join, resolve } from 'node:path'
 import { chromium, type Browser } from 'playwright-core'
 import { buildNext } from '../packaging/review-next.mjs'
 import { serveReview } from '../packaging/review-server.mjs'
+import { outputDirectory } from './fixture.mjs'
 
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 assert(lstatSync('.potty-dev').isDirectory())
 const work = mkdtempSync(resolve('.potty-dev', 'review-next-'))
 let browser: Browser | undefined
