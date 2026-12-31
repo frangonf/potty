@@ -1,18 +1,13 @@
 // Standalone browser acceptance. Only the public session SDK sees the guest.
 import assert from 'node:assert/strict'
-import {
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs'
+import { lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { chromium, type Browser } from 'playwright-core'
 import { serveReview } from '../packaging/review-server.mjs'
 import { buildWorkshop } from '../packaging/review-django.mjs'
+import { outputDirectory } from './fixture.mjs'
 
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 assert(lstatSync('.potty-dev').isDirectory())
 const work = mkdtempSync(resolve('.potty-dev', 'workshop-'))
 let browser: Browser | undefined

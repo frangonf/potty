@@ -19,6 +19,7 @@ import { packReview } from '../packaging/review.mjs'
 import { buildDiskPlan } from '../packaging/review-disk.mjs'
 import { serveReview } from '../packaging/review-server.mjs'
 import { writeParcelBoard } from '../examples/review-compat/build.mjs'
+import { outputDirectory } from './fixture.mjs'
 
 function build(name: string) {
   return execFileSync('nix-build', ['--no-out-link', 'nix/' + name + '.nix'], {
@@ -28,7 +29,7 @@ function build(name: string) {
 }
 const base = process.env.POTTY_BRANCH_BASE || build('branch')
 const compat = process.env.POTTY_REVIEW_COMPAT || build('review-compat')
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 assert(lstatSync('.potty-dev').isDirectory())
 const work = mkdtempSync(resolve('.potty-dev', 'review-compat-'))
 const previous = process.env.TMPDIR
