@@ -28,8 +28,9 @@ import { writeNotes } from '../examples/branch/build.mjs'
 import { writeVite } from '../packaging/review-vite.mjs'
 import { packReview } from '../packaging/review.mjs'
 import { assertDisplays } from './preview-cleanup-state.ts'
+import { outputDirectory } from './fixture.mjs'
 
-mkdirSync('.potty-dev', { recursive: true })
+outputDirectory()
 const root = mkdtempSync(join(realpathSync('.potty-dev'), 'review-offline-'))
 const release = join(root, 'build')
 const kit = join(root, 'copy')
