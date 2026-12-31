@@ -142,3 +142,56 @@ test('focus requires a boolean and scrolling accepts both directions', () => {
   for (const delta of [-100, 0, 100]) valid({ type: 'scroll', delta })
   for (const delta of [-101, 101, 0.5]) invalid({ type: 'scroll', delta })
 })
+
+test('only resize and mouse requests can carry their bounded display measurements', () => {
+  const view = {
+    type: 'resize',
+    cols: 240,
+    rows: 100,
+    cellWidth: 256,
+    cellHeight: 256,
+    foreground: '#aAbBcC',
+    background: '#010203',
+    visible: true,
+  } as const
+  valid(view)
+  valid({ type: 'resize', cols: 2, rows: 2, visible: false })
+  valid({ ...view, cellWidth: 1, cellHeight: 1 })
+  invalid({ ...view, type: 'spawn' })
+  for (const bad of [0, -1, 257, 1.5, '2', null, undefined]) {
+    invalid({ ...view, cellWidth: bad })
+    invalid({ ...view, cellHeight: bad })
+  }
+  for (const bad of [
+    '#abcd',
+    'red',
+    '#000000;',
+    '#000000\n',
+    null,
+    1,
+    undefined,
+  ]) {
+    invalid({ ...view, foreground: bad })
+    invalid({ ...view, background: bad })
+  }
+  invalid({ ...view, visible: 1 })
+  const mouse = {
+    type: 'mouse',
+    action: 'motion',
+    button: 'none',
+    mods: 0,
+    x: 239,
+    y: 99,
+    pixelX: 61439,
+    pixelY: 25599,
+  } as const
+  valid(mouse)
+  valid({ ...mouse, x: 0, y: 0, pixelX: 0, pixelY: 0 })
+  for (const bad of [-1, 0.1, '1', null, undefined]) {
+    invalid({ ...mouse, pixelX: bad })
+    invalid({ ...mouse, pixelY: bad })
+  }
+  invalid({ ...mouse, pixelX: 61440 })
+  invalid({ ...mouse, pixelY: 25600 })
+  invalid({ ...mouse, cellHeight: 10 })
+})

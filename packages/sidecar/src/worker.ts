@@ -8,15 +8,25 @@ import type { IPty } from '@lydell/node-pty'
 
 import type { Grid } from '@potty/protocol'
 
-import type { CreateTerminal, Environment, Terminal } from './types.ts'
+import type {
+  CreateTerminal,
+  Environment,
+  PixelSize,
+  Terminal,
+} from './types.ts'
 
 const { spawn }: typeof import('@lydell/node-pty') = createRequire(
   import.meta.url,
 )('@lydell/node-pty')
 
-export function resizePty(pty: Pick<IPty, 'resize'>, size: Grid) {
+export function resizePty(
+  pty: Pick<IPty, 'resize'>,
+  size: Grid,
+  pixels?: PixelSize,
+) {
   try {
-    pty.resize(size.cols, size.rows)
+    if (pixels) pty.resize(size.cols, size.rows, pixels)
+    else pty.resize(size.cols, size.rows)
     return true
   } catch (error: unknown) {
     // On Linux the master can close before node-pty delivers onExit.
@@ -265,9 +275,8 @@ export function runSession(createTerminal: CreateTerminal) {
       schedule()
     } else if (m.type === 'resize') {
       // Leave the final grid intact and let onExit supply the task status.
-      if (!resizePty(pty, m)) return
+      if (!terminal.configure(m, (pixels) => resizePty(pty!, m, pixels))) return
       size = m
-      terminal.resize(m.cols, m.rows)
       reply()
       schedule()
     } else throw new Error('Invalid session message')

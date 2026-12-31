@@ -32,6 +32,29 @@ const mouseButtons = {
   down: 'wheel-down',
 } as const
 
+// setTheme fills unspecified palette slots with the wrapper's colors. Retain
+// the engine's original ANSI palette when changing the controller defaults.
+const ansi = [
+  'black',
+  'red',
+  'green',
+  'yellow',
+  'blue',
+  'magenta',
+  'cyan',
+  'white',
+  'brightBlack',
+  'brightRed',
+  'brightGreen',
+  'brightYellow',
+  'brightBlue',
+  'brightMagenta',
+  'brightCyan',
+  'brightWhite',
+]
+const shown = new TextEncoder().encode('\x1b[?999;1n')
+const hidden = new TextEncoder().encode('\x1b[?999;2n')
+
 // Copy only public status fields. Shell-supplied strings and index IDs stay off the wire.
 function commandHistory(term: HeadlessTerminal): CommandStatus[] | undefined {
   const history = term.commands
@@ -128,6 +151,12 @@ export function makeAdapter(
       term.dispose()
       throw new Error('Unexpected libghostty-vt version')
     }
+    const palette = term.colors().palette
+    const colors = Object.fromEntries(ansi.map((name, i) => [name, palette[i]]))
+    let foreground = '#d8e4ed',
+      background = '#111820',
+      visible = true
+    term.setTheme({ ...colors, foreground, background })
     term.trackCommands({
       sessionId: 'terminal',
       epoch: String(++epoch),
@@ -149,15 +178,60 @@ export function makeAdapter(
     function check() {
       if (overflow) throw new Error('Terminal reply limit exceeded')
     }
-    term.onReply(queue)
+    // The pinned headless engine assumes a visible window. Only translate its
+    // complete visibility replies. Never inspect PTY output or pasted text here.
+    term.onReply((reply) => {
+      if (
+        !visible &&
+        reply.length === shown.length &&
+        reply.every((byte, i) => byte === shown[i])
+      )
+        queue(hidden)
+      else queue(reply)
+    })
     return {
       feed(data) {
         term.write(data)
         check()
       },
-      resize(cols, rows) {
-        term.resize(cols, rows)
+      resize(cols, rows, cellPixels) {
+        term.resize(cols, rows, cellPixels)
         check()
+      },
+      configure(view, resizePty) {
+        const { cols, rows } = view
+        const width = view.cellWidth ?? term.cellPixels.width
+        const height = view.cellHeight ?? term.cellPixels.height
+        const resized =
+          term.columns !== cols ||
+          term.rows !== rows ||
+          term.cellPixels.width !== width ||
+          term.cellPixels.height !== height
+        if (resized) {
+          const pixels =
+            width && height
+              ? { width: width * cols, height: height * rows }
+              : undefined
+          if (resizePty(pixels) === false) return false
+          term.resize(cols, rows, { width, height })
+        }
+        const nextForeground = view.foreground ?? foreground
+        const nextBackground = view.background ?? background
+        const recolor =
+          foreground !== nextForeground || background !== nextBackground
+        if (recolor) {
+          foreground = nextForeground
+          background = nextBackground
+          term.setTheme({ ...colors, foreground, background })
+        }
+        const nextVisible = view.visible ?? visible
+        const changed = visible !== nextVisible
+        if (changed) {
+          visible = nextVisible
+          if (term.vt.getMode(2033, false)) queue(visible ? shown : hidden)
+        }
+        check()
+        return resized || recolor || changed
       },
       snapshot: () => snapshot(term),
       readReplies() {
@@ -186,14 +260,32 @@ export function makeAdapter(
           }),
         )
       },
-      encodeMouse({ action, button, x, y, mods }, { geometry }) {
+      encodeMouse(
+        { action, button, x, y, pixelX, pixelY, mods },
+        { geometry },
+      ) {
+        let col = Math.floor(x / geometry.cellWidth)
+        let row = Math.floor(y / geometry.cellHeight)
+        const { width, height } = term.cellPixels
+        if (pixelX !== undefined && pixelY !== undefined && width && height) {
+          // A delayed pointer must not target a different cell after a resize.
+          if (
+            Math.floor(pixelX / width) !== col ||
+            Math.floor(pixelY / height) !== row
+          )
+            return Bytes.from([])
+          // Headless maps a cell to (cell + 0.5) * pitch. Invert that transform
+          // before Ghostty applies tracking, motion suppression and wire format.
+          col = pixelX / width - 0.5
+          row = pixelY / height - 0.5
+        }
         return Bytes.from(
           term.encode({
             type: 'mouse',
             action: action === 'motion' ? 'move' : action,
             button: mouseButtons[button],
-            x: Math.floor(x / geometry.cellWidth),
-            y: Math.floor(y / geometry.cellHeight),
+            x: col,
+            y: row,
             modifiers: modifiers(mods),
           }),
         )

@@ -210,11 +210,16 @@ export function ptyProvider({
         case 'resize':
           // Remounting a view at identical geometry must not trigger SIGWINCH
           // or cause an interactive shell to redraw over its existing output.
-          if (size.cols === m.cols && size.rows === m.rows) return true
+          if (
+            !vt.configure(m, (pixels) => {
+              if (pixels)
+                pty.resize(m.cols, m.rows, pixels.width, pixels.height)
+              else pty.resize(m.cols, m.rows)
+            })
+          )
+            return true
           size.cols = m.cols
           size.rows = m.rows
-          pty.resize(m.cols, m.rows)
-          vt.resize(m.cols, m.rows)
           break
         case 'scroll':
           vt.scroll(m.delta)

@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { prepareObsidian } from './obsidian/prepare.mjs'
 const require = createRequire(import.meta.url)
+const { VERSION } = require('../dist/runtime/packages/protocol/wire.cjs')
 const {
   createSessionManager,
 } = require('../dist/runtime/apps/obsidian/terminal-host.cjs')
@@ -308,7 +309,7 @@ test('shutdown rejects new work on already connected clients while workers are s
   socket.write(
     JSON.stringify({
       type: 'hello',
-      version: 6,
+      version: VERSION,
       vault: binding.vault,
       runId: binding.runId,
     }) + '\n',
@@ -384,7 +385,7 @@ test('incompatible and stale discovery metadata never trigger a new launch or cl
   }
   for (const [version, error] of [
     [-1, /Incompatible/],
-    [6, /Stale/],
+    [VERSION, /Stale/],
   ]) {
     writeFileSync(
       file,

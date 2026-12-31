@@ -6,6 +6,22 @@ import host from '../../../dist/runtime/packages/sidecar/host.cjs'
 import { resizePty } from '../../../dist/runtime/packages/sidecar/worker.mjs'
 import type { HostEvent, Manager } from '../src/types.ts'
 
+test('host resize forwards the complete device-pixel extent to node-pty', () => {
+  const calls: unknown[] = []
+  const pty = {
+    resize(...args: unknown[]) {
+      calls.push(args)
+    },
+  }
+  const grid = { cols: 80, rows: 24 }
+  resizePty(pty, grid)
+  resizePty(pty, grid, { width: 880, height: 504 })
+  assert.deepEqual(calls, [
+    [80, 24],
+    [80, 24, { width: 880, height: 504 }],
+  ])
+})
+
 test('only closed PTY resize errors defer to the pending exit status', () => {
   const size = { cols: 81, rows: 24 }
   const resize = (message: string) =>

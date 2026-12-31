@@ -3,6 +3,16 @@ import wire from './wire.ts'
 export const { VERSION, MAX_FRAME_BYTES, MAX_REQUEST_BYTES, lineReader } = wire
 
 export type Grid = { cols: number; rows: number }
+/** Device pixels per cell and opaque RGB colors come in pairs. A missing pair
+ * leaves the controller's last measurement unchanged. */
+export type TerminalResize = Grid & {
+  type: 'resize'
+  cellWidth?: number
+  cellHeight?: number
+  foreground?: string
+  background?: string
+  visible?: boolean
+}
 export type ShellProfile =
   { mode: 'clean' } | { mode: 'user'; executable?: string }
 export type TerminalInput =
@@ -19,12 +29,15 @@ export type TerminalInput =
       button: 'left' | 'middle' | 'right' | 'none' | 'up' | 'down'
       x: number
       y: number
+      /** Optional zero-based device pixels relative to the same grid origin. */
+      pixelX?: number
+      pixelY?: number
       mods: number
     }
   | { type: 'input' | 'paste'; text: string }
   | { type: 'scroll'; delta: number }
   | { type: 'focus'; focused: boolean }
-  | ({ type: 'resize' } & Grid)
+  | TerminalResize
 export type Request =
   | TerminalInput
   | { type: 'hello'; version: number; vault: string; runId: string }
