@@ -53,15 +53,19 @@ test('Ambiguous, malformed, redirected or unlicensed package releases fail close
   const name = 'vite'
   const manifest = { name, version: '7.3.8', license: 'MIT' }
   const digest = 'sha512-' + hash('sha512', 'release', 'base64')
-  const entry = '  vite@7.3.8:\n    resolution: {integrity: ' + digest + '}\n'
+  const resolved = (fields: string) =>
+    '  vite@7.3.8:\n    resolution: {' + fields + '}\n'
+  const entry = resolved('integrity: ' + digest)
   const parse = (item: string) =>
     installedPackage('packages:\n' + item + '\nsnapshots:\n', name, manifest)
   assert.equal(parse(entry).integrity, digest)
   assert.throws(() => parse(entry + entry))
   assert.throws(() => parse(entry + '    resolution: {tarball: other}\n'))
   assert.throws(() => parse(entry + '\npackages:\n' + entry))
-  assert.throws(() => parse(entry.replace(digest, 'sha512-abc')))
-  assert.throws(() => parse(entry.replace('}', ', tarball: other}')))
+  assert.throws(() => parse(resolved('integrity: sha512-abc')))
+  assert.throws(() =>
+    parse(resolved('integrity: ' + digest + ', tarball: other')),
+  )
   assert.throws(() =>
     installedPackage(lock, name, { ...manifest, license: '' }),
   )
