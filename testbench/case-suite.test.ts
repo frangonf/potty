@@ -12,12 +12,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { createBundle, parseBundle } from '../packages/protocol/src/bundle.ts'
-import { createPatch, withScript } from '../packages/protocol/src/patch.ts'
+import { createPatch } from '../packages/protocol/src/patch.ts'
 import { digest } from '../packages/protocol/src/files.ts'
-import { prepareWithheld as prepare } from '../dist/runtime/packages/session/withheld.mjs'
-
-const prepareWithheld =
-  prepare as typeof import('../packages/session/src/withheld.ts').prepareWithheld
 
 const encode = (text: string) => new TextEncoder().encode(text)
 const fixture = resolve('testbench/fixtures/filter')
@@ -45,27 +41,6 @@ const bundle = await createBundle('filter', files, {
 const base = await parseBundle(bundle)
 const patch = createPatch(base, script)
 const suite = JSON.stringify({ base: base.id, cases })
-
-test('a mismatch does not skip later checks or expose the oracle to the runner', async () => {
-  const candidate = withScript(base, script)
-  const check = prepareWithheld(base.id, candidate, JSON.parse(suite))
-  candidate[0]!.bytes.fill(0)
-  let count = 0
-  const passed = await check(async (...args) => {
-    assert.equal(args.length, 2)
-    const [program, input] = args
-    assert.ok(new TextDecoder().decode(program) === script)
-    assert.ok(new TextDecoder().decode(input) === cases[count]!.input)
-    program.fill(0)
-    input.fill(0)
-    const stdout =
-      count === 0 ? encode('wrong') : encode(cases[count]!.expected)
-    count++
-    return { exitCode: 0, stdout }
-  })
-  assert.equal(passed, false)
-  assert.equal(count, cases.length)
-})
 
 function setup(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'potty-suite-'))

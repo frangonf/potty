@@ -85,7 +85,7 @@ output limits and instance teardown on that account.
 
 The optional `/verify` route accepts an existing bundle and a patch for
 that exact bundle. The operator sets a separate Worker secret named
-`POTTY_CASES` with the reviewed bundle ID and one to four additional
+`POTTY_CASES` with only the reviewed bundle ID and one to four additional
 examples. The ID is shown in the preview. For the repair demo the secret
 can have this shape with the ID filled in.
 

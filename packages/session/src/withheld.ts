@@ -20,6 +20,7 @@ export function prepareWithheld(
   if (
     !suite ||
     typeof suite !== 'object' ||
+    Object.keys(suite).length !== 2 ||
     !('base' in suite) ||
     suite.base !== base ||
     !('cases' in suite) ||
@@ -30,7 +31,10 @@ export function prepareWithheld(
     throw Error('Missing verification suite.')
   const seen = new Set([new TextDecoder().decode(candidate[1]!.bytes)])
   const withheld: WorkFile[][] = []
-  const script = { path: 'filter.sh', bytes: candidate[0]!.bytes.slice() }
+  const script = {
+    path: 'filter.sh',
+    bytes: new Uint8Array(candidate[0]!.bytes),
+  }
   const encode = (text: string) => new TextEncoder().encode(text)
   for (const entry of suite.cases) {
     if (

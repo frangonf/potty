@@ -60,8 +60,9 @@ the run.
 
 ## Linux observations on 2026-12-29
 
-Three separate runs of `f5a971a35519004c6e441bf89bfb27983e3269fd`
-passed on Linux x64 with Node 26.15.1, Unkernel
+Three separate runs of local revision `f5a971a35519004c6e441bf89bfb27983e3269fd`
+passed on Linux x64. The [published probe at `119b868`](https://github.com/frangonf/potty/blob/119b86813f6abd86ceb417c70e42eaaed7c20925/testbench/command-checkpoints.ts)
+has identical source. The runs used Node 26.15.1, Unkernel
 `0.3.0-261211-8c60aa6` and Ghostty WASM 1.1.0. Each used one virtual
 CPU, 192 MiB of guest memory and an 80 × 24 terminal. Other work ran on
 this machine. These figures describe this fixture only.

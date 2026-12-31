@@ -112,8 +112,7 @@ async function selectSuite(
   // approval to these exact bytes without exposing case-specific digests.
   const text = decode.decode(read(path, MAX_WORK_BYTES))
   const suite = JSON.parse(text)
-  if (JSON.stringify(suite) !== text || Object.keys(suite).length !== 2)
-    throw Error('Invalid suite.')
+  if (JSON.stringify(suite) !== text) throw Error('Invalid suite.')
   const check = prepareWithheld(base.id, withScript(base, script), suite)
   const approval = await digest(
     encode(JSON.stringify([target, 1, base.id, patchSha256, text])),
