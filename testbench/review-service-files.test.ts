@@ -127,6 +127,10 @@ if (process.env.POTTY_REVIEW_VM_TEST === '1') {
       assert.equal((await owner.files())[0]!.bytes.length, 0)
       const root = '/tmp/potty-app'
       const edit = (command: string) => shell(vm, 'cd "$1"; ' + command, root)
+      // Saving a script must not remove its executable bit.
+      await edit('chmod 755 dir/nested/file.bin')
+      await owner.write(path, original)
+      assert.equal(await edit('stat -c %a dir/nested/file.bin'), '755')
       await edit('head -c 1048577 /dev/zero > dir/nested/file.bin')
       await assert.rejects(owner.files())
       await edit(

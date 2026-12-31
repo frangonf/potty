@@ -40,7 +40,8 @@ contain arbitrary bytes, including NULs. The total selected file budget is
 Linux resolves the containing directory physically and checks it against
 the requested location under the guest project root. Reads use a pinned
 file descriptor. Writes stage a complete replacement in the same directory,
-check the selected file again and rename the replacement into place.
+copy the permission bits, check the selected file again and rename the
+replacement into place.
 Regular files with multiple hard links, symbolic links, redirected parents,
 directories and FIFOs are refused. This guards against accidental redirection
 and replacement during editing. Concurrent guest code still controls the

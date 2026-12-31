@@ -68,6 +68,7 @@ const replaceFile =
 tmp=$(mktemp "$file.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 cat > "$tmp"
+chmod "$(stat -c %a "$file")" "$tmp"
 current "$1" && regular "$tmp" || exit 1
 mv -fT "$tmp" "$file"`
 const readFile = selected + '\ncat <&3; current "$1"'
