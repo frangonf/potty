@@ -68,7 +68,7 @@ test('foreground and background require a complete six-digit hex color', () => {
     for (const value of ['#fff', '!#00aaFF', '#00aaFF!', ['#00aaFF']])
       assert.throws(
         () => wire.validateSnapshot(withCellField(field, value)),
-        { name: 'Error' },
+        { name: 'Error', message: /color/ },
         field,
       )
   }
@@ -97,6 +97,16 @@ test('worker snapshots admit only bounded and consistent command metadata', () =
   })
   for (const commands of [
     [done, running],
+    [{ ...running, outcome: 'interrupted', ordinal: 1 }, running],
+    [{ ...done, startedAt: 0, endedAt: 0 }],
+    [
+      {
+        ...done,
+        ordinal: Number.MAX_SAFE_INTEGER,
+        startedAt: Number.MAX_SAFE_INTEGER,
+        endedAt: Number.MAX_SAFE_INTEGER,
+      },
+    ],
     [{ ...done, outcome: 'failed', exitCode: -2147483648 }],
     [{ ...done, outcome: 'failed', exitCode: 2147483647 }],
     [{ ...done, outcome: 'unknown', exitCode: null }],
@@ -110,9 +120,14 @@ test('worker snapshots admit only bounded and consistent command metadata', () =
     'secret',
     [null],
     Array(2),
+    Object.assign([done], { commandLine: 'secret' }),
     [done, done],
     [running, { ...done, ordinal: 3 }],
     [running, done],
+    [{ ...running, endedAt: running.startedAt }],
+    [{ ...running, exitCode: 0 }],
+    [{ ...running, outcome: 'interrupted', endedAt: running.startedAt }],
+    [{ ...running, outcome: 'interrupted', exitCode: 1 }],
     Array.from({ length: 17 }, (_, i) => ({ ...done, ordinal: i + 1 })),
     ...[
       { ordinal: 0 },
@@ -124,6 +139,9 @@ test('worker snapshots admit only bounded and consistent command metadata', () =
       { endedAt: Infinity },
       { endedAt: null },
       { exitCode: 1 },
+      { exitCode: null },
+      { outcome: 'failed', exitCode: null },
+      { outcome: 'unknown', exitCode: 1 },
       { outcome: 'failed' },
       { outcome: 'failed', exitCode: 2147483648 },
       { outcome: 'failed', exitCode: -2147483649 },

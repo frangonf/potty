@@ -1,9 +1,8 @@
-name: Protocol mutation testing
+name: Mutation and generated tests
 on:
   schedule:
     - cron: '17 4 * * *'
   workflow_dispatch:
-  # Check the measured module and focused tests before merging changes.
   pull_request:
     paths:
       - packages/session/src/terminal.ts
@@ -11,12 +10,28 @@ on:
       - testbench/command-pty.test.ts
       - testbench/sdk-terminal.test.ts
       - .github/workflows/mutation.yml
-      - stryker.config.json
+      - stryker.config.mjs
+      - package.json
+      - pnpm-lock.yaml
+      - packaging/emit.mjs
+      - packaging/portable.mjs
+      - apps/web/src/frames.ts
       - packages/protocol/src/wire.ts
+      - packages/protocol/src/bundle.ts
+      - packages/protocol/src/files.ts
+      - packages/protocol/src/patch.ts
+      - packages/sidecar/src/output.ts
+      - packages/sidecar/src/transcript.ts
+      - testbench/generation.ts
+      - testbench/stream-chunks.ts
+      - testbench/mutation-report*.ts
+      - testbench/*-properties.test.ts
       - testbench/protocol*.test.*
       - testbench/terminal-client.test.mjs
-      - testbench/terminal-properties.test.ts
       - testbench/external-inputs.test.ts
+      - testbench/canvas.mjs
+      - testbench/reproduction.test.ts
+      - testbench/patch.test.ts
 
 permissions: {}
 
@@ -26,11 +41,22 @@ concurrency:
 
 jobs:
   mutation:
-    name: Protocol mutation report
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Protocol mutation report, target: wire }
+          - { name: Frame mutation report, target: frames }
+          - { name: Output mutation report, target: output }
+          - { name: Transcript mutation report, target: transcript }
+          - { name: Bundle mutation report, target: bundles }
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      contents: read # build the protocol from this checkout
+      contents: read # build the measured modules from this checkout
+    env:
+      POTTY_MUTATION_TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,28 +67,40 @@ jobs:
           nix-build --out-link "$RUNNER_TEMP/tools" nix/ci.nix
           echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
           PATH="$RUNNER_TEMP/tools/bin:$PATH" pnpm install --frozen-lockfile
-      - name: Run protocol mutations
-        run: pnpm test:mutation
-      - name: Summarize protocol results
-        # A low score fails the mutation step after writing its report.
-        if: ${{ !cancelled() && (success() || hashFiles('coverage/mutation.json') != '') }}
+      - name: Run mutations
+        run: pnpm exec stryker run
+      - name: Check each file and report timeouts separately
+        # A low score fails Stryker after it writes a report.
+        if: ${{ !cancelled() && (success() || hashFiles('coverage/mutation*.json') != '') }}
+        run: node testbench/mutation-report.ts >> "$GITHUB_STEP_SUMMARY"
+
+  fuzz:
+    name: Extended generated tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # run synthetic fixtures from the checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - name: Install pinned tools and dependencies
         run: |
-          node --input-type=module >> "$GITHUB_STEP_SUMMARY" <<'JS'
-          import report from './coverage/mutation.json' with { type: 'json' }
-          const { mutants } = report.files['packages/protocol/src/wire.ts']
-          const counts = Object.groupBy(mutants, mutant => mutant.status)
-          const count = status => counts[status]?.length ?? 0
-          const killed = count('Killed')
-          const survived = count('Survived')
-          const timeouts = count('Timeout')
-          const detected = killed + timeouts
-          const total = detected + survived + count('NoCoverage')
-          if (!killed && !survived) throw Error('No completed protocol mutations')
-          console.log('### Protocol mutation testing')
-          console.log()
-          console.log('| Score | Killed | Survived | Timeouts | Scored | Excluded |')
-          console.log('| ---: | ---: | ---: | ---: | ---: | ---: |')
-          console.log(`| ${(100 * detected / total).toFixed(2)}% | ${killed} | ${survived} | ${timeouts} | ${total} | ${mutants.length - total} |`)
-          console.log()
-          console.log(`The minimum score is ${report.thresholds.break}%. See the mutation step log for surviving changes.`)
-          JS
+          nix-build --out-link "$RUNNER_TEMP/tools" nix/ci.nix
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+          PATH="$RUNNER_TEMP/tools/bin:$PATH" pnpm install --frozen-lockfile
+      - name: Record the seed and exercise longer traces
+        env:
+          POTTY_TEST_SCALE: '10'
+        run: |
+          # Keep pull requests reproducible. Nightly and manual runs explore new inputs.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            POTTY_TEST_SEED=27562758
+          else
+            POTTY_TEST_SEED=$(node -p "require('node:crypto').randomInt(-2147483648, 2147483648)")
+          fi
+          export POTTY_TEST_SEED
+          printf 'Replay with\n\n    POTTY_TEST_SCALE=%s POTTY_TEST_SEED=%s pnpm test:fuzz\n' \
+            "$POTTY_TEST_SCALE" "$POTTY_TEST_SEED" | tee -a "$GITHUB_STEP_SUMMARY"
+          pnpm test:fuzz

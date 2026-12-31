@@ -96,35 +96,87 @@ modules to exercise the JavaScript clients receive.
 Run `pnpm typecheck` and `pnpm test`. For sidecar probes, also run
 `pnpm bench` to check discovery and retained reports in fresh synthetic state.
 
-Run `pnpm build:runtime && node --test testbench/*-properties.test.ts`
-for the generated protocol and keyboard cases. Each fast-check property uses
-a fixed seed. To replay a minimized failure, add the reported `path` alongside
-the seed in that test and rerun it. Remove the path before committing and
-keep a regression example for the failing input.
+## Generated tests and fuzzing
+
+`pnpm test` runs each Node property with a fixed seed and a small case budget.
+`pnpm test:fuzz` runs just the generated suites, including their regression
+examples. Set `POTTY_TEST_SCALE` to an integer from 1 to 100 to multiply each
+budget. A signed 32-bit `POTTY_TEST_SEED` overrides the individual seeds.
+
+```sh
+POTTY_TEST_SCALE=10 POTTY_TEST_SEED=27562758 pnpm test:fuzz
+```
+
+- **Wire and display.** Split UTF-8 and JSON frames at arbitrary byte
+  boundaries. Check row updates against full screens, blocked writes against
+  a queue model, and keyboard events against request validation.
+- **Terminal streams.** Mix a corpus of display sequences with arbitrary
+  bytes. Compare one-shot and chunked Ghostty screens and replies, check
+  transcripts against strict decoding, and round-trip visible recordings.
+- **Ownership and storage.** Race controllers and observers against a local
+  manager with an inert echo worker. Exercise durable receipts in temporary
+  SQLite databases. Run `pnpm bench:workspace` separately for the two-tab
+  IndexedDB model, including stale writes, aborted commits, forks and edits
+  during a save. It accepts the same seed and scale.
+- **Offline cases.** Check canonical bytes, file limits, proposal scope and
+  comparison results. Generated input stays in the test fixtures. Never send
+  arbitrary bytes or generated scripts to a real shell.
+
+The Mutation and generated tests workflow uses the command above on relevant
+pull requests. Nightly runs at 04:17 UTC and manual runs pick a fresh seed and
+print the replay command before testing. This is bounded input generation
+with shrinking. The corpus grows through reviewed regression examples.
+
+### Reproduce a failure
+
+First rerun the logged seed and scale on the same commit. To select a shrunk
+case, use the seed and path from fast-check's failure output with just the
+failing test. For example, replace the values and name below with the ones
+from the failing run.
+
+```sh
+pnpm build:runtime
+POTTY_TEST_SEED=27562758 POTTY_TEST_PATH=0 POTTY_TEST_SCALE=10 \
+  node --test --test-name-pattern='the headless engine preserves' testbench/engine-properties.test.ts
+```
+
+A path belongs to one generator. Leave it unset for full suites. Check in
+the smallest synthetic regression as a fast-check example or focused test.
+Keep terminal data, saved files and personal paths out of CI artifacts.
 
 ## Mutation testing
 
-Run `pnpm test:mutation` at the repository root. Stryker instruments
-`packages/protocol/src/wire.ts` in a temporary directory, builds it with
-the production emitter and runs a focused Node test command for each
-mutation. The initial unmodified behavior must pass. The command runner
-reports this whole group as one test. No browser, PTY or network service
-is needed.
+Run `pnpm test:mutation` at the repository root for the wire protocol.
+Choose another group with `POTTY_MUTATION_TARGET`.
 
-Read the terminal summary or inspect `coverage/mutation.json`. A surviving
-mutation means this group of tests still passed with that change active.
-Check whether the change alters behavior before adding a regression test.
-The minimum mutation score is 90% for this module. Run the suite separately
-from `pnpm check`. The threshold applies to the mutation score only. Line,
-branch and function coverage remain informational.
+```sh
+for target in wire frames output transcript bundles; do
+  POTTY_MUTATION_TARGET="$target" pnpm test:mutation || exit 1
+done
+```
 
-The Protocol mutation testing workflow runs nightly at 04:17 UTC, on
-manual dispatch and on pull requests changing the measured wire module,
-its focused tests, the workflow or the Stryker configuration. The job fails
-if the baseline fails, no mutations finish or the score falls below 90%.
-The summary still shows the results for a low score. Stryker counts timeouts
-as detected. Check the timeout count and inspect the surviving changes
-in the log before interpreting the score.
+| Group        | Code exercised                                     |
+| ------------ | -------------------------------------------------- |
+| `wire`       | Request, snapshot and framing validation           |
+| `frames`     | Web row updates and consumer isolation             |
+| `output`     | Sidecar byte limits, backpressure and final writes |
+| `transcript` | Streaming UTF-8, linear text and retained tails    |
+| `bundles`    | Canonical bundles, work files and patch validation |
+
+Stryker builds the selected source with the production emitter in a temporary
+directory. Each group must pass unmodified. Its focused command counts as one
+test and needs no PTY, browser or network service. The workflow runs each
+group independently on the same schedule as extended generation, on manual
+dispatch and on pull requests affecting the selected modules or test setup.
+
+Read the summary or inspect `coverage/mutation.json` for wire and
+`coverage/mutation-<group>.json` for the other groups. Stryker counts timeouts
+as detected. Each file also needs **at least 90% killed** among killed,
+survived, timed out and uncovered mutants. A missing file or empty result
+fails the check. Review survivors for observable changes and check timeouts
+for stalls. Line, branch and function coverage from `pnpm coverage` remain
+informational and cover the emitted Node test surface. Browser smoke runs
+are separate.
 
 ## Check the affected clients
 
