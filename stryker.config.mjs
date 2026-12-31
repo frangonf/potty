@@ -4,6 +4,17 @@ import { globSync, readFileSync } from 'node:fs'
 // shell, network, browser or session manager is started for each mutant.
 const targets = new Map([
   [
+    'environment',
+    {
+      mutate: ['packages/session/src/composition.ts'],
+      tests: [
+        'review-composition.test.ts',
+        'review-composition-plan.test.ts',
+        'review-composition-properties.test.ts',
+      ],
+    },
+  ],
+  [
     'review',
     {
       mutate: ['packages/protocol/src/screen-diff.ts'],
@@ -130,6 +141,7 @@ export default {
     '!package.json',
     '!packaging/emit.mjs',
     '!packaging/portable.mjs',
+    '!packages/session/src/node/review.mjs',
     '!apps/web/index.html',
     '!apps/web/app.css',
     '!{packages,apps}/*/src/**/*.ts',

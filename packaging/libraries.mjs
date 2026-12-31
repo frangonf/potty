@@ -124,6 +124,10 @@ cpSync(
   join(runtime, 'packages/session/capabilities.mjs'),
   join(pkg, 'dist/capabilities.mjs'),
 )
+cpSync(
+  join(runtime, 'packages/session/composition.mjs'),
+  join(pkg, 'dist/composition.mjs'),
+)
 await build({
   entryPoints: [join(runtime, 'packages/session/review-egress.mjs')],
   outfile: join(pkg, 'dist/review-egress.mjs'),

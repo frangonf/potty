@@ -47,6 +47,7 @@ export function declarations() {
       'capabilities',
       'review-files',
       'preview',
+      'composition',
     ],
     react: ['index', 'preview'],
     network: ['index', 'server', 'connect-private', 'review-gateway'],

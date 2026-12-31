@@ -38,6 +38,10 @@
       "types": "./dist/preview.d.mts",
       "import": "./src/preview.ts"
     },
+    "./composition": {
+      "types": "./dist/composition.d.mts",
+      "import": "./src/composition.ts"
+    },
     "./egress": {
       "types": "./dist/review-egress.d.mts",
       "import": "./src/review-egress.ts"
@@ -77,6 +81,10 @@
       "./preview": {
         "types": "./dist/preview.d.mts",
         "import": "./dist/preview.mjs"
+      },
+      "./composition": {
+        "types": "./dist/composition.d.mts",
+        "import": "./dist/composition.mjs"
       },
       "./egress": {
         "types": "./dist/review-egress.d.mts",

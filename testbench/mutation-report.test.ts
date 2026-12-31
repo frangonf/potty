@@ -64,6 +64,7 @@ test('feature tests join the selected mutation group and invalid registrations f
     ...extra.mutate,
   ])
   assert.ok(ignorePatterns.includes('!testbench/example.test.ts'))
+  assert.ok(ignorePatterns.includes('!packages/session/src/node/review.mjs'))
   assert.match(commandRunner.command, /test -s testbench\/example\.test\.ts &&/)
   assert.doesNotMatch(load('frames').stdout, /example\.test/)
   for (const invalid of [
