@@ -1,0 +1,275 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { childArgs, matrix, settings, profileFlags } from './soak-matrix.ts'
+
+const profiles = ['host', 'guest', 'default', 'bounded', 'off']
+const all = ['--profiles', profiles.join(','), '--runs', '2']
+const host = '.potty-dev/run-ab12CD/reports/soak.json'
+const guest = '.potty-dev/run-ab12CD/reports/guest-soak.json'
+const ok = (path: string) => ({ code: 0, stdout: path + '\n' })
+
+test('matrix limits the number and duration of child soaks before launch', () => {
+  assert.deepEqual(settings([]), {
+    seconds: 60,
+    cycles: 3,
+    runs: 1,
+    jobs: 2,
+    profiles: ['host', 'guest'],
+  })
+  assert.equal(settings(['--profiles=guest', '--jobs=10']).jobs, 1)
+  assert.equal(settings([...all, '--jobs=10']).jobs, 10)
+  assert.deepEqual(settings(['--profiles=all']).profiles, profiles)
+  assert.throws(() => settings(['--profiles=guest,all']))
+  for (const bad of [
+    '--seconds=1',
+    '--seconds=3601',
+    '--cycles=0',
+    '--cycles=11',
+    '--jobs=0',
+    '--jobs=1.5',
+    '--jobs=11',
+    '--runs=0',
+    '--runs=3',
+    '--runs=Infinity',
+    '--profiles=',
+    '--profiles=host,',
+    '--profiles=off,off',
+    '--profiles=guest,unknown',
+    '--devtools=off',
+    '--project=/',
+    'custom.ts',
+  ])
+    assert.throws(() => settings([bad]), bad)
+})
+
+test('a report must match the requested profile, duration, fixture and job count', () => {
+  const plan = settings([])
+  const id = 'run-Xx01aB'
+  const result = { seconds: 60, cycles: 3, parallelJobs: 2, parallelRunId: id }
+  const data = {
+    ...result,
+    workload: 'guest',
+    disposed: true,
+    workers: 1,
+    errors: 0,
+  }
+  assert.equal(profileFlags(plan, 'guest', id, JSON.stringify(data)), undefined)
+  assert.equal(
+    profileFlags(plan, 'host', id, JSON.stringify(result)),
+    undefined,
+  )
+  assert.equal(
+    profileFlags(
+      plan,
+      'off',
+      id,
+      JSON.stringify({ ...result, devtools: 'off' }),
+    ),
+    undefined,
+  )
+  for (const change of [
+    { seconds: 600 },
+    { cycles: 1 },
+    { parallelJobs: 3 },
+    { parallelRunId: 'run-xxxxxx' },
+    { interrupted: 'opening' },
+    { devtools: 'off' },
+    { disposed: false },
+    { workers: 0 },
+    { errors: 1 },
+    { workload: 'other' },
+  ])
+    assert.throws(() =>
+      profileFlags(plan, 'guest', id, JSON.stringify({ ...data, ...change })),
+    )
+  assert.throws(() => profileFlags(plan, 'host', id, JSON.stringify(data)))
+  assert.throws(() =>
+    profileFlags(
+      plan,
+      'bounded',
+      id,
+      JSON.stringify({ ...result, devtools: 'off' }),
+    ),
+  )
+  assert.throws(() => profileFlags(plan, 'guest', id, JSON.stringify(result)))
+  const long = settings(['--seconds=600'])
+  // A precomputed summary must not substitute for the underlying samples.
+  assert.throws(() =>
+    profileFlags(
+      long,
+      'guest',
+      id,
+      JSON.stringify({
+        ...data,
+        seconds: 600,
+        diagnostic: { investigate: [] },
+      }),
+    ),
+  )
+})
+
+test('children run only the selected entry point with explicit phase settings', () => {
+  const options = settings(['--seconds=3600', '--cycles=10'])
+  const args = ['--seconds', '3600', '--cycles', '10']
+  assert.deepEqual(childArgs(options, 'host'), ['testbench/soak.ts', ...args])
+  assert.deepEqual(childArgs(options, 'guest'), [
+    'testbench/guest-soak.ts',
+    ...args,
+  ])
+  for (const mode of ['default', 'bounded', 'off'] as const)
+    assert.deepEqual(childArgs(options, mode), [
+      'testbench/soak.ts',
+      ...args,
+      '--devtools',
+      mode,
+    ])
+})
+
+test('a bounded queue reverses the repeat and preserves plan order despite failures', async () => {
+  const options = settings([...all, '--jobs=3'])
+  const started: string[] = []
+  const first = Promise.withResolvers<void>()
+  let active = 0
+  let peak = 0
+  const summary = await matrix(options, {
+    isReport: () => true,
+    async launch({ profile, run }) {
+      started.push(profile + run)
+      peak = Math.max(peak, ++active)
+      try {
+        if (started.length === 1) await first.promise
+        else if (started.length === 2) {
+          await Promise.resolve()
+          throw Error('private child details')
+        } else first.resolve()
+        await Promise.resolve()
+        const id = 'run-' + profile.slice(0, 3) + '00' + run
+        const file = profile === 'guest' ? 'guest-soak.json' : 'soak.json'
+        return {
+          code: profile === 'off' && run === 2 ? 1 : 0,
+          stdout: '.potty-dev/' + id + '/reports/' + file + '\n',
+        }
+      } finally {
+        active--
+      }
+    },
+  })
+  assert.equal(peak, 3)
+  assert.deepEqual(started, [
+    ...profiles.map((p) => p + 1),
+    ...profiles.toReversed().map((p) => p + 2),
+  ])
+  assert.deepEqual(
+    summary.results.map(({ profile, run }) => profile + run),
+    started,
+  )
+  assert.deepEqual(
+    summary.results.filter((r) => r.status !== 'completed'),
+    [
+      { profile: 'guest', run: 1, status: 'failed', report: null },
+      { profile: 'off', run: 2, status: 'failed', report: null },
+    ],
+  )
+  assert.equal(summary.jobs, 3)
+  assert.doesNotMatch(JSON.stringify(summary), /private/)
+})
+
+test('only one fresh, matching report per fixture counts as a completion', async () => {
+  const options = settings(['--profiles=host'])
+  for (const stdout of [
+    '',
+    guest + '\n',
+    host + '\nprivate screen\n',
+    host + '\n' + host + '\n',
+    '/' + host + '\n',
+    host.replace('ab12CD', '../../') + '\n',
+    host.replace('soak.', 'soak-partial-copy.') + '\n',
+    host.replace('ab12CD', 'absent') + '\n',
+  ]) {
+    const { results } = await matrix(options, {
+      launch: async () => ({ code: 0, stdout }),
+      isReport: (path) => !path.includes('absent'),
+    })
+    assert.deepEqual(results, [
+      { profile: 'host', run: 1, status: 'failed', report: null },
+    ])
+  }
+  const { results } = await matrix(settings([]), {
+    launch: async ({ profile }) => ok(profile === 'host' ? host : guest),
+    isReport: () => true,
+  })
+  assert(results.every((r) => r.status === 'failed' && !r.report))
+})
+
+test('failed children retain only matching, fresh partial report paths', async () => {
+  for (const [profile, path] of [
+    ['host', host],
+    ['guest', guest],
+  ] as const) {
+    const partial = path.replace('soak.json', 'soak-partial.json')
+    for (const code of [1, 0]) {
+      const { results } = await matrix(settings(['--profiles=' + profile]), {
+        launch: async () => ({ code, stdout: partial + '\n' }),
+        isReport: () => true,
+      })
+      assert.deepEqual(results, [
+        { profile, run: 1, status: 'failed', report: partial },
+      ])
+    }
+    const { results } = await matrix(settings(['--profiles=' + profile]), {
+      launch: async () => ({
+        code: 1,
+        stdout: partial + '\nprivate content\n',
+      }),
+      isReport: () => true,
+    })
+    assert.deepEqual(results, [
+      { profile, run: 1, status: 'failed', report: null },
+    ])
+  }
+})
+
+test('one timeout leaves the next child independent and ignores late success', async () => {
+  const options = settings(['--seconds=2', '--cycles=1', '--jobs=1'])
+  let count = 0
+  const stopped: boolean[] = []
+  const timeout = new AbortController()
+  const { results } = await matrix(options, {
+    deadline(ms) {
+      assert(ms > 8000 && ms < 300000)
+      return ++count === 1 ? timeout.signal : new AbortController().signal
+    },
+    async launch({ profile }, signal) {
+      if (profile === 'host') timeout.abort()
+      stopped.push(signal.aborted)
+      return ok(profile === 'host' ? host : guest)
+    },
+    isReport: () => true,
+  })
+  assert.deepEqual(stopped, [true, false])
+  assert.deepEqual(results, [
+    { profile: 'host', run: 1, status: 'timed-out', report: null },
+    { profile: 'guest', run: 1, status: 'completed', report: guest },
+  ])
+})
+
+test('interrupting the matrix stops active children and never launches queued ones', async () => {
+  const controller = new AbortController()
+  const started: string[] = []
+  const stopped: boolean[] = []
+  const { results } = await matrix(settings(all), {
+    signal: controller.signal,
+    async launch({ profile }, signal) {
+      started.push(profile)
+      if (started.length === 2) controller.abort()
+      await Promise.resolve()
+      stopped.push(signal.aborted)
+      return ok(host)
+    },
+    isReport: () => true,
+  })
+  assert.deepEqual(started, ['host', 'guest'])
+  assert.deepEqual(stopped, [true, true])
+  assert.equal(results.length, 10)
+  assert(results.every((r) => r.status === 'cancelled' && !r.report))
+})

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { validateSoakJobs } from './soak-jobs.ts'
 
 const components = [
   'browser',
@@ -20,6 +21,8 @@ type Sample = {
 }
 type Report = {
   revision: string
+  parallelJobs?: number
+  parallelRunId?: string
   devtools?: string
   responses?: { send: number; next: number; list: number; encodedBytes: number }
   clean?: boolean
@@ -62,7 +65,17 @@ function median(values: number[]) {
 
 export function summarizeSoak(r: Report) {
   assert(!('interrupted' in r), 'Incomplete soak')
-  const { devtools, responses } = r
+  const { devtools, responses, parallelJobs, parallelRunId } = r
+  validateSoakJobs(parallelJobs)
+  const parallel = (parallelJobs ?? 1) > 1
+  const diagnostic = parallel || devtools !== undefined
+  assert(
+    parallel
+      ? typeof parallelRunId === 'string' &&
+          /^run-[a-zA-Z0-9]{6}$/.test(parallelRunId)
+      : parallelRunId === undefined,
+    'Invalid parallel fixture identity',
+  )
   assert(
     devtools === undefined ||
       devtools === 'default' ||
@@ -242,6 +255,8 @@ export function summarizeSoak(r: Report) {
     node,
     chromium,
     ...(devtools ? { devtools } : {}),
+    ...(parallelJobs === undefined ? {} : { parallelJobs }),
+    ...(diagnostic ? { diagnostic: true } : {}),
   }
   const run = {
     elapsedMs,
@@ -266,6 +281,14 @@ export function summarizeSoak(r: Report) {
   const row = (values: (string | number)[]) => '| ' + values.join(' | ') + ' |'
   const markdown = [
     '### Browser soak',
+    ...(parallel
+      ? [
+          '',
+          'Parallel diagnostic · ' +
+            parallelJobs +
+            ' jobs. Exclude from acceptance.',
+        ]
+      : []),
     ...(responses
       ? [
           '',
@@ -346,7 +369,7 @@ export function summarizeSoak(r: Report) {
     '',
     investigate.length
       ? 'Investigate ' + investigate.join(', ') + '.'
-      : devtools
+      : diagnostic
         ? 'No diagnostic threshold exceeded.'
         : 'Within the proposed soak budgets.',
   ].join('\n')
@@ -357,10 +380,15 @@ export function summarizeSoak(r: Report) {
 // identity, idle conditions or authenticity of the local report files.
 export function compareSoaks(first: Report, repeat: Report) {
   const [a, b] = [summarizeSoak(first), summarizeSoak(repeat)]
+  // An unmarked historical report represents a standalone run.
+  const identity = ({ build }: typeof a) => ({
+    ...build,
+    parallelJobs: build.parallelJobs ?? 1,
+  })
   assert.deepEqual(
-    a.build,
-    b.build,
-    'Use identical revisions, runtimes and platforms',
+    identity(a),
+    identity(b),
+    'Use identical revisions, runtimes, platforms and concurrency',
   )
   function start(r: Report) {
     assert(r.clean === true, 'Repeat from a clean checkout')
@@ -373,10 +401,17 @@ export function compareSoaks(first: Report, repeat: Report) {
   }
   const t1 = start(first),
     t2 = start(repeat)
-  assert(
-    t1 + first.elapsedMs <= t2 || t2 + repeat.elapsedMs <= t1,
-    'Duplicate or overlapping runs',
-  )
+  if (first.parallelRunId !== undefined)
+    assert.notEqual(
+      first.parallelRunId,
+      repeat.parallelRunId,
+      'Duplicate parallel run',
+    )
+  else
+    assert(
+      t1 + first.elapsedMs <= t2 || t2 + repeat.elapsedMs <= t1,
+      'Duplicate or overlapping runs',
+    )
   const runs = [a.run, b.run]
   const flagged = runs.some((r) => r.investigate.length > 0)
   const repeatedGrowth = components.filter((c) =>
@@ -388,10 +423,10 @@ export function compareSoaks(first: Report, repeat: Report) {
     repeatedGrowth.length
       ? 'Repeated recovery growth above budget for ' +
         repeatedGrowth.join(', ') +
-        '. Profile before accepting.'
+        (a.build.diagnostic ? '.' : '. Profile before accepting.')
       : flagged
         ? 'Investigate the flagged measurements. A second run cannot clear the first.'
-        : a.build.devtools
+        : a.build.diagnostic
           ? 'Diagnostic comparison only. Keep the standard soak result separate.'
           : 'Both runs met the proposed soak budgets. Verify host and idle conditions separately.',
   ].join('\n\n')
