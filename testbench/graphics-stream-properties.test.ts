@@ -179,7 +179,7 @@ test('CSI controls match numeric forms after ignored C0 bytes and padding', () =
   )
 })
 
-test('ordinary text interrupts stranded data, but cursor positioning between fragments does not', () => {
+test('cursor movement and G0 restoration preserve a fragment until ordinary text arrives', () => {
   for (const widths of [[1], [4, 2, 1], [4096]]) {
     let pending = false
     const results: boolean[] = []
@@ -197,10 +197,25 @@ test('ordinary text interrupts stranded data, but cursor positioning between fra
         pending = s === 'begin'
       },
     })
-    for (const text of ['', '$ ', '_', '\\', '\x1b[3;5H', '\x1b[3;5H.', 'π']) {
+    const preserves = ['', '\x1b[3;5H', '\x1b(B', '\x1b(0', '\x1b(B\x1b[m']
+    const interrupts = [
+      '$ ',
+      '_',
+      '\\',
+      '\x1b[3;5H.',
+      'π',
+      '\x1b(B$',
+      '\x1b(!',
+      '\x1b)B',
+    ]
+    for (const text of [...preserves, ...interrupts]) {
       const bytes = raw(apc('begin') + text + apc('end'))
       for (const part of chunks(bytes, widths)) observer.push(part)
+      assert.deepEqual(
+        results.splice(0),
+        [preserves.includes(text)],
+        JSON.stringify({ text, widths }),
+      )
     }
-    assert.deepEqual(results, [true, false, false, false, true, false, false])
   }
 })

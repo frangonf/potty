@@ -166,6 +166,19 @@ node testbench/graphics-compatibility.ts --tg /path/to/tg \
 
 ## Synthetic SSH transport
 
+With tmux, enable passthrough before launching the program. A small image
+can fit in one transfer even when larger apps fail. tmux restores the
+character set, cursor, mouse modes and margins between image chunks.
+The [regression test](../testbench/graphics-engine.test.ts) splits this
+sequence across reads, checks a palette-indexed Unicode placement and
+verifies that a prompt, reset or screen switch still cancels the upload.
+
+On the synthetic SSH channel, PixelGUI hello, composed and terminal-browser
+rendered through tmux, accepted clicks and key presses, and resized from
+720 × 432 to 828 × 468. tmux sent cell coordinates and omitted key releases.
+With zmx, waiting for the attached prompt also allowed the release event
+to reach each app. Multiplexer tests used separate disposable sessions.
+
 Use the optional [Go fixture](../testbench/ssh-fixture/) to place an
 authenticated SSH channel between Potty and the same test app. It creates
 an anonymous Unix socket pair, fresh in-memory identities and a second PTY.

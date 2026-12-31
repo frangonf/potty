@@ -305,6 +305,34 @@ test('unallocated animation ordinals append one frame and deleting a missing one
   assert.equal(current(), undefined)
 })
 
+test('tmux can restore the terminal between PixelGUI image fragments', (t) => {
+  const { run, screen } = setup(t)
+  // tmux restores G0, attributes, cursor, mouse modes and margins after
+  // each passthrough. The following placeholder uses a palette index.
+  const restore =
+    '\x1b(B\x1b[m\x1b[?12l\x1b[?25h\x1b[?1006l\x1b[?1000l\x1b[?1002l' +
+    '\x1b[?1003l\x1b[1;1H\x1b[1;24r\x1b[?1006h\x1b[?1000h\x1b[?1002h\x1b[?1003h'
+  const first = apc('a=T,i=74,U=1,c=1,r=1,f=32,s=1,v=1,m=1;/wAA')
+  const end = apc('m=0;/w==')
+  const cell = '\x1b[3;4H\x1b[38;5;74m\u{10eeee}\u0305\u0305\x1b[m'
+  for (const widths of [[1], [3, 5, 2], [4096]]) {
+    assert.equal(run(first + restore + end + cell, widths), apc('i=74;OK'))
+    const graphics = screen().graphics!
+    assert.equal(graphics.images[0]!.tiles[0]!.rgba, red)
+    assert.deepEqual(
+      graphics.placements.map((p) => [p.id, p.x, p.y, p.width, p.height]),
+      [[74, 3, 2.25, 1, 0.5]],
+    )
+    run('\x1bc')
+    assert.equal(screen().graphics, undefined)
+    for (const stop of ['$ ', '\x1bc', '\x1b[?1049h\x1b[?1049l']) {
+      run(first + restore + stop + end + cell, widths)
+      assert.equal(screen().graphics, undefined)
+      run('\x1bc')
+    }
+  }
+})
+
 test('an abandoned quiet upload cannot swallow another program or move past a prompt', (t) => {
   const { run, screen } = setup(t)
   const start = apc('a=T,i=7,f=32,s=1,v=1,m=1,C=1,q=2;/wAA')
