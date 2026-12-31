@@ -39,6 +39,7 @@ const numeric = {
   V: 0,
 }
 const flags = { a: 't', t: 'd', d: 'a', o: '', e: '' }
+const defaults = { ...numeric, ...flags }
 export type Control = typeof numeric & typeof flags
 export type ImageSource = (
   medium: string,
@@ -77,7 +78,8 @@ function header(text: string, p: Control) {
       p[k as keyof typeof numeric] = n
     } else throw invalid()
   }
-  if (p.m > 1 || p.q > 2 || p.C > 1 || p.U > 1 || (p.i && p.I)) throw invalid()
+  if (p.m > 1 || p.q > 2 || (p.i && p.I)) throw invalid()
+  if (!(p.a === 'q' && p.e) && (p.C > 1 || p.U > 1)) throw invalid()
   return keys
 }
 
@@ -123,24 +125,36 @@ class Transfer {
 
 const supported: Record<string, string> = {
   t: 'ftosvN',
-  T: 'ftosvNxywhXYcrCzU',
-  p: 'xywhXYcrCzU',
+  T: 'ftosvNpxywhXYcrCzU',
+  p: 'pxywhXYcrCzU',
   f: 'ftosvNxyXYcrz',
   c: 'xywhXYcrC',
   a: 'svcrz',
-  d: 'dxyqz',
+  d: 'dpxyrz',
 }
 
-function features(p: Control, keys: Set<string>) {
-  if (!p.i || !Object.hasOwn(supported, p.e)) throw new GraphicsError('ENOTSUP')
+function features(p: Control, keys: Set<string>, local: boolean) {
+  if (!p.i) throw invalid()
+  if (!Object.hasOwn(supported, p.e)) return ''
   let result = ',e=' + p.e
   for (const k of keys) {
     if (!supported[p.e]!.includes(k) || k === 'q') continue
     const value = p[k as keyof Control]
     if (
-      (k === 't' && value !== 'd') ||
+      value === defaults[k as keyof Control] ||
+      (k === 't' && (!local || !['s', 't', 'f'].includes(p.t))) ||
       (k === 'o' && value !== 'z') ||
-      (k === 'f' && ![24, 32, 100].includes(p.f))
+      (k === 'f' && ![24, 100].includes(p.f)) ||
+      (k === 'd' && !'ainrcpqxyzf'.includes(p.d.toLowerCase())) ||
+      ('NCU'.includes(k) && value !== 1) ||
+      (p.e === 'f' && k === 'X' && p.X !== 1) ||
+      (p.e === 'a' && k === 's' && p.s > 3) ||
+      ('fTt'.includes(p.e) &&
+        (k === 's' || k === 'v') &&
+        Number(value) > 4096) ||
+      ((p.e === 'p' || p.e === 'T') &&
+        (k === 'c' || k === 'r') &&
+        Number(value) > 4096)
     )
       continue
     result += ',' + k + '=' + value
@@ -169,7 +183,7 @@ export class KittyReceiver {
   }
 
   command(text: string, overflow: boolean) {
-    const next = { ...numeric, ...flags }
+    const next = { ...defaults }
     const transfer = this.#pending
     this.#pending = undefined
     let p = transfer?.control ?? next
@@ -181,20 +195,30 @@ export class KittyReceiver {
       const keys = header(separator < 0 ? text : text.slice(0, separator), next)
       const payload = separator < 0 ? '' : text.slice(separator + 1)
       if (overflow) throw new GraphicsError('E2BIG')
-      const continuation = transfer && next.a !== 'd'
-      if (continuation) {
-        if (
-          [...keys].some((k) => !['a', 'q', 'm'].includes(k)) ||
-          (keys.has('a') && next.a !== p.a)
-        )
-          throw invalid()
-        if (keys.has('q')) p.q = next.q
-      } else p = next
-      if (p.a === 'q' && p.e) {
-        if (payload || p.m) throw invalid()
-        suffix = features(p, keys)
+      if (next.a === 'q' && next.e) {
+        // Feature queries are out of band. Even m=1 and an ignored payload
+        // must not read a file, append a chunk, or cancel the current upload.
+        this.#pending = transfer
+        p = next
+        suffix = features(p, keys, !!this.#source)
         id = p.i
       } else {
+        const continuation =
+          transfer &&
+          next.a !== 'd' &&
+          !next.i &&
+          !next.I &&
+          !next.s &&
+          !next.v &&
+          !keys.has('f')
+        if (continuation) {
+          if (
+            [...keys].some((k) => !['a', 'q', 'm'].includes(k)) ||
+            (keys.has('a') && next.a !== p.a)
+          )
+            throw invalid()
+          if (keys.has('q')) p.q = next.q
+        } else p = next
         if (p.e || (!Object.hasOwn(supported, p.a) && p.a !== 'q'))
           throw new GraphicsError('ENOTSUP')
         const upload = ['T', 't', 'f', 'q'].includes(p.a)

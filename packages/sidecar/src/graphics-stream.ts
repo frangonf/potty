@@ -6,6 +6,7 @@ type Sink = {
   command(data: string, overflow: boolean): void
   control(command: string): void
   cancel(): void
+  plain(): void
 }
 
 type State = 'text' | 'escape' | 'apc' | 'graphics' | 'end' | 'csi' | 'opaque'
@@ -37,6 +38,9 @@ export class GraphicsStream {
     }
     for (let i = 0; i < data.length; i++) {
       if (this.#state === 'text') {
+        // A shell prompt or ordinary text ends a stranded upload. An
+        // intervening cursor escape is valid until the last fragment.
+        if (data[i] !== ESC) this.#sink.plain()
         i = data.indexOf(ESC, i)
         if (i === -1) break
         this.#state = 'escape'
@@ -78,6 +82,11 @@ export class GraphicsStream {
         continue
       }
       if (this.#state === 'csi') {
+        // Match numeric parameters as the VT sees them. Ignore embedded
+        // controls and collapse padding before applying the length bound.
+        if (c < 32 || c === 127) continue
+        if (c >= 48 && c <= 57 && /(?:^|[;?])0$/.test(this.#control))
+          this.#control = this.#control.slice(0, -1)
         if (this.#control.length < 64) this.#control += String.fromCharCode(c)
         if (c >= 64 && c <= 126) {
           if (

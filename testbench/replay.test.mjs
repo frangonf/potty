@@ -34,14 +34,18 @@ test('opt-in observation records complete visible frames across resize and exits
     await manager.close()
     rmSync(base, { recursive: true, force: true })
   })
-  const shell = await manager.open(() => {})
+  let graphic
+  const shell = await manager.open((event) => {
+    if (event.type === 'snapshot' && event.snapshot.graphics)
+      graphic = event.snapshot.graphics.images[0].tiles[0].rgba
+  })
   const path = join(base, 'demo.potty')
   const finished = record(manager, shell.id, path)
   for (let i = 0; i < 100 && !(await manager.list())[0]?.observers; i++)
     await delay(20)
   shell.send({
     type: 'input',
-    text: "stty -echo; printf '\\033[2J\\033[H\\033[8mSEC%s\\033[0mVIS%s\\n' RET IBLE\r",
+    text: "stty -echo; printf '\\033[2J\\033[H\\033_Ga=T,q=2,i=21,s=1,v=1,C=1;/wA%s\\033\\134\\033[8mSEC%s\\033[0mVIS%s\\n' A/w== RET IBLE\r",
   })
   for (
     let i = 0;
@@ -52,7 +56,11 @@ test('opt-in observation records complete visible frames across resize and exits
   shell.send({ type: 'resize', cols: 96, rows: 30 })
   shell.send({ type: 'input', text: 'exit 3\r' })
   await finished
-  assert.ok(!readFileSync(path, 'utf8').includes('SECRET'))
+  assert.equal(graphic, '/wAA/w==')
+  const persisted = readFileSync(path, 'utf8')
+  assert.ok(!persisted.includes(graphic))
+  assert.ok(!persisted.includes('"graphics"'))
+  assert.ok(!persisted.includes('SECRET'))
   assert.equal(statSync(path).mode & 0o777, 0o600)
   const frames = readRecording(path)
   assert.ok(frames.some((f) => f.snapshot.cols === 80))

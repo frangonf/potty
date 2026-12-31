@@ -24,6 +24,7 @@ function run(parts: Iterable<Uint8Array>) {
       events.push(written + '/' + graphic(text, overflow)),
     control: (cmd: string) => events.push(written + '/' + cmd),
     cancel: () => events.push('cancel'),
+    plain() {},
   })
   for (const part of parts) observer.push(part)
   return { bytes: Buffer.concat(bytes), events }
@@ -166,3 +167,40 @@ test('arbitrary fragmentation is invisible to the graphics observer and the orig
     ),
     generation(0x67726170, 55),
   ))
+
+test('CSI controls match numeric forms after ignored C0 bytes and padding', () => {
+  check(
+    ['\x1b[00\x002J', '2J'],
+    ['\x1b[000J', '0J'],
+    ['\x1b[?0' + '0'.repeat(90) + '1049h', '?1049h'],
+    ['\x1b[?00047;00002026;10\x7f04l', '?47;2026;1004l'],
+    ['\x1b[?10\x014\x1f9l', '?1049l'],
+    ['\x1b[?0010409h\x1b[0020J\x1b[?08h\x1b[?00:47l'],
+  )
+})
+
+test('ordinary text interrupts stranded data, but cursor positioning between fragments does not', () => {
+  for (const widths of [[1], [4, 2, 1], [4096]]) {
+    let pending = false
+    const results: boolean[] = []
+    const observer = new GraphicsStream({
+      write() {},
+      control() {},
+      plain() {
+        pending = false
+      },
+      cancel() {
+        pending = false
+      },
+      command(s: string) {
+        if (s === 'end') results.push(pending)
+        pending = s === 'begin'
+      },
+    })
+    for (const text of ['', '$ ', '_', '\\', '\x1b[3;5H', '\x1b[3;5H.', 'π']) {
+      const bytes = raw(apc('begin') + text + apc('end'))
+      for (const part of chunks(bytes, widths)) observer.push(part)
+    }
+    assert.deepEqual(results, [true, false, false, false, true, false, false])
+  }
+})

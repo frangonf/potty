@@ -171,3 +171,216 @@ test('denied transports, malformed data, chunk cancellation, error suppression a
   assert.match(run(apc('a=p,i=10')), /ENOENT/)
   assert.equal(run(apc('a=p,i=75,C=1')), apc('i=75;OK'))
 })
+
+test('feature queries ignore data and defaults without consuming an unfinished upload', (t) => {
+  const { run, screen } = setup(t)
+  const replies = run(
+    apc('a=T,i=77,f=32,s=1,v=1,m=1,C=1;/wAA') +
+      apc('a=q,i=81,e=T,t=d,U=0,C=0,N=2,f=32,c=0,x=0;!!!') +
+      apc('a=q,i=82,e=f,t=s,o=z,f=24,X=2,r=1,N=1') +
+      apc('a=q,i=83,e=T,t=f,o=z,f=100,x=1,s=100,U=1,C=1') +
+      apc('a=q,i=84,e=p,f=100,N=1,x=2,U=1') +
+      apc('a=q,i=85,e=b') +
+      apc('a=q,i=86,e=T,U=1,q=1') +
+      apc('a=q,i=87,e=T,f=24,s=3,v=2,o=z,U=1,C=0,z=-2,m=1') +
+      apc('a=q,i=88,e=p,p=4,c=2,X=0,H=-1') +
+      apc('m=0;/w==') +
+      '\x1b[c',
+    [2, 1, 7, 5],
+  )
+  assert.equal(
+    replies,
+    [
+      'i=81,e=T;OK',
+      'i=82,e=f,o=z,f=24,r=1,N=1;OK',
+      'i=83,e=T,o=z,f=100,x=1,s=100,U=1,C=1;OK',
+      'i=84,e=p,x=2,U=1;OK',
+      'i=85;OK',
+      'i=87,e=T,f=24,s=3,v=2,o=z,U=1,z=-2;OK',
+      'i=88,e=p,p=4,c=2;OK',
+      'i=77;OK',
+    ]
+      .map(apc)
+      .join('') + '\x1b[?62;22c',
+  )
+  assert.equal(screen().graphics!.images[0]!.tiles[0]!.rgba, red)
+})
+
+test('tracked graphics move with wrapped text, scrollback and history eviction', (t) => {
+  const { vt, run, screen } = setup(t)
+  const placed = () => screen().graphics?.placements.map(({ x, y }) => [x, y])
+  run('>'.repeat(44) + put(7) + 'X\r\n')
+  assert.deepEqual(placed(), [[44, 0]])
+  vt.resize(30, 24, { width: 10, height: 20 })
+  assert.deepEqual(placed(), [[14, 1]])
+  assert.equal(screen().visibleLines[1]!.text.indexOf('X'), 14)
+  vt.resize(80, 24, { width: 9, height: 18 })
+  assert.deepEqual(placed(), [[44, 0]])
+  run('\n'.repeat(25))
+  assert.equal(placed(), undefined)
+  vt.scroll(-5)
+  assert.deepEqual(placed(), [[44, 0]])
+  vt.bottom()
+  assert.equal(placed(), undefined)
+  run('a\r\n'.repeat(8000))
+  vt.scroll(-50000)
+  assert.equal(placed(), undefined)
+  vt.bottom()
+  assert.equal(run(apc('a=p,i=7,C=1')), apc('i=7;OK'))
+  assert.deepEqual(placed(), [[0, 23]])
+})
+
+test('a remote program cannot use OSC clipboard reads, writes or graphics to obtain a clipboard', (t) => {
+  const { run, screen } = setup(t)
+  const data = 'Zml4dHVyZS1wcml2YXRl'
+  assert.equal(
+    run(
+      '\x1b]52;c;' +
+        data +
+        '\x07' +
+        '\x1b]52;c;?\x1b\\' +
+        '\x1b]5522;type=write;' +
+        data +
+        '\x1b\\' +
+        '\x1b]5522;type=read\x1b\\' +
+        apc('a=q,i=4,s=1,v=1;' + red) +
+        '\x1b[c',
+      [1],
+    ),
+    '\x1b]5522;type=read:status=EPERM\x1b\\' + apc('i=4;OK') + '\x1b[?62;22c',
+  )
+  assert.ok(!JSON.stringify(screen()).includes(data))
+})
+
+test('a still picture with a gap cannot schedule empty repaints', (t) => {
+  const { vt, run, screen } = setup(t)
+  run(put(7) + apc('a=a,i=7,r=1,z=30,s=3'))
+  assert.ok(screen().graphics)
+  assert.equal(vt.nextFrame!(), undefined)
+  run(apc('a=f,i=7,s=1,v=1,z=20;' + blue))
+  assert.ok(screen().graphics)
+  assert.ok(vt.nextFrame!()! > 0)
+  run(apc('a=d,d=f,i=7,r=2'))
+  assert.ok(screen().graphics)
+  assert.equal(vt.nextFrame!(), undefined)
+})
+
+test('equivalent DEC mode encodings never carry uploads or alternate images across apps', (t) => {
+  const { run, screen } = setup(t)
+  const start = apc('a=T,i=7,f=32,s=1,v=1,m=1,C=1;/wAA')
+  const tail = apc('m=0;/w==')
+  for (const mode of [
+    '01049',
+    '1049\x00',
+    '0'.repeat(120) + '1049',
+    '104\x079',
+  ]) {
+    run(start + '\x1b[?' + mode + 'h' + tail, [1])
+    assert.equal(screen().graphics, undefined)
+    run(put(8) + start + '\x1b[?' + mode + 'l' + tail, [3, 1])
+    assert.equal(screen().graphics, undefined)
+    run('\x1b[?1049h')
+    assert.equal(screen().graphics, undefined)
+    run('\x1b[?1049l')
+  }
+  run(put(2) + '\x1b[002J')
+  assert.equal(screen().graphics, undefined)
+})
+
+test('unallocated animation ordinals append one frame and deleting a missing one is inert', (t) => {
+  const { run, screen } = setup(t)
+  run(put(13))
+  run(apc('a=d,i=13,d=F,r=99'))
+  const current = () => screen().graphics?.images[0]?.tiles[0]?.rgba
+  assert.equal(current(), red)
+  assert.equal(run(apc('a=f,i=13,s=1,v=1,r=8;' + blue)), apc('i=13,r=2;OK'))
+  assert.equal(current(), red)
+  run(apc('a=a,i=13,c=2'))
+  assert.equal(current(), blue)
+  assert.equal(run(apc('a=f,i=13,s=1,v=1,r=2;' + red)), apc('i=13,r=2;OK'))
+  assert.equal(current(), red)
+  run(apc('a=d,d=F,i=13,r=1'))
+  assert.equal(current(), red)
+  run(apc('a=d,d=F,i=13,r=1'))
+  assert.equal(current(), undefined)
+})
+
+test('an abandoned quiet upload cannot swallow another program or move past a prompt', (t) => {
+  const { run, screen } = setup(t)
+  const start = apc('a=T,i=7,f=32,s=1,v=1,m=1,C=1,q=2;/wAA')
+  const tail = apc('m=0;/w==')
+  const query = apc('a=q,i=42,f=24,s=1,v=1;AAAA') + '\x1b[c'
+  for (const prompt of ['', '$ ', '🐚']) {
+    assert.equal(
+      run(start + prompt + query, [1]),
+      apc('i=42;OK') + '\x1b[?62;22c',
+    )
+    assert.equal(screen().graphics, undefined)
+  }
+  run(start + '$ ' + tail, [5, 1])
+  assert.equal(screen().graphics, undefined)
+  // Cursor movement during an upload is allowed, and the final chunk anchors.
+  run(start + '\x1b[8;13H' + tail, [2, 6])
+  assert.deepEqual(
+    screen().graphics!.placements.map((p) => [p.id, p.x, p.y]),
+    [[7, 12, 7]],
+  )
+  assert.equal(run(start + put(10, blue), [1, 8]), apc('i=10,p=1;OK'))
+  assert.deepEqual(
+    screen()
+      .graphics!.images.map((i) => i.id)
+      .sort((a, b) => a - b),
+    [7, 10],
+  )
+})
+
+test('unnamed placements stay private when applications reuse numeric identifiers', (t) => {
+  const { run, screen } = setup(t)
+  const display = (i: number) => apc('a=p,i=' + i + ',C=1')
+  run(apc('a=t,s=1,v=1;' + red))
+  assert.equal(run(display(1)), apc('i=1;ENOENT'))
+  run(apc('a=T,s=1,v=1,C=1;' + red))
+  const internal = screen().graphics!.images[0]!.id
+  assert.equal(run(display(internal)), apc('i=' + internal + ';ENOENT'))
+  run(apc('a=d,d=I,i=' + internal))
+  assert.equal(screen().graphics!.placements.length, 1)
+  run('\x1b[2;3H' + put(internal, blue))
+  assert.equal(screen().graphics!.placements.length, 2)
+  assert.deepEqual(
+    screen()
+      .graphics!.images.map((i) => i.tiles[0]!.rgba)
+      .sort(),
+    [red, blue].sort(),
+  )
+  run(apc('a=d,d=N') + apc('a=d,d=N,i=906'))
+  assert.equal(screen().graphics!.placements.length, 2)
+  run(apc('a=d,d=I,i=' + internal))
+  assert.deepEqual(
+    screen().graphics!.images.map((i) => i.tiles[0]!.rgba),
+    [red],
+  )
+  run('\x1b[2J')
+  assert.equal(screen().graphics, undefined)
+})
+
+test('an image number is an alias for the newest assignment and never aliases an anonymous image', (t) => {
+  const { run, screen } = setup(t)
+  const assign = (color: string) => {
+    const reply = run(apc('a=t,I=42,s=1,v=1;' + color))
+    assert.match(reply, /\x1b_Gi=\d+,I=42;OK\x1b\\/)
+    return Number(reply.match(/i=(\d+)/)![1])
+  }
+  const first = assign(red)
+  const second = assign(blue)
+  assert.notEqual(first, second)
+  run(apc('a=p,I=42,C=1'))
+  assert.equal(screen().graphics!.images[0]!.id, second)
+  run(apc('a=d,d=N,I=42'))
+  assert.equal(screen().graphics, undefined)
+  run(apc('a=p,I=42,C=1'))
+  assert.equal(screen().graphics!.images[0]!.id, first)
+  assert.equal(
+    run(apc('a=p,i=' + second + ',C=1')),
+    apc('i=' + second + ';ENOENT'),
+  )
+})

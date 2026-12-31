@@ -33,6 +33,7 @@ type Placement = { control: Control; ref: number }
 type Image = {
   id: number
   number: number
+  anonymous: boolean
   frames: ImageFrame[]
   placements: Placement[]
   current: number
@@ -50,7 +51,12 @@ function lookup(image: Image, index: number) {
 }
 
 function advance(image: Image, now: number) {
-  if (image.state < 2 || !image.frames.some((f) => f.gap > 0)) return
+  if (
+    image.state < 2 ||
+    image.frames.length < 2 ||
+    !image.frames.some((f) => f.gap > 0)
+  )
+    return
   // Fall behind by at most one full cycle. Never spin on a gapless frame.
   for (let i = 0; i < image.frames.length && image.deadline <= now; i++) {
     let next = image.current + 1
@@ -178,6 +184,7 @@ export class TerminalGraphics {
       write: (bytes) => term.write(bytes),
       command: (data, overflow) => this.#receiver.command(data, overflow),
       cancel: () => this.#receiver.cancel(),
+      plain: () => this.#receiver.cancel(),
       control: (cmd) => this.#control(cmd),
     })
   }
@@ -249,11 +256,8 @@ export class TerminalGraphics {
     bank.delete(image.id)
   }
 
-  #reserve(bytes: number, keep?: Image, replaced?: Image) {
-    const images = [
-      ...this.#primary.values(),
-      ...this.#alternate.values(),
-    ].filter((i) => i !== replaced)
+  #reserve(bytes: number, keep?: Image) {
+    const images = [...this.#primary.values(), ...this.#alternate.values()]
     let total = bytes
     for (const image of images)
       for (const frame of image.frames) total += frame.pixels.data.length
@@ -290,7 +294,7 @@ export class TerminalGraphics {
     const replace = ({ control }: Placement) => !!p.p && control.p === p.p
     let count = 0
     for (const item of this.#images.values()) {
-      if (item.id === image.id && item !== image) continue
+      if (!item.anonymous && item.id === image.id && item !== image) continue
       count += item.placements.length
     }
     if (count >= MAX_PLACEMENTS && !image.placements.some(replace)) throw full()
@@ -318,7 +322,11 @@ export class TerminalGraphics {
     )
       throw invalid()
     let frame: ImageFrame
-    if (p.r) frame = lookup(image, p.r)
+    // Naming an unallocated frame appends exactly one. Do not leave holes
+    // or echo an ordinal that cannot subsequently be selected.
+    const ordinal =
+      p.r && p.r <= image.frames.length ? p.r : image.frames.length + 1
+    if (ordinal <= image.frames.length) frame = lookup(image, ordinal)
     else {
       if (image.frames.length >= MAX_FRAMES) throw full()
       const source = p.c ? lookup(image, p.c).pixels : undefined
@@ -347,10 +355,20 @@ export class TerminalGraphics {
     )
     frame.damage(p.x, p.y, pixels.width, pixels.height)
     if (p.z) frame.gap = Math.max(0, p.z)
-    return p.r || image.frames.length
+    return ordinal
+  }
+
+  #allocateId() {
+    // At most MAX_IMAGES are live, so a free nonzero u32 always exists.
+    for (;;) {
+      const id = this.#nextId
+      this.#nextId = id === 0xffffffff ? 1 : id + 1
+      if (!this.#images.has(id)) return id
+    }
   }
 
   #byNumber(number: number) {
+    if (!number) return
     let result: Image | undefined
     for (const image of this.#images.values())
       if (image.number === number) result = image
@@ -368,7 +386,8 @@ export class TerminalGraphics {
         const placement = layout(image, control, start, cw, ch)
         return !!placement && start.y + placement.rows > 0
       })
-      if (free && !image.placements.length) this.#remove(image)
+      if ((free || image.anonymous) && !image.placements.length)
+        this.#remove(image)
     }
   }
 
@@ -383,6 +402,7 @@ export class TerminalGraphics {
     const { cw, ch } = this.#cell
     for (const image of this.#images.values()) {
       if (
+        (image.anonymous && 'irf'.includes(target)) ||
         (target === 'i' && image.id !== p.i) ||
         (target === 'n' && image !== numbered) ||
         (target === 'r' && (image.id < p.x || image.id > p.y))
@@ -391,9 +411,10 @@ export class TerminalGraphics {
       if (target === 'f') {
         if (image.id !== p.i) continue
         const index = p.r ? p.r - 1 : image.current
+        if (!image.frames[index]) continue
         if (image.frames.length === 1) {
           if (free) this.#remove(image)
-        } else if (image.frames[index]) {
+        } else {
           image.frames.splice(index, 1)
           if (image.current > index || image.current === image.frames.length)
             image.current--
@@ -418,7 +439,7 @@ export class TerminalGraphics {
         )
       })
       if (
-        free &&
+        (free || image.anonymous) &&
         !image.placements.length &&
         (before > 0 || 'inr'.includes(target))
       )
@@ -436,14 +457,14 @@ export class TerminalGraphics {
       if (p.o && p.o !== 'z') throw invalid()
       const pixels = decodePixels(data, p.f, p.s, p.v, p.o === 'z')
       if (p.a === 'q') return { id: p.i }
-      if (!p.i) {
-        while (bank.has(this.#nextId)) this.#nextId++
-      }
-      const id = p.i || this.#nextId++
+      const anonymous = !p.i && !p.I
+      if (anonymous && (p.a === 't' || p.U)) return
+      const id = p.i || this.#allocateId()
       const old = bank.get(id)
       const image: Image = {
         id,
         number: p.I,
+        anonymous,
         placements: [],
         frames: [new ImageFrame(pixels)],
         state: 1,
@@ -454,13 +475,19 @@ export class TerminalGraphics {
         used: ++this.#used,
       }
       if (p.a === 'T') this.#place(image, p)
-      this.#reserve(pixels.data.length, undefined, old)
-      if (old) this.#remove(old)
+      // An unnamed placement has an internal render ID only. Move it out
+      // of the way if an application later claims that ID on the wire.
+      if (old?.anonymous) {
+        old.id = this.#allocateId()
+        bank.delete(id)
+        bank.set(old.id, old)
+      } else if (old) this.#remove(old)
+      this.#reserve(pixels.data.length)
       bank.set(id, image)
       return { id }
     }
     const image = p.I ? this.#byNumber(p.I) : bank.get(p.i)
-    if (!image) throw missing()
+    if (!image || image.anonymous) throw missing()
     image.used = ++this.#used
     switch (p.a) {
       case 'p':
@@ -529,6 +556,7 @@ export class TerminalGraphics {
         }
         return false
       })
+      if (image.anonymous && !image.placements.length) this.#remove(image)
     }
     if (virtual.size)
       placeholders(screen, (run) => {
@@ -545,6 +573,7 @@ export class TerminalGraphics {
       advance(image, now)
       if (
         image.state > 1 &&
+        image.frames.length > 1 &&
         image.frames.some((f) => f.gap > 0) &&
         !(image.state === 2 && image.current === image.frames.length - 1)
       )

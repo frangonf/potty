@@ -315,15 +315,26 @@ export function composite(
   )
     throw Error('Invalid image rectangle')
   const out = dest.data,
-    input = out === src.data ? new Uint8Array(src.data) : src.data
-  for (let y = 0; y < h; y++) {
+    input = src.data
+  // A one-pixel scroll edit must not clone a multi-megabyte backing frame.
+  // Read rows in memmove order for the general helper's overlapping case.
+  // TypedArray.set handles horizontal overlap on replacement.
+  const backwards = out === input && dy > sy
+  const reverse = out === input && dy === sy && dx > sx && dx < sx + w
+  const step = reverse ? -4 : 4
+  for (let row = 0; row < h; row++) {
+    const y = backwards ? h - row - 1 : row
     let i = ((sy + y) * src.width + sx) * 4,
       j = ((dy + y) * dest.width + dx) * 4
     if (overwrite) {
       out.set(input.subarray(i, i + w * 4), j)
       continue
     }
-    for (let x = 0; x < w; x++, i += 4, j += 4) {
+    if (reverse) {
+      i += (w - 1) * 4
+      j += (w - 1) * 4
+    }
+    for (let x = 0; x < w; x++, i += step, j += step) {
       const a = input[i + 3]!
       if (!a) continue
       const b = out[j + 3]! * (1 - a / 255),
