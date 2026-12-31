@@ -7,6 +7,7 @@ import {
   requestInfo,
   bodyBytes,
 } from '../../network/src/connect-wire.ts'
+import { Request as LocalRequest } from './preview-upload-request.ts'
 
 type Input = () => Promise<Uint8Array | null>
 type Output = (bytes: Uint8Array) => Promise<void>
@@ -160,7 +161,7 @@ export async function publishResponse(
   let pull = credit()
   signal.throwIfAborted()
   const response = await serve(
-    new Request('http://localhost' + path, {
+    new LocalRequest('http://localhost' + path, {
       method,
       body: body.length ? body : undefined,
       headers: type ? { 'content-type': type } : {},

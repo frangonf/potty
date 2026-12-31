@@ -7,6 +7,8 @@ import type { Environment } from '../packages/session/src/environment.ts'
 Reflect.deleteProperty(Request.prototype, 'body')
 const { createComposition } =
   await import('../packages/session/src/composition.ts')
+const { frame, publishResponse } =
+  await import('../packages/session/src/peer-http.ts')
 const { requestBody, uploadBytes } =
   await import('../packages/session/src/review-http.ts')
 const { grantService } = await import('../packages/session/src/review-route.ts')
@@ -64,4 +66,34 @@ test('a composed write keeps its body without Request.body', async (t) => {
     route!.fetch(new Request(url, { method: 'POST', body: 'note' })),
     /Use serviceRequest for writes/,
   )
+})
+
+test('a shared application receives writes without Request.body', async () => {
+  const text = (value: string) => frame(new TextEncoder().encode(value))
+  const input = [
+    text(
+      JSON.stringify({
+        version: 1,
+        path: '/api/notes',
+        method: 'POST',
+        type: 'text/plain',
+        size: 4,
+      }),
+    ),
+    text('note'),
+    frame(Uint8Array.of(1)),
+    frame(Uint8Array.of(1)),
+  ]
+  const sent: Uint8Array[] = []
+  await publishResponse(
+    {
+      read: async () => input.shift() ?? new Promise(() => {}),
+      write: async (bytes) => void sent.push(bytes),
+      end: async () => {},
+    },
+    new AbortController(),
+    'interactive',
+    guest,
+  )
+  assert.deepEqual(sent[1], text('POST note'))
 })
