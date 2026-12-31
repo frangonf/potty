@@ -25,11 +25,12 @@ import { packagePlatform } from '../packaging/platform.mjs'
 import { packReview } from '../packages/session/src/node/review.mjs'
 import { parseReview } from '../packages/protocol/src/review.ts'
 import type { ReviewSummary } from '../apps/cli/src/review.ts'
+import { outputDirectory } from './fixture.mjs'
 
 const emitted = resolve('dist/runtime')
 const secret = 'UNTRUSTED-SENTINEL'
 function fixture(t: TestContext) {
-  mkdirSync('.potty-dev', { recursive: true })
+  outputDirectory()
   const root = mkdtempSync(join(realpathSync('.potty-dev'), 'review-cli-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const workspace = join(root, 'build')
