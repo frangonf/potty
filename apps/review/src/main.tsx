@@ -211,7 +211,9 @@ function Workspace({
           await env.dispose()
           throw error
         }
-        const next = pane({ ...run, key: crypto.randomUUID(), env })
+        // The replacement holds the original files, not the fork's edits.
+        const kind = run.kind === 'fork' ? 'linked' : run.kind
+        const next = pane({ ...run, key: crypto.randomUUID(), kind, env })
         if (env.unavailableServices().length) layoutMode('terminal')
         owners.current.delete(run.env)
         dirty.current.delete(run.key)
