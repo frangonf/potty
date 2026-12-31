@@ -23,6 +23,7 @@ declare global {
       cancelled: boolean
       release?: () => void
       mount: typeof mountPreview
+      mountStopped: () => void
     }
   }
 }
@@ -57,6 +58,7 @@ try {
       contents: `
       import {createRoot} from 'react-dom/client'
       import {Display} from './apps/review/src/Display.tsx'
+      import {Workbench} from './apps/review/src/Workbench.tsx'
       import {mountPreview} from './packages/session/src/preview.ts'
       const state=window.fixture={mode:'ok', cancelled:false,mount:mountPreview}
       const config={preview:'http://{slot}.localhost:'+location.port}
@@ -80,7 +82,22 @@ try {
       }
       createRoot(document.querySelector('main')).render(
         <Display config={config} run={{env}} target={{}} select={()=>{}} notify={console.error} />
-      )`,
+      )
+      // Linux can stop between start() and the first effects of its panes.
+      state.mountStopped=()=>{
+        const stopped={
+          manifest:{services:{api:{port:3000}},preview:{service:'api'},editable:[]},
+          state:'failed', signal:AbortSignal.abort(),
+          services:()=>['api'], unavailableServices:()=>[],
+          get workspace(){throw Error('Environment is not ready')}
+        }
+        const box=document.createElement('section')
+        box.id='stopped'
+        document.body.append(box)
+        createRoot(box).render(
+          <Workbench run={{env:stopped}} open={()=>{}} restart={()=>{}} notifyDirty={()=>{}} />
+        )
+      }`,
       resolveDir: process.cwd(),
       loader: 'tsx',
     },
@@ -151,6 +168,14 @@ try {
   await page.evaluate(() => (window.fixture.mode = 'ok'))
   await retry.click()
   assert.notEqual(await connected(7), replacement)
+  await page.evaluate(() => window.fixture.mountStopped())
+  const stopped = page.locator('#stopped')
+  await stopped.getByText('Environment is not ready').waitFor()
+  assert.ok(await stopped.getByRole('button', { name: 'Files' }).isVisible())
+  assert.equal(
+    await stopped.getByRole('button', { name: 'New shell' }).count(),
+    0,
+  )
   // A host can start another refresh from a synchronous abort listener.
   // Revision 2 is superseded before the shell sees it. Only 3 may settle.
   await page.evaluate(async () => {
@@ -183,7 +208,7 @@ try {
   })
   assert.deepEqual(errors, [])
   console.log(
-    'Refresh, timeout, cancellation, late response and fresh-origin retry verified',
+    'Refresh, timeout, cancellation, late response, fresh-origin retry and a stopped guest verified',
   )
 } finally {
   await browser?.close()

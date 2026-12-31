@@ -86,10 +86,14 @@ function Shell({ run, open }: { run: Run; open: Props['open'] }) {
     update([])
     end(false)
     fail('')
-    const handle = openTerminal(run.env.workspace, {
-      name: 'Shell',
-      argv: ['/bin/sh', '-i'],
-    })
+    // The guest can fail before this effect. Report its getter's error here
+    // instead of letting React unmount the workspace and any open draft.
+    const handle = Promise.resolve().then(() =>
+      openTerminal(run.env.workspace, {
+        name: 'Shell',
+        argv: ['/bin/sh', '-i'],
+      }),
+    )
     void handle.then(
       (view) => {
         if (!cancelled) set(view)
