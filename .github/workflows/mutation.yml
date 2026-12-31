@@ -20,6 +20,8 @@ on:
       - packages/protocol/src/bundle.ts
       - packages/protocol/src/files.ts
       - packages/protocol/src/patch.ts
+      - packages/session/src/reduce.ts
+      - packages/session/src/verify.ts
       - packages/sidecar/src/output.ts
       - packages/sidecar/src/transcript.ts
       - testbench/generation.ts
@@ -30,6 +32,8 @@ on:
       - testbench/terminal-client.test.mjs
       - testbench/external-inputs.test.ts
       - testbench/canvas.mjs
+      - testbench/reduce.test.ts
+      - testbench/verify.test.ts
       - testbench/reproduction.test.ts
       - testbench/patch.test.ts
 
@@ -51,6 +55,7 @@ jobs:
           - { name: Output mutation report, target: output }
           - { name: Transcript mutation report, target: transcript }
           - { name: Bundle mutation report, target: bundles }
+          - { name: Reduction mutation report, target: reduction }
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

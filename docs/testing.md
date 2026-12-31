@@ -119,8 +119,9 @@ POTTY_TEST_SCALE=10 POTTY_TEST_SEED=27562758 pnpm test:fuzz
   IndexedDB model, including stale writes, aborted commits, forks and edits
   during a save. It accepts the same seed and scale.
 - **Offline cases.** Check canonical bytes, file limits, proposal scope and
-  comparison results. Generated input stays in the test fixtures. Never send
-  arbitrary bytes or generated scripts to a real shell.
+  comparison results. Check that reduction keeps the original failing row and
+  verifies it again within ten runs. Generated input stays in the test fixtures.
+  Never send arbitrary bytes or generated scripts to a real shell.
 
 The Mutation and generated tests workflow uses the command above on relevant
 pull requests. Nightly runs at 04:17 UTC and manual runs pick a fresh seed and
@@ -150,18 +151,19 @@ Run `pnpm test:mutation` at the repository root for the wire protocol.
 Choose another group with `POTTY_MUTATION_TARGET`.
 
 ```sh
-for target in wire frames output transcript bundles; do
+for target in wire frames output transcript bundles reduction; do
   POTTY_MUTATION_TARGET="$target" pnpm test:mutation || exit 1
 done
 ```
 
-| Group        | Code exercised                                     |
-| ------------ | -------------------------------------------------- |
-| `wire`       | Request, snapshot and framing validation           |
-| `frames`     | Web row updates and consumer isolation             |
-| `output`     | Sidecar byte limits, backpressure and final writes |
-| `transcript` | Streaming UTF-8, linear text and retained tails    |
-| `bundles`    | Canonical bundles, work files and patch validation |
+| Group        | Code exercised                                         |
+| ------------ | ------------------------------------------------------ |
+| `wire`       | Request, snapshot and framing validation               |
+| `frames`     | Web row updates and consumer isolation                 |
+| `output`     | Sidecar byte limits, backpressure and final writes     |
+| `transcript` | Streaming UTF-8, linear text and retained tails        |
+| `bundles`    | Canonical bundles, work files and patch validation     |
+| `reduction`  | Paired row reduction, repeatability and patch evidence |
 
 Stryker builds the selected source with the production emitter in a temporary
 directory. Each group must pass unmodified. Its focused command counts as one
