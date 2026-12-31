@@ -23,7 +23,7 @@ feature branch applies only to its tested revision.
 | P1       | [Offline reproduction and review](https://github.com/frangonf/potty/stack/227) cover CI evidence, independent patch verification, Markdown examples and in-memory checkpoints.                        | Compare the recipient experience with written instructions before widening the supported recipes.                          |
 | P2       | [Browser and terminal experiments](https://github.com/frangonf/potty/stack/234) cover a smaller guest image, interactive comparisons, saved job outcomes, a second backend and local peer sharing.    | Check the latency budgets and measure whether a reviewer benefits. Keep the images local pending notice and source review. |
 
-The [external SDK stack](https://github.com/frangonf/potty/stack/270)
+The [external SDK stack](https://github.com/frangonf/potty/stack/277)
 builds on [#253](https://github.com/frangonf/potty/pull/253). It adds an
 offline command shell, a shared terminal view, a guest asset installer
 and [read-only CLI fixtures](https://github.com/frangonf/potty/pull/263).

@@ -16,7 +16,7 @@ on an idle target.
 
 ## Workload and concurrency
 
-The [SDK stack](https://github.com/frangonf/potty/stack/270) was at
+The [SDK stack](https://github.com/frangonf/potty/stack/277) was at
 [`20113bf3865ea965a6a0fade6e85c1ff3063afd1`](https://github.com/frangonf/potty/commit/20113bf3865ea965a6a0fade6e85c1ff3063afd1).
 All reports identified that revision and a clean checkout before and
 after the run. The test used Linux 6.12.122 x86_64 on an AMD Ryzen 5 3600
