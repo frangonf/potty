@@ -1,9 +1,10 @@
 # Offline command checkpoints
 
-The [probe](../../testbench/command-checkpoints.ts) can fork a fixed shell
-session and reduce a reproducible failure. Keep this as a testbench
-experiment. The next decision needs a browser memory budget and a way to
-capture consistent state when a shell has background writers.
+The [Node probe](../../testbench/command-checkpoints.ts) and
+[offline Chromium worker](../../testbench/browser-checkpoints-worker.ts)
+can fork the same fixed shell sequence. Keep this in the testbench.
+Before extending it, set a browser memory budget and define how to
+synchronize writers with terminal and file capture.
 
 ## Repeat the experiment
 
@@ -12,10 +13,17 @@ workspace install. The probe takes no arguments.
 
 ```sh
 pnpm build:runtime
-node --test testbench/command-checkpoints.test.ts
+node --test testbench/command-checkpoints.test.ts testbench/browser-checkpoints.test.ts testbench/checkpoint-summary.test.ts
+node testbench/browser-checkpoints.ts
 node testbench/command-checkpoints.ts
 node --expose-gc testbench/command-checkpoints.ts
 ```
+
+For the browser run, set `CHROME` to the test Chromium executable or
+install the workspace's pinned Playwright browser. On Linux x64,
+`pnpm bench:clients` runs both probes, checks the retention accounting and
+fork exits, and logs a [numeric summary](../../testbench/checkpoint-summary.ts).
+The two JSON files live in the test's temporary directory.
 
 The last command is a separate memory diagnostic. It asks Node to collect
 garbage after each save and adds `afterGc` to each sample. Run each command
@@ -93,10 +101,59 @@ The space-delimited filter turned a doubled separator into an empty field.
 The original three rows reduced to one. Eight command-removal trials and
 two row-reduction trials preceded the two confirmations and passing control.
 
+## Browser worker on Linux x64
+
+The [Chromium probe](../../testbench/browser-checkpoints.ts) intercepts
+four fixed requests in an offline context. It has no network listener.
+The shell, VM image, PTY bytes and file copies stay in a dedicated Worker.
+The page receives counters and asks the harness for RSS samples. Each run
+confirms termination before closing the disposable browser.
+
+Five separate processes running Chromium 161.0.8219.4 on 2026-12-29 UTC
+restored both branches correctly. Each evicted seven of ten saves.
+The median of 50 saves was 10 ms. First resumed results took 34–46 ms.
+These times exclude asset loading, Ghostty compilation, external memory
+sampling and UI rendering. Other local tests ran on this machine.
+
+| Run | Boot (ms) | Saves (ms) | Restore (ms) | First result (ms) | Max retained (MiB) |           Renderer RSS (MiB) | Writer restore to first result (ms) |
+| --- | --------: | ---------: | -----------: | ----------------: | -----------------: | ---------------------------: | ----------------------------------: |
+| 1   |       207 |       9–16 |       36, 30 |            43, 38 |              47.26 | 87.5 / 237.7 / 512.9 / 124.5 |                                  36 |
+| 2   |       217 |       9–15 |       36, 32 |            43, 37 |              47.44 | 87.4 / 229.0 / 455.8 / 123.8 |                                  34 |
+| 3   |       210 |       9–15 |       37, 28 |            46, 34 |              47.44 | 87.0 / 235.7 / 466.8 / 123.9 |                                  33 |
+| 4   |       231 |       9–17 |       35, 35 |            41, 41 |              47.51 | 88.5 / 236.1 / 377.3 / 125.2 |                                  40 |
+| 5   |       336 |       9–21 |       37, 33 |            43, 39 |              47.51 | 88.1 / 241.3 / 463.2 / 126.1 |                                  37 |
+
+RSS values show the renderer before the Worker, at guest readiness, at
+the highest sample including the background trial, and immediately after
+the Worker terminated. Each sample included one renderer. RSS includes
+shared pages, temporary allocations and browser overhead. The 64 MiB limit
+applies only to retained payload. The largest sample was 512.9 MiB.
+Sampling can miss higher values between measurements. No forced collection
+ran in Chromium.
+
+### Refusing a stale save
+
+In a separate five-command sequence a real guest child writes after the
+shell reports completion. The first child changes a mounted file and emits
+three lines. The second emits three lines without touching the mount.
+
+1. Pause the terminal reader at the boundary, arm one read and release the
+   child. Compare the mounted files again once the machine is parked.
+2. Refuse command two when the file digest changes. Refuse command four
+   when a read completes before capture, even with an unchanged mount.
+   Neither refusal may evict the earlier good state.
+3. Join each child and consume the queued read exactly once. Restore command
+   five and check the same shell, the file trace, all six ordered lines
+   without duplication and a successful exit.
+
+The pending read can only reveal output that has reached the stream.
+Bytes inside the guest or still in transit can escape detection. A marker
+alone cannot prove that arbitrary background tasks have stopped.
+
 ## Limits
 
-This fixed fixture has no asynchronous output, terminal queries, grid changes,
-subdirectories or open project files at the boundary. It reconstructs the
+The original ten commands have no asynchronous output, terminal queries,
+grid changes, subdirectories or open project files at the boundary. The probe reconstructs the
 terminal from complete output. It does not serialize Ghostty internals or
 establish general shell recovery. The pinned Unkernel lacks `forkDisks`.
 Do not continue a machine with writable disks and assume its old snapshot

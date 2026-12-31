@@ -233,8 +233,14 @@ reduces the failure to two commands and two guest files. It retains up
 to three snapshots in memory. See the probe notes for the measurements
 and limits. Keep checkpoints out of shared bundles.
 
-Measure browser memory and test background output before extending this
-to other shells. Once Potty upgrades to an Unkernel release with
+Five [Chromium runs](command-checkpoints.md#browser-worker-on-linux-x64)
+restored both branches in independent offline guests. The first resumed
+results took 34–46 ms. Two deliberately stale captures were refused per
+run. The highest renderer RSS sample reached 512.9 MiB while retained
+payload stayed below 48 MiB. Keep this in the testbench until a browser
+memory budget and a way to synchronize arbitrary writers are established.
+
+Once Potty upgrades to an Unkernel release with
 `snapshot({ forkDisks })`, test writable copy-on-write disk overlays
 alongside `MemoryFs` mounts.
 
