@@ -18,8 +18,8 @@ import { isAbsolute, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { createFixture } from './fixture.mjs'
-import { guestTrend } from './guest-soak-metrics.ts'
-import { summarizeSoak } from './soak-report.ts'
+import { guestTrend, validateGuestRun } from './guest-soak-metrics.ts'
+import { summarizeSoak, validateHostRun } from './soak-report.ts'
 
 const supported = ['host', 'guest', 'default', 'bounded', 'off'] as const
 type Profile = (typeof supported)[number]
@@ -81,7 +81,8 @@ export function profileFlags(
   assert.equal(r.parallelRunId, plan.jobs > 1 ? runId : undefined)
   assert.equal(r.workload, guest ? 'guest' : undefined)
   assert.equal(r.devtools, guest || profile === 'host' ? undefined : profile)
-  if (guest) assert(r.disposed === true && r.workers === 1 && r.errors === 0)
+  if (guest) validateGuestRun(r)
+  else validateHostRun(r)
   if (plan.seconds !== 600 || plan.cycles !== 3) return
   return guest ? guestTrend(r.phases).investigate : summarizeSoak(r).investigate
 }

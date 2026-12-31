@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import {
   guestTrend,
   guestProgress,
-  type GuestPhase,
+  validateGuestRun,
 } from './guest-soak-metrics.ts'
 
 test('guest progress needs the exact reply and resize counts and fresh output', () => {
@@ -29,36 +29,201 @@ test('guest progress needs the exact reply and resize counts and fresh output', 
   )
 })
 
-function recovery(cycle: number, rendererMiB: number): GuestPhase {
-  const endMs = cycle * 1_200_000
-  return {
-    kind: 'recovery',
-    cycle,
-    endMs,
-    samples: [
-      [-60_001, 400],
-      [-60_000, rendererMiB - 1],
-      [-45_000, rendererMiB + 1],
-      [-30_000, rendererMiB + 5],
-      [-10_000, rendererMiB - 2],
-    ].map(([offset, memory]) => ({
-      atMs: endMs + offset!,
-      runnerKiB: 102_400,
-      chromiumKiB: {
-        main: 50 * 1024,
-        renderer: memory! * 1024,
-        gpu: 0,
-        other: 0,
+function fixture(seconds = 600, cycles = 3, rendererMiB = 200, p95 = 74.99) {
+  let keys = 0,
+    resizes = 0,
+    endMs = 0
+  const resizeEvery = Math.min(30, seconds)
+  const phases = Array.from({ length: 2 + cycles * 2 }, (_, index) => {
+    const cycle = Math.floor(index / 2)
+    const kind =
+      index === 0
+        ? 'warmup'
+        : index === 1
+          ? 'control'
+          : index % 2
+            ? 'recovery'
+            : 'output'
+    const duration = index ? seconds : Math.min(seconds, 15)
+    const startMs = endMs + 50
+    endMs = startMs + 1000 * duration
+    const count = duration * 2
+    const before = resizes
+    keys += count
+    resizes = Math.floor(keys / resizeEvery)
+    const samples = []
+    for (let atMs = startMs; ; atMs = Math.min(atMs + 5000, endMs)) {
+      const remaining = endMs - atMs
+      const base = cycle === 3 ? rendererMiB : 200
+      // The boundary sample is the median of the final 13 observations.
+      const memory =
+        remaining > 60000
+          ? 400
+          : remaining === 60000
+            ? base
+            : remaining >= 30000
+              ? base - 1
+              : base + 5
+      samples.push({
+        atMs,
+        runnerKiB: 102400,
+        load1: 2,
+        chromiumKiB: { main: 51200, renderer: memory * 1024, gpu: 0, other: 0 },
+      })
+      if (atMs === endMs) break
+    }
+    return {
+      kind,
+      cycle,
+      startMs,
+      endMs,
+      samples,
+      resizes: resizes - before,
+      latencyMs: {
+        count,
+        p50: 30,
+        p95,
+        max: p95 + 1,
+        first120p95: p95,
+        last120p95: p95,
       },
-    })),
-    latencyMs: { p95: 100 },
+      outputSnapshots: kind === 'output' ? count * 5 : 0,
+      ...(kind === 'output' ? { maxOutputGapMs: 100.5 } : {}),
+      guestMemory: { totalKiB: 350000, availableKiB: 310000 },
+    }
+  })
+  return {
+    workload: 'guest',
+    workers: 1,
+    errors: 0,
+    disposed: true,
+    screenChecks: cycles + 1,
+    revision: 'a'.repeat(40),
+    clean: true,
+    node: 'v24.0.0',
+    platform: 'linux',
+    arch: 'x64',
+    chromium: '144.0',
+    assets: Object.fromEntries(
+      [
+        '/',
+        '/probe.js',
+        '/potty/worker.mjs',
+        '/potty/ghostty.wasm',
+        '/potty/unkernel.wasm',
+      ].map((path) => [path, 'b'.repeat(64)]),
+    ),
+    seconds,
+    cycles,
+    resizeEvery,
+    keys,
+    resizes,
+    phases,
+    startedAtMs: 100000,
+    elapsedMs: endMs + 150,
   }
 }
-function profile(rendererMiB: number, p95 = 74.99) {
-  return [1, 2, 3].flatMap((cycle) => {
-    const phase = recovery(cycle, cycle === 3 ? rendererMiB : 200)
-    return [{ ...phase, kind: 'output', latencyMs: { p95 } }, phase]
-  })
+
+test('complete guest reports cover short and full profiles and retain their original totals', () => {
+  for (const [seconds, cycles] of [
+    [2, 1],
+    [9, 2],
+    [60, 10],
+    [600, 3],
+  ]) {
+    const run = fixture(seconds, cycles)
+    validateGuestRun(run)
+    validateGuestRun({ ...run, parallelJobs: 2, parallelRunId: 'run-abc123' })
+  }
+  const run = fixture()
+  for (const invalid of [
+    { workload: 'host' },
+    { disposed: false },
+    { screenChecks: 3 },
+    { workers: 2 },
+    { errors: 1 },
+    { interrupted: 'drain' },
+    { assets: {} },
+    { parallelJobs: 2 },
+    { keys: run.keys - 1 },
+    { resizes: run.resizes + 1 },
+    { resizeEvery: 60 },
+    { elapsedMs: run.elapsedMs - 151 },
+    { phases: run.phases.slice(2) },
+  ])
+    assert.throws(() => validateGuestRun({ ...run, ...invalid }))
+})
+
+test('guest reports reject missing load evidence, incorrect phase counters and invalid memory', () => {
+  const run = fixture(3, 1)
+  const phase = run.phases[2]!
+  for (const invalid of [
+    { kind: 'control' },
+    { cycle: 2 },
+    { startMs: phase.startMs - 100 },
+    { endMs: phase.endMs - 1 },
+    { resizes: phase.resizes + 1 },
+    { outputSnapshots: 1 },
+    { maxOutputGapMs: undefined },
+    { maxOutputGapMs: -1 },
+    { maxOutputGapMs: 10000.1 },
+    { maxOutputGapMs: NaN },
+    { guestMemory: undefined },
+    { guestMemory: { totalKiB: 1, availableKiB: 2 } },
+  ]) {
+    run.phases[2] = { ...phase, ...invalid } as typeof phase
+    assert.throws(() => validateGuestRun(run))
+  }
+  run.phases[2] = { ...phase, maxOutputGapMs: 10000 }
+  validateGuestRun(run)
+  for (const invalid of [
+    { count: 0 },
+    { p95: NaN },
+    { p50: 76 },
+    { max: Infinity },
+    { first120p95: -1 },
+    { last120p95: 100 },
+  ]) {
+    run.phases[2]!.latencyMs = { ...phase.latencyMs, ...invalid }
+    assert.throws(() => validateGuestRun(run))
+  }
+})
+
+test('recovery medians require covered measurement windows and finite component samples', () => {
+  const run = fixture()
+  const phase = run.phases.at(-1)!
+  const samples = phase.samples
+  for (const missing of [
+    [],
+    [samples[0]!, samples.at(-1)!],
+    samples.slice(3),
+    samples.slice(0, -3),
+    samples.toReversed(),
+  ]) {
+    phase.samples = missing
+    assert.throws(() => validateGuestRun(run))
+    assert.throws(() => guestTrend(run.phases))
+  }
+  phase.samples = samples
+  const first = samples[0]!
+  for (const invalid of [
+    { runnerKiB: 0 },
+    { runnerKiB: Infinity },
+    { chromiumKiB: {} },
+    { chromiumKiB: { ...first.chromiumKiB, gpu: -1 } },
+    { chromiumKiB: { ...first.chromiumKiB, renderer: NaN } },
+  ]) {
+    samples[0] = { ...first, ...invalid } as typeof first
+    assert.throws(() => validateGuestRun(run))
+    assert.throws(() => guestTrend(run.phases))
+  }
+  samples[0] = first
+  run.phases[2]!.latencyMs.p95 = NaN
+  assert.throws(() => guestTrend(run.phases))
+})
+
+function profile(rendererMiB: number, p95?: number) {
+  return fixture(600, 3, rendererMiB, p95).phases
 }
 test('guest memory uses only the last recovery minute, including the boundary and excluding early peaks', () => {
   const data = guestTrend(profile(220))

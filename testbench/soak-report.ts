@@ -44,6 +44,7 @@ type Report = {
     endMs: number
     resizes: number
     outputSnapshots: number
+    maxOutputGapMs?: number
     latencyMs: {
       count: number
       p50: number
@@ -63,7 +64,9 @@ function median(values: number[]) {
   return (sorted[Math.floor((n - 1) / 2)]! + sorted[Math.floor(n / 2)]!) / 2
 }
 
-export function summarizeSoak(r: Report) {
+// Matrix children include smoke runs. Apply the same structural checks to
+// every profile before reading a budget or recording a completion.
+export function validateHostRun(r: Report, requireProgress = true) {
   assert(!('interrupted' in r), 'Incomplete soak')
   const { devtools, responses, parallelJobs, parallelRunId } = r
   validateSoakJobs(parallelJobs)
@@ -100,14 +103,19 @@ export function summarizeSoak(r: Report) {
     )
   }
   assert(
-    r.seconds === 600 && r.cycles === 3,
-    'Expected --seconds 600 --cycles 3',
+    Number.isInteger(r.seconds) &&
+      r.seconds >= 2 &&
+      r.seconds <= 3600 &&
+      Number.isInteger(r.cycles) &&
+      r.cycles >= 1 &&
+      r.cycles <= 10,
+    'Invalid host profile',
   )
   assert(
     typeof r.revision === 'string' && /^[a-f0-9]{40}$/.test(r.revision),
     'Invalid revision',
   )
-  assert(r.resizeEvery === 30, 'Expected resize every 30 keys')
+  assert(r.resizeEvery === Math.min(30, r.seconds), 'Invalid resize cadence')
   for (const label of [r.node, r.chromium, r.platform, r.arch])
     assert(
       typeof label === 'string' && /^[a-zA-Z0-9.-]{1,32}$/.test(label),
@@ -117,12 +125,7 @@ export function summarizeSoak(r: Report) {
   const order = [
     'warmup',
     'control',
-    'output',
-    'recovery',
-    'output',
-    'recovery',
-    'output',
-    'recovery',
+    ...Array.from({ length: r.cycles }, () => ['output', 'recovery']).flat(),
   ]
   assert.equal(r.phases.length, order.length)
   const investigate: string[] = []
@@ -130,6 +133,7 @@ export function summarizeSoak(r: Report) {
     cycle: number
     keys: number
     snapshots: number
+    maxOutputGapMs?: number
     p95: number
     first120p95: number
     last120p95: number
@@ -147,12 +151,13 @@ export function summarizeSoak(r: Report) {
         Number.isSafeInteger(endMs) &&
         startMs >= end &&
         startMs - end <= 10000 &&
-        endMs - startMs >= (i ? 600000 : 15000),
+        endMs - startMs >= 1000 * (i ? r.seconds : Math.min(r.seconds, 15)),
       'Invalid phase timing',
     )
     end = endMs
     assert(
-      Number.isSafeInteger(latencyMs.count) && latencyMs.count >= (i ? 120 : 1),
+      Number.isSafeInteger(latencyMs.count) &&
+        latencyMs.count >= (i ? Math.max(1, Math.floor(r.seconds / 5)) : 1),
     )
     assert(Number.isSafeInteger(phase.resizes) && phase.resizes >= 0)
     keys += latencyMs.count
@@ -167,6 +172,10 @@ export function summarizeSoak(r: Report) {
         (v) => Number.isFinite(v) && v >= 0 && v <= max,
       ) && p50 <= p95,
       'Invalid latency summary',
+    )
+    assert(
+      Array.isArray(samples) && samples.length > 0,
+      'Missing phase samples',
     )
     let previous = startMs
     for (const { atMs, rssKiB, load1 } of samples) {
@@ -192,11 +201,22 @@ export function summarizeSoak(r: Report) {
         Number.isSafeInteger(phase.outputSnapshots) &&
           phase.outputSnapshots > 1,
       )
+      const gap = phase.maxOutputGapMs
+      if (requireProgress || gap !== undefined) {
+        assert(
+          typeof gap === 'number' &&
+            Number.isFinite(gap) &&
+            gap >= 0 &&
+            gap <= 10000,
+          'Missing or stalled output',
+        )
+      }
       if (latencyMs.p95 >= 75) investigate.push('output ' + cycle)
       outputs.push({
         cycle,
         keys: latencyMs.count,
         snapshots: phase.outputSnapshots,
+        ...(gap === undefined ? {} : { maxOutputGapMs: gap }),
         p95,
         first120p95,
         last120p95,
@@ -208,9 +228,54 @@ export function summarizeSoak(r: Report) {
     keys === r.keys && resizes === r.resizes && end <= r.elapsedMs,
     'Inconsistent totals',
   )
+  const all = r.phases.flatMap((p) => p.samples)
+  // Older reports have just the total. If present, each breakdown must
+  // account for exactly that sample. Only the aggregate affects acceptance.
+  const detailed = all.some((s) => s.chromiumKiB !== undefined)
+  if (detailed)
+    for (const { chromiumKiB, rssKiB } of all) {
+      assert(chromiumKiB, 'Missing Chromium memory details')
+      const values = browserGroups.map((group) => chromiumKiB[group])
+      assert(
+        values.every((n) => Number.isSafeInteger(n) && n >= 0) &&
+          values.reduce((a, b) => a + b, 0) === rssKiB.browser,
+        'Invalid Chromium memory details',
+      )
+    }
+
+  return {
+    all,
+    detailed,
+    parallel,
+    diagnostic,
+    investigate,
+    keys,
+    resizes,
+    outputs,
+    maxLoad1,
+  }
+}
+
+export function summarizeSoak(r: Report) {
+  assert(
+    r.seconds === 600 && r.cycles === 3,
+    'Expected --seconds 600 --cycles 3',
+  )
+  // Historical reports predate the continuous output clock.
+  const {
+    all,
+    detailed,
+    parallel,
+    diagnostic,
+    investigate,
+    keys,
+    resizes,
+    outputs,
+    maxLoad1,
+  } = validateHostRun(r, false)
+  const { devtools, responses, parallelJobs } = r
   const control = r.phases[1]!.samples
   const recovery = r.phases.filter((p) => p.kind === 'recovery')
-  const all = r.phases.flatMap((p) => p.samples)
   function trend(name: string, rss: (s: Sample) => number) {
     const medians = recovery.map((p) =>
       median(p.samples.filter((s) => s.atMs >= p.endMs - 60000).map(rss)),
@@ -231,19 +296,6 @@ export function summarizeSoak(r: Report) {
     return { ...m, limitKiB }
   })
 
-  // Older reports have just the total. If present, each breakdown must
-  // account for exactly that sample. Only the aggregate affects acceptance.
-  const detailed = all.some((s) => s.chromiumKiB !== undefined)
-  if (detailed)
-    for (const { chromiumKiB, rssKiB } of all) {
-      assert(chromiumKiB, 'Missing Chromium memory details')
-      const values = browserGroups.map((group) => chromiumKiB[group])
-      assert(
-        values.every((n) => Number.isSafeInteger(n) && n >= 0) &&
-          values.reduce((a, b) => a + b, 0) === rssKiB.browser,
-        'Invalid Chromium memory details',
-      )
-    }
   const chromiumDetails = detailed
     ? browserGroups.map((name) => trend(name, (s) => s.chromiumKiB![name]))
     : undefined
