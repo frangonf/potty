@@ -17,6 +17,8 @@ export const coreFiles = [
   'packages/sidecar/context.cjs',
   'packages/sidecar/manager.mjs',
   'packages/sidecar/output.mjs',
+  'packages/sidecar/pane-socket.mjs',
+  'packages/sidecar/pane-workspace.mjs',
   'packages/protocol/wire.cjs',
   'packages/client-core/terminal.cjs',
 ]

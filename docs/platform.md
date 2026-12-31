@@ -146,6 +146,10 @@ coalesced, so a recording cannot serve as an audit log.
 
 ## Hosts and embedding
 
+For an explicitly trusted local terminal-browser session, see
+[pane scripting](pane-scripting.md). The optional socket controls only its
+own foreground pair. The web gateway cannot enable or operate that socket.
+
 **Protect the web link like a shell credential.** The gateway listens on an
 ephemeral IPv4 loopback port and checks the host, origin and token. The page
 takes the token from the URL fragment and clears the fragment. Keep the link

@@ -23,7 +23,7 @@ export function packagePlatform(
     ...(desktop ? [window] : []),
     'packages/protocol/files.mjs',
     'packages/protocol/bundle.mjs',
-    ...['potty.mjs', 'tty.mjs', 'replay.mjs', 'targets.mjs'].map(
+    ...['potty.mjs', 'tty.mjs', 'panes.mjs', 'replay.mjs', 'targets.mjs'].map(
       (file) => 'apps/cli/' + file,
     ),
     ...[
