@@ -17,6 +17,18 @@ export function serviceRequest(url: string | URL, init?: RequestInit): Request {
   return new LocalRequest(target.href, init)
 }
 
+// serviceRequest also serves consumers whose only library is `webworker`.
+type Container = typeof globalThis extends {
+  HTMLElement: { prototype: infer Element }
+}
+  ? Element
+  : never
+type Frame = typeof globalThis extends {
+  HTMLIFrameElement: { prototype: infer Element }
+}
+  ? Element
+  : never
+
 export interface PreviewOptions {
   /** A fresh preview origin on a separate cookie site, configured by the host. */
   origin: string
@@ -39,7 +51,7 @@ export interface Preview {
   /** Current load. Read again after refresh() to await its replacement. */
   readonly ready: Promise<void>
   readonly closed: Promise<void>
-  readonly frame?: HTMLIFrameElement
+  readonly frame?: Frame
   refresh(): void
   dispose(): void
 }
@@ -240,7 +252,7 @@ function launch(options: PreviewOptions, container?: HTMLElement): Preview {
   }
 }
 export function mountPreview(
-  container: HTMLElement,
+  container: Container,
   options: PreviewOptions,
 ): Preview {
   if (!container?.isConnected) throw Error('Mount the container first')

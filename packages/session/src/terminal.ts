@@ -27,6 +27,13 @@ export const keyEvent: (
   event: KeyInput,
 ) => Extract<TerminalInput, { type: 'key' }> | null = core.keyEvent
 
+// Session types also serve consumers whose only library is `webworker`.
+type Canvas = typeof globalThis extends {
+  HTMLCanvasElement: { prototype: infer Element }
+}
+  ? Element
+  : never
+
 /** Draw pixels below and above a transparent text grid without a second controller. */
 export interface GraphicsRenderer {
   /** Supply same-sized canvases spanning exactly the cell grid. Includes explicit cell backgrounds. */
@@ -35,8 +42,8 @@ export interface GraphicsRenderer {
 }
 
 export const createGraphicsRenderer: (
-  underlay: HTMLCanvasElement,
-  overlay: HTMLCanvasElement,
+  underlay: Canvas,
+  overlay: Canvas,
 ) => GraphicsRenderer = core.createGraphicsRenderer
 
 // Preserve immutable tiles across renderer handoffs. Structured cloning

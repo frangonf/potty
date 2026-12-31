@@ -122,6 +122,29 @@ try {
     ],
     { cwd: root, stdio: 'inherit' },
   )
+  // Browser entries must also typecheck in a worker without DOM types.
+  const session = JSON.parse(
+    readFileSync(join(modules, '@potty/session/package.json'), 'utf8'),
+  )
+  const entries = Object.entries<{ browser?: null }>(session.exports)
+    .filter(([, entry]) => entry.browser !== null)
+    .map(([name]) => '@potty/session' + name.slice(1))
+  assert.ok(entries.length > 1)
+  const browser = join(root, 'browser.mts')
+  writeFileSync(
+    browser,
+    entries.map((name) => `export type {} from '${name}'\n`).join(''),
+  )
+  for (const lib of ['dom', 'webworker'])
+    execFileSync(
+      join(repo, 'node_modules/.bin/tsc'),
+      [
+        ...['--strict', '--noEmit', '--module', 'nodenext'],
+        ...['--target', 'es2024', '--types', '', '--lib', 'es2024,' + lib],
+        browser,
+      ],
+      { cwd: root, stdio: 'inherit' },
+    )
   console.log('Packed SDK type contracts passed')
   if (!process.argv.includes('--types-only')) {
     buildSync({
