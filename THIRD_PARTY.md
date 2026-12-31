@@ -61,6 +61,7 @@ again before distributing any of them.
 | --------------------------------------------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------- |
 | [Node.js](https://github.com/nodejs/node) runtime                                                         | MIT and others, see its LICENSE             | Platform and Obsidian packages         |
 | [@lydell/node-pty](https://github.com/lydell/node-pty)                                                    | MIT                                         | Platform and Obsidian packages         |
+| [fflate](https://github.com/101arrowz/fflate)                                                             | MIT                                         | Sidecar and browser guest              |
 | [ghostty-vt-js](https://github.com/gkoreli/ghostty-vt-js), with Ghostty, ghostty-web and xterm.js notices | MIT                                         | Sidecar and browser guest              |
 | [React](https://github.com/facebook/react), React DOM and Scheduler                                       | MIT                                         | React workspace                        |
 | [@noble/hashes](https://github.com/paulmillr/noble-hashes)                                                | MIT                                         | Browser guest                          |

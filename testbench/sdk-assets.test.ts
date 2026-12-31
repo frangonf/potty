@@ -25,6 +25,7 @@ const files = [
   'unkernel-LICENSE-MIT',
   'unkernel-THIRD-PARTY.md',
   'hashes-LICENSE',
+  'fflate-LICENSE',
   'SOURCES.txt',
 ]
 

@@ -58,6 +58,7 @@ const kernel = join(repo, 'node_modules/unkernel')
 cpSync(join(kernel, 'dist/unkernel.wasm'), join(assets, 'unkernel.wasm'))
 for (const [prefix, root, files] of [
   ['unkernel', kernel, ['LICENSE', 'LICENSE-MIT', 'THIRD-PARTY.md']],
+  ['fflate', dirname(sidecar.resolve('fflate/package.json')), ['LICENSE']],
   ['ghostty', ghost, ['LICENSE', 'THIRD_PARTY_NOTICES.md']],
   ['hashes', join(repo, 'node_modules/@noble/hashes'), ['LICENSE']],
 ])

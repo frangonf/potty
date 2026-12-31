@@ -24,6 +24,7 @@ const REQUIRED = [
   'runtime/LICENSE',
   'node_modules/@lydell/node-pty',
   'node_modules/@gkoreli/ghostty-vt-js',
+  'node_modules/fflate',
 ]
 
 function inspect(source, path = source) {
@@ -99,6 +100,7 @@ export function prepare(bundle, output, { plugin = false, wasm } = {}) {
   const sources = [
     [pty, realpathSync(join(modules, pty))],
     [wrapper, realpathSync(join(modules, wrapper))],
+    ['fflate', realpathSync(join(modules, 'fflate'))],
   ]
   sources.push([
     native,

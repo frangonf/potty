@@ -4,6 +4,7 @@ export const coreFiles = [
   'packages/sidecar/host.cjs',
   'packages/sidecar/vt.mjs',
   'packages/sidecar/engine.mjs',
+  'packages/sidecar/pixels.mjs',
   'packages/sidecar/session.mjs',
   'packages/sidecar/worker.mjs',
   'packages/sidecar/transcript.mjs',
