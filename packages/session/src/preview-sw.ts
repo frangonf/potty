@@ -163,14 +163,16 @@ async function forward(
       throw Error('Unavailable')
     open.set(controller, { shell: shell.id, client: clientId })
     const target = 'http://localhost' + url.pathname + url.search
-    const local = uploads
-      ? new LocalRequest(target, {
-          method: request.method,
-          headers: request.headers,
-          signal: request.signal,
-          body: await uploads.take(request, clientId),
-        })
-      : new Request(target, request)
+    // Copy only what the guest receives. A streamed body cannot inherit
+    // keepalive or no-cors, which every sendBeacon() call uses.
+    const upload: RequestInit & { duplex: 'half' } = {
+      method: request.method,
+      headers: request.headers,
+      signal: request.signal,
+      body: uploads ? await uploads.take(request, clientId) : request.body,
+      duplex: 'half',
+    }
+    const local = new LocalRequest(target, upload)
     if (uploads) local.headers.delete(ticketHeader)
     const response = await requestService(
       {

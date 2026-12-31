@@ -251,6 +251,27 @@ try {
   assert.deepEqual(await page.evaluate(() => window.test.requests), [])
   await page.evaluate(() => window.test.view.dispose())
   await gone('Redirect and refused form', moved)
+  const writes = await launch()
+  await page.evaluate(() => {
+    window.test.requests = []
+  })
+  const statuses = await embedded.locator('h1').evaluate(async () => {
+    const send = async (init: RequestInit) =>
+      (await fetch('/note', { method: 'POST', body: 'text', ...init })).status
+    const results = [
+      await send({}),
+      await send({ keepalive: true }),
+      await send({ mode: 'no-cors' }),
+    ]
+    if (!navigator.sendBeacon('/beacon', 'text')) throw Error('No beacon')
+    return results
+  })
+  assert.deepEqual(statuses, [200, 200, 200])
+  await page.waitForFunction(() =>
+    window.test.requests.includes('POST /beacon'),
+  )
+  await page.evaluate(() => window.test.view.dispose())
+  await gone('Keepalive and beacon writes', writes)
   const denied = await launch()
   await embedded.locator('h1').evaluate(async () => {
     await navigator.serviceWorker
