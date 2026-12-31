@@ -153,6 +153,7 @@ export function makeAdapter(
   imageSource?: import('./kitty.ts').ImageSource,
 ): CreateTerminal {
   const engine = new Engine(module)
+  const encoder = new TextEncoder()
   let epoch = 0
   return ({ cols, rows, scrollbackLimit }) => {
     const term = engine.createTerminal({
@@ -210,7 +211,7 @@ export function makeAdapter(
       hasImages: () => pictures.active,
       nextFrame: () => (visible ? pictures.next : undefined),
       feed(data) {
-        pictures.feed(data)
+        pictures.feed(typeof data === 'string' ? encoder.encode(data) : data)
         check()
       },
       resize(cols, rows, cellPixels) {

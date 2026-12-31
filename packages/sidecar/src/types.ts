@@ -19,7 +19,7 @@ export type PixelSize = { width: number; height: number }
 
 /** One live VT. The Node worker and the browser guest share this contract. */
 export type Terminal = {
-  feed(data: Uint8Array): void
+  feed(data: Uint8Array | string): void
   held?(): boolean
   hasImages?(): boolean
   nextFrame?(): number | undefined
