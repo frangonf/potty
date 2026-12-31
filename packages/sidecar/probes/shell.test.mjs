@@ -147,6 +147,7 @@ test('a user launch keeps the supplied user environment and enables Bash login s
     HOME: '/synthetic/user',
     PATH: '/custom/bin:/bin',
     POTTY_TOKEN: 'inherited',
+    TERMINAL_BROWSER_TERMINAL_SOCKET: '/synthetic/outer.sock',
     NODE_OPTIONS: '--trace-warnings',
   }
   const before = { ...environment }
@@ -159,6 +160,7 @@ test('a user launch keeps the supplied user environment and enables Bash login s
   assert.equal(launch.env.HOME, '/synthetic/user')
   assert.equal(launch.env.PATH, '/custom/bin:/bin')
   assert.equal(launch.env.POTTY_TOKEN, 'inherited')
+  assert.equal(launch.env.TERMINAL_BROWSER_TERMINAL_SOCKET, undefined)
   assert.equal(launch.env.NODE_OPTIONS, '--trace-warnings')
   assert.equal(launch.env.SHELL, '/bin/bash')
   assert.equal(launch.env.TERM, 'xterm-256color')

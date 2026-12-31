@@ -23,6 +23,7 @@ const help =
   'Potty · Ghostty terminal workspace\n\n' +
   '  potty [directory]            Open a terminal here\n' +
   '  potty desktop                Open the Linux desktop window\n' +
+  '  potty panes --help           Start an opt-in local terminal-browser workspace\n' +
   '  potty web                    Open a private local browser gateway\n' +
   '    [--port N] [--app-origin ORIGIN] [--allow-tasks]\n' +
   '    [--attach-only] [--manager ID] [--session ID]\n' +
@@ -88,6 +89,8 @@ async function main() {
   const tokens = process.argv.slice(2)
   if (tokens[0] === 'target')
     return (await import('./targets.ts')).targetCommand(tokens.slice(1))
+  if (tokens[0] === 'panes')
+    return (await import('./panes.ts')).paneCommand(tokens.slice(1))
   const split = tokens.indexOf('--')
   const { values: v, positionals: args } = parseArgs({
     args: split < 0 ? tokens : tokens.slice(0, split),

@@ -88,7 +88,9 @@ export type Api = {
   Notice: new (message: string, duration?: number) => object
   Modal: new (app: App) => {
     contentEl: ObsidianElement
+    modalEl?: HTMLElement
     onOpen: () => void
+    onClose?: () => void
     open(): void
     close(): void
   }
@@ -160,6 +162,7 @@ export type PottyPlugin = PluginBase & {
   viewType: string
   unloading: boolean
   terminals: Set<TerminalView>
+  paneModal?: { close(): void }
   controller?: AbortController | null
   manager?: Manager | null
   opening?: Promise<void>
