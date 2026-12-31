@@ -51,7 +51,14 @@ export function declarations() {
       'peer-service',
     ],
     react: ['index', 'preview'],
-    network: ['index', 'server', 'connect-private', 'review-gateway'],
+    network: [
+      'index',
+      'server',
+      'connect',
+      'connect-proxy',
+      'connect-private',
+      'review-gateway',
+    ],
     netbird: ['index', 'errors'],
     'unkernel-netbird': ['index', 'publish'],
   })) {

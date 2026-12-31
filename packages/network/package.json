@@ -16,6 +16,15 @@
       "types": "./dist/index.d.mts",
       "import": "./src/index.ts"
     },
+    "./connect": {
+      "types": "./dist/connect.d.mts",
+      "import": "./src/connect.ts"
+    },
+    "./dev-proxy": {
+      "types": "./dist/connect-proxy.d.mts",
+      "browser": null,
+      "import": "./src/connect-proxy.ts"
+    },
     "./private-service": {
       "types": "./dist/connect-private.d.mts",
       "import": "./src/connect-private.ts"
@@ -37,6 +46,15 @@
       ".": {
         "types": "./dist/index.d.mts",
         "import": "./dist/index.mjs"
+      },
+      "./connect": {
+        "types": "./dist/connect.d.mts",
+        "import": "./dist/connect.mjs"
+      },
+      "./dev-proxy": {
+        "types": "./dist/connect-proxy.d.mts",
+        "browser": null,
+        "import": "./dist/connect-proxy.mjs"
       },
       "./private-service": {
         "types": "./dist/connect-private.d.mts",

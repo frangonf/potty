@@ -63,13 +63,19 @@ again before distributing any of them.
 | [@lydell/node-pty](https://github.com/lydell/node-pty)                                                    | MIT                                         | Platform and Obsidian packages         |
 | [fflate](https://github.com/101arrowz/fflate)                                                             | MIT                                         | Sidecar and browser guest              |
 | [ghostty-vt-js](https://github.com/gkoreli/ghostty-vt-js), with Ghostty, ghostty-web and xterm.js notices | MIT                                         | Sidecar and browser guest              |
+| [ws](https://github.com/websockets/ws) 8.23.4                                                             | MIT                                         | Platform CLI WebSocket pairing         |
 | [React](https://github.com/facebook/react), React DOM and Scheduler                                       | MIT                                         | React workspace                        |
 | [@noble/hashes](https://github.com/paulmillr/noble-hashes)                                                | MIT                                         | Browser guest                          |
-| [Unkernel](https://github.com/pithings/unkernel) JavaScript SDK                                           | MIT                                         | Browser guest                          |
+| [Unkernel](https://github.com/pithings/unkernel) JavaScript SDK                                           | MIT                                         | Browser guest and network SDK          |
 | Unkernel kernel bundle (`unkernel.wasm`), with Linux and BusyBox                                          | GPL-2.0                                     | Browser guest                          |
 | Alpine Linux image (`alpine.erofs`)                                                                       | Per package, includes GPL-2.0               | NetBird workspace                      |
 | [NetBird](https://github.com/netbirdio/netbird) client and its Go modules                                 | BSD-3-Clause, MIT, Apache-2.0, ISC, MPL-2.0 | NetBird workspace and `@potty/netbird` |
 | [Go](https://go.dev) runtime and `wasm_exec.js`                                                           | BSD-3-Clause                                | NetBird workspace and `@potty/netbird` |
+
+The platform includes the CommonJS entry and JavaScript modules from
+`ws` with their notice in `lib/node_modules/ws/LICENSE`. The CLI loads
+them for an explicit `potty connect --ws-path` grant. No optional native
+add-ons are included.
 
 Keep `netbird.wasm` with `go-LICENSE`, `netbird-LICENSE`, `netbird-modules.txt`
 and `netbird-THIRD-PARTY.txt` in both the workspace and the standalone socket
@@ -107,7 +113,7 @@ This describes how the project handles these licenses. It is not legal advice.
 
 ## Development and tests only
 
-TypeScript and Playwright are Apache-2.0. esbuild, Prettier, ws and the
+TypeScript and Playwright are Apache-2.0. esbuild, Prettier and the
 type packages are MIT.
 
 The optional [terminal SSH fixture](testbench/ssh-fixture/) uses

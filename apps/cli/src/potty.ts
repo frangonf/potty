@@ -29,6 +29,9 @@ const help =
   '    [--attach-only] [--manager ID] [--session ID]\n' +
   '  potty record NAME|ID --output FILE   Record visible screens until Ctrl+C\n' +
   '  potty replay FILE [--html FILE]      Replay locally or export an offline viewer\n' +
+  '  potty review --help          Create, pack and inspect local .potty reviews\n' +
+  '  potty connect --help         Pair a local frontend with a review service\n' +
+  '  potty share --help           Offer one local HTTP service to a review\n' +
   '  potty target --help          Review and run a portable sort bundle locally or over SSH\n' +
   '  potty history                Show opt-in session metadata\n' +
   '  potty info [--json]          Show running manager identity and sessions\n' +
@@ -87,6 +90,13 @@ function jobs({ sessions, history }: Overview): Task[] {
 }
 async function main() {
   const tokens = process.argv.slice(2)
+  if (tokens[0] === 'review')
+    return (await import('./review.ts')).reviewCommand(tokens.slice(1))
+  if (tokens[0] === 'connect' || tokens[0] === 'share')
+    return (await import('./connect.ts')).connectCommand(
+      tokens[0],
+      tokens.slice(1),
+    )
   if (tokens[0] === 'target')
     return (await import('./targets.ts')).targetCommand(tokens.slice(1))
   if (tokens[0] === 'panes')

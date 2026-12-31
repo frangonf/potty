@@ -186,7 +186,11 @@ for (const [name, modules] of Object.entries({
     'usage',
     'codex',
     'openai',
+    'connect',
     'connect-wire',
+    'connect-ws',
+    'connect-proxy',
+    'connect-proxy-ws',
     'review-gateway',
   ],
   netbird: [

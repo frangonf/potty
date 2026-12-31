@@ -26,6 +26,14 @@ state lives in $XDG_STATE_HOME/potty or ~/.local/state/potty. Explicit recording
 can include sensitive terminal output. Use an isolated test machine for
 persistence and crash tests. No recovery of running processes after reboot.
 
+For a local review, use **potty review --help**. To pair a trusted local
+frontend with one review service, see **potty connect --help**. The optional
+`--ws-path /api/live` requests a writable WebSocket on that single path.
+Check the service, frontend origin, path and expiry in the trusted review
+page before approving. Keep pairing codes and the separate local frontend
+key out of application code and logs. Ctrl+C ends the grant. Keep
+`lib/node_modules/ws/LICENSE` with the CLI.
+
 Potty is MIT licensed, see LICENSE. The bundled Node runtime and modules keep
 their own licenses in lib/runtime and lib/node_modules. Keep those files with
 any copy you share.

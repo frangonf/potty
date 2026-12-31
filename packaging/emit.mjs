@@ -14,6 +14,9 @@ import { join, relative, dirname } from 'node:path'
 import ts from 'typescript6'
 import { repo, runtime } from './portable.mjs'
 
+// Keep the CLI and the dependency-free CI action on the same packer.
+const nodePacker = 'packages/session/src/node/review.mjs'
+
 // The plugin and the shared helpers loaded through require() must expose
 // their values directly. Everything else ships as an ES module.
 const commonJS = new Set([
@@ -58,7 +61,8 @@ function link(file, code) {
       spec &&
       ts.isStringLiteral(spec) &&
       spec.text.startsWith('.') &&
-      spec.text.endsWith('.ts')
+      (spec.text.endsWith('.ts') ||
+        join(dirname(file), spec.text) === nodePacker)
     ) {
       const target = outputPath(join(dirname(file), spec.text))
       const path = relative(dirname(outputPath(file)), target)
@@ -126,7 +130,10 @@ function write(file, code) {
 }
 
 function buildRuntime() {
-  for (const file of globSync('{packages,apps}/*/src/**/*.ts', { cwd: repo })) {
+  for (const file of [
+    nodePacker,
+    ...globSync('{packages,apps}/*/src/**/*.ts', { cwd: repo }),
+  ]) {
     if (
       file === 'apps/obsidian/src/index.ts' ||
       file === 'packages/sidecar/src/index.ts' ||
