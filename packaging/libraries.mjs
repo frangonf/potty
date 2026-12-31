@@ -18,18 +18,27 @@ for (const name of ['session', 'react']) {
   })
 }
 // Ship the canonical protocol types without a transitive workspace dependency.
-const protocol = readFileSync(
-  join(repo, 'packages/protocol/src/index.ts'),
-  'utf8',
-)
-const source = ts.createSourceFile('index.ts', protocol, ts.ScriptTarget.Latest)
-writeFileSync(
-  join(repo, 'packages/session/dist/protocol.d.mts'),
-  source.statements
-    .filter(ts.isTypeAliasDeclaration)
-    .map((node) => node.getText(source))
-    .join('\n') + '\n',
-)
+for (const [input, output] of [
+  ['index', 'protocol'],
+  ['review', 'review-schema'],
+]) {
+  const text = readFileSync(
+    join(repo, 'packages/protocol/src/' + input + '.ts'),
+    'utf8',
+  )
+  const source = ts.createSourceFile(
+    input + '.ts',
+    text,
+    ts.ScriptTarget.Latest,
+  )
+  writeFileSync(
+    join(repo, 'packages/session/dist/' + output + '.d.mts'),
+    source.statements
+      .filter(ts.isTypeAliasDeclaration)
+      .map((node) => node.getText(source))
+      .join('\n') + '\n',
+  )
+}
 
 import { createRequire } from 'node:module'
 import { cpSync, mkdirSync } from 'node:fs'
@@ -39,8 +48,15 @@ import { verifyModule } from '../dist/runtime/packages/sidecar/vt.mjs'
 const sidecar = createRequire(join(repo, 'packages/sidecar/package.json'))
 const pkg = join(repo, 'packages/session')
 // Keep the Node installer separate from both browser bundles.
-for (const name of ['assets.mjs', 'assets.d.mts'])
+for (const name of ['assets.mjs', 'assets.d.mts', 'build.d.mts'])
   cpSync(join(pkg, 'src', name), join(pkg, 'dist', name))
+await build({
+  entryPoints: [join(pkg, 'src/build.mjs')],
+  outfile: join(pkg, 'dist/build.mjs'),
+  platform: 'node',
+  bundle: true,
+  format: 'esm',
+})
 // Keep optional browser-only types self-contained for packed session consumers.
 cpSync(
   join(repo, 'packages/netbird/types.d.mts'),
@@ -81,6 +97,9 @@ await build({
     VT_HASH: JSON.stringify(createHash('sha256').update(wasm).digest('hex')),
   },
 })
+
+for (const name of ['unkernel-LICENSE-MIT', 'unkernel-THIRD-PARTY.md'])
+  cpSync(join(assets, name), join(repo, 'packages/network/dist', name))
 
 // Keep the browser and Node gateway entry points separate. Copy only their
 // runtime dependencies, leaving the optional NetBird WASM assets in place.

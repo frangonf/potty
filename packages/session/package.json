@@ -24,6 +24,11 @@
       "types": "./src/assets.d.mts",
       "browser": null,
       "import": "./src/assets.mjs"
+    },
+    "./build": {
+      "types": "./src/build.d.mts",
+      "browser": null,
+      "import": "./src/build.mjs"
     }
   },
   "files": [
@@ -43,6 +48,11 @@
         "types": "./dist/assets.d.mts",
         "browser": null,
         "import": "./dist/assets.mjs"
+      },
+      "./build": {
+        "types": "./dist/build.d.mts",
+        "browser": null,
+        "import": "./dist/build.mjs"
       }
     }
   }
