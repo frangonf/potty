@@ -13,6 +13,7 @@ import {
 import { join, resolve } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { encodeReview } from '../packages/protocol/src/review.ts'
+import { outputDirectory } from './fixture.mjs'
 
 const digest = (bytes: Uint8Array) => hash('sha256', bytes)
 const secret = 'PR-CONTROLLED-SENTINEL'
@@ -77,7 +78,7 @@ function build(
 }
 
 function fixture(t: TestContext) {
-  mkdirSync('.potty-dev', { recursive: true })
+  outputDirectory()
   const root = mkdtempSync(join(realpathSync('.potty-dev'), 'probe-case-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   // The trusted driver must resolve its own helper and assets, even when

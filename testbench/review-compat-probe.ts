@@ -24,6 +24,7 @@ import { trustedImage } from '../packaging/review-images.mjs'
 import { buildDiskPlan } from '../packaging/review-disk.mjs'
 import { serveReview } from '../packaging/review-server.mjs'
 import type { ProbeWindow } from './review-probe-page.ts'
+import { outputDirectory } from './fixture.mjs'
 
 function input(path: string) {
   if (
@@ -145,7 +146,7 @@ async function probe() {
       expired = true
       void browser?.close().catch(() => {})
     }, remaining())
-    mkdirSync('.potty-dev', { recursive: true })
+    outputDirectory()
     if (realpathSync('.potty-dev') !== resolve('.potty-dev')) throw Error()
     home = mkdtempSync(resolve('.potty-dev/probe-'))
     const host = join(home, 'host')
