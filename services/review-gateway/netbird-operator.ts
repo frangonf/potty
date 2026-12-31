@@ -298,6 +298,7 @@ export async function netBirdOperatorMain(
     }
     process.on('SIGINT', stop)
     process.on('SIGTERM', stop)
+    process.on('SIGHUP', stop)
     input
       .on('data', command)
       .on('error', stop)
@@ -388,6 +389,7 @@ export async function netBirdOperatorMain(
     clearTimeout(deadline)
     process.off('SIGINT', stop)
     process.off('SIGTERM', stop)
+    process.off('SIGHUP', stop)
     input
       .off('data', command)
       .off('error', stop)

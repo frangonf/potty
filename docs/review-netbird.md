@@ -130,7 +130,7 @@ approval fingerprint and press Enter within one minute. Never pipe output
 back into input. Keep the control channel open. The `active` event confirms
 the management checks. Independently check the effective network policy
 before accepting any reviewer. Type `stop` to revoke. Further input,
-closed input, SIGINT, SIGTERM or a supervisor abort starts shutdown.
+closed input, SIGINT, SIGTERM, SIGHUP or a supervisor abort starts shutdown.
 The operator rechecks the local records before policy writes and about
 once per second. Signal withdrawals immediately through the supervisor.
 

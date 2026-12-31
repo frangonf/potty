@@ -245,19 +245,21 @@ test('standalone plan reads protected inventory and private metadata offline, wi
   assert.deepEqual(readdirSync(directory), files)
 })
 
-test(
-  'SIGTERM revokes a real supervised CLI blocked on its first synthetic status read',
-  { timeout: 6000 },
-  async (t) => {
-    const { root, directory } = lab(t)
-    const program = join(root, 'trusted.mjs')
-    const operator = new URL(
-      '../services/review-gateway/netbird-operator.ts',
-      import.meta.url,
-    )
-    writeFileSync(
-      program,
-      `
+for (const signal of ['SIGTERM', 'SIGHUP'] as const)
+  test(
+    signal +
+      ' revokes a real supervised CLI blocked on its first synthetic status read',
+    { timeout: 6000 },
+    async (t) => {
+      const { root, directory } = lab(t)
+      const program = join(root, 'trusted.mjs')
+      const operator = new URL(
+        '../services/review-gateway/netbird-operator.ts',
+        import.meta.url,
+      )
+      writeFileSync(
+        program,
+        `
     import { netBirdOperatorMain } from '${operator.href}'
     process.exitCode = await netBirdOperatorMain({
       managementOrigin: 'https://control.invalid',
@@ -274,29 +276,29 @@ test(
       },
     })
   `,
-    )
-    const child = spawn(process.execPath, [program, 'run', directory], {
-      env: { HOME: root, TMPDIR: root },
-      timeout: 5000,
-      killSignal: 'SIGKILL',
-    })
-    t.after(() => {
-      if (child.exitCode === null) child.kill('SIGKILL')
-    })
-    const exit = once(child, 'close')
-    const output = []
-    for await (const line of createInterface({ input: child.stdout })) {
-      const event = JSON.parse(line)
-      if (event.event === 'approve')
-        child.stdin.write('run ' + event.approval + '\n')
-      if (event.event === 'started') child.kill('SIGTERM')
-      output.push(event.event)
-    }
-    assert.deepEqual(await exit, [1, null])
-    assert.deepEqual(output, ['approve', 'started', 'blocked', 'refused'])
-    assert(!existsSync(join(directory, 'operator.lock')))
-  },
-)
+      )
+      const child = spawn(process.execPath, [program, 'run', directory], {
+        env: { HOME: root, TMPDIR: root },
+        timeout: 5000,
+        killSignal: 'SIGKILL',
+      })
+      t.after(() => {
+        if (child.exitCode === null) child.kill('SIGKILL')
+      })
+      const exit = once(child, 'close')
+      const output = []
+      for await (const line of createInterface({ input: child.stdout })) {
+        const event = JSON.parse(line)
+        if (event.event === 'approve')
+          child.stdin.write('run ' + event.approval + '\n')
+        if (event.event === 'started') child.kill(signal)
+        output.push(event.event)
+      }
+      assert.deepEqual(await exit, [1, null])
+      assert.deepEqual(output, ['approve', 'started', 'blocked', 'refused'])
+      assert(!existsSync(join(directory, 'operator.lock')))
+    },
+  )
 
 test('insecure, linked, oversized, foreign or extra operator inputs fail before approval', async (t) => {
   for (const change of [
