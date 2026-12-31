@@ -52,6 +52,11 @@ reloads and verify fork independence. It also checks stale writers, quota
 errors, aborted transactions and corrupt data. Use the same Chromium setup
 as for the client suite.
 
+The [graphics checks](terminal-graphics.md#reproduce-the-checks) include
+split transfers, private media, image bounds, animation, canvas compositing,
+screen changes and keyboard and pointer replies. The optional Linux checks
+use local builds of tg and PixelGUI inside disposable namespaces.
+
 ## Optional integrations
 
 Use the [Rust toolchain](development.md#optional-tools) and the Chromium

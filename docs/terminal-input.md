@@ -76,6 +76,11 @@ Meta shortcuts remain with the host. IME preedit stays local. A commit
 sends the final text once, and cancellation discards it. A delayed commit
 cannot type into a different SDK command.
 
+For [inline graphics](terminal-graphics.md), synchronized output also
+holds image changes. An app can still receive a reply while the display
+is held. This implementation uses visibility mode 2033 and query 998.
+It does not advertise mode 2049 as a visibility subscription.
+
 ## Reproduce the checks
 
 After `pnpm build:sdk`, run `node testbench/sdk-smoke.mjs` for a 2× offline
