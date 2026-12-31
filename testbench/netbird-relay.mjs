@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { repo } from '../packaging/portable.mjs'
+import { rejectionProbe, rejected } from './netbird-relay/rejection.mjs'
 import assert from 'node:assert/strict'
 
 const root = join(repo, 'dist/netbird-lab')
@@ -302,10 +303,15 @@ async function check(scenario) {
       await term
         .filter({ hasText: '3.24.4' })
         .waitFor({ state: 'attached', timeout: 5000 })
-      await input('busybox wget -T 8 -O - https://www.example.com/')
+      await input(rejectionProbe)
       await term
-        .filter({ hasText: /certificate verify failed/i })
+        .filter({ hasText: /^tls-check-\d+-\d+$/m })
         .waitFor({ state: 'attached', timeout: 12000 })
+      assert.match(
+        await term.textContent(),
+        rejected,
+        'Expected a certificate verification failure with no response body',
+      )
       assert.doesNotMatch(await term.textContent(), /203\.0\.113\.17/)
       // Trust only this disposable server for one command in the test guest.
       await input(
