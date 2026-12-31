@@ -52,6 +52,62 @@ Compare the JSON result with the browser's evidence. It binds the original
 bundle, patch bytes, candidate bundle and observed result. A result only
 describes this test. It cannot establish authorship or general correctness.
 
+## Check held-out inputs offline
+
+A script can print the public answer without reading its input. As the
+operator, choose extra synthetic examples separately from the proposed
+repair. Use a trusted checkout. Keep the suite outside the working tree,
+shared artifacts, guest inputs and server directories. Review its contents
+locally before selecting it. Never use credentials or personal data.
+
+Use the public inspection above to get the exact bundle ID. Substitute
+it for `BUNDLE_ID` in this example for the filter fixture. Save the suite in
+a private regular file as compact UTF-8 JSON, exactly as produced by
+`JSON.stringify` with no trailing newline.
+
+```text
+{"base":"BUNDLE_ID","cases":[{"input":"404   missing\n","expected":"missing\n"},{"input":"201  queued\n","expected":"queued\n"}]}
+```
+
+Choose one to four inputs distinct from each other and the public input.
+Each script, input and expected output together must fit the
+[filter limits](filter.md) of 64 KiB of printable ASCII and LF. The suite
+file may be at most 1 MiB. Stop writers and use a trusted directory.
+The CLI rejects linked files, duplicate fields and unexpected keys.
+
+Run the source CLI directly in a private terminal. Replace `SUITE` with
+the selected file path. Inspect the public files and proposed script
+before entering the returned `approval` in place of `HASH`.
+
+```sh
+node apps/cli/src/case.ts inspect failure.json potty-patch.json --suite SUITE
+node apps/cli/src/case.ts verify failure.json potty-patch.json --suite SUITE --approve HASH
+```
+
+Check that the preview says `offline-withheld`. This approval binds the
+baseline ID, exact patch and exact suite bytes. The public approval cannot
+authorize these checks. Any change requires review again. Keep the approval
+and aggregate result local. A digest can let someone test guesses about
+small suites. Repeated checks and execution time can reveal information too.
+
+The CLI validates every case before starting any guest. It reproduces
+the original failure and runs the public proposal first. Only a public
+pass enables the extra checks. Each of up to six sequential disconnected
+guests sees a read-only script and a single input. The host compares exact
+output bytes and exit status. Expected bytes stay outside every guest.
+
+The result reports the public IDs, approval, `publicPassed` and overall
+`passed`. A mismatch returns 1, even if the public example passed. All
+checks passing returns 0. A stale approval, changed baseline, invalid
+suite or execution error returns 2 with no result. Guest output, private
+cases and per-case outcomes stay out of diagnostics. The command writes
+no files. The [browser review](#try-the-github-actions-demo) still uses
+the original public proof produced without `--suite`.
+
+Run `pnpm build:runtime && node --test testbench/case-suite.test.ts` to
+exercise a genuine repair, a hardcoded answer, a changed expectation and
+a guest timeout with disposable synthetic data.
+
 ## Try the GitHub Actions demo
 
 Download **potty-repair-demo** from a successful **Headless acceptance**

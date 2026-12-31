@@ -5,9 +5,9 @@ import {
 import {
   digest,
   filterPasses,
-  validateRecipe,
   type WorkFile,
 } from '../../../packages/protocol/src/files.ts'
+import { prepareWithheld } from '../../../packages/session/src/withheld.ts'
 import {
   MAX_PATCH_BYTES,
   parsePatch,
@@ -35,33 +35,11 @@ export async function parseProposal(body: string) {
 export async function prepareVerification(body: string, secret?: string) {
   const { base, proposal, patchSha256 } = await parseProposal(body)
   const candidate = withScript(base, proposal)
-  const suite = JSON.parse(secret ?? 'null')
-  if (
-    suite?.base !== base.id ||
-    !Array.isArray(suite.cases) ||
-    suite.cases.length < 1 ||
-    suite.cases.length > 4
+  const withheld = prepareWithheld(
+    base.id,
+    candidate,
+    JSON.parse(secret ?? 'null'),
   )
-    throw Error('Missing verification suite.')
-  const seen = new Set([new TextDecoder().decode(candidate[1]!.bytes)])
-  const withheld: WorkFile[][] = []
-  for (const entry of suite.cases) {
-    if (
-      typeof entry?.input !== 'string' ||
-      typeof entry.expected !== 'string' ||
-      Object.keys(entry).length !== 2 ||
-      seen.has(entry.input)
-    )
-      throw Error('Invalid verification case.')
-    seen.add(entry.input)
-    const files = [
-      candidate[0]!,
-      { path: 'input.txt', bytes: encode(entry.input) },
-      { path: 'expected.txt', bytes: encode(entry.expected) },
-    ]
-    validateRecipe('filter', files)
-    withheld.push(files)
-  }
   return async (run: Run) => {
     const check = (files: WorkFile[]) =>
       run(files[0]!.bytes.slice(), files[1]!.bytes.slice())
@@ -73,11 +51,7 @@ export async function prepareVerification(body: string, secret?: string) {
       matches &&
       !filterPasses(base.files, before) &&
       filterPasses(candidate, await check(candidate))
-    let passed = publicPassed
-    // Do the full set after the public check. No per-case metadata or logs.
-    if (publicPassed)
-      for (const files of withheld)
-        if (!filterPasses(files, await check(files))) passed = false
+    const passed = publicPassed && (await withheld(run))
     return {
       target: 'cloudflare',
       base: base.id,
