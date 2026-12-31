@@ -221,7 +221,11 @@ try {
   const inert = await page.evaluate(async () => {
     const iframe = document.createElement('iframe')
     const origin =
-      'http://' + crypto.randomUUID() + '.localhost:' + location.port
+      location.protocol +
+      '//' +
+      crypto.randomUUID() +
+      '.localhost:' +
+      location.port
     iframe.src = origin + '/__potty/'
     const loaded = new Promise<void>(
       (resolve) => (iframe.onload = () => resolve()),

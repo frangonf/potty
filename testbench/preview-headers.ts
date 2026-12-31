@@ -85,7 +85,7 @@ try {
   ])
   for (const script of ['__potty/shell.js', 'potty-sw.js']) {
     const source = readFileSync(join(display, script), 'utf8')
-    assert.ok(source.includes(hostOrigin))
+    assert.ok(source.includes(JSON.stringify(hostOrigin)))
     assert.ok(!source.includes('https://owner.invalid'))
   }
   console.log(
