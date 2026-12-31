@@ -252,6 +252,12 @@ export async function bodyBytes(
 }
 
 export function requestInfo(request: Request, allowWrites: boolean): Query {
+  // Some browsers expose no request stream. Never send an empty write.
+  if (
+    request.bodyUsed ||
+    (request.body === undefined && !['GET', 'HEAD'].includes(request.method))
+  )
+    throw TypeError('Request body unavailable. Use serviceRequest for writes')
   const url = new URL(request.url)
   if (
     url.origin !== 'http://localhost' ||

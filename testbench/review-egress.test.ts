@@ -8,6 +8,7 @@ import {
   openReviewEgress,
   type EgressGrant,
 } from '../packages/session/src/review-egress.ts'
+import { requestInfo } from '../packages/network/src/connect-wire.ts'
 import { createReviewEgress } from '../packages/session/src/review-egress-backend.ts'
 
 const key = () => randomBytes(32).toString('base64url')
@@ -295,4 +296,22 @@ test('The trusted host rechecks paths and methods on direct worker messages', as
     }
   }
   assert.equal(lab.calls(), 0)
+})
+
+test('A connection never turns an unreadable or consumed upload into an empty write', async () => {
+  const write = () =>
+    new Request('http://localhost/api', { method: 'POST', body: 'note' })
+  assert.equal(requestInfo(write(), true).method, 'POST')
+  // Firefox has no Request.body property.
+  const opaque = Object.defineProperty(write(), 'body', { value: undefined })
+  assert.throws(() => requestInfo(opaque, true), /body unavailable/)
+  const used = write()
+  await used.text()
+  assert.throws(() => requestInfo(used, true), /body unavailable/)
+  const read = Object.defineProperty(
+    new Request('http://localhost/api'),
+    'body',
+    { value: undefined },
+  )
+  assert.equal(requestInfo(read, false).method, 'GET')
 })
