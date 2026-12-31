@@ -17,7 +17,10 @@ import { join, dirname } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { request, call } from './pane-fixture.ts'
 import { openPanes as runtime } from '../dist/runtime/packages/sidecar/pane-workspace.mjs'
-import type { PaneLayout } from '../packages/sidecar/src/pane-workspace.ts'
+import type {
+  PaneLayout,
+  PaneWorkspace,
+} from '../packages/sidecar/src/pane-workspace.ts'
 const openPanes =
   runtime as typeof import('../packages/sidecar/src/pane-workspace.ts').openPanes
 const cli = fileURLToPath(
@@ -31,7 +34,9 @@ const coverage = process.env.NODE_V8_COVERAGE
   : {}
 
 async function until(test: () => boolean) {
-  for (let i = 0; i < 200; i++) {
+  // A busy CI runner can take seconds to start a pane.
+  const deadline = Date.now() + 20_000
+  while (Date.now() < deadline) {
     if (test()) return
     await delay(15)
   }
@@ -39,7 +44,18 @@ async function until(test: () => boolean) {
 }
 function fixture(t: TestContext) {
   const root = realpathSync(mkdtempSync('/tmp/pt-panes-'))
-  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const opened: PaneWorkspace[] = []
+  // Node runs these hooks in order and skips the rest after a failure. Stop
+  // the panes before deleting files that their programs may still write.
+  t.after(async () => {
+    for (const workspace of opened) await workspace.close()
+    rmSync(root, { recursive: true, force: true })
+  })
+  const open: typeof openPanes = async (options, render) => {
+    const workspace = await openPanes(options, render)
+    opened.push(workspace)
+    return workspace
+  }
   const folder = join(root, 'part')
   mkdirSync(folder)
   const script = (name: string, body: string) => {
@@ -72,7 +88,7 @@ function fixture(t: TestContext) {
   )
   const socket = (name: string) =>
     readFileSync(join(root, name + '.socket'), 'utf8')
-  return { root, folder, browser, agent, socket, script }
+  return { root, folder, browser, agent, socket, script, open }
 }
 
 test('pane scripting has a dedicated local CLI and cannot opt in via another command', (t) => {
@@ -251,8 +267,6 @@ test(
   'a late Linux PTY is discovered from the child, never the incoming split request',
   { skip: process.platform !== 'linux' },
   async (t) => {
-    const { root, browser, socket, script } = fixture(t)
-    const agent = script('late', 'tty >actual.tty\nread -r end\n')
     // Reproduce the worker reporting a PID before the child has attached fd 0.
     const lookup = fs.readlinkSync
     let attached = false
@@ -266,11 +280,9 @@ test(
       stub.mock.restore()
       syncBuiltinESMExports()
     })
-    const workspace = await openPanes(
-      { root, browser, agent: [agent] },
-      () => {},
-    )
-    t.after(() => workspace.close())
+    const { root, browser, socket, script, open } = fixture(t)
+    const agent = script('late', 'tty >actual.tty\nread -r end\n')
+    await open({ root, browser, agent: [agent] }, () => {})
     const ttyFile = join(root, 'actual.tty')
     await until(
       () => existsSync(ttyFile) && readFileSync(ttyFile, 'utf8').length > 0,
@@ -300,15 +312,14 @@ test(
 )
 
 test('two explicitly trusted processes split, exchange ordered input, focus and lose their endpoints on close', async (t) => {
-  const { root, folder, browser, agent, socket } = fixture(t)
+  const { root, folder, browser, agent, socket, open } = fixture(t)
   let view: PaneLayout | undefined
-  const workspace = await openPanes(
+  const workspace = await open(
     { root, browser, agent: [agent, 'private argument'], allowInput: true },
     (frame) => {
       view = frame
     },
   )
-  t.after(() => workspace.close())
   const displayed = (text: string) =>
     view?.panes.some((p) =>
       p.snapshot?.visibleLines.some((l) => l.text.includes(text)),
@@ -410,7 +421,7 @@ test('two explicitly trusted processes split, exchange ordered input, focus and 
 })
 
 test('an inherited socket cannot launch arbitrary commands, escape the project or grant itself input', async (t) => {
-  const { root, browser, agent, socket } = fixture(t)
+  const { root, browser, agent, socket, open } = fixture(t)
   // env interprets every argument containing '=' before the program as a
   // variable assignment. A path like this must never shift argv[1] into argv[0].
   const ambiguous = join(root, 'tool=name')
@@ -427,8 +438,7 @@ test('an inherited socket cannot launch arbitrary commands, escape the project o
     openPanes({ root, browser, allowInput: true }, () => {}),
     /explicit/i,
   )
-  const workspace = await openPanes({ root, browser, agent: [agent] }, () => {})
-  t.after(() => workspace.close())
+  await open({ root, browser, agent: [agent] }, () => {})
   await until(() => existsSync(join(root, 'agent.socket')))
   const rpc = (method: string, params: object, cwd = root) =>
     call(socket('agent'), request(method, params, cwd))
