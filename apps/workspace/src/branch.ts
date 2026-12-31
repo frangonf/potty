@@ -1,3 +1,4 @@
+import { connectPreview } from './branch-tab.ts'
 import {
   createGuest,
   type GuestOptions,
@@ -50,32 +51,13 @@ function finish(message: string) {
 
 // Requests made before the guest is ready wait in the message port.
 function openPreview(running: Promise<GuestWorkspace>, signal: AbortSignal) {
-  const tab = window.open(site + '/__potty/', '_blank')
-  if (!tab) {
-    status.textContent = 'Allow pop-ups for this page, then open the preview'
-    return
-  }
-  // Until the handshake completes there is no control port to send Stop on.
-  const dismiss = () => tab.close()
-  signal.addEventListener('abort', dismiss, { once: true })
-  function connect(event: MessageEvent) {
-    if (
-      event.source !== tab ||
-      event.origin !== site ||
-      (event.data !== 'potty-ready' && event.data !== 'potty-busy')
-    )
-      return
-    window.removeEventListener('message', connect)
-    signal.removeEventListener('abort', dismiss)
-    if (event.data === 'potty-busy') return
-    const requests = new MessageChannel()
-    const control = new MessageChannel()
-    previews.add(control.port1)
-    tab!.postMessage('potty-ports', site, [requests.port2, control.port2])
+  const opened = connectPreview(site, signal, (requests, control) => {
+    previews.add(control)
     // A failed start calls finish(), which reports to every preview.
-    running.then((ready) => ready.app!.serve(requests.port1)).catch(() => {})
-  }
-  window.addEventListener('message', connect, { signal })
+    running.then((ready) => ready.app!.serve(requests)).catch(() => {})
+  })
+  if (!opened)
+    status.textContent = 'Allow pop-ups for this page, then open the preview'
 }
 
 async function terminal(

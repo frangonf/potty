@@ -109,20 +109,21 @@ export async function packageBranch(input, base, out = 'dist/branch') {
   copyFileSync('LICENSE', join(host, 'LICENSE'))
   const archive = readFileSync(bundle)
   const sha256 = digest(archive)
+  const define = {
+    DISTRO: JSON.stringify('/' + distro),
+    APP: JSON.stringify({
+      url: '/app.tar.gz',
+      sha256,
+      argv: app.argv,
+      port,
+      prefetch,
+    }),
+  }
   await build({
     entryPoints: [workspace + 'src/branch.ts'],
     bundle: true,
     format: 'esm',
-    define: {
-      DISTRO: JSON.stringify('/' + distro),
-      APP: JSON.stringify({
-        url: '/app.tar.gz',
-        sha256,
-        argv: app.argv,
-        port,
-        prefetch,
-      }),
-    },
+    define,
     outfile: join(host, 'branch.mjs'),
   })
   // Preserve originals for hosts without content negotiation. The range-
@@ -170,6 +171,7 @@ export async function packageBranch(input, base, out = 'dist/branch') {
     join(out, 'inputs.json'),
     JSON.stringify(inventory, null, 2) + '\n',
   )
+  return { define, inventory, port }
 }
 
 if (

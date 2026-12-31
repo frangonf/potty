@@ -49,13 +49,31 @@ export async function serveIroh(link = async (url) => url) {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const origin = 'http://127.0.0.1:' + server.address().port
+  let lab
+  async function close() {
+    server.close()
+    await lab?.close()
+  }
+  try {
+    lab = await startRelay(origin)
+    relay = await link(lab.url)
+    return { origin, relay, close }
+  } catch (error) {
+    await close()
+    throw error
+  }
+}
+
+/** One local relay bound to its trusted page's exact origin. */
+export async function startRelay(origin) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))
+    throw Error('Expected a loopback host')
   const child = spawn('examples/iroh/target/debug/potty-iroh-relay', [origin], {
     stdio: ['pipe', 'pipe', 'inherit'],
     env: {},
   })
   const finished = once(child, 'close')
   async function close() {
-    server.close()
     child.stdin.end()
     await finished
   }
@@ -69,8 +87,7 @@ export async function serveIroh(link = async (url) => url) {
     ])
     if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(url))
       throw Error('Unexpected relay address')
-    relay = await link(url)
-    return { origin, relay, close }
+    return { url, close }
   } catch (error) {
     await close()
     throw error

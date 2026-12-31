@@ -12,6 +12,9 @@ The default fixture uses Hono on Node.js. The [FastAPI fixture](fastapi.md)
 uses the same compiled React page, SQLite seed and two-origin bridge with
 a separate ARM64 Python image.
 
+For a separate local experiment, [share the Node example over Iroh](PAIRED.md).
+The ordinary preview needs no relay or pairing.
+
 ## Try it locally
 
 Use the [development shell](../../docs/development.md#toolchain) with locked
@@ -200,6 +203,14 @@ On loopback the profiled build showed data in 3.96 s. Three resets took
 cover this fixture and link simulation. The benchmark excludes headers
 and does not capture the cost of many small requests on a real network.
 The pinned EROFS tool labels its Zstandard compressor experimental.
+
+Later, an ordinary preview took **11.19 s** with the same 32.71 MiB
+transfer after sharing the tab and digest helpers with the paired lab.
+Three more pairs compared the profiled build before and after that
+refactor, again without a relay. At one-minute host load averages of
+29 to 36 the earlier build took 12.250, 10.326 and 9.814 s. The later
+build took 9.213, 9.771 and 9.793 s. All six transferred 32.71 MiB.
+Timings on this shared machine vary enough to miss the advisory target.
 
 ## Scope and limits
 
