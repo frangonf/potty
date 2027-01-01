@@ -153,6 +153,12 @@ and key rotation, then reload Nginx and retire workers holding old keys.
   when withdrawing access. Session withdrawal blocks subsequent requests
   but cannot interrupt an already authorized transfer or recall downloaded
   data.
+- Nginx limits the workspace entry points, review files, publishing and
+  gateway calls together to 20 requests per second per client address, with
+  a burst of 40. Further requests get status 503, and an application sees
+  a failed service call. Reviewers behind one shared address share this limit.
+  Raise `rate` and `burst` for the `potty_control` zone in the generated file
+  if approved services need more, and repeat the change for each release.
 
 The proxy accepts only canonical 64-character lowercase hex review IDs
 and rejects query strings on service routes. Each display hostname is a
