@@ -117,7 +117,7 @@
   },
   "devDependencies": {
     "fast-check": "5.0.1",
-    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/core": "10.3.0",
     "prettier": "3.10.3",
     "typescript": "7.1.2",
     "typescript6": "npm:typescript@6.0.3",

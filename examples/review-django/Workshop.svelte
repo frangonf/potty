@@ -68,7 +68,7 @@
     <span>{classes.filter(item => item.held).length} reserved by you</span>
   </div>
   {#each classes as item (item.id)}
-    {@const open = item.seats - item.booked - Number(item.held)}
+    {const open = $derived(item.seats - item.booked - Number(item.held))}
     <article>
       <time>{item.starts}</time>
       <div>
@@ -76,7 +76,7 @@
         <span>{open} of {item.seats} available</span>
       </div>
       <button
-        class:held={item.held}
+        class={{ held: item.held }}
         disabled={busy || (!item.held && !open)}
         aria-label={(item.held ? 'Release ' : 'Reserve ') + item.title}
         onclick={() => update(item)}>

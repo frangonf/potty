@@ -132,7 +132,7 @@ directories.
 
 ## Branch preview example
 
-The private [branch preview](examples/branch/) bundles Hono 5.0.6,
+The private [branch preview](examples/branch/) bundles Hono 5.0.7,
 @hono/node-server 2.2.0 and React (all MIT). Its `base.erofs` image combines
 the pinned Alpine image with Node.js and its library closure from the locked
 nixpkgs. That closure includes GNU libc and GCC runtime libraries.
@@ -202,8 +202,8 @@ bundled dependencies, native components and base image sources.
 ## Multi-service review example
 
 The private [Parcel board fixture](examples/review-compat/README.md)
-pins Hono 5.0.6, `@hono/node-server` 2.2.0, Vue's runtime 3.5.30
-and Express 5.2.1 (MIT) in a separate pnpm workspace. The remaining
+pins Hono 5.0.7, `@hono/node-server` 2.2.0, Vue's runtime 3.5.48
+and Express 5.3.0 (MIT) in a separate pnpm workspace. The remaining
 bundled JavaScript dependencies use the MIT, ISC or BSD-3-Clause license.
 The ARM64 static server links the Go 1.27.5 runtime and standard library
 from Nix (BSD-3-Clause) and uses no external Go modules. The builder
@@ -211,7 +211,7 @@ includes the Go license and each bundled package's notices in
 `dist/licenses.txt` inside the fixture.
 
 The private [Clay Club fixture](docs/review-django.md#sources-and-notices)
-bundles Svelte 5.55.7, esm-env 1.2.2 and clsx 2.1.1 (MIT) from a separate
+bundles Svelte 5.64.0 and esm-env 1.2.2 (MIT) from a separate
 pnpm lock. A guest ZIP carries source and bytecode from Django 5.2.20,
 asgiref 3.13.0 and sqlparse 0.6.1 (BSD-3-Clause). The capacity server
 uses Rust 1.100.1 with the ARM64 Linux musl target and no external crates.

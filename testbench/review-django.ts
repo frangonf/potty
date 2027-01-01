@@ -31,7 +31,6 @@ try {
   for (const name of [
     'svelte ' + svelte + ' (MIT)',
     'esm-env 1.2.2 (MIT)',
-    'clsx 2.1.1 (MIT)',
     'django LICENSE',
     'django LICENSE.python',
     'sqlparse LICENSE',

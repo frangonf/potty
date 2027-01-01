@@ -22,9 +22,9 @@ The example has its own private package and pnpm workspace. Its lockfile
 pins tarball integrity and is independent of the repository lock. Install
 with `--frozen-lockfile --ignore-scripts --prod` in this directory.
 
-- Hono 5.0.6, `@hono/node-server` 2.2.0 and Express 5.2.1 use the MIT license.
+- Hono 5.0.7, `@hono/node-server` 2.2.0 and Express 5.3.0 use the MIT license.
 - `@vue/runtime-dom`, `@vue/runtime-core`, `@vue/reactivity` and
-  `@vue/shared` 3.5.30 use the MIT license. The client uses render functions
+  `@vue/shared` 3.5.48 use the MIT license. The client uses render functions
   without a template compiler.
 - Other installed JavaScript dependencies use MIT, ISC or BSD-3-Clause.
   The ISC packages are `inherits`, `once`, `setprototypeof` and `wrappy`.
