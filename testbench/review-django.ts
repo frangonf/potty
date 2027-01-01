@@ -9,6 +9,11 @@ import { outputDirectory } from './fixture.mjs'
 
 outputDirectory()
 assert(lstatSync('.potty-dev').isDirectory())
+// Dependency updates change this version. The notice must follow it.
+const { svelte } = JSON.parse(
+  readFileSync('examples/review-django/package.json', 'utf8'),
+).dependencies
+assert.match(svelte, /^\d+\.\d+\.\d+$/)
 const work = mkdtempSync(resolve('.potty-dev', 'workshop-'))
 let browser: Browser | undefined
 let lab: Awaited<ReturnType<typeof serveReview>> | undefined
@@ -24,7 +29,7 @@ try {
   assert(result.bytes > 0 && result.bytes <= 64 * 1024 * 1024)
   const notices = readFileSync(join(path, 'project/dist/licenses.txt'), 'utf8')
   for (const name of [
-    'svelte 5.55.0 (MIT)',
+    'svelte ' + svelte + ' (MIT)',
     'esm-env 1.2.2 (MIT)',
     'clsx 2.1.1 (MIT)',
     'django LICENSE',

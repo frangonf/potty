@@ -211,7 +211,7 @@ includes the Go license and each bundled package's notices in
 `dist/licenses.txt` inside the fixture.
 
 The private [Clay Club fixture](docs/review-django.md#sources-and-notices)
-bundles Svelte 5.55.0, esm-env 1.2.2 and clsx 2.1.1 (MIT) from a separate
+bundles Svelte 5.55.7, esm-env 1.2.2 and clsx 2.1.1 (MIT) from a separate
 pnpm lock. A guest ZIP carries source and bytecode from Django 5.2.20,
 asgiref 3.13.0 and sqlparse 0.6.1 (BSD-3-Clause). The capacity server
 uses Rust 1.100.1 with the ARM64 Linux musl target and no external crates.

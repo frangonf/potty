@@ -136,7 +136,7 @@ image's [source kits](review-sources.md), SDK notices and the project's
 [distribution guidance](../THIRD_PARTY.md) before considering redistribution.
 
 - [The nested pnpm lock](../examples/review-django/pnpm-lock.yaml) pins
-  Svelte 5.55.0, esm-env 1.2.2 and clsx 2.1.1. The
+  Svelte 5.55.7, esm-env 1.2.2 and clsx 2.1.1. The
   [project builder](../examples/review-django/project.mjs) checks the
   browser bundle input graph and includes each MIT license from the
   nested install. The repository's esbuild is a build tool.
