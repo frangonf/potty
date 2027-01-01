@@ -60,6 +60,9 @@ pkgs.runCommand "potty-branch-base"
   }
   ''
     mkdir -p $out
+    # Fakeroot records types by inode. A link made inside can reuse the inode
+    # of a deleted file and enter the image as a file without execute access.
+    ln -s ${executable} command
     # Fakeroot keeps the guest's root and user file ownership.
     fakeroot sh -euc '
       fsck.erofs --extract=root --preserve ${alpine}
@@ -68,7 +71,7 @@ pkgs.runCommand "potty-branch-base"
       # are host-local and change the guest inode numbers and read offsets.
       xargs -I{} cp -a --no-preserve=links {} root/nix/store/ < $closure/store-paths
       chown -R 0:0 root/nix
-      ln -s ${executable} root/usr/local/bin/${command}
+      mv command root/usr/local/bin/${command}
       mkfs.erofs --workers=4 -b4096 -zzstd,level=17 -C65536 -L kwroot -T0 \
         -U 00000000-0000-0000-0000-000000000000 $out/base.erofs root
     '

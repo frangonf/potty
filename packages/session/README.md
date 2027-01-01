@@ -39,6 +39,21 @@ for the image planes. The renderer never takes control of the PTY.
 See the [external SDK guide](../../docs/external-sdk.md) for input,
 ownership and migration details.
 
+## Runnable applications
+
+[Embed an offline review](../../docs/review-sdk.md) with
+`@potty/session/environment`. It owns the guest. Borrow its `workspace`
+for existing terminal attachments or use the named services headlessly.
+Mount HTTP views or open new tabs with `@potty/session/preview`. A host
+can supply its own request provider and lifetime signal.
+[Check browser features](../../docs/review-capabilities.md) before launch.
+
+[Build a review](../../docs/review-build-sdk.md) in Node via
+`@potty/session/build` and install assets with `@potty/session/assets`.
+See the [independent consumer](../../examples/sdk-environment) for a
+host with no framework or GitHub dependency. The optional [graphics
+experiment](../../docs/graphics-sdk.md) has its own worker entry.
+
 ## Browser Linux
 
 In a Node build script, install the matching worker, both WASM modules

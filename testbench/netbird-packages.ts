@@ -122,6 +122,58 @@ try {
     ],
     { cwd: root, stdio: 'inherit' },
   )
+  // Browser entries must also typecheck in a worker without DOM types.
+  const session = JSON.parse(
+    readFileSync(join(modules, '@potty/session/package.json'), 'utf8'),
+  )
+  const entries = Object.entries<{ browser?: null }>(session.exports)
+    .filter(([, entry]) => entry.browser !== null)
+    .map(([name]) => '@potty/session' + name.slice(1))
+  assert.ok(entries.length > 1)
+  const browser = join(root, 'browser.mts')
+  writeFileSync(
+    browser,
+    entries.map((name) => `export type {} from '${name}'\n`).join(''),
+  )
+  for (const lib of ['dom', 'webworker'])
+    execFileSync(
+      join(repo, 'node_modules/.bin/tsc'),
+      [
+        ...['--strict', '--noEmit', '--module', 'nodenext'],
+        ...['--target', 'es2024', '--types', '', '--lib', 'es2024,' + lib],
+        browser,
+      ],
+      { cwd: root, stdio: 'inherit' },
+    )
+  // The graphics entry runs only in a worker. Its declarations must not need
+  // DOM or Node types, which the contracts above always have available.
+  const worker = join(root, 'worker.mts')
+  writeFileSync(
+    worker,
+    `
+ import {openFramebuffer, type Framebuffer} from '@potty/session/experimental/graphics'
+ // @ts-expect-error A page global would hide a DOM dependency in the entry.
+ void document
+ export const open=(signal:AbortSignal):Promise<Framebuffer>=>openFramebuffer({
+   size:{width:640,height:360},argv:['/usr/bin/app'],signal,
+ })
+ `,
+  )
+  execFileSync(
+    join(repo, 'node_modules/.bin/tsc'),
+    [
+      '--strict',
+      '--noEmit',
+      '--module',
+      'nodenext',
+      '--target',
+      'es2024',
+      '--lib',
+      'es2024,webworker',
+      worker,
+    ],
+    { cwd: root, stdio: 'inherit' },
+  )
   console.log('Packed SDK type contracts passed')
   if (!process.argv.includes('--types-only')) {
     buildSync({

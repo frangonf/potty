@@ -2,7 +2,13 @@
 import { ImageLayers, createGraphicsRenderer } from './graphics.ts'
 import type { Snapshot, TerminalInput, TerminalResize } from '@potty/protocol'
 
-import type { Appearance, KeyInput, MountOptions, Screen } from './index.ts'
+import type {
+  Appearance,
+  KeyInput,
+  MountOptions,
+  Screen,
+  TerminalLink,
+} from './index.ts'
 
 type Mouse = Extract<TerminalInput, { type: 'mouse' }>
 
@@ -148,9 +154,10 @@ function mountTerminal(
     'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);'
   area.append(canvas, input, accessible)
   const footer = doc.createElement('div')
-  footer.textContent = options.replay
+  const help = options.replay
     ? 'Drag to select · Ctrl+Shift+C to copy'
     : 'Shift-drag to select · Ctrl+Shift+C to copy · Ctrl+C interrupts'
+  footer.textContent = help
   footer.style.cssText = 'font:11px system-ui;color:#8093a2;margin-top:10px;'
   root.append(status, area, footer)
   container.replaceChildren(root)
@@ -282,6 +289,61 @@ function mountTerminal(
 
   let drag: Mouse['button'] | 'select' | null = null
   let painting = false
+  let links: readonly TerminalLink[] = []
+  const targets = new Map<number, TerminalLink>()
+  let candidate: { pointerId: number; link: TerminalLink } | undefined
+
+  function hover(link?: TerminalLink) {
+    canvas.style.cursor = link ? 'pointer' : ''
+    canvas.title = link?.title ?? ''
+  }
+  function clearLinks() {
+    if (targets.size) hover()
+    targets.clear()
+    candidate = undefined
+  }
+  function drawLinks(frame: Snapshot, cells: Snapshot['cells']) {
+    targets.clear()
+    if (
+      !links.length ||
+      options.replay ||
+      frame.mouseTracking ||
+      frame.isAltScreen
+    )
+      return
+    const grid = new Map<number, string>()
+    for (const cell of cells)
+      if (cell.width === 1 && !cell.invisible)
+        grid.set(cell.row * frame.cols + cell.col, cell.text)
+    for (const link of links) {
+      const { row, col, text } = link
+      if (
+        !Number.isInteger(row) ||
+        !Number.isInteger(col) ||
+        col < 0 ||
+        row < 0 ||
+        row >= frame.rows ||
+        col + text.length > frame.cols ||
+        !/^[!-~]+$/.test(text)
+      )
+        continue
+      const first = row * frame.cols + col
+      if (
+        [...text].some(
+          (char, i) => grid.get(first + i) !== char || targets.has(first + i),
+        )
+      )
+        continue
+      for (let i = 0; i < text.length; i++) targets.set(first + i, link)
+      context.fillStyle = foreground
+      context.fillRect(
+        col * cellWidth,
+        (row + 1) * cellHeight - 2,
+        text.length * cellWidth,
+        1,
+      )
+    }
+  }
 
   function range(row: number, cols: number): [number, number] {
     const from = Math.min(start ?? 0, end ?? 0) - row * cols,
@@ -387,6 +449,8 @@ function mountTerminal(
           context.fillRect(0, i * cellHeight, width, cellHeight)
       })
     }
+    // Keep the affordance legible on a selected or highlighted row.
+    if (links.length) drawLinks(snapshot, cells)
     if (snapshot.cursorVisible) {
       input.style.left = snapshot.cursorCol * cellWidth + 'px'
       input.style.top = snapshot.cursorRow * cellHeight + 'px'
@@ -450,6 +514,24 @@ function mountTerminal(
   const commandId = () => options.commandId?.()
   const pressed = new Map<string, { key: Key; id?: string }>()
   let composition: { id?: string } | undefined
+  let tabExit = false
+  let leaving = false
+  const hint = 'Ctrl+Shift+F2 then Tab or Shift+Tab to leave the terminal'
+  function ring(focused: boolean) {
+    root.style.outline = focused ? '2px solid currentColor' : ''
+    root.style.outlineOffset = focused ? '-3px' : ''
+  }
+  function arm(next: boolean) {
+    leaving = next
+    // Keep a wrapped footer from resizing the PTY and shifting its links
+    // while the keyboard user is moving focus to them.
+    footer.style.minHeight = next ? footer.offsetHeight + 'px' : ''
+    footer.textContent = leaving
+      ? 'Press Tab or Shift+Tab to leave the terminal.'
+      : tabExit
+        ? hint + ' · ' + help
+        : help
+  }
   async function copy() {
     const text = selection()
     if (!text) return
@@ -472,6 +554,20 @@ function mountTerminal(
       return
     }
     if (options.replay) return
+    if (tabExit) {
+      if (e.key === 'F2' && modifiers(e) === 3 && keyEvent(e)) {
+        e.preventDefault()
+        e.stopPropagation()
+        if (!e.repeat) arm(!leaving)
+        return
+      }
+      if (leaving && e.key !== 'Shift' && e.key !== 'Control') {
+        arm(false)
+        // Let the browser use the host's natural tab order in either
+        // direction. Only this one Tab is reserved for focus movement.
+        if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && keyEvent(e)) return
+      }
+    }
     if (
       (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'v') ||
       (e.shiftKey && e.key === 'Insert')
@@ -554,6 +650,10 @@ function mountTerminal(
   for (const name of ['focus', 'blur'])
     input.addEventListener(name, () => {
       if (name === 'blur') pressed.clear()
+      if (tabExit) {
+        ring(name === 'focus')
+        if (leaving) arm(false)
+      }
       send({ type: 'focus', focused: name === 'focus' })
       paint()
     })
@@ -603,6 +703,20 @@ function mountTerminal(
     return y * frame.cols + x
   }
   let dragCommand: string | undefined
+  function hit(e: PointerEvent, frame: Snapshot) {
+    if (
+      !alive ||
+      e.isPrimary === false ||
+      modifiers(e) ||
+      e.metaKey ||
+      e.offsetX < 0 ||
+      e.offsetY < 0 ||
+      e.offsetX >= frame.cols * cellWidth ||
+      e.offsetY >= frame.rows * cellHeight
+    )
+      return
+    return targets.get(index(e, frame))
+  }
   canvas.addEventListener('pointerdown', (e) => {
     if (!snapshot || e.button > 2) return
     const tracking = !options.replay && snapshot.mouseTracking && !e.shiftKey
@@ -612,6 +726,8 @@ function mountTerminal(
     canvas.setPointerCapture?.(e.pointerId)
     dragCommand = commandId()
     start = end = null
+    const link = hit(e, snapshot)
+    candidate = link ? { pointerId: e.pointerId, link } : undefined
     if (tracking) {
       const button = ['left', 'middle', 'right'][e.button] as Mouse['button']
       drag = mouse(e, snapshot, 'press', button) === false ? null : button
@@ -625,14 +741,21 @@ function mountTerminal(
     if (!snapshot || (drag && dragCommand !== commandId())) return
     if (drag === 'select') {
       end = index(e, snapshot)
+      if (start !== end) candidate = undefined
       paint()
-    } else if (snapshot.mouseTracking && !e.shiftKey)
+    } else if (targets.size) hover(hit(e, snapshot))
+    else if (snapshot.mouseTracking && !e.shiftKey)
       mouse(e, snapshot, 'motion', drag || 'none')
+  })
+  canvas.addEventListener('pointerleave', () => {
+    if (targets.size) hover()
   })
 
   function release(e: PointerEvent) {
     // A drag only starts on a rendered frame, and frames are never cleared.
     if (!drag || !snapshot) return
+    const pressed = candidate
+    candidate = undefined
     if (dragCommand !== commandId()) {
       drag = null
       start = end = null
@@ -641,8 +764,20 @@ function mountTerminal(
     }
     if (drag === 'select') {
       end = index(e, snapshot)
-      if (start === end) start = null
+      const click = start === end
+      if (click) start = null
+      drag = null
       paint()
+      if (
+        click &&
+        pressed &&
+        e.type === 'pointerup' &&
+        e.button === 0 &&
+        pressed.pointerId === e.pointerId &&
+        pressed.link === hit(e, snapshot)
+      )
+        pressed.link.activate()
+      return
     } else mouse(e, snapshot, 'release', drag)
     drag = null
   }
@@ -685,6 +820,7 @@ function mountTerminal(
       resize()
     },
     render(next) {
+      if (links.length) clearLinks()
       if (!drag) start = null
       snapshot = next
       accessible.textContent = accessibleText(next)
@@ -701,6 +837,21 @@ function mountTerminal(
       resize()
     },
     resize,
+    setLinks(next) {
+      if (!alive || (!links.length && !next.length)) return
+      clearLinks()
+      links = next.slice(0, 64)
+      paint()
+    },
+    setTabExit(enabled) {
+      if (!alive || options.replay || tabExit === enabled) return
+      tabExit = enabled
+      input.ariaDescription = enabled ? hint : null
+      input.ariaKeyShortcuts = enabled ? 'Control+Shift+F2' : null
+      footer.ariaLive = enabled ? 'polite' : null
+      arm(false)
+      ring(enabled && doc.activeElement === input)
+    },
     dispose() {
       alive = false
       snapshot = null
@@ -711,6 +862,8 @@ function mountTerminal(
       win.removeEventListener?.('resize', resize)
       theme?.disconnect()
       root.remove()
+      clearLinks()
+      links = []
     },
   }
 }

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "runtime": "node",
+  "memoryMiB": 512,
+  "network": "offline",
+  "services": {
+    "static": {
+      "argv": ["/bin/sh", "-ec", "chmod 700 ./files && exec ./files"],
+      "port": 4040,
+      "paths": ["/static"],
+      "health": "/static/status"
+    },
+    "hono": {
+      "argv": ["/usr/local/bin/node", "events.cjs"],
+      "port": 4041,
+      "paths": ["/events"],
+      "health": "/events/status"
+    },
+    "express": {
+      "argv": ["/usr/local/bin/node", "parcels.cjs"],
+      "port": 4042,
+      "paths": ["/parcels"],
+      "health": "/parcels",
+      "dependsOn": ["static", "hono"]
+    }
+  },
+  "preview": { "service": "express", "layout": "app" }
+}

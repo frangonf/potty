@@ -139,3 +139,38 @@ test('the private pipe preserves partial and coalesced messages and refuses inva
   assert.deepEqual(result, [{ seq: 'é' }, { seq: 2 }, {}])
   assert.throws(() => read('private\0'), /^Error: Invalid browser message$/)
 })
+
+test('optional display measurement leaves service workers unattached and preserves other targets', () => {
+  const ordinary = inspector('default')
+  const monitor = inspector('default', true)
+  const command = {
+    id: 17,
+    sessionId: 'page',
+    method: 'Target.setAutoAttach',
+    params: { autoAttach: true, waitForDebuggerOnStart: true, flatten: true },
+  }
+  assert.equal(ordinary.send(command), command)
+  const filter = [{ type: 'service_worker', exclude: true }]
+  assert.deepEqual(monitor.send(command), {
+    ...command,
+    params: {
+      ...command.params,
+      filter: [
+        ...filter,
+        { type: 'browser', exclude: true },
+        { type: 'tab', exclude: true },
+        {},
+      ],
+    },
+  })
+  const custom = {
+    ...command,
+    params: { ...command.params, filter: [{ type: 'worker' }] },
+  }
+  assert.deepEqual(monitor.send(custom), {
+    ...custom,
+    params: { ...custom.params, filter: [...filter, ...custom.params.filter] },
+  })
+  const stop = { ...command, params: { ...command.params, autoAttach: false } }
+  assert.equal(monitor.send(stop), stop)
+})

@@ -4,11 +4,15 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
-export function createFixture(workspace) {
+// Every tool that writes to .potty-dev claims it here. A folder without the
+// marker belongs to someone else.
+export function outputDirectory(workspace = '.') {
   const root = realpathSync(workspace)
   // Check names only; never read a user's vault or configuration.
   for (let ancestor = root; ; ancestor = dirname(ancestor)) {
@@ -20,24 +24,34 @@ export function createFixture(workspace) {
     if (dirname(ancestor) === ancestor) break
   }
   const base = join(root, '.potty-dev')
-  const marker = join(base, '.potty-testbench')
-  let created = false
-  try {
-    mkdirSync(base, { mode: 0o700 })
-    created = true
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error
+  const marker = '.potty-testbench'
+  if (!lstatSync(base, { throwIfNoEntry: false })) {
+    // Publish the folder and its marker together. Test files run in parallel.
+    const staged = mkdtempSync(base + '-')
+    try {
+      writeFileSync(join(staged, marker), 'potty-testbench-v1\n', {
+        mode: 0o600,
+      })
+      renameSync(staged, base)
+    } catch (error) {
+      rmSync(staged, { recursive: true, force: true })
+      if (error.code !== 'ENOTEMPTY' && error.code !== 'EEXIST') throw error
+    }
   }
   if (!lstatSync(base).isDirectory())
     throw new Error('Testbench output must be a real directory')
-  if (created)
-    writeFileSync(marker, 'potty-testbench-v1\n', { flag: 'wx', mode: 0o600 })
+  const owner = join(base, marker)
   if (
-    !lstatSync(marker, { throwIfNoEntry: false })?.isFile() ||
-    readFileSync(marker, 'utf8') !== 'potty-testbench-v1\n'
+    !lstatSync(owner, { throwIfNoEntry: false })?.isFile() ||
+    readFileSync(owner, 'utf8') !== 'potty-testbench-v1\n'
   ) {
     throw new Error('Missing or invalid testbench ownership marker')
   }
+  return base
+}
+
+export function createFixture(workspace) {
+  const base = outputDirectory(workspace)
   const directory = mkdtempSync(join(base, 'run-'))
   const runId = basename(directory)
   const vault = join(directory, 'vault')

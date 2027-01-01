@@ -29,6 +29,12 @@ on:
       - packaging/iroh*
       - testbench/branch-pair-smoke.ts
       - testbench/iroh-smoke.ts
+      - apps/review/**
+      - packages/network/src/**
+      - packaging/review*
+      - testbench/review-peer-smoke.ts
+      - testbench/review-native-peer.ts
+      - testbench/review-links.ts
 
 permissions: {}
 
@@ -67,3 +73,17 @@ jobs:
         run: |
           nix-build --out-link "$RUNNER_TEMP/branch-base" nix/branch.nix
           POTTY_BRANCH_BASE="$RUNNER_TEMP/branch-base" node testbench/branch-pair-smoke.ts
+      - name: Share one review guest with a second browser and revoke access
+        if: >-
+          github.event.pull_request.stack == null ||
+          github.event.pull_request.stack.position == github.event.pull_request.stack.size
+        env:
+          POTTY_BRANCH_BASE: ${{ runner.temp }}/branch-base
+          CC: gcc
+        run: |
+          node testbench/review-peer-smoke.ts
+          node packaging/review-site.mjs --demo --peer
+          node testbench/review-links.ts
+          cargo test --locked --manifest-path examples/iroh/Cargo.toml --example review-native
+          cargo build --locked --manifest-path examples/iroh/Cargo.toml --example review-native
+          node testbench/review-native-peer.ts

@@ -1,0 +1,161 @@
+# Configure OIDC and the protected environment before enabling this template.
+name: Potty public static review
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: Decimal run ID of a completed public review build
+        required: true
+        type: string
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+
+permissions: {}
+
+concurrency:
+  group: potty-publish
+  cancel-in-progress: false
+
+jobs:
+  select:
+    name: Select current public builds
+    if: >-
+      github.event.repository.visibility == 'public' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      vars.POTTY_PUBLIC_STATIC == 'true' &&
+      (github.event_name == 'workflow_dispatch' || vars.POTTY_AUTO_PUBLISH == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # commit lookup for forks
+      actions: read # only list completed runs
+      pull-requests: read # verify head and delivery marker
+    outputs:
+      builds: ${{ steps.pick.outputs.builds }}
+    steps:
+      - name: Choose a single build or a scheduled poll
+        id: selection
+        shell: bash
+        env:
+          RUN_ID: ${{ inputs.run-id }}
+        run: |
+          if [[ $GITHUB_EVENT_NAME == schedule ]]; then
+            echo 'run-id=recent' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          positive_decimal() {
+            [[ $1 =~ ^[1-9][0-9]{0,15}$ ]] && test "$1" -le 9007199254740991
+          }
+          if [[ $GITHUB_EVENT_NAME != workflow_dispatch ]] || ! positive_decimal "$RUN_ID"; then
+            echo '::error::Enter the decimal build run ID from the Actions URL.'
+            exit 1
+          fi
+          printf 'run-id=%s\n' "$RUN_ID" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - name: Choose pending PRs without deployment privileges
+        id: pick
+        uses: frangonf/potty/.github/actions/potty-preview@7405ff2cbb4755761c093bde1dfb4feb8ce61092 # potty-preview-v0.1.0
+        env:
+          POTTY_GITHUB_TOKEN: ${{ github.token }}
+        with:
+          mode: select
+          run-id: ${{ steps.selection.outputs.run-id }}
+          runtimes: ${{ vars.POTTY_REVIEW_RUNTIMES || 'node' }}
+          origin: ${{ vars.POTTY_ORIGIN }}
+
+  publish:
+    needs: select
+    if: needs.select.outputs.builds != '' && needs.select.outputs.builds != '[]'
+    name: Publish public build ${{ matrix.build.id }} attempt ${{ matrix.build.attempt }}
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.select.outputs.builds) }}
+    environment: potty-static-publisher
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write # short-lived AWS identity for this protected environment
+      contents: read # commit lookup for forks
+      actions: read # read the build as a single opaque object
+      pull-requests: write # publish the link after verification
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - name: Allocate a private stage
+        id: scratch
+        shell: bash
+        run: |
+          path="$(mktemp -d "$RUNNER_TEMP/potty-stage-XXXXXXXX")"
+          printf 'path=%s\n' "$path" >> "$GITHUB_OUTPUT"
+      - name: Verify the build and stage only public objects
+        id: stage
+        uses: frangonf/potty/.github/actions/potty-preview@7405ff2cbb4755761c093bde1dfb4feb8ce61092 # potty-preview-v0.1.0
+        env:
+          POTTY_GITHUB_TOKEN: ${{ github.token }}
+        with:
+          mode: stage
+          directory: ${{ steps.scratch.outputs.path }}
+          run-id: ${{ matrix.build.id }}
+          expected-attempt: ${{ matrix.build.attempt }}
+          runtimes: ${{ vars.POTTY_REVIEW_RUNTIMES || 'node' }}
+          origin: ${{ vars.POTTY_ORIGIN }}
+          lifetime-hours: '24'
+      - name: Obtain temporary access to the publication prefix
+        if: steps.stage.outputs.status == 'staged'
+        id: upload
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: ${{ vars.POTTY_AWS_REGION }}
+          role-to-assume: ${{ vars.POTTY_UPLOAD_ROLE }}
+          role-duration-seconds: 900
+          output-credentials: true
+          output-env-credentials: false
+      - name: Upload the immutable pair
+        if: steps.stage.outputs.status == 'staged'
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.upload.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.upload.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.upload.outputs.aws-session-token }}
+          AWS_REGION: ${{ vars.POTTY_AWS_REGION }}
+          BUCKET: ${{ vars.POTTY_REVIEW_BUCKET }}
+          PUBLIC_ORIGIN: ${{ vars.POTTY_ORIGIN }}
+          STAGE: ${{ steps.scratch.outputs.path }}
+          REVIEW_ID: ${{ steps.stage.outputs.id }}
+        run: |
+          # Bash before 4.1 ignores a failed [[ ]] under errexit. Exit explicitly.
+          [[ $REVIEW_ID =~ ^[a-f0-9]{64}$ ]] || exit 1
+          [[ $BUCKET =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]] || exit 1
+          put_review_object() {
+            local name="$REVIEW_ID.$1"
+            if ! aws s3api put-object --bucket "$BUCKET" --key "reviews/$name" \
+              --body "$STAGE/$name" --content-type "$2" --content-disposition attachment \
+              --cache-control no-store --if-none-match '*' --checksum-algorithm SHA256; then
+              # A previous attempt can leave a complete immutable object.
+              # Confirm identical public bytes. Never issue an overwrite.
+              curl --proto '=https' --max-time 90 --max-filesize 67108864 --silent --show-error --fail \
+                "$PUBLIC_ORIGIN/reviews/$name" | cmp -- "$STAGE/$name" -
+            fi
+          }
+          put_review_object bin application/octet-stream
+          put_review_object json application/json
+      - name: Confirm the anonymous download before commenting
+        if: steps.stage.outputs.status == 'staged' || steps.stage.outputs.status == 'failed'
+        uses: frangonf/potty/.github/actions/potty-preview@7405ff2cbb4755761c093bde1dfb4feb8ce61092 # potty-preview-v0.1.0
+        env:
+          POTTY_GITHUB_TOKEN: ${{ github.token }}
+        with:
+          mode: confirm
+          run-id: ${{ matrix.build.id }}
+          expected-attempt: ${{ steps.stage.outputs.attempt }}
+          staged-id: ${{ steps.stage.outputs.id }}
+          runtimes: ${{ vars.POTTY_REVIEW_RUNTIMES || 'node' }}
+          origin: ${{ vars.POTTY_ORIGIN }}
+          lifetime-hours: '24'

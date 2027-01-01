@@ -11,6 +11,10 @@
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./src/index.ts"
+    },
+    "./preview": {
+      "types": "./dist/preview.d.mts",
+      "import": "./src/preview.ts"
     }
   },
   "files": [
@@ -29,6 +33,10 @@
       ".": {
         "types": "./dist/index.d.mts",
         "import": "./dist/index.mjs"
+      },
+      "./preview": {
+        "types": "./dist/preview.d.mts",
+        "import": "./dist/preview.mjs"
       }
     }
   }

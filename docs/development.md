@@ -164,6 +164,25 @@ need no Cloudflare account. No build command deploys services.
 - `nix` defines the development tools and tasks.
 - `specs/PRD.md` preserves the original product plan. See the [roadmap](../ROADMAP.md) for current scope.
 
+## Develop runnable reviews
+
+Start with `pnpm demo:review` on Linux x64. The
+[workspace guide](../apps/review/README.md) covers the Node, FastAPI,
+Vite and multi-service examples, local builds and deployment options.
+Use `pnpm demo:graphics:all` separately for [graphical Linux](../examples/graphics).
+
+- `apps/review` owns the UI. Use the [public subpaths](review-sdk.md)
+  when wiring it to `packages/session`, `packages/react` and `packages/network`.
+- `packages/protocol` validates the [artifact](review-artifact.md).
+  `services/reviews` handles trusted delivery and `services/review-gateway`
+  handles separately approved connections.
+- `examples/review-ci` holds the inactive [GitHub templates](review-ci.md).
+  `examples/sdk-environment`, `examples/sdk-react-preview` and
+  `examples/sdk-graphics` exercise standalone consumers.
+
+Run [the relevant lanes](testing.md#runnable-reviews) after changing an
+entry point. Keep app-specific routing and product state out of the SDK.
+
 ## TypeScript and runtime builds
 
 TypeScript 7 provides `tsc` for workspace checks and SDK contract tests.

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Potty · Linux graphics lab</title>
+    <link rel="stylesheet" href="/graphics.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand"><b aria-hidden="true">&gt;_</b> Potty</div>
+        <span>Browser Linux / Research</span>
+      </header>
+      <h1>Graphics lab</h1>
+      <p>
+        Run a Linux app in this tab. The guest is offline. Stopping it discards
+        all edits.
+      </p>
+      <div class="controls">
+        <label
+          >Application
+          <select id="app">
+            <option value="mosaic">Mosaic · SDL3</option>
+            <option value="scope">Signal scope · fbdev</option>
+          </select>
+        </label>
+        <label
+          >Guest display
+          <select id="resolution">
+            <option value="480">480 × 270</option>
+            <option value="800">800 × 450</option>
+          </select>
+        </label>
+        <button id="start">Start</button>
+        <button id="stop" disabled>Stop</button>
+      </div>
+      <div id="dock">
+        <section id="stage" aria-label="Linux display">
+          <div class="bar">
+            <span id="status" role="status">Stopped</span>
+            <output id="result" aria-label="Calculator result"></output>
+            <button id="tab" disabled>Open in tab</button>
+            <button id="fullscreen" disabled>Full screen</button>
+          </div>
+          <div class="display">
+            <canvas
+              width="480"
+              height="270"
+              tabindex="0"
+              aria-label="Linux framebuffer"
+              aria-describedby="hint"
+              hidden
+            ></canvas>
+            <div id="intro">
+              <svg
+                width="68"
+                height="52"
+                viewBox="0 0 68 52"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M5 5h58v32H5z M0 46h68"
+                  stroke="currentColor"
+                  stroke-width="4"
+                />
+                <path
+                  d="M14 22h11l5-9 7 16 6-7h10"
+                  stroke="#61ddc1"
+                  stroke-width="3"
+                />
+              </svg>
+              <span>Choose an app and press Start</span>
+            </div>
+          </div>
+          <p id="hint"></p>
+        </section>
+        <button id="return" hidden>Bring display back</button>
+      </div>
+      <footer>
+        <span id="resources">ARM64 · 1 CPU · 128 MiB</span>
+        <span id="stats"></span>
+      </footer>
+    </main>
+    <script type="module" src="/graphics.mjs"></script>
+  </body>
+</html>

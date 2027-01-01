@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mosaic · Potty SDK</title>
+    <style>
+      body {
+        margin: 3rem auto;
+        padding: 0 1rem;
+        max-width: 640px;
+        color: #203047;
+        font: 1rem/1.5 system-ui;
+      }
+      button {
+        font: inherit;
+        padding: 0.35rem 0.7rem;
+      }
+      output {
+        margin-left: 0.5rem;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        margin-top: 1rem;
+        image-rendering: pixelated;
+      }
+      canvas:focus {
+        outline: 3px solid #185e8a;
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Mosaic</h1>
+    <p>
+      Paint in a temporary Linux guest. Click a swatch and a tile, or use 1–7
+      for color, arrows to move and Space to paint. Stop discards the drawing.
+    </p>
+    <button id="start">Start Mosaic</button>
+    <button id="stop" disabled>Stop</button>
+    <output>Offline</output>
+    <main></main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

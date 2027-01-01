@@ -1,5 +1,6 @@
 // Diagnostic companion to the normal Playwright launch. All three modes use
-// the same local pipe. Only DevTools' network recording changes.
+// the same local pipe. The separate display option changes automatic
+// attachment to service workers independently of the recording mode.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { isAbsolute, join } from 'node:path'
@@ -12,7 +13,7 @@ import {
 
 type Mode = 'default' | 'bounded' | 'off'
 
-export function inspector(mode: Mode) {
+export function inspector(mode: Mode, detachDisplays = false) {
   // A negative ID is reserved for our single extra command. Playwright
   // assigns positive request IDs. Forward all of its messages unchanged
   // unless the explicit bounded mode changes payload storage.
@@ -32,6 +33,27 @@ export function inspector(mode: Mode) {
         params?: object
       },
     >(message: T) {
+      // A debugger can keep an unregistered service worker alive. Prepend
+      // an exclusion to the caller's filter or the standard CDP default.
+      if (detachDisplays && message.method === 'Target.setAutoAttach') {
+        const params = message.params as
+          { autoAttach?: boolean; filter?: object[] } | undefined
+        if (params?.autoAttach)
+          return {
+            ...message,
+            params: {
+              ...params,
+              filter: [
+                { type: 'service_worker', exclude: true },
+                ...(params.filter ?? [
+                  { type: 'browser', exclude: true },
+                  { type: 'tab', exclude: true },
+                  {},
+                ]),
+              ],
+            },
+          }
+      }
       if (message.method !== 'Network.enable') return message
       if (mode !== 'bounded') return message
       if (message.sessionId && message.id !== undefined) {
@@ -172,6 +194,7 @@ export async function diagnosticBrowser(
   mode: Mode,
   directory: string,
   env: Record<string, string>,
+  displays?: 'attached' | 'detached',
 ) {
   const executable = process.env.CHROME
   assert(
@@ -191,7 +214,9 @@ export async function diagnosticBrowser(
       '--disable-extensions',
       '--no-proxy-server',
       '--remote-debugging-pipe',
-      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
+      displays
+        ? '--host-resolver-rules=MAP *.localhost 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'
+        : '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
       '--user-data-dir=' + join(directory, 'profile'),
       'about:blank',
     ],
@@ -199,7 +224,7 @@ export async function diagnosticBrowser(
   )
   const [, , , input, output] = child.stdio
   assert(input instanceof Writable && output instanceof Readable)
-  const monitor = inspector(mode)
+  const monitor = inspector(mode, displays === 'detached')
   const closed = Promise.withResolvers<void>()
   const stop = () => input.end()
   const write = (message: object) => input.write(JSON.stringify(message) + '\0')

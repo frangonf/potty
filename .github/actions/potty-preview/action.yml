@@ -1,0 +1,93 @@
+name: Potty review
+description: Package an untrusted build or publish it in a separate trusted workflow.
+inputs:
+  mode:
+    description: build on pull_request, select, publish or stage and confirm on the trusted default branch
+    required: true
+  run-id:
+    description: Completed PR build run ID or recent for private publishing and public selection
+    default: ''
+  expected-attempt:
+    description: Pin one build attempt. Required for confirm, from the trusted stage.
+    default: ''
+  staged-id:
+    description: Exact review ID from a successful trusted stage. Leave empty on a failed build.
+    default: ''
+  directory:
+    description: CI output for build, or empty staging directory for static publication
+    default: ''
+  origin:
+    description: Trusted HTTPS Potty origin without a trailing slash
+    default: ''
+  runtimes:
+    description: Operator-installed runtimes (node or node,fastapi) for trusted publication
+    default: 'node'
+  lifetime-hours:
+    description: Whole hours from build creation, between 1 and 168
+    default: '24'
+  base:
+    description: Optional trusted review ID for comparison
+    default: ''
+  probe-report:
+    description: Optional bounded JSON produced by an operator-controlled isolated startup probe for one completed build
+    default: ''
+  probe-image:
+    description: Required with probe-report, SHA-256 of the operator installed guest disk
+    default: ''
+outputs:
+  builds:
+    description: Checked public build ID and attempt pairs as a JSON list for select
+    value: ${{ steps.review.outputs.builds }}
+  attempt:
+    description: Checked attempt number for a successful or failed public stage
+    value: ${{ steps.review.outputs.attempt }}
+  runs:
+    description: Checked decimal public build IDs as a JSON list for select
+    value: ${{ steps.review.outputs.runs }}
+  status:
+    description: stale, staged, ready or failed for a trusted run
+    value: ${{ steps.review.outputs.status }}
+  id:
+    description: Review metadata SHA-256
+    value: ${{ steps.review.outputs.id }}
+  url:
+    description: Published review link
+    value: ${{ steps.review.outputs.url }}
+runs:
+  using: composite
+  steps:
+    - name: Package the compiled application
+      if: inputs.mode == 'build'
+      shell: bash
+      env:
+        DIRECTORY: ${{ inputs.directory }}
+      run: |
+        test "$GITHUB_EVENT_NAME" = pull_request
+        test -n "$DIRECTORY"
+        [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]{0,15}$ ]]
+        node "$GITHUB_ACTION_PATH/../../../packaging/review.mjs" pack "$DIRECTORY" "$RUNNER_TEMP/review-$GITHUB_RUN_ATTEMPT.potty"
+    - name: Upload one unarchived file
+      if: inputs.mode == 'build'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        path: ${{ runner.temp }}/review-${{ github.run_attempt }}.potty
+        archive: false
+        if-no-files-found: error
+        retention-days: 1
+    - name: Validate the completed run and publish
+      if: inputs.mode != 'build'
+      id: review
+      shell: bash
+      env:
+        POTTY_RUN_ID: ${{ inputs.run-id }}
+        POTTY_EXPECTED_ATTEMPT: ${{ inputs.expected-attempt }}
+        POTTY_STAGED_ID: ${{ inputs.staged-id }}
+        POTTY_MODE: ${{ inputs.mode }}
+        POTTY_DIRECTORY: ${{ inputs.directory }}
+        POTTY_ORIGIN: ${{ inputs.origin }}
+        POTTY_HOURS: ${{ inputs.lifetime-hours }}
+        POTTY_RUNTIMES: ${{ inputs.runtimes }}
+        POTTY_BASE: ${{ inputs.base }}
+        POTTY_PROBE_REPORT: ${{ inputs.probe-report }}
+        POTTY_PROBE_IMAGE: ${{ inputs.probe-image }}
+      run: node "$GITHUB_ACTION_PATH/../../../services/reviews/github.ts"

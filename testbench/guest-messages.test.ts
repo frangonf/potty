@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
+import { getEventListeners } from 'node:events'
+import { encodeReview } from '../dist/runtime/packages/protocol/review.mjs'
 import * as runtime from '../dist/runtime/packages/session/guest.mjs'
 import type {
   CommandEvent,
@@ -131,10 +133,15 @@ for (const throws of [false, true])
       const b = bridge(t)
       const guest = await b.boot()
       const seen: Event[] = []
+      const observed: boolean[] = []
+      guest.stopped.addEventListener('abort', () =>
+        observed.push(guest.stopped.aborted),
+      )
       let other: Attachment
       let accepted: boolean | undefined
       await b.open(guest, (event) => {
         if (event.type === 'error') {
+          observed.push(guest.stopped.aborted)
           accepted = other.send({ type: 'input', text: 'too late' })
           if (throws) throw Error('listener failed')
         }
@@ -144,6 +151,7 @@ for (const throws of [false, true])
       const list = b.next('list')
       assert.doesNotThrow(() => b.worker.onerror({ message: 'worker stopped' }))
       await settled(pending)
+      assert.deepEqual(observed, [true, true])
       assert.equal(accepted, false)
       assert.equal(other.send({ type: 'kill' }), false)
       assert.deepEqual(seen.slice(1), [
@@ -535,6 +543,261 @@ test('NetBird observers share one watch and unsubscribe independently', async (t
   }
   await b.close(guest)
   assert.throws(() => subscribe(() => {}), /Guest closed/)
+})
+
+test('a guest outside review mode cannot inject review status events', async (t) => {
+  const lab = bridge(t)
+  const pending = createGuest()
+  lab.next('boot')
+  lab.emit({ reviewStep: 'services' })
+  await assert.rejects(pending, /Invalid worker message/)
+  assertNoDeadlines(t)
+})
+function reviewInput(standby = true): NonNullable<GuestOptions['review']> {
+  const argv = ['/usr/local/bin/node', 'index.js']
+  if (!standby) argv.push('--extra')
+  const bytes = encodeReview(
+    {
+      version: 1,
+      runtime: 'node',
+      services: {
+        api: { argv, port: 3000, paths: ['/api'] },
+        vite: { argv, port: 5173, paths: ['/'] },
+      },
+      preview: { service: 'api' },
+      development: 'vite',
+    },
+    [
+      { path: 'dist/index.html', bytes: Uint8Array.of(1) },
+      { path: 'server/index.js', bytes: Uint8Array.of(2) },
+    ],
+  )
+  return {
+    bytes,
+    sha256: app.sha256,
+    mode: 'review',
+    disk: {
+      url: '/base.erofs',
+      bytes: 4096,
+      sha256: app.sha256,
+      ranges: [[4096, app.sha256]],
+      prefetch: [],
+    },
+  }
+}
+test('review-only progress rejects unexpected stages, replies disguised as progress and non-review hosts', async (t) => {
+  const b = bridge(t)
+  const review = reviewInput()
+  for (const options of [
+    { onReviewProgress: () => {} },
+    { review, onReviewProgress: 1 as never },
+  ]) {
+    await settled(
+      assert.rejects(createGuest(options), /Expected review progress callback/),
+    )
+    assert.deepEqual(b.calls, [])
+  }
+  for (const [options, stage] of [
+    [{}, { reviewStep: 'kernel' }],
+    [{ review }, { reviewStep: 'kernel', request: 1 }],
+    [{ review }, { reviewStep: 'external' }],
+  ] as const) {
+    const pending = createGuest(options)
+    b.next('boot')
+    b.emit(stage)
+    await settled(assert.rejects(pending, /Invalid worker message/))
+  }
+  assert.equal(b.stopped, 3)
+  assertNoDeadlines(t)
+})
+
+test('incompatible modes never claim a prepared runtime or launch a worker', async (t) => {
+  const b = bridge(t)
+  const prepared = {
+    available: true,
+    expiresAt: Date.now() + 10000,
+    dispose() {},
+  }
+  const review = reviewInput()
+  for (const options of [
+    { prepared },
+    { prepared, review: { ...review, egress: true } },
+  ])
+    await settled(
+      assert.rejects(createGuest(options), /needs an offline review/),
+    )
+  for (const input of [
+    reviewInput(false),
+    // A normal single-service review has no matching Vite launcher.
+    { ...review, mode: 'development' as const },
+  ])
+    await settled(
+      assert.rejects(
+        createGuest({ prepared, review: input }),
+        /Unsupported prepared runtime/,
+      ),
+    )
+  await settled(
+    assert.rejects(
+      createGuest({ prepared, review }),
+      /Prepared runtime unavailable/,
+    ),
+  )
+  assert.deepEqual(b.calls, [])
+})
+
+test('review messages carry only the approved service, private file copy and transferable endpoint', async (t) => {
+  const b = bridge(t)
+  const steps: string[] = []
+  const guest = await b.boot({
+    review: reviewInput(),
+    onReviewProgress(step) {
+      steps.push(step)
+      throw Error('subscriber')
+    },
+  })
+  b.emit({ reviewStep: 'kernel' })
+  b.emit({ reviewStep: 'snapshot' })
+  assert.deepEqual(steps, ['kernel', 'snapshot'])
+  const api = guest.review!
+  assert.ok(api)
+  const opened: MessagePort[] = []
+  t.after(() => {
+    for (const p of opened) p.close()
+  })
+  function send() {
+    const pair = new MessageChannel()
+    opened.push(pair.port1, pair.port2)
+    return pair.port1
+  }
+  const time = Date.now() + 300000
+  const unavailable = api.unavailableServices()
+  b.reply(b.next('reviewUnavailable'), ['api'])
+  assert.deepEqual(await settled(unavailable), ['api'])
+  const get = api.listPorts()
+  b.reply(b.next('reviewListPorts'), [8080])
+  assert.deepEqual(await settled(get), [8080])
+  const temporary = api.servePort(4, {
+    port: 8080,
+    expiresAt: time,
+    channel: send(),
+  })
+  const bind = b.next('reviewServePort')
+  assert.equal(bind.key, 4)
+  assert.equal(bind.payload.port, 8080)
+  assert.equal(bind.payload.expiresAt, time)
+  assert.ok(bind.payload.channel instanceof MessagePort)
+  opened.push(bind.payload.channel)
+  b.reply(bind)
+  await settled(temporary)
+  const serve = api.serve('api', send())
+  const endpoint = b.next('reviewServe')
+  assert.equal(endpoint.payload.service, 'api')
+  assert.ok(endpoint.payload.channel instanceof MessagePort)
+  opened.push(endpoint.payload.channel)
+  b.reply(endpoint)
+  await settled(serve)
+  const lease = api.attachEgress({
+    host: 'feed.egress.invalid',
+    path: '/feed',
+    expiresAt: time,
+    channel: send(),
+  })
+  const egress = b.next('reviewEgress')
+  const { channel, ...route } = egress.payload
+  assert.deepEqual(route, {
+    host: 'feed.egress.invalid',
+    path: '/feed',
+    expiresAt: time,
+  })
+  assert.ok(channel instanceof MessagePort)
+  opened.push(channel)
+  b.reply(egress)
+  await settled(lease)
+  const file = { path: 'data', bytes: Uint8Array.of(4, 2) }
+  assert.throws(() => api.write('../file', file.bytes))
+  const write = api.write(file.path, file.bytes)
+  const message = b.next('reviewWrite')
+  assert.deepEqual(message.payload, file)
+  b.reply(message)
+  await settled(write)
+  const files = api.files()
+  b.reply(b.next('reviewFiles'), [file])
+  assert.deepEqual(await settled(files), [file])
+  const restart = api.restart('api')
+  const service = b.next('reviewRestart')
+  assert.equal(service.payload, 'api')
+  b.reply(service)
+  await settled(restart)
+  const reset = api.reset()
+  b.reply(b.next('reviewReset'))
+  await settled(reset)
+  await b.close(guest)
+})
+test('closing a socket or listener is possible even with 256 outstanding guest calls', async (t) => {
+  const b = bridge(t)
+  const guest = await b.boot({ review: reviewInput() })
+  const api = guest.review!
+  const pair = new MessageChannel()
+  t.after(() => {
+    pair.port1.close()
+    pair.port2.close()
+  })
+  await settled(
+    assert.rejects(
+      api.webSocket('api', '/ws', [], pair.port1, AbortSignal.abort()),
+      { name: 'AbortError' },
+    ),
+  )
+  assert.deepEqual(b.calls, [])
+  const owner = new AbortController()
+  const pending = api.webSocket(
+    'api',
+    '/ws',
+    ['events'],
+    pair.port1,
+    owner.signal,
+  )
+  const socket = b.next('reviewSocket')
+  assert.equal(socket.key, 1)
+  const { channel, ...settings } = socket.payload
+  assert.deepEqual(settings, {
+    service: 'api',
+    path: '/ws',
+    protocols: ['events'],
+  })
+  assert.ok(channel instanceof MessagePort)
+  t.after(() => channel.close())
+  assert.equal(getEventListeners(owner.signal, 'abort').length, 1)
+  const queue = Promise.all(Array.from({ length: 255 }, () => api.listPorts()))
+  await settled(assert.rejects(api.listPorts(), /queue full/))
+  owner.abort()
+  const release = api.releasePort(9)
+  for (let i = 0; i < 255; i++) b.reply(b.next('reviewListPorts'), [])
+  const close = b.next('reviewSocketClose')
+  assert.equal(close.key, socket.key)
+  b.reply(close)
+  const unbind = b.next('reviewReleasePort')
+  assert.equal(unbind.key, 9)
+  b.reply(unbind)
+  b.reply(socket)
+  await settled(Promise.all([queue, release, pending]))
+  const another = new MessageChannel()
+  t.after(() => {
+    another.port1.close()
+    another.port2.close()
+  })
+  const complete = new AbortController()
+  const normal = api.webSocket('vite', '/', [], another.port1, complete.signal)
+  const second = b.next('reviewSocket')
+  assert.equal(second.key, 2)
+  second.payload.channel.close()
+  b.reply(second)
+  await settled(normal)
+  assert.equal(getEventListeners(complete.signal, 'abort').length, 0)
+  complete.abort()
+  assert.deepEqual(b.calls, [])
+  await b.close(guest)
 })
 
 async function openingCommandShell(t: TestContext, signal?: AbortSignal) {

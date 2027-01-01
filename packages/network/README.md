@@ -1,9 +1,22 @@
 # @potty/network
 
-Private ESM package for one model operation in browser Linux. Choose one
-route per guest. Keep the network option absent for an offline shell.
+Private ESM package for explicit service connections. Keep the network
+option absent for an offline shell.
 
-## Server
+## Review connections
+
+Use [`@potty/network/connect`](../../docs/review-connect.md#browser-sdk)
+for a paired local process and [`@potty/network/dev-proxy`](../../docs/review-connect.md#use-an-existing-vite-frontend)
+for an existing development server. For an operator-managed service,
+see [the review gateway](../../docs/review-gateway.md). Each connection
+requires an explicit grant. The [review SDK](../../docs/review-sdk.md)
+can also operate offline.
+
+## Model requests
+
+For one model operation in browser Linux, choose one route per guest.
+
+### Server
 
 On a trusted Node host, mount the handler on the same origin as the
 application. Use a canonical HTTPS origin or a loopback address. Create
@@ -46,7 +59,7 @@ output at 4096 tokens per request. Set your own provider budget. Use
 `codexArgs(model)` on the server to supply non-secret CLI arguments for
 the configured model.
 
-## Browser
+### Browser
 
 ```js
 import { gateway } from '@potty/network'

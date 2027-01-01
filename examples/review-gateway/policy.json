@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "origin": "https://potty.invalid",
+  "services": [
+    {
+      "id": "staging-notes",
+      "service": "api",
+      "target": { "kind": "netbird", "address": "100.100.70.20", "port": 8000 },
+      "review": "0000000000000000000000000000000000000000000000000000000000000000",
+      "users": ["reviewer-1"],
+      "path": "/api",
+      "allowWrites": false,
+      "ttlSeconds": 300,
+      "maxActive": 2,
+      "maxCalls": 100,
+      "timeoutMs": 15000,
+      "maxUpload": 65536,
+      "maxDownload": 1048576
+    }
+  ]
+}

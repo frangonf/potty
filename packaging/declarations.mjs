@@ -9,6 +9,7 @@ function localImports(context) {
   function visit(node) {
     if (
       ts.isStringLiteral(node) &&
+      node.parent &&
       (ts.isImportDeclaration(node.parent) ||
         ts.isExportDeclaration(node.parent))
     ) {
@@ -33,9 +34,32 @@ export function declarations() {
   mkdirSync(join(netbird, 'dist'), { recursive: true })
   cpSync(join(netbird, 'types.d.mts'), join(netbird, 'dist/types.d.mts'))
   for (const [name, modules] of Object.entries({
-    session: ['index', 'guest', 'agent', 'terminal'],
-    react: ['index'],
-    network: ['index', 'server'],
+    session: [
+      'index',
+      'guest',
+      'agent',
+      'terminal',
+      'review-types',
+      'review-disk-plan',
+      'review-prepare',
+      'review-egress',
+      'framebuffer',
+      'environment',
+      'capabilities',
+      'review-files',
+      'preview',
+      'composition',
+      'peer-service',
+    ],
+    react: ['index', 'preview'],
+    network: [
+      'index',
+      'server',
+      'connect',
+      'connect-proxy',
+      'connect-private',
+      'review-gateway',
+    ],
     netbird: ['index', 'errors'],
     'unkernel-netbird': ['index', 'publish'],
   })) {

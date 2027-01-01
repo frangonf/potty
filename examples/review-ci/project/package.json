@@ -1,0 +1,12 @@
+{
+  "name": "workshop-tasks",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@workshop/catalog": "file:catalog"
+  }
+}

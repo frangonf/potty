@@ -24,6 +24,39 @@
       "types": "./src/assets.d.mts",
       "browser": null,
       "import": "./src/assets.mjs"
+    },
+    "./build": {
+      "types": "./src/build.d.mts",
+      "browser": null,
+      "import": "./src/build.mjs"
+    },
+    "./environment": {
+      "types": "./dist/environment.d.mts",
+      "import": "./src/environment.ts"
+    },
+    "./preview": {
+      "types": "./dist/preview.d.mts",
+      "import": "./src/preview.ts"
+    },
+    "./composition": {
+      "types": "./dist/composition.d.mts",
+      "import": "./src/composition.ts"
+    },
+    "./peer": {
+      "types": "./dist/peer-service.d.mts",
+      "import": "./src/peer-service.ts"
+    },
+    "./egress": {
+      "types": "./dist/review-egress.d.mts",
+      "import": "./src/review-egress.ts"
+    },
+    "./experimental/graphics": {
+      "types": "./dist/framebuffer.d.mts",
+      "import": "./src/framebuffer.ts"
+    },
+    "./capabilities": {
+      "types": "./dist/capabilities.d.mts",
+      "import": "./src/capabilities.ts"
     }
   },
   "files": [
@@ -43,6 +76,39 @@
         "types": "./dist/assets.d.mts",
         "browser": null,
         "import": "./dist/assets.mjs"
+      },
+      "./build": {
+        "types": "./dist/build.d.mts",
+        "browser": null,
+        "import": "./dist/build.mjs"
+      },
+      "./environment": {
+        "types": "./dist/environment.d.mts",
+        "import": "./dist/environment.mjs"
+      },
+      "./preview": {
+        "types": "./dist/preview.d.mts",
+        "import": "./dist/preview.mjs"
+      },
+      "./composition": {
+        "types": "./dist/composition.d.mts",
+        "import": "./dist/composition.mjs"
+      },
+      "./peer": {
+        "types": "./dist/peer-service.d.mts",
+        "import": "./dist/peer-service.mjs"
+      },
+      "./egress": {
+        "types": "./dist/review-egress.d.mts",
+        "import": "./dist/review-egress.mjs"
+      },
+      "./experimental/graphics": {
+        "types": "./dist/framebuffer.d.mts",
+        "import": "./dist/framebuffer.mjs"
+      },
+      "./capabilities": {
+        "types": "./dist/capabilities.d.mts",
+        "import": "./dist/capabilities.mjs"
       }
     }
   }

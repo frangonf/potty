@@ -9,5 +9,6 @@ coverage/
 .direnv/
 pnpm-lock.yaml
 services/verifier/pnpm-lock.yaml
+examples/review-vite/runtime/pnpm-lock.yaml
 result
 result-*

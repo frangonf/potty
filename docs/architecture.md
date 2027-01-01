@@ -110,6 +110,27 @@ selected-file IndexedDB workspace revisions, the explicit vsock loopback
 model bridge (`packages/session/src/bridge.ts`) and optional NetBird/Iroh
 networking.
 
+## Runnable reviews
+
+[The review SDK](review-sdk.md) has three independent entry points for
+the core workflow. A Node builder encodes a [versioned manifest and file
+inventory](review-artifact.md). The browser environment owns the guest,
+services and file edits. A display owns a frame or tab connected to a
+request provider. The display has no handle to the guest or host shell.
+
+[The workspace](../apps/review) consumes these public contracts. It owns
+navigation, permission prompts and layout. The [publisher](review-ci.md)
+can replace the project's build input without changing the client.
+The client can open a local file without a publisher. Trusted deployment
+metadata supplies runtime digests and disposable origins. Treat project
+configuration, PR artifacts and service responses as untrusted throughout.
+See [ownership and the threat model](specs/reviews.md).
+
+Optional [service connections](review-composition.md) are leases tied to
+the participating environments. [Linux graphics](graphics-sdk.md) uses
+its own worker. Adding a display or installing the SDK starts no guest,
+relay or network grant.
+
 ## `1.0.0-rc.x` workstreams
 
 All active capabilities converge inside the single `1.0.0-rc.x` pre-release

@@ -6,7 +6,9 @@ cd "$(dirname "$0")/.."
 
 workflows() {
   actionlint
-  zizmor --pedantic --no-ignores .github
+  actionlint examples/review-ci/review-*.yml examples/review-ci/static/review-publish.yml
+  zizmor --pedantic --no-ignores --strict-collection .github \
+    examples/review-ci/review-*.yml examples/review-ci/static/review-publish.yml
 }
 secrets() {
   gitleaks git --config .gitleaks.toml --redact --no-banner .

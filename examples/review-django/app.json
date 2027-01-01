@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "runtime": "fastapi",
+  "network": "offline",
+  "memoryMiB": 512,
+  "services": {
+    "capacity": {
+      "argv": ["/bin/sh", "-ec", "chmod 700 ./capacity && exec ./capacity"],
+      "port": 4045,
+      "paths": ["/capacity"],
+      "health": "/capacity/status"
+    },
+    "workshops": {
+      "argv": ["/usr/local/bin/python3", "workshops.py"],
+      "port": 4046,
+      "paths": ["/workshops"],
+      "health": "/workshops",
+      "dependsOn": ["capacity"]
+    }
+  },
+  "preview": { "service": "workshops", "layout": "app" },
+  "editable": ["workshops.py"]
+}

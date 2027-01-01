@@ -1,0 +1,72 @@
+name: Potty publish
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: Decimal run ID of a completed Potty build
+        required: true
+        type: string
+      expected-attempt:
+        description: Optional attempt number to pin, blank for the latest attempt
+        required: false
+        type: string
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+
+permissions: {}
+
+concurrency:
+  group: potty-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish reviewed bytes
+    if: (github.event_name == 'schedule' && vars.POTTY_AUTO_PUBLISH == 'true') || (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    environment: potty-review-publisher
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # trusted default branch and commit lookup
+      actions: read # fetch one opaque artifact
+      pull-requests: write # read the PR and update its review comment
+    steps:
+      - name: Choose a single build or a scheduled poll
+        id: selection
+        shell: bash
+        env:
+          RUN_ID: ${{ inputs.run-id }}
+          EXPECTED_ATTEMPT: ${{ inputs.expected-attempt }}
+        run: |
+          if [[ $GITHUB_EVENT_NAME == schedule ]]; then
+            echo 'run-id=recent' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          positive_decimal() {
+            [[ $1 =~ ^[1-9][0-9]{0,15}$ ]] && test "$1" -le 9007199254740991
+          }
+          if [[ $GITHUB_EVENT_NAME != workflow_dispatch ]] || ! positive_decimal "$RUN_ID"; then
+            echo '::error::Enter the decimal build run ID from the Actions URL.'
+            exit 1
+          fi
+          if [[ -n $EXPECTED_ATTEMPT ]] && ! positive_decimal "$EXPECTED_ATTEMPT"; then
+            echo '::error::Enter a positive decimal attempt number or leave it blank.'
+            exit 1
+          fi
+          printf 'run-id=%s\nexpected-attempt=%s\n' "$RUN_ID" "$EXPECTED_ATTEMPT" >> "$GITHUB_OUTPUT"
+      # The remote action includes the publisher. No checkout or project install.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      # Pin to the reviewed Potty commit before enabling this template.
+      - uses: frangonf/potty/.github/actions/potty-preview@7405ff2cbb4755761c093bde1dfb4feb8ce61092 # potty-preview-v0.1.0
+        env:
+          POTTY_GITHUB_TOKEN: ${{ github.token }}
+          POTTY_PUBLISH_KEY: ${{ secrets.POTTY_PUBLISH_KEY }}
+        with:
+          mode: publish
+          runtimes: ${{ vars.POTTY_REVIEW_RUNTIMES || 'node' }}
+          run-id: ${{ steps.selection.outputs.run-id }}
+          expected-attempt: ${{ steps.selection.outputs.expected-attempt }}
+          origin: ${{ vars.POTTY_ORIGIN }}

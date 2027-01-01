@@ -1,0 +1,13 @@
+{
+  "name": "@potty/review-compatibility",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@hono/node-server": "2.2.0",
+    "@vue/runtime-dom": "3.5.30",
+    "express": "5.2.1",
+    "hono": "5.0.6"
+  }
+}

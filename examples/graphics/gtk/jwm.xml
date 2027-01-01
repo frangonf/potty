@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<JWM>
+  <StartupCommand>touch /tmp/window-manager-ready</StartupCommand>
+  <Desktops width="1" height="1">
+    <Background type="solid">#dbe6dd</Background>
+  </Desktops>
+  <WindowStyle>
+    <Font>DejaVu Sans-10:bold</Font>
+    <Width>3</Width>
+    <Corner>0</Corner>
+    <Height>28</Height>
+    <Foreground>#ffffff</Foreground>
+    <Background>#526e71</Background>
+    <Active>
+      <Foreground>#ffffff</Foreground>
+      <Background>#164e49</Background>
+    </Active>
+  </WindowStyle>
+  <FocusModel>click</FocusModel>
+  <MoveMode>opaque</MoveMode>
+  <ResizeMode>opaque</ResizeMode>
+  <Mouse context="title" button="1">move</Mouse>
+  <Mouse context="title" button="11">maximize</Mouse>
+  <Mouse context="border" button="1">resize</Mouse>
+  <Mouse context="close" button="-1">close</Mouse>
+  <Mouse context="maximize" button="-1">maximize</Mouse>
+  <Mouse context="minimize" button="-1">minimize</Mouse>
+  <Tray x="0" y="-1" height="34"><TaskList maxwidth="210"/></Tray>
+  <TrayStyle>
+    <Background>#143636</Background>
+    <Foreground>#ffffff</Foreground>
+  </TrayStyle>
+  <TaskListStyle group="false">
+    <Font>DejaVu Sans-10</Font>
+    <Foreground>#ffffff</Foreground>
+    <Background>#143636</Background>
+    <Active>
+      <Foreground>#ffffff</Foreground>
+      <Background>#27685e</Background>
+    </Active>
+  </TaskListStyle>
+</JWM>

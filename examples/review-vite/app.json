@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "runtime": "node",
+  "memoryMiB": 512,
+  "network": "offline",
+  "services": {
+    "api": {
+      "argv": ["/usr/local/bin/node", "server.mjs"],
+      "port": 3000,
+      "paths": ["/api"],
+      "health": "/api/notes"
+    },
+    "vite": {
+      "argv": ["/usr/local/bin/node", "/opt/vite/serve.mjs"],
+      "port": 5173,
+      "paths": ["/"],
+      "health": "/",
+      "dependsOn": ["api"]
+    }
+  },
+  "preview": { "service": "api", "layout": "split" },
+  "development": "vite",
+  "editable": ["Card.jsx", "main.jsx"]
+}

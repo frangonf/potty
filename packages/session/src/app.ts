@@ -61,6 +61,21 @@ type AppRequest = {
   headers: [string, string][]
   body: ArrayBuffer | null
 }
+
+// Providers may reject with any value. Keep the legacy wire shape and
+// never let a missing message turn a failure into a successful EOF.
+function failureMessage(reason: unknown): string {
+  try {
+    if (reason instanceof Error) {
+      const { message } = reason
+      if (typeof message === 'string' && message) return message
+    }
+  } catch {
+    // Even reading a custom provider error's properties can throw.
+  }
+  return 'Application request failed'
+}
+
 function parse(value: unknown): AppRequest {
   const { path, method, headers, body } = (value ?? {}) as AppRequest
   if (
@@ -133,7 +148,7 @@ export function createAppServer(
         canPull = true
         deadline()
       } catch (error) {
-        end(error.message)
+        end(failureMessage(error))
       }
     }
     async function start() {
@@ -150,7 +165,7 @@ export function createAppServer(
         canPull = true
         deadline()
       } catch (error) {
-        end(error.message)
+        end(failureMessage(error))
       }
     }
     pending.add(end)
@@ -173,7 +188,7 @@ export function createAppServer(
           if (issued !== generation) throw Error('The guest was reset')
           answer(parse(data), reply)
         } catch (error) {
-          reply.postMessage({ error: error.message })
+          reply.postMessage({ error: failureMessage(error) })
           reply.close()
         }
       }
