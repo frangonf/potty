@@ -35,7 +35,12 @@ export async function assertDisplays(
     }
     const wanted = expected.toSorted()
     if (performance.now() >= deadline) {
-      assert.deepEqual(active.sort(), wanted, 'Active preview registrations')
+      assert.deepEqual(
+        active.sort(),
+        wanted,
+        'Active preview registrations. Origins with controlled clients: ' +
+          (clients.sort().join() || 'none'),
+      )
       assert.deepEqual(
         clients.sort(),
         wanted,
