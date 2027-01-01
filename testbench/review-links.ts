@@ -10,6 +10,7 @@ import { serveReview } from '../packaging/review-server.mjs'
 import { startConnection } from '../apps/cli/src/connect.ts'
 import { prepareReview } from '../services/reviews/store.ts'
 import { assertDisplays } from './preview-cleanup-state.ts'
+import { outputDirectory } from './fixture.mjs'
 
 const config = JSON.parse(readFileSync('dist/review/host/config.json', 'utf8'))
 assert(config.review && config.base && config.local)
@@ -24,6 +25,7 @@ const browser = await chromium.launch({
   ],
 })
 const reports = '.potty-dev/review'
+outputDirectory()
 mkdirSync(reports, { recursive: true })
 const calls: string[] = []
 const upstream = createServer((req, res) => {

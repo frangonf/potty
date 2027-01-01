@@ -16,9 +16,7 @@ compare_archive = runpy.run_path(ROOT / "packaging/review-rust-material.py")[
 
 class CompareSource(unittest.TestCase):
     def test_require_exact_members_and_hard_link_content(self):
-        scratch = ROOT / ".potty-dev"
-        scratch.mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=scratch, prefix="rust-check-") as work:
+        with tempfile.TemporaryDirectory(prefix="rust-check-") as work:
             archive = Path(work) / "source.tar.gz"
             source = Path(work) / "source"
             source.mkdir()

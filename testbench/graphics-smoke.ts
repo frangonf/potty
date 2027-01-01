@@ -6,11 +6,12 @@ import { join } from 'node:path'
 import { chromium, type Page } from 'playwright-core'
 import { serveGraphics } from '../packaging/graphics-server.mjs'
 import { browserMemory } from './browser-memory.ts'
+import { outputDirectory } from './fixture.mjs'
 
 const directory = process.argv[2] ?? 'dist/graphics'
 const reports = process.argv[2]
   ? join(directory, 'shots')
-  : '.potty-dev/graphics'
+  : join(outputDirectory(), 'graphics')
 const lab = await serveGraphics(directory)
 const home = mkdtempSync(join(tmpdir(), 'potty-graphics-'))
 const errors: string[] = []

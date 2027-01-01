@@ -8,7 +8,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  realpathSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -25,6 +24,7 @@ import { packReview } from '../packaging/review.mjs'
 import { reviewNginx } from '../packaging/review-nginx.mjs'
 import { buildReviewSite } from '../packaging/review-site.mjs'
 import { installedPacks, observePacks } from './review-segments-nginx.ts'
+import { outputDirectory } from './fixture.mjs'
 import {
   initializeStatic,
   publishStagedReview,
@@ -37,9 +37,7 @@ const display = randomUUID() + '.potty-apps.test'
 const origin = 'https://' + host
 const preview = 'https://{slot}.potty-apps.test'
 const repository = 'examples/field-notes'
-const root = '.potty-dev'
-mkdirSync(root, { recursive: true })
-const home = mkdtempSync(join(realpathSync(root), 'review-nginx-'))
+const home = mkdtempSync(join(outputDirectory(), 'review-nginx-'))
 const site = join(home, 'site')
 const reviews = join(home, 'public/reviews')
 const env = {

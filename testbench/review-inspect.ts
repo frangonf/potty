@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core'
 import { encodeReview } from '../packages/protocol/src/review.ts'
 import { serveReview } from '../packaging/review-server.mjs'
 import { assertDisplays } from './preview-cleanup-state.ts'
+import { outputDirectory } from './fixture.mjs'
 
 const command = (name: string, port: number, dependsOn: string[] = []) => ({
   port,
@@ -78,6 +79,7 @@ try {
   const view = main.frameLocator('iframe').frameLocator('iframe')
   const editor = main.getByRole('textbox', { name: 'File contents' })
   const reports = '.potty-dev/review'
+  outputDirectory()
   mkdirSync(reports, { recursive: true })
   for (const prepared of [false, true]) {
     console.log('Inspecting ' + (prepared ? 'prepared' : 'cold') + ' launch')

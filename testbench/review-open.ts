@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { chromium, type Locator, type Page } from 'playwright-core'
 import { serveReview } from '../packaging/review-server.mjs'
 import { assertDisplays } from './preview-cleanup-state.ts'
+import { outputDirectory } from './fixture.mjs'
 
 const root = 'dist/review'
 const { review, base } = JSON.parse(
@@ -27,6 +28,7 @@ const browser = await chromium.launch({
   ],
 })
 const reports = '.potty-dev/review'
+outputDirectory()
 mkdirSync(reports, { recursive: true })
 const page = await browser.newPage({ viewport: { width: 1300, height: 875 } })
 const errors: string[] = []

@@ -7,10 +7,12 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium, type Browser } from 'playwright-core'
 import { provision } from './review-https.ts'
+import { outputDirectory } from './fixture.mjs'
 import { createReviewGateway } from '../services/review-gateway/server.ts'
 
 const home = mkdtempSync(join(tmpdir(), 'review-internet-'))
 const reports = '.potty-dev/review'
+outputDirectory()
 mkdirSync(reports, { recursive: true })
 const lab = await provision(home)
 const lookups: string[] = []

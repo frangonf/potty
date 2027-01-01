@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
 import { provision } from './review-https.ts'
+import { outputDirectory } from './fixture.mjs'
 import { createReviewGateway } from '../services/review-gateway/server.ts'
 
 const home = mkdtempSync(join(tmpdir(), 'review-authority-'))
@@ -101,6 +102,7 @@ const gateway = createReviewGateway({
 })
 const flags = await lab.start(gateway.server)
 const reports = '.potty-dev/review'
+outputDirectory()
 mkdirSync(reports, { recursive: true })
 const browser = await chromium.launch({
   executablePath: process.env.CHROME,

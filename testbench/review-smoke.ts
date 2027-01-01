@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { PassThrough, Transform } from 'node:stream'
 import { chromium, type Locator, type Page } from 'playwright-core'
 import { assertDisplays } from './preview-cleanup-state.ts'
+import { outputDirectory } from './fixture.mjs'
 import { serveReview } from '../packaging/review-server.mjs'
 
 const root = 'dist/review'
@@ -34,6 +35,7 @@ const browser = await chromium.launch({
   ],
 })
 const reports = '.potty-dev/review'
+outputDirectory()
 mkdirSync(reports, { recursive: true })
 const failures: string[] = []
 const trace = process.env.POTTY_TRACE === '1'
