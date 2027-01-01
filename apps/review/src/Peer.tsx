@@ -220,10 +220,16 @@ export function JoinLive({
   const [life] = useState(() => new AbortController())
   useEffect(() => {
     const cleanup = () => life.abort()
+    // A page restored by Back has already ended this lifetime.
+    const resume = (event: PageTransitionEvent) => {
+      if (event.persisted) location.reload()
+    }
     window.addEventListener('pagehide', cleanup)
+    window.addEventListener('pageshow', resume)
     return () => {
       cleanup()
       window.removeEventListener('pagehide', cleanup)
+      window.removeEventListener('pageshow', resume)
     }
   }, [life])
   async function begin() {
