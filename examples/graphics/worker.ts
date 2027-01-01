@@ -109,8 +109,10 @@ async function start(app: string, mode: string) {
     new WritableStream({
       write(bytes) {
         const text = new TextDecoder().decode(bytes)
-        error = (error + text).slice(-256)
-        if (!disk) return
+        if (!disk) {
+          error = (error + text).slice(-256)
+          return
+        }
         const lines = (partial + text).split('\n')
         partial = lines.pop()!.slice(-64)
         for (const line of lines) {
@@ -122,7 +124,9 @@ async function start(app: string, mode: string) {
           const value = editor
             ? widgetStatus(line)
             : /^qml: display=(Error|[.e+\d-]{1,24})$/.exec(line)?.[1]
+          // Status lines are for this page, never part of an exit reason.
           if (value) capture(value)
+          else error = (error + line + '\n').slice(-256)
         }
       },
     }),
@@ -153,7 +157,7 @@ async function start(app: string, mode: string) {
     return shutdown(code === 0 ? 'Stopped' : 'Linux display closed')
   }
   await drained
-  await shutdown(error || 'The Linux app exited')
+  await shutdown((disk ? error + partial : error) || 'The Linux app exited')
 }
 
 async function handle(command: Command) {
