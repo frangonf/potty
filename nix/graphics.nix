@@ -97,12 +97,15 @@ let
       ''
         mkdir -p $out
         cp -R ${compact}/* $out/
+        # Fakeroot records types by inode. A link made inside can reuse the inode
+        # of a deleted file and enter the image as a file without execute access.
+        ln -s ${launcher} calculator
         fakeroot sh -euc '
           fsck.erofs --extract=root --preserve ${alpine}
           mkdir -p root/nix/store root/usr/local/bin
           xargs -I{} cp -a --no-preserve=links {} root/nix/store/ < $closure/store-paths
           chown -R 0:0 root/nix
-          ln -s ${launcher} root/usr/local/bin/calculator
+          mv calculator root/usr/local/bin/calculator
           mkfs.erofs --workers=3 -b4096 -zzstd,level=5 -C65536 -L kwroot -T0 \
             -U 00000000-0000-0000-0000-000000000000 $out/qt.erofs root
         '
