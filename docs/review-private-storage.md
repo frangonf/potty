@@ -18,7 +18,8 @@ PR. A completed deletion returns 204. A missing review, another PR or
 repository, or a public object returns 404. Bad credentials return 403.
 Storage failures and unsafe objects return 503. Check the store before
 retrying persistent errors. A 503 can also mean the two transfer slots
-are busy.
+are busy. Downloads, uploads and deletions each use a slot for at most 90
+seconds, then the service closes the connection. Metadata reads need no slot.
 
 Deletion verifies the private binary, unlinks it and removes the metadata
 last. If removing the binary fails, **the original review may still be

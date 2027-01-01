@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
+import { connect } from 'node:net'
 import {
   existsSync,
   linkSync,
@@ -286,4 +287,61 @@ test('operator inspection reports bounded anomalies without reading unknown name
   const alias = join(root, 'alias')
   symlinkSync(directory, alias)
   assert.throws(() => store.inspectPrivate(alias, repository))
+})
+
+test('stalled downloads leave metadata readable and lose their slots at the deadline', async (t) => {
+  const { directory, revision } = fixture(t)
+  // Exceed the loopback socket buffers, so the responses cannot finish.
+  const large = encodeReview(
+    { argv: ['/bin/sh', 'api'], port: 3000, backend: ['/api'] },
+    [
+      { path: 'dist/index.html', bytes: Buffer.alloc(32 * 1024 * 1024) },
+      { path: 'server/api', bytes: Buffer.from('exit 1') },
+    ],
+  )
+  const { id } = store.publishReview(directory, large, revision)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const server = reviewServer({
+    directory,
+    repository,
+    readKey,
+    publishKey,
+    origin: 'https://review.invalid',
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => {
+    server.close()
+    server.closeAllConnections()
+  })
+  const address = server.address()
+  assert.ok(address && typeof address !== 'string')
+  const { port } = address
+  const closed: Promise<unknown>[] = []
+  for (let i = 0; i < 2; i++) {
+    const started = once(server, 'request')
+    const socket = connect(port, '127.0.0.1')
+    socket.on('error', () => {})
+    t.after(() => socket.destroy())
+    socket.write(
+      `GET /reviews/${id}.bin HTTP/1.1\r\nHost: review.invalid\r\nAuthorization: Bearer ${readKey}\r\n\r\n`,
+    )
+    const [, response] = await started
+    closed.push(once(response, 'close'))
+  }
+  const get = (format: string) =>
+    fetch(`http://127.0.0.1:${port}/reviews/${id}.${format}`, {
+      headers: { authorization: 'Bearer ' + readKey },
+    })
+  const busy = await get('bin')
+  assert.equal(busy.status, 503)
+  assert.equal(busy.headers.get('retry-after'), '5')
+  const metadata = await get('json')
+  assert.equal(metadata.status, 200)
+  assert.equal((await metadata.json()).bytes, large.length)
+  t.mock.timers.tick(90000)
+  await Promise.all(closed)
+  const ready = await get('bin')
+  assert.equal(ready.status, 200)
+  assert.equal((await ready.arrayBuffer()).byteLength, large.length)
 })

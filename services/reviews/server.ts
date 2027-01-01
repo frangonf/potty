@@ -47,6 +47,9 @@ async function receive(request: IncomingMessage) {
   return bytes
 }
 
+// Match the browser's own download limit. A slow reader cannot keep a slot.
+const TRANSFER_MS = 90_000
+
 export function reviewServer(
   { directory, origin, repository, readKey, publishKey }: Settings,
   now = Date.now,
@@ -94,11 +97,17 @@ export function reviewServer(
         !authorized(request, read ? readKey : publishKey)
       )
         return response.writeHead(403).end()
-      if (active >= 2) return response.writeHead(503).end()
-      active++
-      response.once('close', () => {
-        active--
-      })
+      // Metadata is at most 2 KiB. Only whole artifacts and changes need a slot.
+      if (format !== 'json') {
+        if (active >= 2)
+          return response.writeHead(503, { 'Retry-After': '5' }).end()
+        active++
+        const deadline = setTimeout(() => response.destroy(), TRANSFER_MS)
+        response.once('close', () => {
+          clearTimeout(deadline)
+          active--
+        })
+      }
       try {
         if (read && format) {
           const bytes = readPrivate(directory, repository, id, format, now())

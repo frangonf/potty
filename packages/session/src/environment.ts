@@ -165,6 +165,8 @@ async function download(
       ? AbortSignal.any([signal, AbortSignal.timeout(90000)])
       : AbortSignal.timeout(90000),
   })
+  if (response.status === 503)
+    throw Error('Review service busy. Try again shortly.')
   if (response.status !== 200)
     throw Error('Review unavailable. Check access and expiry.')
   return response

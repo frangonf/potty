@@ -228,6 +228,13 @@ test('publication metadata is bound to the link and downloadable bytes with no a
   tamper = true
   await assert.rejects(loadReview(id), /digest/)
   assert.equal(lab.boots, 0)
+  for (const [status, message] of [
+    [503, /busy/],
+    [404, /access and expiry/],
+  ] as const) {
+    fetch.mock.mockImplementation(async () => new Response(null, { status }))
+    await assert.rejects(readReviewMetadata(id), message)
+  }
 })
 
 test('public layers are opt-in and an unreachable index still allows a verified full load', async (t) => {
