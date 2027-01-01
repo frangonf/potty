@@ -1,4 +1,4 @@
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { openServicePeer } from '../packages/session/src/peer-service.ts'
@@ -68,7 +68,7 @@ test('expired and malformed peer grants cannot load assets or contact a relay', 
     role: 'receive',
     assets: '/potty/',
     relay: 'https://example.invalid',
-    expiresAt: Date.now() + 60000,
+    expiresAt: Date.now() + 600000,
   } as const
   await assert.rejects(
     openServicePeer({ ...base, access: 'admin' as 'observe' }),
@@ -275,61 +275,69 @@ const transport = `
   }
 `
 
+async function pairPeers(
+  t: TestContext,
+  serve: (request: Request) => Promise<Response>,
+) {
+  const origin = 'http://127.0.0.1:5180'
+  const hooks = registerHooks({
+    resolve: (specifier, context, next) =>
+      specifier === origin + '/potty/iroh.js'
+        ? { url: specifier, format: 'module', shortCircuit: true }
+        : next(specifier, context),
+    load: (url, context, next) =>
+      url === origin + '/potty/iroh.js'
+        ? { source: transport, format: 'module', shortCircuit: true }
+        : next(url, context),
+  })
+  const globals = {
+    location: new URL(origin),
+    isSecureContext: true,
+  }
+  for (const [name, value] of Object.entries(globals))
+    Object.defineProperty(globalThis, name, { value, configurable: true })
+  t.after(() => {
+    hooks.deregister()
+    for (const name of Object.keys(globals))
+      Reflect.deleteProperty(globalThis, name)
+  })
+  const base = {
+    assets: '/potty/',
+    relay: 'https://relay.invalid',
+    expiresAt: Date.now() + 600000,
+  }
+  const publisher = await openServicePeer({
+    ...base,
+    role: 'publish',
+    access: 'observe',
+    serve,
+  })
+  const receiver = await openServicePeer({
+    ...base,
+    role: 'receive',
+    access: 'observe',
+  })
+  t.after(() => Promise.all([publisher.close(), receiver.close()]))
+  await publisher.pair(receiver.id)
+  await receiver.pair(publisher.id)
+  return receiver
+}
+
 test(
   'a page can request more files at once than the publisher accepts',
   { timeout: 10000 },
   async (t) => {
-    const origin = 'http://127.0.0.1:5180'
-    const hooks = registerHooks({
-      resolve: (specifier, context, next) =>
-        specifier === origin + '/potty/iroh.js'
-          ? { url: specifier, format: 'module', shortCircuit: true }
-          : next(specifier, context),
-      load: (url, context, next) =>
-        url === origin + '/potty/iroh.js'
-          ? { source: transport, format: 'module', shortCircuit: true }
-          : next(url, context),
-    })
-    const globals = {
-      location: new URL(origin),
-      isSecureContext: true,
-    }
-    for (const [name, value] of Object.entries(globals))
-      Object.defineProperty(globalThis, name, { value, configurable: true })
-    t.after(() => {
-      hooks.deregister()
-      for (const name of Object.keys(globals))
-        Reflect.deleteProperty(globalThis, name)
-    })
     const release = Promise.withResolvers<void>()
     const served: string[] = []
     let active = 0
     let peak = 0
-    const base = {
-      assets: '/potty/',
-      relay: 'https://relay.invalid',
-      expiresAt: Date.now() + 60000,
-    }
-    const publisher = await openServicePeer({
-      ...base,
-      role: 'publish',
-      access: 'observe',
-      async serve(request) {
-        served.push(new URL(request.url).pathname)
-        peak = Math.max(peak, ++active)
-        await release.promise
-        active--
-        return new Response(request.url)
-      },
+    const receiver = await pairPeers(t, async (request) => {
+      served.push(new URL(request.url).pathname)
+      peak = Math.max(peak, ++active)
+      await release.promise
+      active--
+      return new Response(request.url)
     })
-    const receiver = await openServicePeer({
-      ...base,
-      role: 'receive',
-      access: 'observe',
-    })
-    t.after(() => Promise.all([publisher.close(), receiver.close()]))
-    await publisher.pair(receiver.id)
-    await receiver.pair(publisher.id)
     const load = (path: string, signal?: AbortSignal) =>
       receiver.fetch!(new Request('http://localhost' + path, { signal }))
     const files = Array.from({ length: 12 }, (_, i) => '/asset-' + i)
@@ -350,5 +358,55 @@ test(
     const pending = Promise.allSettled(files.map((path) => load(path)))
     await receiver.close()
     for (const { status } of await pending) assert.equal(status, 'rejected')
+  },
+)
+
+test(
+  'a request stops waiting when live streams keep every slot',
+  { timeout: 10000 },
+  async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const streams: ReadableStreamDefaultController<Uint8Array>[] = []
+    const receiver = await pairPeers(
+      t,
+      async () =>
+        new Response(
+          new ReadableStream({
+            start: (controller) => void streams.push(controller),
+          }),
+        ),
+    )
+    const load = () => receiver.fetch!(new Request('http://localhost/events'))
+    const readers = (await Promise.all([1, 2, 3, 4].map(load))).map((r) =>
+      r.body!.getReader(),
+    )
+    const events = async () => {
+      for (const stream of streams) stream.enqueue(new Uint8Array([1]))
+      for (const reader of readers)
+        assert.equal((await reader.read()).value?.length, 1)
+    }
+    // Small steps let the grant monitor keep up with the mocked clock.
+    const pass = async (seconds: number) => {
+      for (let i = 0; i < seconds; i++) {
+        t.mock.timers.tick(1000)
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+    }
+    let settled = false
+    const waiting = load().finally(() => (settled = true))
+    const refused = assert.rejects(waiting, /waiting for a slot/)
+    // Each event renews the streams, but not the request behind them.
+    await pass(40)
+    await events()
+    assert.equal(settled, false)
+    await pass(20)
+    await refused
+    await events()
+    // A later request still gets the next free slot.
+    const next = load()
+    streams[0]!.close()
+    assert.equal((await readers[0]!.read()).done, true)
+    assert.equal((await next).status, 200)
+    assert.equal(streams.length, 5)
   },
 )
