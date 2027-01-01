@@ -122,6 +122,20 @@ export function validateDisk(
   }
 }
 
+function pause(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer)
+      reject(signal.reason)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', abort, { once: true })
+  })
+}
+
 type DiskOptions = { cache?: boolean; prefetch?: boolean }
 export type LoadPack = (
   size: number,
@@ -158,7 +172,6 @@ export function openReviewDisk(
     const lifetime = transfers.signal
     const [size, expected] = plan.ranges[index]!
     const start = starts[index]!
-    const end = start + size - 1
     const key = new URL('/.potty/blocks/' + expected, plan.url).href
     const disk = await store
     if (disk) {
@@ -177,27 +190,42 @@ export function openReviewDisk(
     }
     lifetime.throwIfAborted()
     const signal = AbortSignal.any([lifetime, AbortSignal.timeout(30000)])
-    const response = await fetch(plan.url, {
-      credentials: 'omit',
-      mode: 'same-origin',
-      redirect: 'error',
-      headers: { Range: 'bytes=' + start + '-' + end },
-      signal,
-    })
-    if (
-      response.status !== 206 ||
-      response.headers.get('content-range') !==
-        'bytes ' + start + '-' + end + '/' + plan.bytes
-    ) {
-      void response.body?.cancel().catch(() => {})
-      throw Error('Image host must serve exact byte ranges')
-    }
-    const bytes = await exactBytes(response, size, signal)
+    const bytes = await transfer(start, size, signal)
     if ((await digest(bytes)) !== expected)
       throw Error('Review image digest mismatch')
     stats.networkBytes += size
     if (disk) save(disk, key, bytes)
     return bytes
+  }
+
+  // The guest sees a failed read as a disk error. Retry a dropped connection
+  // or a server failure twice, within the deadline of the whole read. A wrong
+  // range or digest is never retried.
+  async function transfer(start: number, size: number, signal: AbortSignal) {
+    const end = start + size - 1
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const response = await fetch(plan.url, {
+          credentials: 'omit',
+          mode: 'same-origin',
+          redirect: 'error',
+          headers: { Range: 'bytes=' + start + '-' + end },
+          signal,
+        })
+        if (
+          response.status === 206 &&
+          response.headers.get('content-range') ===
+            'bytes ' + start + '-' + end + '/' + plan.bytes
+        )
+          return await exactBytes(response, size, signal)
+        void response.body?.cancel().catch(() => {})
+        if (response.status < 500) attempt = 2
+        throw Error('Image host must serve exact byte ranges')
+      } catch (error) {
+        if (signal.aborted || attempt === 2) throw error
+      }
+      await pause(250 * 4 ** attempt, signal)
+    }
   }
 
   const pending = new Map<number, Promise<Uint8Array>>()

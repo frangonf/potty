@@ -308,3 +308,67 @@ test('a cold reset aborts in-flight fallback ranges and releases new reads on th
   assert.equal(requests, 2)
   base.close()
 })
+
+test('a dropped range is retried within one read, a wrong range or digest is not', async (t) => {
+  const drop = () => Promise.reject(new TypeError('network'))
+  const broken = async (init: RequestInit) => {
+    const { headers } = range(init)
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(100))
+        controller.error(new TypeError('network'))
+      },
+    })
+    return new Response(body, { status: 206, headers })
+  }
+  const status = (code: number) => async () =>
+    new Response(null, { status: code })
+  const corrupt = async (init: RequestInit) => {
+    const { headers } = range(init)
+    return new Response(new Uint8Array(block), { status: 206, headers })
+  }
+  for (const [failures, requests, error] of [
+    [[drop, broken], 3],
+    [[status(503)], 2],
+    [[drop, drop, drop], 3, /network/],
+    [[status(502), status(502), status(502)], 3, /exact byte ranges/],
+    [[status(404)], 1, /exact byte ranges/],
+    [[status(200)], 1, /exact byte ranges/],
+    [[corrupt], 1, /digest/],
+  ] as const) {
+    let sent = 0
+    const fn = t.mock.method(
+      globalThis,
+      'fetch',
+      async (_: string, init: RequestInit) =>
+        failures[sent++]?.(init) ?? range(init),
+    )
+    const { base, stats } = open()
+    if (error) await assert.rejects(base.read(0, 1), error)
+    else {
+      assert.equal((await base.read(0, 1))[0], 1)
+      assert.equal(stats.networkBytes, block)
+    }
+    assert.equal(sent, requests)
+    base.close()
+    fn.mock.restore()
+  }
+})
+
+test('closing the disk ends a read that is waiting to retry', async (t) => {
+  let sent = 0
+  const failed = Promise.withResolvers<void>()
+  t.mock.method(globalThis, 'fetch', async () => {
+    sent++
+    failed.resolve()
+    throw new TypeError('network')
+  })
+  const { base } = open()
+  const read = assert.rejects(base.read(0, 1), { name: 'AbortError' })
+  await failed.promise
+  await new Promise((resolve) => setImmediate(resolve))
+  base.close()
+  await read
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  assert.equal(sent, 1)
+})
