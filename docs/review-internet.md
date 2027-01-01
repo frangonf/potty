@@ -92,7 +92,8 @@ reject any request body. Apply independent aggregate rate limits to the
 authentication proxy, including repeated grant creation.
 
 The [adapter](../services/review-gateway/internet.ts) accepts up to eight
-distinct public names per grant, counting failed lookups. A dedicated
+distinct public names per grant, counting failed lookups. A later request
+can retry a failed lookup, but not an answer the policy rejected. A dedicated
 [Node resolver](https://nodejs.org/api/dns.html#class-dnspromisesresolver)
 queries absolute names for IPv4 addresses. Every returned address must
 pass the exclusions. The gateway pins the first address for that grant,

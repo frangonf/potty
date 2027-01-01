@@ -109,13 +109,21 @@ export function prepareInternet(
   ]
   const deny = () => Error('Public HTTPS destination unavailable')
 
-  // New mapping per grant. Failed lookups consume a slot as well. Never
-  // switch to another address after a connection fails or DNS changes.
+  // New mapping per grant. Failed lookups consume a name as well, but the
+  // next request can ask again. Never switch to another address after a
+  // connection fails or DNS changes, and never reconsider a rejected answer.
   return (send: HTTPS) => {
+    const names = new Set<string>()
     const addresses = new Map<string, Promise<string>>()
     async function pin(name: string, signal: AbortSignal) {
-      const answer = await lookup(server, name + '.', signal)
-      signal.throwIfAborted()
+      let answer
+      try {
+        answer = await lookup(server, name + '.', signal)
+        signal.throwIfAborted()
+      } catch (error) {
+        addresses.delete(name)
+        throw error
+      }
       if (
         !Array.isArray(answer) ||
         !answer.length ||
@@ -148,7 +156,8 @@ export function prepareInternet(
         throw deny()
       let address = addresses.get(hostname)
       if (!address) {
-        if (addresses.size >= 8) throw deny()
+        if (names.size >= 8 && !names.has(hostname)) throw deny()
+        names.add(hostname)
         address = pin(hostname, signal)
         addresses.set(hostname, address)
       }

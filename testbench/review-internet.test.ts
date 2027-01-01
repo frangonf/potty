@@ -240,3 +240,29 @@ test('DNS is bounded to eight distinct names per grant, coalesces in-flight requ
   assert.equal(lab.names.length, 8)
   assert.equal(lab.dials.length, 7)
 })
+
+test('a failed lookup can be retried within the same name, while a rejected answer stays rejected', async () => {
+  let attempts = 0
+  const lab = fixture(async () => {
+    if (++attempts === 1) throw Error('SERVFAIL')
+    return [first]
+  })
+  await assert.rejects(lab.send(request(domain)))
+  for (let n = 0; n < 2; n++)
+    assert.equal(await (await lab.send(request(domain))).text(), 'ok')
+  assert.equal(attempts, 2)
+  const failing = fixture(async () => {
+    throw Error('SERVFAIL')
+  })
+  for (let n = 0; n < 8; n++)
+    await assert.rejects(failing.send(request('host' + n + '.' + domain)))
+  await assert.rejects(failing.send(request('last.' + domain)))
+  assert.equal(failing.names.length, 8)
+  await assert.rejects(failing.send(request('host0.' + domain)))
+  assert.equal(failing.names.length, 9)
+  let answers = 0
+  const rejected = fixture(async () => (answers++ ? [first] : ['10.0.0.1']))
+  await assert.rejects(rejected.send(request(domain)))
+  await assert.rejects(rejected.send(request(domain)))
+  assert.equal(answers, 1)
+})
