@@ -195,10 +195,12 @@ async function probe(port: string) {
     '/__potty/entry.js?x',
   ])
     assert((await get(path, { host: display })).status >= 400)
-  assert(
-    (await get('/potty-sw.js', { host: display, cookie: 'blocked=1' }))
-      .status >= 400,
-  )
+  // The application can set cookies on its own display.
+  for (const path of ['/__potty/', '/__potty/entry.js', '/potty-sw.js'])
+    assert.equal(
+      (await get(path, { host: display, cookie: 'theme=dark' })).status,
+      200,
+    )
   assert(
     (
       await get('/__potty/shell.js', {
@@ -280,6 +282,30 @@ async function exercise(origin: string, permitted: Set<string>) {
       .getByRole('button', { name: 'Close', exact: true })
       .click()
     const first = await view.locator('body').evaluate(() => location.origin)
+    await assertDisplays(context, [first])
+    // A cookie set by the application must survive its next page load.
+    const [popup] = await Promise.all([
+      page.waitForEvent('popup'),
+      click('Open in new tab'),
+    ])
+    const tab = popup.frameLocator('iframe')
+    await tab.getByText('Call Ana').waitFor()
+    assert.equal(
+      await tab.locator('body').evaluate(() => {
+        document.cookie = 'theme=dark; path=/'
+        return document.cookie
+      }),
+      'theme=dark',
+    )
+    const reloaded = popup.waitForResponse(
+      (r) => new URL(r.url()).pathname === '/__potty/entry.js',
+    )
+    await tab.locator('body').evaluate(() => {
+      setTimeout(() => location.reload())
+    })
+    assert.equal((await reloaded).status(), 200)
+    await tab.getByText('Call Ana').waitFor()
+    await popup.close()
     await assertDisplays(context, [first])
     await view.getByLabel('Note').fill('Edited offline')
     await view.getByRole('button', { name: 'Add', exact: true }).click()

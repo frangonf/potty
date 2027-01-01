@@ -94,7 +94,8 @@ and reads runtime blocks from one open file. It accepts only the exact byte
 ranges in the verified disk plan and checks each digest before sending
 the bytes. HTTP requests never select filesystem paths. The launcher
 accepts GET and HEAD for the installed inventory, rejects credentials
-and disables HTTP caching. Other processes on the same machine can read
+and disables HTTP caching. Displays ignore cookies, which an application
+can set on its own display. Other processes on the same machine can read
 the installed runtime assets while the server is running.
 
 The selected review and SQLite writes remain in the browser. The kit

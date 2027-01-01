@@ -149,8 +149,10 @@ async function start({ assets, headers, fd }) {
           return reject(403)
         if (!['GET', 'HEAD'].includes(req.method)) return reject(405)
         const h = req.headers
+        // An application can set cookies on its own display. Static files
+        // ignore them, so they cannot stop that display from loading again.
         if (
-          'cookie' in h ||
+          (!preview && 'cookie' in h) ||
           'authorization' in h ||
           'proxy-authorization' in h ||
           'upgrade' in h ||
