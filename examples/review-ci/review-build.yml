@@ -29,7 +29,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm run build
       # Pin to the reviewed Potty commit before enabling this template.
-      - uses: frangonf/potty/.github/actions/potty-preview@08f9ef0d5ad62c193391655dc2a77fee105010d9
+      - uses: frangonf/potty/.github/actions/potty-preview@7405ff2cbb4755761c093bde1dfb4feb8ce61092
         with:
           mode: build
           directory: review-output
