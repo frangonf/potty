@@ -27,10 +27,7 @@ function notice(input) {
     throw Error('Review nested JavaScript dependency')
   const root = join(here, 'node_modules', name)
   const pkg = JSON.parse(text(join(root, 'package.json')))
-  if (
-    !['svelte', 'esm-env', 'clsx'].includes(pkg.name) ||
-    pkg.license !== 'MIT'
-  )
+  if (!['svelte', 'esm-env'].includes(pkg.name) || pkg.license !== 'MIT')
     throw Error('Review bundled dependency ' + pkg.name)
   const license = readdirSync(root).find((file) =>
     /^licen[cs]e(\.\w+)?$/i.test(file),

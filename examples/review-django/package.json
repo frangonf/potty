@@ -5,6 +5,6 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
-    "svelte": "5.55.7"
+    "svelte": "5.64.0"
   }
 }
