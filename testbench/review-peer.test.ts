@@ -320,7 +320,7 @@ async function pairPeers(
   t.after(() => Promise.all([publisher.close(), receiver.close()]))
   await publisher.pair(receiver.id)
   await receiver.pair(publisher.id)
-  return receiver
+  return { publisher, receiver }
 }
 
 test(
@@ -331,7 +331,7 @@ test(
     const served: string[] = []
     let active = 0
     let peak = 0
-    const receiver = await pairPeers(t, async (request) => {
+    const { receiver } = await pairPeers(t, async (request) => {
       served.push(new URL(request.url).pathname)
       peak = Math.max(peak, ++active)
       await release.promise
@@ -367,7 +367,7 @@ test(
   async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] })
     const streams: ReadableStreamDefaultController<Uint8Array>[] = []
-    const receiver = await pairPeers(
+    const { receiver } = await pairPeers(
       t,
       async () =>
         new Response(
@@ -408,5 +408,49 @@ test(
     assert.equal((await readers[0]!.read()).done, true)
     assert.equal((await next).status, 200)
     assert.equal(streams.length, 5)
+  },
+)
+
+test(
+  'a request can follow a cancelled one before the publisher sees it end',
+  { timeout: 10000 },
+  async (t) => {
+    let active = 0
+    let peak = 0
+    const { receiver } = await pairPeers(t, async () => {
+      peak = Math.max(peak, ++active)
+      return new Response(new ReadableStream({ cancel: () => void active-- }))
+    })
+    const load = () => receiver.fetch!(new Request('http://localhost/events'))
+    let open = await Promise.all([1, 2, 3, 4].map(load))
+    // A navigation drops every stream and requests the next page at once.
+    for (let i = 0; i < 5; i++) {
+      const next = [1, 2, 3, 4].map(load)
+      for (const { body } of open) void body!.cancel()
+      open = await Promise.all(next)
+      for (const { status } of open) assert.equal(status, 200)
+    }
+    assert.equal(peak, 4)
+  },
+)
+
+test(
+  'a publisher still refuses a peer that exceeds its limit',
+  { timeout: 10000 },
+  async (t) => {
+    let served = 0
+    const { publisher, receiver } = await pairPeers(t, async () => {
+      served++
+      return new Response(new ReadableStream())
+    })
+    const load = () => receiver.fetch!(new Request('http://localhost/events'))
+    await Promise.all([1, 2, 3, 4].map(load))
+    // Dial directly, past the queue a regular receiver applies to itself.
+    const entry = 'http://127.0.0.1:5180/potty/iroh.js'
+    const link = await (await import(entry)).start()
+    link.pair(publisher.id)
+    const socket = await link.dial()
+    assert.equal(await socket.read(), null)
+    assert.equal(served, 4)
   },
 )

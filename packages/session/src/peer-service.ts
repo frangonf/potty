@@ -153,14 +153,14 @@ export async function openServicePeer(
   // One page can load more files at once than the publisher accepts. Hand
   // each freed slot to the oldest request instead of failing the others.
   // Live streams can keep every slot, so a request only waits for so long.
-  function turn(signal: AbortSignal) {
+  function turn(signal: AbortSignal, wait = IDLE) {
     if (calls.size < capacity()) return begin()
     if (waiting.size >= MAX_WAITING) throw Error('Peer request limit reached')
     const ready = Promise.withResolvers<ReturnType<typeof begin>>()
     const timer = setTimeout(() => {
       leave()
       ready.reject(Error('Peer request timed out waiting for a slot'))
-    }, IDLE)
+    }, wait)
     function leave() {
       clearTimeout(timer)
       waiting.delete(next)
@@ -192,11 +192,17 @@ export async function openServicePeer(
     const server = await link.listen(protocol)
     while (!revoked) {
       const socket = await server.accept()
-      if (revoked || calls.size >= capacity() || Date.now() >= expiresAt) {
+      let call: ReturnType<typeof begin>
+      try {
+        // A cancelled request frees its slot at the receiver first. The next
+        // one can arrive before the cancellation does, so allow it a moment.
+        const slot = turn(life.signal, 2000)
+        call = slot instanceof Promise ? await slot : slot
+      } catch {
         socket.close()
         continue
       }
-      const { controller, refresh } = begin()
+      const { controller, refresh } = call
       controller.signal.addEventListener('abort', () => socket.close(), {
         once: true,
       })
