@@ -18,7 +18,7 @@ and outstanding gates as of 2026-12-12.
   engine that Potty does not ship. Earlier [native measurements](performance.md)
   stay as history.
 - Use WASM in the sidecar, the testbench and the Obsidian diagnostic.
-  [JavaScript wrapper 1.14.0](https://www.npmjs.com/package/@gkoreli/ghostty-vt-js/v/1.14.0)
+  [JavaScript wrapper 1.23.0](https://www.npmjs.com/package/@gkoreli/ghostty-vt-js/v/1.23.0)
   bundles the official 1.1.0 module. The Node and browser workers share the
   public `/headless` API for snapshots, input, replies and paste. Verify the
   module checksum and engine version, bound queued replies to 64 KiB and
