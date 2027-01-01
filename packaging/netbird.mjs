@@ -17,8 +17,8 @@ import { join } from 'node:path'
 import { repo } from './portable.mjs'
 import { goNotices, rejectCopyleftImports } from './go-notices.mjs'
 
-// NetBird v0.86.0. The WASM peer and the loopback relay use the same source.
-const revision = '238c80ebf915cd3492dd06eac0d2db18592d8590'
+// NetBird v0.86.1. The WASM peer and the loopback relay use the same source.
+const revision = 'dbbf6a730b75af45b6b62b0805b5ed6b14f14048'
 const src = join(repo, 'packages/netbird')
 const dest = join(repo, 'dist/netbird-assets')
 const root = mkdtempSync(join(tmpdir(), 'potty-netbird-'))

@@ -122,7 +122,7 @@ The Linux guest shares its internet connection. Other tabs and applications
 keep their existing network settings. The exit machine runs NetBird and
 needs no Potty software. You can host the static files separately.
 
-These steps use an IPv4 default route. [NetBird v0.86.0](https://github.com/netbirdio/netbird/releases/tag/v0.86.0)
+These steps use an IPv4 default route. [NetBird v0.86.1](https://github.com/netbirdio/netbird/releases/tag/v0.86.1)
 also supports named exit nodes in the management API. Existing routes
 remain separate. The loopback test exercises exit selection and withdrawal
 with synthetic default routes. Named exit nodes still need an operator test.
@@ -192,7 +192,7 @@ and the last guest ping. It does not send extra pings.
 | Observation                                           | Next check                                                                                                                                                                                                                                                                                |
 | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Management rejected                                   | Confirm the management origin and the key's validity and usage in the same account.                                                                                                                                                                                                       |
-| No setup-key use recorded                             | Refresh Setup Keys and check the account and key. NetBird [increments usage during registration](https://github.com/netbirdio/netbird/blob/238c80ebf915cd3492dd06eac0d2db18592d8590/management/server/peer.go#L940-L954). A shell alone cannot confirm which account registered the peer. |
+| No setup-key use recorded                             | Refresh Setup Keys and check the account and key. NetBird [increments usage during registration](https://github.com/netbirdio/netbird/blob/dbbf6a730b75af45b6b62b0805b5ed6b14f14048/management/server/peer.go#L940-L954). A shell alone cannot confirm which account registered the peer. |
 | Management offline or map pending                     | Check the browser's connection to management, signal and peer approval. An old map can be stale.                                                                                                                                                                                          |
 | Map synced, no peers or no direct peer for the target | Check both devices belong to the same network, the setup key's groups and the applicable policy. A routed LAN destination can be absent from the direct peer list.                                                                                                                        |
 | Idle or Connecting                                    | Verify the target is online and both peers can reach their NetBird relays.                                                                                                                                                                                                                |
@@ -277,7 +277,7 @@ Both tests build from pinned sources and need internet access at build
 time. The relay test loads a test certificate in a disposable browser
 profile. Its server and target are in `dist/netbird-lab/`, outside the
 site. Keep that test build private. Upstream licenses the signal and
-relay server packages under [AGPLv3](https://github.com/netbirdio/netbird/blob/238c80ebf915cd3492dd06eac0d2db18592d8590/LICENSE).
+relay server packages under [AGPLv3](https://github.com/netbirdio/netbird/blob/dbbf6a730b75af45b6b62b0805b5ed6b14f14048/LICENSE).
 
 The synthetic management service implements only the registration and
 network map needed for this test. Real account login, policy enforcement,

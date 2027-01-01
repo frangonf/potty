@@ -196,7 +196,7 @@ to stop accepting. See [guest publishing](../unkernel-netbird/README.md#publish-
 ## Design and verification
 
 [Unkernel's Tailscale integration](https://github.com/pithings/unkernel#join-a-tailnet)
-routes IP packets. Here the [NetBird v0.86.0 Go client](https://github.com/netbirdio/netbird/tree/238c80ebf915cd3492dd06eac0d2db18592d8590/client/embed)
+routes IP packets. Here the [NetBird v0.86.1 Go client](https://github.com/netbirdio/netbird/tree/dbbf6a730b75af45b6b62b0805b5ed6b14f14048/client/embed)
 owns WireGuard and the userspace network stack. Potty adapts its sockets
 to Unkernel's NetBackend. By default, outbound TCP, UDP and ICMP echo are limited to
 RFC 1918 and 100.64.0.0/10, excluding the guest's 10.0.2.0/24.
