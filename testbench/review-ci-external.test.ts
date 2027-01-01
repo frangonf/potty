@@ -90,7 +90,7 @@ test('standalone templates isolate publisher setup, permissions and secret use',
   const uses = (workflow: string) =>
     Array.from(
       workflow.matchAll(
-        /uses: frangonf\/potty\/\.github\/actions\/potty-preview@([a-f0-9]{40})$/gm,
+        /uses: frangonf\/potty\/\.github\/actions\/potty-preview@([a-f0-9]{40}) # potty-preview-v[0-9.]+$/gm,
       ),
       (m) => m[1],
     )

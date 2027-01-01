@@ -57,7 +57,7 @@ jobs:
           package-manager-cache: false
       - name: Choose pending PRs without deployment privileges
         id: pick
-        uses: frangonf/potty/.github/actions/potty-preview@7405ff2cbb4755761c093bde1dfb4feb8ce61092
+        uses: frangonf/potty/.github/actions/potty-preview@7405ff2cbb4755761c093bde1dfb4feb8ce61092 # potty-preview-v0.1.0
         env:
           POTTY_GITHUB_TOKEN: ${{ github.token }}
         with:
@@ -96,7 +96,7 @@ jobs:
           printf 'path=%s\n' "$path" >> "$GITHUB_OUTPUT"
       - name: Verify the build and stage only public objects
         id: stage
-        uses: frangonf/potty/.github/actions/potty-preview@7405ff2cbb4755761c093bde1dfb4feb8ce61092
+        uses: frangonf/potty/.github/actions/potty-preview@7405ff2cbb4755761c093bde1dfb4feb8ce61092 # potty-preview-v0.1.0
         env:
           POTTY_GITHUB_TOKEN: ${{ github.token }}
         with:
@@ -148,7 +148,7 @@ jobs:
           put_review_object json application/json
       - name: Confirm the anonymous download before commenting
         if: steps.stage.outputs.status == 'staged' || steps.stage.outputs.status == 'failed'
-        uses: frangonf/potty/.github/actions/potty-preview@7405ff2cbb4755761c093bde1dfb4feb8ce61092
+        uses: frangonf/potty/.github/actions/potty-preview@7405ff2cbb4755761c093bde1dfb4feb8ce61092 # potty-preview-v0.1.0
         env:
           POTTY_GITHUB_TOKEN: ${{ github.token }}
         with:

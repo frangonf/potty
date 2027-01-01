@@ -60,7 +60,7 @@ jobs:
           node-version: '26.15.1'
           package-manager-cache: false
       # Pin to the reviewed Potty commit before enabling this template.
-      - uses: frangonf/potty/.github/actions/potty-preview@7405ff2cbb4755761c093bde1dfb4feb8ce61092
+      - uses: frangonf/potty/.github/actions/potty-preview@7405ff2cbb4755761c093bde1dfb4feb8ce61092 # potty-preview-v0.1.0
         env:
           POTTY_GITHUB_TOKEN: ${{ github.token }}
           POTTY_PUBLISH_KEY: ${{ secrets.POTTY_PUBLISH_KEY }}
