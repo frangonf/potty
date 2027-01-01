@@ -8,6 +8,7 @@ import {
   maxLifetime,
   requestInfo,
   reply,
+  slots,
 } from './connect-wire.ts'
 
 type Status = { management: boolean; synced: boolean }
@@ -42,6 +43,44 @@ export interface PrivateService {
   close(): void
   closed: Promise<void>
   expiresAt: number
+}
+
+// Call done once at EOF, failure, cancellation or revocation.
+function held(
+  body: ReadableStream<Uint8Array>,
+  signal: AbortSignal,
+  done: () => void,
+) {
+  const reader = body.getReader()
+  const finish = () => {
+    signal.removeEventListener('abort', finish)
+    done()
+  }
+  signal.addEventListener('abort', finish, { once: true })
+  if (signal.aborted) finish()
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(out) {
+        try {
+          const part = await reader.read()
+          if (!part.done) return out.enqueue(part.value)
+          finish()
+          out.close()
+        } catch (error) {
+          finish()
+          out.error(error)
+        }
+      },
+      async cancel(reason) {
+        try {
+          await reader.cancel(reason)
+        } finally {
+          finish()
+        }
+      },
+    },
+    { highWaterMark: 0 },
+  )
 }
 
 /** Limit a reviewed application to one explicitly approved private HTTP service. */
@@ -107,17 +146,17 @@ export function pairPrivateService(
     close()
     throw error
   }
-  let pending = 0
+  const requests = slots(maxActive)
   async function send(request: Request) {
+    const { method, path, type } = requestInfo(request, writable)
+    const leave = await requests.take(
+      AbortSignal.any([controller.signal, request.signal]),
+    )
     const abort = AbortSignal.any([
       controller.signal,
       request.signal,
       AbortSignal.timeout(60000),
     ])
-    abort.throwIfAborted()
-    if (pending >= maxActive) throw Error('Too many private service requests')
-    const { method, path, type } = requestInfo(request, writable)
-    pending++
     try {
       const body = await bodyBytes(request.body, abort)
       abort.throwIfAborted()
@@ -152,7 +191,10 @@ export function pairPrivateService(
           status: response.status,
           type: response.headers.get('content-type') ?? '',
         })
-        return new Response(response.body, {
+        // An unread body still occupies one of the peer's connections.
+        const body = response.body && held(response.body, abort, leave)
+        if (!body) leave()
+        return new Response(body, {
           status: meta.status,
           headers: meta.type ? { 'content-type': meta.type } : {},
         })
@@ -160,8 +202,9 @@ export function pairPrivateService(
         void response.body?.cancel().catch(() => {})
         throw error
       }
-    } finally {
-      pending--
+    } catch (error) {
+      leave()
+      throw error
     }
   }
   return { fetch: send, close, closed: stopped.promise, expiresAt }

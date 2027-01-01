@@ -168,7 +168,8 @@ ASCII keys and values. The gateway transports status, content type and
 body. It drops cookies, arbitrary headers and redirects.
 
 Each policy sets a timeout, upload and streamed download budgets, maximum
-calls per grant and concurrent calls across its grants. The ceiling is
+calls per grant and concurrent calls across its grants. Up to 16 calls
+can wait for a slot, each for at most the service timeout. The ceiling is
 one hour or review expiry, whichever comes first. The gateway accepts
 128 grants and eight active transfers overall. A reset or abort cancels
 browser work immediately and attempts a single revocation. Await

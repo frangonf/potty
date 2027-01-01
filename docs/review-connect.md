@@ -339,6 +339,8 @@ For HTTP only the path, query, method, content type, SSE negotiation fields
 and body cross into the selected service. Responses carry the status, content type
 and a streamed body.
 The helper allows four active requests with at most 8 MiB per upload.
+Further requests wait in order for up to one minute. Open streams keep
+their slots, so four of them leave none for other requests.
 Each guest response sends one chunk of up to 64 KiB at a time and waits
 for the helper's write acknowledgement before continuing. The proxy uses
 Node stream backpressure. In reverse, the SDK pulls the next block on

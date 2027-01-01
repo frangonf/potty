@@ -428,14 +428,48 @@ test('Operator revocation aborts ongoing HTTPS calls and prevents replay', async
   const grant = await lab.open()
   const pending = grant.fetch(local('/api/notes'))
   const signal = await began.promise
-  await assert.rejects(grant.fetch(local('/api/notes')))
+  const queued = grant.fetch(local('/api/notes'))
+  await delay(50)
   lab.gateway.revoke(review, 'alice')
   assert.equal(signal.aborted, true)
-  await assert.rejects(pending)
+  await Promise.all([assert.rejects(pending), assert.rejects(queued)])
   await assert.rejects(grant.fetch(local('/api')))
   assert.equal(calls, 1)
   assert.equal(lab.gateway.stats().grants, 0)
   assert.deepEqual(await listGatewayServices(review, lab.options), [])
+  await grant.close()
+})
+
+test('Calls beyond the active limit wait in turn, and a full queue is refused', async (t) => {
+  const gate = Promise.withResolvers<void>()
+  let active = 0
+  let peak = 0
+  const lab = await setup(t, async () => {
+    peak = Math.max(peak, ++active)
+    await gate.promise
+    active--
+    return new Response('ok')
+  })
+  const grant = await lab.open()
+  let refused = 0
+  const full = Promise.withResolvers<void>()
+  // One active call and sixteen waiting. Any other is turned away at once.
+  const calls = Array.from({ length: 19 }, () =>
+    grant.fetch(local('/api/notes')).then(
+      (response) => response.text(),
+      () => {
+        if (++refused === 2) full.resolve()
+        return 'refused'
+      },
+    ),
+  )
+  await full.promise
+  assert.equal(active, 1)
+  gate.resolve()
+  const results = await Promise.all(calls)
+  assert.equal(results.filter((result) => result === 'ok').length, 17)
+  assert.equal(peak, 1)
+  assert.equal(lab.gateway.stats().active, 0)
   await grant.close()
 })
 

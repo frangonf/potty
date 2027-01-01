@@ -15,6 +15,7 @@ import {
   query,
   reply,
   secret,
+  slots,
   hasBody,
 } from '../../packages/network/src/connect-wire.ts'
 import { reviewer, validatePolicy, within, type Rule } from './policy.ts'
@@ -198,9 +199,11 @@ export function createReviewGateway({
   const host = new URL(origin).host
   const rules = new Map(services.map((rule) => [random(), rule]))
   const grants = new Map<string, Grant>()
-  const active = new Map<Rule, number>()
+  const active = new Map(services.map((rule) => [rule, slots(rule.maxActive)]))
+  const transfers = slots(8)
   let calls = 0
   let busy = 0
+  let queued = 0
   let closed = false
   function report(kind: string, rule: Rule, user: string) {
     try {
@@ -415,19 +418,50 @@ export function createReviewGateway({
     const approved = () =>
       !grant.signal.aborted && Date.now() < grant.expiresAt && !!limit(review)
     if (!approved()) return finish(res, 410)
-    const count = active.get(rule) ?? 0
-    if (busy >= 8 || count >= rule.maxActive || grant.calls >= rule.maxCalls)
+    const own = active.get(rule)!
+    // Every waiting call holds a connection. Leave some for revocations.
+    if (
+      grant.calls >= rule.maxCalls ||
+      ((own.full || transfers.full) && queued >= 16)
+    )
       return finish(res, 429)
-    active.set(rule, count + 1)
-    busy++
-    grant.calls++
-    calls++
-    report('call', rule, user)
+    const gone = new AbortController()
+    const cancel = () => gone.abort()
+    res.once('close', cancel)
+    const waiting = AbortSignal.any([
+      grant.signal,
+      gone.signal,
+      AbortSignal.timeout(rule.timeoutMs),
+    ])
+    let leave: (() => void) | undefined
+    let done: (() => void) | undefined
+    queued++
     try {
-      await serve(req, res, grant, approved)
+      leave = await own.take(waiting)
+      done = await transfers.take(waiting)
+    } catch {
+      leave?.()
+      return finish(res, grant.signal.aborted ? 410 : 429)
     } finally {
-      active.set(rule, active.get(rule)! - 1)
-      busy--
+      queued--
+      res.off('close', cancel)
+    }
+    try {
+      if (gone.signal.aborted) return
+      if (!approved()) return finish(res, 410)
+      if (grant.calls >= rule.maxCalls) return finish(res, 429)
+      busy++
+      grant.calls++
+      calls++
+      report('call', rule, user)
+      try {
+        await serve(req, res, grant, approved)
+      } finally {
+        busy--
+      }
+    } finally {
+      done()
+      leave()
     }
   }
   const server = createServer(

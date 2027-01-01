@@ -2,8 +2,10 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, request, type RequestListener } from 'node:http'
 import { once } from 'node:events'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { startConnection } from '../apps/cli/src/connect.ts'
 import { inspectPairing, pairService } from '../packages/network/src/connect.ts'
+import { slots } from '../packages/network/src/connect-wire.ts'
 
 const origin = 'http://127.0.0.1:50001'
 const clientOrigin = 'http://localhost:5173'
@@ -554,6 +556,54 @@ test(
   },
 )
 
+test('waiting requests take freed slots in order, with a bounded queue and wait', async () => {
+  const { signal } = new AbortController()
+  const pool = slots(1, 2)
+  const first = await pool.take(signal)
+  const order: number[] = []
+  const second = pool.take(signal).then((leave) => (order.push(2), leave))
+  const third = pool.take(signal).then((leave) => (order.push(3), leave))
+  await assert.rejects(pool.take(signal), /Too many waiting/)
+  first()
+  first()
+  const leave = await second
+  await sleep(5)
+  assert.deepEqual(order, [2])
+  await assert.rejects(pool.take(signal, 5), /timed out/)
+  leave()
+  ;(await third)()
+  assert.deepEqual(order, [2, 3])
+  assert.equal(pool.full, false)
+})
+
+test('a frontend that loads more than four resources at once gets all of them', async (t) => {
+  browser(t)
+  const helper = await startConnection(connected)
+  t.after(helper.close)
+  let active = 0
+  let peak = 0
+  const link = await pairService(helper.code, {
+    async serve(request) {
+      peak = Math.max(peak, ++active)
+      await sleep(20)
+      active--
+      return new Response(new URL(request.url).pathname)
+    },
+  })
+  t.after(link.close)
+  const headers = { origin: clientOrigin, 'x-potty-key': helper.clientKey! }
+  const paths = Array.from({ length: 10 }, (_, i) => '/asset/' + i)
+  const replies = await Promise.all(
+    paths.map(async (path) =>
+      (
+        await fetch('http://127.0.0.1:' + helper.port + path, { headers })
+      ).text(),
+    ),
+  )
+  assert.deepEqual(replies, paths)
+  assert.equal(peak, 4)
+})
+
 test(
   'unread shared responses retain their slots and discard queued bytes upon revocation',
   { timeout: 6000 },
@@ -566,14 +616,26 @@ test(
     t.after(link.close)
     const send = () => link.fetch!(guest('/queued'))
     const responses = await Promise.all([send(), send(), send(), send()])
-    await assert.rejects(send(), /Too many local service requests/)
+    const abandoned = new AbortController()
+    const cancelled = link.fetch!(
+      guest('/queued', { signal: abandoned.signal }),
+    )
+    const next = send()
+    abandoned.abort()
+    await assert.rejects(cancelled)
+    const early = await Promise.race([next, sleep(50, 'waiting')])
+    assert.equal(early, 'waiting')
     await responses[0]!.body!.cancel()
-    assert.equal(await (await send()).text(), 'queued')
+    assert.equal(await (await next).text(), 'queued')
     assert.equal(await responses[1]!.text(), 'queued')
     const head = await link.fetch!(guest('/queued', { method: 'HEAD' }))
     assert.equal(head.body, null)
+    const refill = [await send(), await send()]
+    const late = send()
     link.close()
     await link.closed
+    await assert.rejects(late)
+    for (const response of refill) await assert.rejects(response.text())
     await assert.rejects(responses[2]!.text())
     await assert.rejects(responses[3]!.text())
   },
@@ -644,6 +706,7 @@ test(
     } as RequestInit)
     t.mock.timers.enable({ apis: ['setTimeout'] })
     const response = link.fetch!(upload)
+    await new Promise((resolve) => setImmediate(resolve))
     t.mock.timers.tick(60001)
     t.mock.timers.reset()
     await assert.rejects(response)

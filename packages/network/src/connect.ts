@@ -10,6 +10,7 @@ import {
   query,
   reply,
   secret,
+  slots,
   type Query,
   type Reply,
 } from './connect-wire.ts'
@@ -159,7 +160,7 @@ export async function pairService(
     }
     return response
   }
-  let localRequests = 0
+  const localSlots = slots(maxActive)
   async function local(request: Request) {
     const deadline = new AbortController()
     const abort = AbortSignal.any([
@@ -169,9 +170,7 @@ export async function pairService(
     ])
     abort.throwIfAborted()
     const metadata = requestInfo(request, allowWrites)
-    if (localRequests >= maxActive)
-      throw Error('Too many local service requests')
-    localRequests++
+    const leave = await localSlots.take(abort)
     // Keep ownership through EOF/cancel, including a response already queued
     // by fetch. A revoked grant must not expose buffered data to a later read.
     let active = true
@@ -198,7 +197,7 @@ export async function pairService(
       buffer = undefined
       abort.removeEventListener('abort', revoke)
       void reader?.cancel().catch(() => {})
-      localRequests--
+      leave()
     }
     arm()
     try {

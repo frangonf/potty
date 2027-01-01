@@ -21,6 +21,7 @@ import {
   trustedOrigin,
   query,
   reply,
+  slots,
   type Invitation,
   type Query,
 } from '../../../packages/network/src/connect-wire.ts'
@@ -237,6 +238,8 @@ export async function startConnection(settings: Settings) {
   const stopped = Promise.withResolvers<void>()
   const pending = new Map<number, Pending>()
   const local = new Set<AbortController>()
+  const frontendSlots = slots(maxActive)
+  const localSlots = slots(maxActive)
   let sequence = 0
   let paired: ServerResponse | undefined
   let closed = false
@@ -294,7 +297,6 @@ export async function startConnection(settings: Settings) {
       return finish(res, 403)
     }
     if (!paired || closed || Date.now() >= expiresAt) return finish(res, 410)
-    if (pending.size >= maxActive) return finish(res, 429)
     const message = query(
       {
         path: req.url!,
@@ -308,8 +310,17 @@ export async function startConnection(settings: Settings) {
       },
       true,
     )
-    const id = ++sequence
     const controller = new AbortController()
+    const abort = () => controller.abort()
+    res.once('close', abort)
+    let leave: () => void
+    try {
+      leave = await frontendSlots.take(controller.signal)
+    } catch {
+      return finish(res, 429)
+    }
+    if (controller.signal.aborted) return leave()
+    const id = ++sequence
     const task: Pending = {
       response: res,
       controller,
@@ -317,9 +328,11 @@ export async function startConnection(settings: Settings) {
     }
     pending.set(id, task)
     res.once('close', () => {
-      controller.abort()
       if (pending.delete(id)) notify({ id, cancel: true })
+      // The page must hear about this request before the next one starts.
+      leave()
     })
+    if (closed || Date.now() >= expiresAt) return finish(res, 410)
     const upload = await read(req, maxUpload)
     if (closed || controller.signal.aborted) return
     if (['GET', 'HEAD'].includes(message.method)) {
@@ -402,17 +415,26 @@ export async function startConnection(settings: Settings) {
       return finish(res, await socket.receive(path, req))
     if (mode === 'connect') return receive(path, req, res)
     if (path !== 'local') return finish(res, 404)
-    if (local.size >= maxActive) return finish(res, 429)
     const message = query(metadata(req), allowWrites)
     const task = new AbortController()
     local.add(task)
     res.once('close', () => task.abort())
+    let leave: (() => void) | undefined
+    try {
+      // The page queues its own requests. A cancelled one frees its slot there
+      // first, so the next can arrive here before the cancellation does.
+      leave = await localSlots.take(task.signal, 2000)
+    } catch {
+      local.delete(task)
+      return finish(res, 429)
+    }
     try {
       const upload = await read(req, maxUpload)
       await forward(port, message, upload, res, task.signal)
     } catch {
       finish(res, 502)
     } finally {
+      leave()
       local.delete(task)
     }
   }

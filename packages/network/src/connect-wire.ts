@@ -6,6 +6,59 @@ export const maxActive = 4
 export const maxLifetime = 3600
 export const idle = 60000
 
+/** Hand each freed slot to the oldest waiter. A page can load more at once
+ * than a grant accepts, and live streams can keep every slot, so both the
+ * queue and the time spent in it are bounded. */
+export function slots(limit: number, maxWaiting = 256) {
+  let active = 0
+  const waiting = new Set<() => void>()
+  function hold() {
+    let held = true
+    return () => {
+      if (!held) return
+      held = false
+      const next = waiting.values().next().value
+      if (next) next()
+      else active--
+    }
+  }
+  return {
+    get full() {
+      return active >= limit
+    },
+    /** Resolves to the function that releases the slot. */
+    async take(signal: AbortSignal, wait = idle): Promise<() => void> {
+      signal.throwIfAborted()
+      if (active < limit) {
+        active++
+        return hold()
+      }
+      if (waiting.size >= maxWaiting) throw Error('Too many waiting requests')
+      const ready = Promise.withResolvers<() => void>()
+      const leave = () => {
+        clearTimeout(timer)
+        waiting.delete(next)
+        signal.removeEventListener('abort', abort)
+      }
+      const next = () => {
+        leave()
+        ready.resolve(hold())
+      }
+      const abort = () => {
+        leave()
+        ready.reject(signal.reason)
+      }
+      const timer = setTimeout(() => {
+        leave()
+        ready.reject(Error('Request timed out waiting for a slot'))
+      }, wait)
+      waiting.add(next)
+      signal.addEventListener('abort', abort, { once: true })
+      return ready.promise
+    },
+  }
+}
+
 export type Invitation = {
   mode: 'connect' | 'share'
   port: number

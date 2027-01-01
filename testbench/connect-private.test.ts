@@ -179,3 +179,28 @@ test(
     assert.equal(lab.calls.length, 0)
   },
 )
+
+test(
+  'an unread private response keeps its slot until it is cancelled',
+  { timeout: 5000 },
+  async (t) => {
+    const lab = fixture()
+    const view = pairPrivateService(lab.options)
+    t.after(view.close)
+    const send = () => view.fetch(request('/notes'))
+    const open = await Promise.all([send(), send(), send(), send()])
+    const waiting = [send(), send()]
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(lab.calls.length, 4)
+    await open[0]!.body!.cancel()
+    assert.equal(await (await waiting[0]!).text(), 'test')
+    assert.equal(await (await waiting[1]!).text(), 'test')
+    assert.equal(lab.calls.length, 6)
+    const late = [send(), send()]
+    const queued = late[1]!
+    await late[0]
+    view.close()
+    await assert.rejects(queued)
+    assert.equal(lab.calls.length, 7)
+  },
+)
