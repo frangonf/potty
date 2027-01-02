@@ -85,15 +85,15 @@ Reproduce and profile the behavior before attributing the hang to a particular c
 The original observations below come from the review on 2026-11-04.
 The 2026-11-11 review confirmed a stable C ABI and official WASM artifacts in `libghostty-vt` 1.0.
 Upstream released `libghostty-vt` 1.1.0 on 2026-12-10.
-Potty's pinned Node binding still bundles the older Ghostty v1.4.0 engine and lacks required input/reply APIs.
-Keep the exact dependency versions. Evaluate WASM separately while Coder tracks the older engine.
+Potty removed Coder's native Node binding on 2026-12-17. It bundled the older Ghostty v1.4.0 engine and lacked required input/reply APIs.
+The sidecar now runs the official WASM module through `@gkoreli/ghostty-vt-js`.
+The [engine decision](../docs/decisions.md#runtime-and-engine) records the current version and upgrade checks.
 A dependency update does not itself establish API coverage.
-Refer to the [engine release policy](../docs/session-prototype.md#engine-release-policy).
 Versions and availability can change.
 
 - The source tag `v0.4.0` of `coder/ghostty-web` points its Ghostty submodule at commit `5714ed0`, dated 2025-12-01. The reviewed `main` branch used the same pin. This comparison does not prove which Ghostty changes affect VT behavior, or establish the build provenance of an installed plugin.
 - `@coder/libghostty-vt-node` is a beta Node-API binding. Its reviewed release pins Ghostty `v1.4.0`. Its public API includes feed, resize, snapshots, and mouse encoding. The reviewed API does not expose a key encoder.
-- `@gkoreli/ghostty-vt-js` 1.1.0 is a JavaScript binding over the official `libghostty-vt` WASM module. The 2026-12-04 review recorded it as the E2 reference candidate, not a selected dependency. Its runtime code uses the key encoder, paste, the mouse encoder, and reply handlers. Section 5.2 lists its limits.
+- `@gkoreli/ghostty-vt-js` 1.1.0 is a JavaScript binding over the official `libghostty-vt` WASM module. The 2026-12-04 review recorded it as the E2 reference candidate. A later version is now the selected engine dependency. Its runtime code uses the key encoder, paste, the mouse encoder, and reply handlers. Section 5.2 lists its limits.
 - `frangonf/shitty` uses Rust bindings to `libghostty-vt`. It owns the Ghostty engine on a dedicated thread and sends versioned snapshots to its client.
 - JetBrains uses libghostty for terminal parsing and state while the IDE handles rendering. `herdr` and `cmux` are other examples of native Ghostty integration.
 - xterm.js is a mature alternative. A fair performance and feature comparison requires tests with the target workload.
@@ -263,13 +263,14 @@ Refer to the [shell selection policy](../docs/shell-policy.md).
 
 Evaluate the options behind a small engine interface. The interface must cover the behavior proven necessary by tests, not just the methods that are convenient to expose.
 
-- **E1 — native baseline.** Keep Coder beta.7 pinned. It can encode mouse input.
-  It lacks the mode-aware key, paste and PTY reply APIs needed for acceptance.
-- **E2 — active experiment, December 12.** Compare official libghostty-vt 1.1.0
-  WASM in the Node sidecar against E1. Test the same byte streams, rendering,
-  input, callback ordering, resizing and reconnect behavior. Keep the existing
-  production dependency pins during evaluation. See the [engine decision](../docs/decisions.md#runtime-and-engine)
-  for the distinction between the published wrapper and newer upstream code.
+**Decision, 2026-12-17:** E2 was selected and E1 was removed. See the
+[engine decision](../docs/decisions.md#runtime-and-engine). References to E1 elsewhere
+in this plan describe the original evaluation.
+
+- **E1 — native baseline, removed.** Coder beta.7 could encode mouse input.
+  It lacked the mode-aware key, paste and PTY reply APIs needed for acceptance.
+- **E2 — selected.** Official libghostty-vt WASM runs in the Node sidecar.
+  Repeat the input, reply, rendering and resize contracts on each upgrade.
 
 `frangonf/shitty` is a reference for the required behaviors and test cases. Its Rust engine uses Ghostty's key encoder. A JavaScript implementation is not directly reusable from it. No upstream change or pull request is planned for either engine option.
 
@@ -342,7 +343,7 @@ Use devenv and Nix for the development toolchain and tasks. Keep the initial set
 
 ### 5.6.1 Release pipeline
 
-The Obsidian app package should build the client and sidecar separately. The current prototype has a [standalone manual test package](../docs/phase-1-testing.md) with source JavaScript, a bundled official runtime, and native dependencies. It is not a public release pipeline. An eventual **manual** installation might have this shape:
+The Obsidian app package should build the client and sidecar separately. The current prototype has a [standalone manual test package](../docs/history/phase-1-testing.md) with source JavaScript, a bundled official runtime, and native dependencies. It is not a public release pipeline. An eventual **manual** installation might have this shape:
 
 ```text
 potty/                        # manually installed plugin directory
@@ -354,7 +355,7 @@ potty/                        # manually installed plugin directory
     +-- native dependencies/  # layout determined by tested loaders
 ```
 
-The sidecar can use JavaScript. However, `@lydell/node-pty` and the E1 Ghostty binding use compiled native modules. Include and test their loaders, platform packages, and helper files. Do not assume that a JavaScript bundle includes these native files. A package layout tested on one OS is not sufficient evidence for another OS.
+The sidecar can use JavaScript. However, `@lydell/node-pty` uses compiled native modules and the engine needs its WASM module. Include and test the native loaders, platform packages, and helper files. Do not assume that a JavaScript bundle includes these files. A package layout tested on one OS is not sufficient evidence for another OS.
 
 The tested Obsidian 1.15.0 build disables Electron's `runAsNode` fuse.
 Its executable is not a usable Node sidecar runtime.
@@ -362,7 +363,7 @@ Do not change its fuses. Do not retry the generic runtime probe against the inst
 The guarded plugin successfully launched a separately packaged official Node 26.13.0 runtime.
 Keep that launch path for the prototype.
 Release tests must still cover clean-machine offline installation, quarantine/signing, security updates, and packaging for each platform.
-Refer to the [portable runtime results](../docs/portable-runtime.md) and [host evidence](../docs/obsidian-local-dev.md).
+Refer to the [portable runtime results](../docs/portable-runtime.md) and [host evidence](../docs/history/obsidian-local-dev.md).
 
 Obsidian's documented community installer downloads `main.js`, `manifest.json`, and optional `styles.css`. The reviewed BRAT code also handles those files. Neither establishes that the proposed sidecar directory is installed. The primary release can use a manual offline package with the required native files. Test that package on each supported platform.
 
@@ -416,12 +417,12 @@ Progress as of 2026-12-12:
 - A standalone offline plugin package passes relocated headless shell, resize, detach/reattach, and cleanup checks with the official runtime.
 - Live reconnect, physical-keyboard/visual acceptance, clean-machine installation, and performance acceptance remain open.
 
-Refer to the [prototype contract](../docs/session-prototype.md), [decisions](../docs/decisions.md), and [Phase 1 testing handoff](../docs/phase-1-testing.md).
+Refer to the [prototype contract](../docs/history/session-prototype.md), [current session limits](../docs/session-limits.md), [decisions](../docs/decisions.md), and [Phase 1 testing handoff](../docs/history/phase-1-testing.md).
 The handoff maps the remaining Phase 1 work without treating later-phase features as completed.
 Finish the approved live acceptance checks.
 Use the required approval and isolation to test live reconnect.
 Measure latency, memory, and slow-client behavior.
-Keep the native pin while comparing the experimental sidecar adapter.
+The sidecar uses the WASM engine. The native binding was removed on 2026-12-17.
 The [Linux baseline](../docs/performance.md) covers engine placement and input-to-snapshot
 timing. It excludes visible echo and target-host responsiveness.
 
@@ -483,17 +484,17 @@ Exit criteria:
 
 ## 7. Risks and mitigations
 
-| Risk                                                             | Effect                                                               | Mitigation                                                                                                                                |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| E1 does not expose required terminal APIs.                       | Incorrect shell or agent behavior.                                   | Test queries, modes, input, paste, and snapshots before committing to it. Evaluate a local extension or E2 only after measuring the gaps. |
-| A current Ghostty WASM build needs patch or API work.            | The fallback takes longer than expected.                             | Prototype the actual build and integration. Do not promise a one-command upgrade.                                                         |
-| Obsidian cannot start the sidecar with its own Node runtime.     | Installation requires another Node runtime or another launch method. | Test the target build and fuse first. Evaluate alternatives only if necessary.                                                            |
-| The installer does not deliver sidecar files and native modules. | BRAT or community installation fails.                                | Test manual distribution first. Resolve the store path with documented installer behavior and reviewer guidance.                          |
-| Local socket access is too broad.                                | Another user or process can control shells.                          | Restrict the socket and directory, validate messages, and do not expose network access by default. Same-user compromise remains a limit.  |
-| Output or snapshot queues grow without bounds.                   | Memory growth or UI stalls.                                          | Set and test queue limits, backpressure, and snapshot coalescing.                                                                         |
-| Recordings contain secrets.                                      | Sensitive data remains on disk or is shared.                         | Make recording opt-in. Define permissions, retention, deletion, and a clear warning.                                                      |
-| Sessions remain after the user leaves.                           | Unwanted processes continue.                                         | Expose session status and explicit stop controls. Exit when idle under the chosen lifetime policy.                                        |
-| Code reuse has license or store-policy conflicts.                | License violations block release; store rules can block listing.     | Write the cloned plugin's replacement code independently. Review `frangonf/shitty` ownership and AGPL obligations before code reuse.      |
+| Risk                                                             | Effect                                                               | Mitigation                                                                                                                               |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| The engine does not expose required terminal APIs.               | Incorrect shell or agent behavior.                                   | Test queries, modes, input, paste, and snapshots on each upgrade. E1 was removed for this reason on 2026-12-17.                          |
+| A current Ghostty WASM build needs patch or API work.            | The fallback takes longer than expected.                             | Prototype the actual build and integration. Do not promise a one-command upgrade.                                                        |
+| Obsidian cannot start the sidecar with its own Node runtime.     | Installation requires another Node runtime or another launch method. | Test the target build and fuse first. Evaluate alternatives only if necessary.                                                           |
+| The installer does not deliver sidecar files and native modules. | BRAT or community installation fails.                                | Test manual distribution first. Resolve the store path with documented installer behavior and reviewer guidance.                         |
+| Local socket access is too broad.                                | Another user or process can control shells.                          | Restrict the socket and directory, validate messages, and do not expose network access by default. Same-user compromise remains a limit. |
+| Output or snapshot queues grow without bounds.                   | Memory growth or UI stalls.                                          | Set and test queue limits, backpressure, and snapshot coalescing.                                                                        |
+| Recordings contain secrets.                                      | Sensitive data remains on disk or is shared.                         | Make recording opt-in. Define permissions, retention, deletion, and a clear warning.                                                     |
+| Sessions remain after the user leaves.                           | Unwanted processes continue.                                         | Expose session status and explicit stop controls. Exit when idle under the chosen lifetime policy.                                       |
+| Code reuse has license or store-policy conflicts.                | License violations block release; store rules can block listing.     | Write the cloned plugin's replacement code independently. Review `frangonf/shitty` ownership and AGPL obligations before code reuse.     |
 
 ## 8. Obsidian policy and distribution
 
@@ -540,7 +541,7 @@ Version and popularity observations below are from the 2026-11-04 review, unless
 - Rust crate: https://crates.io/crates/libghostty-vt
 - Node bindings: https://github.com/coder/libghostty-vt-node
 - Node bindings npm package: https://www.npmjs.com/package/@coder/libghostty-vt-node
-- JavaScript binding over the official WASM module, E2 reference candidate: https://github.com/gkoreli/ghostty-vt-js and https://www.npmjs.com/package/@gkoreli/ghostty-vt-js
+- JavaScript binding over the official WASM module, the selected engine wrapper: https://github.com/gkoreli/ghostty-vt-js and https://www.npmjs.com/package/@gkoreli/ghostty-vt-js
 - PTY candidate: https://www.npmjs.com/package/@lydell/node-pty
 - PTY candidate source and platform packaging: https://github.com/lydell/node-pty
 - Upstream node-pty: https://github.com/microsoft/node-pty
@@ -602,13 +603,13 @@ These examples do not guarantee approval of Potty's distribution, sidecar lifeti
 
 - The cloned source was inspected, but the reported Obsidian hang was not profiled.
 - Obsidian policy and release documentation were reviewed. Community acceptance has not been confirmed.
-- Electron documents a fuse that can disable `ELECTRON_RUN_AS_NODE`. The 2026-11-06 feasibility probe found `RunAsNode` disabled in the installed Obsidian 1.15.0. Native modules passed under the development Node runtime and a separately packaged official Node runtime, not Obsidian's runtime. See `docs/feasibility.md` and `docs/portable-runtime.md`.
-- A prototype sidecar, engine worker, browser-compatible canvas client, and Obsidian adapter now have behavioral tests. A private standalone plugin package has relocated headless verification. Production TypeScript entry points remain empty; no recording format or public release is implemented.
+- Electron documents a fuse that can disable `ELECTRON_RUN_AS_NODE`. The 2026-11-06 feasibility probe found `RunAsNode` disabled in the installed Obsidian 1.15.0. Native modules passed under the development Node runtime and a separately packaged official Node runtime, not Obsidian's runtime. See `docs/history/feasibility.md` and `docs/portable-runtime.md`.
+- A prototype sidecar, engine worker, browser-compatible canvas client, and Obsidian adapter now have behavioral tests. A private standalone plugin package has relocated headless verification. Those results describe the original prototype. See the [platform guide](../docs/platform.md) for current recording and packaging. No public release exists.
 
 ## 10. Open questions
 
 1. Host launch with a separately bundled official Node runtime passed. Will the complete package pass live reconnect acceptance and offline installation on a clean target machine?
-2. Does E1 provide the required modes, input encoding, terminal responses, scrollback, and events? If not, what is the smallest maintainable integration? Can the E2 reference candidate supply a cell-level snapshot and safe reply callbacks inside the sidecar, or is a local bridge smaller?
+2. **Resolved 2026-12-17.** E1 lacked required input and reply APIs. E2 supplies them through the public `/headless` API. See the [engine decision](../docs/decisions.md#runtime-and-engine).
 3. If community distribution is pursued later, how can its installer deliver the sidecar and native dependencies? Is an approved path available?
 4. What are the measured responsiveness, latency, and memory budgets on the first supported platform?
 5. Which parts of `frangonf/shitty` can be reused directly after ownership, license, and host-dependency review?

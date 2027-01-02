@@ -1,6 +1,6 @@
 # Sidecar feasibility
 
-> Historical evidence and procedures. See the [1.0 candidate](1.0-acceptance.md) for the current engine, packaging, session lifetime and open checks.
+> Historical evidence. Read [decisions](../decisions.md) for the current engine, [session limits](../session-limits.md) for current bounds and the [platform guide](../platform.md) for current packaging and open checks.
 
 ## Status: host launch passed; session manager passed headless tests
 
@@ -8,14 +8,14 @@ The native and first interactive results below are from 2026-11-06.
 The current source also has a [session manager](session-prototype.md), tested without Obsidian on 2026-11-12.
 The manager was deployed to the approved synthetic vault later that day.
 Deployment is not live reconnect acceptance. A [standalone test package](phase-1-testing.md) now passes relocated headless checks.
-Phase 1 of [the PRD](../specs/PRD.md#6-plan) remains incomplete.
+Phase 1 of [the PRD](../../specs/PRD.md#6-plan) remains incomplete.
 
 The native dependencies work together under the development Node runtime on the
 tested machine. The installed Obsidian build disables Electron's `RunAsNode` fuse.
 Its executable cannot use the proposed `ELECTRON_RUN_AS_NODE=1` launch path.
 Do not change the installed application's fuses or weaken its signing protections.
 
-Follow-up: the [portable runtime experiment](portable-runtime.md) passed the same
+Follow-up: the [portable runtime experiment](../portable-runtime.md) passed the same
 probe and all nine tests with an official Node binary packaged alongside the native
 dependencies, with network access and Nix-store reads denied. This is the candidate
 used by the passing host diagnostic below. Session persistence remains unverified. The original development-runtime results below are retained.
@@ -71,7 +71,7 @@ package, including `pty.node` and `spawn-helper`.
 
 The main-executable experiment was treated as an open-file request by the running
 application. This was not a zero-contact test. Future application launches require the
-[isolated environment](testing-safety.md), even when the fuse is enabled. No plugin
+[isolated environment](../testing-safety.md), even when the fuse is enabled. No plugin
 was installed, no fuse was changed, and the existing Obsidian process was not
 stopped. Startup from inside the Obsidian renderer remains untested.
 
@@ -126,7 +126,7 @@ If `RunAsNode` is enabled in the isolated test installation, its main and helper
 executables can be evaluated there. Do not use the real installed application:
 the runner can start an application or forward an open-file request if it ignores
 Node mode. A command-line launch alone does not prove that an Obsidian renderer
-can launch and retain the same child process. See [test isolation](testing-safety.md).
+can launch and retain the same child process. See [test isolation](../testing-safety.md).
 
 ### Relocated offline probe package
 
@@ -162,7 +162,7 @@ installation are still required before distribution.
 
 ## Automated coverage and limits
 
-The [core testbench](testbench.md) now adds fixture/path/environment checks,
+The [core testbench](../testbench.md) now adds fixture/path/environment checks,
 split UTF-8 and alternate-screen checks, and a real shell input/resize round trip.
 Run `pnpm bench` for fresh synthetic state and retained reports. The original
 runtime and packaging observations above remain historical results.

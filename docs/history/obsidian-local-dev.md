@@ -1,6 +1,6 @@
 # Obsidian local development
 
-> Historical evidence and procedures. See the [1.0 candidate](1.0-acceptance.md) for the current engine, packaging, session lifetime and open checks.
+> Historical evidence. Read [decisions](../decisions.md) for the current engine, [session limits](../session-limits.md) for current bounds and the [platform guide](../platform.md) for current packaging and open checks.
 
 Status: the native diagnostic passed inside real Obsidian on 2026-11-06.
 The installed test plugin also provides the first interactive terminal prototype.
@@ -235,7 +235,7 @@ above before any plugin command.
 ## Optional isolated guest workflow
 
 Use a disposable macOS arm64 guest or separate test machine, following
-[testing safety](testing-safety.md). Tart is a candidate, not an installed or verified
+[testing safety](../testing-safety.md). Tart is a candidate, not an installed or verified
 part of this setup. The host system volume had about 22 GiB available on 2026-11-06;
 `/Volumes/Apps` had about 296 GiB. Agree on VM location, tool, and resource budget
 before downloading an OS image. A suggested budget is 4 CPUs, 8 GiB RAM, and an
@@ -263,7 +263,7 @@ this repo intentionally has no unverified automatic VM launcher.
 ## Build and load inside the guest
 
 Use the portable runtime from the signed-archive procedure in
-[portable-runtime.md](portable-runtime.md), with `runtime/node`, `probes/runtime.mjs`,
+[portable-runtime.md](../portable-runtime.md), with `runtime/node`, `probes/runtime.mjs`,
 and the packaged native dependencies. Review provenance before passing a bundle:
 preparation checks paths, not whether executable code is trustworthy. All files in
 that input bundle are copied. Use a dedicated package containing no personal data.

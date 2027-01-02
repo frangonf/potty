@@ -170,6 +170,9 @@ Keep credentials, personal files and real databases out of these examples.
 
 ## Usage
 
+Browse the [documentation index](docs/README.md) or look up a command in the
+[CLI reference](docs/cli.md).
+
 - [Switch clients on the same host](docs/platform.md#try-a-handoff) or
   [connect to a running Obsidian session](docs/react-workspace.md#handoff-across-clients).
 - Embed the [React panel](docs/react-workspace.md) or

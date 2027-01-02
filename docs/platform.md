@@ -35,6 +35,9 @@ explicitly. Run `pnpm build:desktop` before trying the source window.
 
 ## Session rules
 
+See the [CLI reference](cli.md) for every command and option, and
+[session limits](session-limits.md) for the enforced bounds.
+
 - `potty` opens an interactive shell here. `potty DIR` opens one in DIR.
   The default profile can load the account shell's startup files. Use
   `--shell /absolute/path` to override the shell. A client requesting
@@ -167,7 +170,7 @@ origin. Both origins still require the private token.
 Obsidian uses a separate `vaults` namespace. `potty --obsidian --project DIR list`
 targets an already running manager with the same [`wire.VERSION`](../packages/protocol/src/wire.ts) for the standard `.obsidian/plugins/potty`
 path. This mode cannot launch the plugin manager or run standalone tasks.
-Use plugin **1.0.0-rc.2** with this stack. The [older plugin archive](1.0-acceptance.md)
+Use plugin **1.0.0-rc.2** with this stack. The [older plugin archive](history/1.0-acceptance.md)
 uses protocol v5. Keep each build intact. Follow [testing safety](testing-safety.md)
 before any host test.
 

@@ -1,13 +1,15 @@
 # Phase 1 test handoff
 
-> Historical evidence and procedures. See the [1.0 candidate](1.0-acceptance.md) for the current engine, packaging, session lifetime and open checks.
+> Historical evidence. Read [decisions](../decisions.md) for the current engine, [session limits](../session-limits.md) for current bounds and the [platform guide](../platform.md) for current packaging and open checks.
 
 ## Status
 
-Phase 1 remains open as of 2026-12-12. The shipped prototype uses Coder
-beta.7 and the PTY child process. The production TypeScript entries remain
-empty. [Headless measurements](performance.md) and a [WASM experiment](testbench.md#sidecar-wasm-experiment)
-now cover Linux x64. Keep the native baseline pending a supported reply and
+This status is from 2026-12-12. Coder beta.7 was removed on 2026-12-17 and
+the sidecar now uses the [WASM engine](../decisions.md#runtime-and-engine).
+
+On that date Phase 1 was open. The prototype used Coder beta.7 and the PTY
+child process. The production TypeScript entries were empty. [Headless measurements](../performance.md) and a [WASM experiment](../testbench.md#sidecar-wasm-experiment)
+covered Linux x64. The native baseline was kept pending a supported reply and
 paste interface, broader compatibility tests, and live target measurements.
 
 The last recorded deployment to the approved macOS synthetic vault was
@@ -18,13 +20,7 @@ See [deployment history](obsidian-local-dev.md).
 
 ## Relocated package check
 
-Run this separate maintainer check with a trusted, platform-matched portable
-bundle from [portable runtime preparation](portable-runtime.md). It executes
-that runtime and its native code. It accepts no destination or vault argument.
-
-```sh
-pnpm bench:package /absolute/trusted/portable-bundle
-```
+The [development guide](../development.md#relocated-package-check) has the current command.
 
 The check packages the plugin and relocates it to a new marked synthetic
 vault under a private temporary directory. It verifies regular file hashes
@@ -74,7 +70,7 @@ canonical path and `.potty-fixture.json` identity were checked. The Node binary
 SHA-256 is `533bd644c5ae0e0ea3a80e433aad16b817447ccba1e1eea701875eac80cb75d4`;
 its complete LICENSE SHA-256 is
 `8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c`.
-Both match [the recorded official-runtime provenance](portable-runtime.md).
+Both match [the recorded official-runtime provenance](../portable-runtime.md).
 Native dependency versions match `pnpm-lock.yaml`.
 The plugin source files are copied from this worktree, not the older deployed source.
 
@@ -94,7 +90,7 @@ The macOS verification policy denied network access except Unix sockets and
 blocked Nix-store reads. Explicit Nix-read and TCP-loopback attempts returned
 `EPERM`; the local manager socket remained usable. The original probe policy's
 blanket network denial also blocks Unix sockets, so it cannot run this manager.
-This policy does **not** confine access to personal files. See [testing safety](testing-safety.md).
+This policy does **not** confine access to personal files. See [testing safety](../testing-safety.md).
 The report's single-run open/reattach times are smoke-test observations, not a
 performance benchmark or acceptance result.
 
@@ -197,7 +193,7 @@ unload does not automatically delete that state or user-shell history.
 | Manual offline installation                     | Complete private package, bundled official runtime/native dependencies, file and archive checksums | Install it in Obsidian; clean-machine/offline/quarantine verification remains separate release work                                      |
 | PTY/engine behavior and unsupported APIs        | Native grid and mouse tests, experimental WASM input and detached PTY replies                      | No mode-aware input, terminal replies, mouse reporting, paste, selection/copy, or scrollback acceptance; no full-screen/agent acceptance |
 | Workspace and versioned local boundary          | Source scaffold, protocol v3, manager, browser-compatible client, tested shared packaging layout   | Production TypeScript implementation and automated import-boundary enforcement remain open                                               |
-| Event-loop / worker evaluation                  | [Linux engine and two-session measurements](performance.md)                                        | Target macOS UI, long-running workloads and numeric latency/CPU/memory budgets remain open                                               |
+| Event-loop / worker evaluation                  | [Linux engine and two-session measurements](../performance.md)                                     | Target macOS UI, long-running workloads and numeric latency/CPU/memory budgets remain open                                               |
 
 App-wide restart/crash tests still require an approved isolated guest or test machine.
 App-restart persistence is not implemented; it is not a hidden feature of reconnect.
@@ -223,7 +219,7 @@ pnpm package:obsidian /absolute/trusted/portable-bundle /absolute/new-output
 
 The input needs `runtime/node`, its complete `runtime/LICENSE`, and production
 `node_modules` with both pinned native packages. Obtain it with the verified-runtime
-procedure in [portable-runtime.md](portable-runtime.md). The packager validates
+procedure in [portable-runtime.md](../portable-runtime.md). The packager validates
 layout and symlink containment, **not authenticity or platform compatibility**.
 The copied bundle must be trusted and appropriate for the target OS/architecture.
 
@@ -236,4 +232,4 @@ devenv tasks run potty:bench
 The package tests cover source placement, Obsidian-style entry evaluation,
 permissions, preserved dependency links, complete regular-file checksums, missing
 inputs, output collisions/overlap, and escaping/excluded symlink targets.
-See [decisions](decisions.md) for the retained runtime, engine, lifetime, and distribution limits.
+See [decisions](../decisions.md) for the retained runtime, engine, lifetime, and distribution limits.

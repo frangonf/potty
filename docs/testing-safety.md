@@ -12,7 +12,7 @@ PTY/Ghostty tests with test-owned environment directories. It does not launch an
 application, register a vault, install a plugin, or call Obsidian CLI. No VM or
 isolated Obsidian application harness has been provisioned or verified.
 
-The separate [diagnostic preparation command](obsidian-local-dev.md) now creates
+The separate [diagnostic preparation command](history/obsidian-local-dev.md) now creates
 a fresh fixture with a disabled development plugin and a copied portable bundle.
 It still does not launch Obsidian or establish VM isolation. The user has since approved running this guarded diagnostic in the normal local
 Obsidian app, using only the generated synthetic vault, without a VM. Verify its
@@ -94,9 +94,9 @@ command does not install a hypervisor or create OS accounts.
 
 ## Host-test evidence and remaining coverage
 
-The native diagnostic has passed in real Obsidian; see [recorded evidence](obsidian-local-dev.md).
+The native diagnostic has passed in real Obsidian; see [recorded evidence](history/obsidian-local-dev.md).
 The installed first prototype uses private pipes and ends its session on pane closure.
-The [session manager](session-prototype.md) has headless tests and was deployed to
+The [session manager](history/session-prototype.md) has headless tests and was deployed to
 both approved test-vault plugins on November 12. Earlier installed-version descriptions
 above refer to the November 6 pipe-based prototype.
 The manager keeps sessions across pane closure, but stops them on plugin unload.
