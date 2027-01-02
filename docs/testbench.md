@@ -59,7 +59,7 @@ pnpm bench:prepare
 This creates the same fixture directories without running tests. It **does not
 open or register the vault**, and does not install an empty application entry point
 as a plugin. A separate opt-in
-[diagnostic preparation command](obsidian-local-dev.md) creates an additional fixture
+[diagnostic preparation command](history/obsidian-local-dev.md) creates an additional fixture
 with a disabled development plugin for isolated guest testing.
 
 The vault can be used later for explicitly approved UI development. Do not copy a
@@ -171,7 +171,7 @@ recover the same PID and the shell's confirmation. The adapter buffers up to
 64 KiB of reply bytes per drain. It writes them after the parser returns and
 fails explicitly on overflow. Engine-level tests cover a single arrow,
 left-button SGR events, bracketed paste, Unicode and cell attributes. These
-are limited probes. See [the candidate](1.0-acceptance.md) for wire and package coverage.
+are limited probes. See [the candidate](history/1.0-acceptance.md) for wire and package coverage.
 
 The Node adapter uses the browser entry without a DOM and two private
 wrapper files for effects and paste. The standalone plugin uses this worker.

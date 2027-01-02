@@ -3,7 +3,7 @@
 Read `specs/PRD.md` for the product plan and `docs/development.md` for the current setup.
 The private test candidate includes standalone clients, browser guests and an
 Obsidian adapter. Do not describe the prototype as a finished terminal product.
-See `docs/testing.md` for acceptance checks and `docs/feasibility.md`
+`docs/README.md` indexes the documentation. See `docs/testing.md` for acceptance checks and `docs/history/feasibility.md`
 for earlier measurements.
 
 ## Protect the real setup

@@ -1,19 +1,19 @@
 # Portable Node runtime experiment
 
-> Historical evidence and procedures. See the [1.0 candidate](1.0-acceptance.md) for the current engine, packaging, session lifetime and open checks.
+> The [current runtime input](#current-runtime-input) is maintained. The dated results are historical evidence. See the [platform guide](platform.md) for current packaging and open checks.
 
 ## Result
 
-Follow-up: the [guarded host diagnostic](obsidian-local-dev.md#recorded-real-obsidian-result) passed inside Obsidian on 2026-11-06.
-The current [session manager](session-prototype.md) has separate headless test results.
+Follow-up: the [guarded host diagnostic](history/obsidian-local-dev.md#recorded-real-obsidian-result) passed inside Obsidian on 2026-11-06.
+The current [session manager](history/session-prototype.md) has separate headless test results.
 It was later deployed to the approved synthetic vault; live reconnect acceptance remains open.
-The [standalone plugin handoff](phase-1-testing.md) adds relocated headless package verification.
+The [standalone plugin handoff](history/phase-1-testing.md) adds relocated headless package verification.
 Neither experiment establishes clean-machine release installation or app-restart persistence.
 
 On 2026-11-06, the existing PTY/Ghostty probe and all nine probe tests passed with
 an official Node binary included in a relocated package. The test used macOS
 27.0.1 arm64, the same host and native dependency versions as the
-[first feasibility report](feasibility.md).
+[first feasibility report](history/feasibility.md).
 
 The runtime was Node 26.13.0 from `nodejs.org`, not the Nix build. The extracted
 package ran with `PATH=/usr/bin:/bin`, network access denied, and reads under

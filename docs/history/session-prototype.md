@@ -1,6 +1,6 @@
 # Session manager prototype
 
-> Historical evidence and procedures. See the [1.0 candidate](1.0-acceptance.md) for the current engine, packaging, session lifetime and open checks.
+> Historical evidence. Read [decisions](../decisions.md) for the current engine, [session limits](../session-limits.md) for current bounds and the [platform guide](../platform.md) for current packaging and open checks.
 
 ## Status (2026-11-12)
 
@@ -14,7 +14,7 @@ Earlier November 6 interactive evidence applies to the pipe-based version, not t
 Enabling the new plugin and verifying font rendering do not establish live reconnect acceptance.
 The [Phase 1 handoff](phase-1-testing.md) records the standalone package checks and remaining acceptance work.
 
-The plugin uses the [WASM engine](testbench.md#sidecar-wasm-experiment).
+The plugin uses the [WASM engine](../testbench.md#sidecar-wasm-experiment).
 
 ## Process ownership
 
@@ -31,7 +31,7 @@ Measure this cost before you select the production process structure.
 
 ## Shell selection
 
-The guarded worker explicitly uses [clean shell mode](shell-policy.md).
+The guarded worker explicitly uses [clean shell mode](../shell-policy.md).
 It keeps fixed Bash, test-owned environment directories, and startup-file restrictions.
 The normal plugin defaults to the account shell and permits an explicit executable override.
 Its settings also offer clean mode; changes apply to new sessions, not reattachments.
@@ -160,7 +160,7 @@ This prototype does not support Windows.
 Fixture checks prevent accidental targeting. They do not confine a shell's filesystem access.
 They do not protect against malicious filesystem changes by the same user.
 The runtime, native dependencies, and portable bundle are trusted inputs.
-Refer to [testing safety](testing-safety.md).
+Refer to [testing safety](../testing-safety.md).
 
 ## Known runtime observation
 
@@ -220,12 +220,12 @@ The [local development guide](obsidian-local-dev.md) records the earlier host an
 
 Do not automatically update the installed plugins or open Obsidian during packaging.
 Do not automatically run persistent-session lifecycle tests in the installed app.
-Follow the approval limits in [testing safety](testing-safety.md).
+Follow the approval limits in [testing safety](../testing-safety.md).
 Never use the active vault as a fallback.
 
 ## Engine release policy
 
 Keep `@lydell/node-pty` at `1.2.0-beta.19`.
-Review the [engine decision](decisions.md#runtime-and-engine).
+Review the [engine decision](../decisions.md#runtime-and-engine).
 Keep live PTY parsing outside the Obsidian renderer. Check API coverage, native
 prebuilds, lifecycle, provenance and performance before any production change.

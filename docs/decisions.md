@@ -62,7 +62,7 @@ and outstanding gates as of 2026-12-12.
   project, launch identity, and version before session control. Restrict the socket
   directory to `0700` and the socket to `0600`; validate owner, type, and messages.
 - Allow one controlling client and read-only observers per session. Bound sessions, connections, frames,
-  input queues, and pending display output as specified in [the prototype contract](session-prototype.md).
+  input queues, and pending display output as listed in [session limits](session-limits.md).
   Coalesce obsolete full snapshots, never PTY bytes before parsing.
 - Discover compatible managers and refuse stale or unrecognized endpoints. Do not delete an unknown
   owner's endpoint or restart a manager because a client is incompatible.

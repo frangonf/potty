@@ -2,8 +2,8 @@
 
 Use the [testing guide](testing.md) to choose checks for a change and record
 results. The [platform guide](platform.md) covers packaging and client handoff.
-For historical evidence, see the [original plugin candidate](1.0-acceptance.md),
-[Obsidian diagnostic](obsidian-local-dev.md) and [feasibility results](feasibility.md).
+For historical evidence, see the [original plugin candidate](history/1.0-acceptance.md),
+[Obsidian diagnostic](history/obsidian-local-dev.md) and [feasibility results](history/feasibility.md).
 
 ## Toolchain
 
@@ -78,7 +78,7 @@ See [platform packaging](platform.md#build-and-check) for the commands.
 
 For performance runs, see [headless measurements](performance.md).
 For the separate `pnpm bench:package` smoke check with an official runtime,
-see [relocated package testing](phase-1-testing.md#relocated-package-check).
+see the [relocated package check](#relocated-package-check).
 
 Use `pnpm bench` or `devenv tasks run potty:bench` for the core native suite with
 fresh synthetic vault/HOME/TMP/XDG directories and retained JSON/JUnit reports.
@@ -101,6 +101,19 @@ Use `devenv update` only for an intentional environment update.
 If the locked CLI version changes, update both `require_version` and the
 module tag in `devenv.yaml`. Select the new CLI with the command above,
 run `devenv update devenv`, then repeat the checks with the new lock.
+
+## Relocated package check
+
+Run this separate maintainer check with a trusted, platform-matched portable
+bundle from [portable runtime preparation](portable-runtime.md). It executes
+that runtime and its native code. It accepts no destination or vault argument.
+
+```sh
+pnpm bench:package /absolute/trusted/portable-bundle
+```
+
+[Earlier results](history/phase-1-testing.md#relocated-package-check) cover
+Linux x64 and macOS arm64.
 
 ## Optional tools
 
@@ -223,7 +236,7 @@ The [shell selection policy](shell-policy.md) defines the account default, expli
 The guarded development worker explicitly selects clean Bash.
 The normal prototype plugin has settings for user shell (default), clean environment,
 an executable override, and font family. User mode loads normal startup files;
-automated tests use synthetic configuration. See [local deployment history](obsidian-local-dev.md#shell-profiles-deployment-2026-11-12).
+automated tests use synthetic configuration. See [local deployment history](history/obsidian-local-dev.md#shell-profiles-deployment-2026-11-12).
 
 The sidecar pins native PTY and Ghostty dependencies and uses their prebuilds.
 Keep optional dependencies enabled for the PTY platform package. The Ghostty
@@ -232,7 +245,7 @@ install script is explicitly denied; native compilation is not part of setup.
 creates a standalone `potty/` folder, installation notes, and plugin-file SHA-256 checksums.
 The output parent must exist. It refuses existing output, overlapping paths, missing
 inputs, and escaping symlinks. The bundle is a trusted maintainer input; the command
-does not verify its provenance or download dependencies. See [candidate packaging and acceptance](1.0-acceptance.md).
+does not verify its provenance or download dependencies. See [candidate packaging and acceptance](history/1.0-acceptance.md).
 
 Public distribution remains future work. Development Nix packages
 are not portable release artifacts.
